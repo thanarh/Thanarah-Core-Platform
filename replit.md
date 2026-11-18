@@ -205,13 +205,19 @@ implementation phase explicitly authorizes that work.
 
 **Workflow:** `Start application` — runs `npx nest build && node dist/main`
 
-The app serves on **port 5000** in development mode.
+The app uses Node.js 22 and serves on **port 5000** in development mode. The
+Replit development environment explicitly selects the process-local tenant
+storage adapter. Its data is temporary and disappears when the process restarts.
 
-`DATABASE_URL` is intentionally absent on Replit. The app starts cleanly
-without a live DB connection; `/health` remains successful while `/ready`
-returns 503 until an approved non-production database is available. This is
-expected development behavior. In production, `DATABASE_URL` is required and
-startup fails if the central database connection cannot be established.
+No central MongoDB URI is configured in this workspace. The API server and
+Swagger docs can start without it, and `/health` reports process liveness;
+`/ready` returns 503 and database-backed platform features remain unavailable
+until an approved non-production MongoDB deployment is configured. To enable
+those features, set `PLATFORM_MONGO_URI` as a Replit Secret and set the matching
+non-secret `PLATFORM_MONGO_DATABASE` value in development settings. Never use
+production database credentials in this workspace. Tenant persistence also
+requires an explicitly provisioned and activated target; the memory adapter is
+for development only.
 
 ### Authentication configuration
 
