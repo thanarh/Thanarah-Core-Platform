@@ -1,4 +1,4 @@
-modules = ["web", "nodejs-22", "python-base-3.13"]
+modules = ["nodejs-20", "web"]
 [nix]
 channel = "stable-25_05"
 
@@ -40,7 +40,3 @@ outputType = "webview"
 task = "shell.exec"
 args = "npx nest build && node dist/main"
 waitForPort = 5000
-
-[[ports]]
-localPort = 5000
-externalPort = 80
