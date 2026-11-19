@@ -113,6 +113,15 @@
     await ready;
     return root.CompanyApi;
   }
+  async function canOpenPlatformSetup(api) {
+    try {
+      await api.request('/platform/tenants?limit=1&offset=0');
+      return true;
+    } catch (error) {
+      if (error?.status === 403) return false;
+      throw error;
+    }
+  }
   function remember() {
     const form = dialog?.querySelector('#thanarah-auth-form');
     if (form) drafts[mode] = { ...drafts[mode], ...Object.fromEntries(new FormData(form)) };
@@ -372,6 +381,7 @@
     event.stopImmediatePropagation();
     if (busy) return;
     const form = event.target;
+    let activeForm = form;
     remember();
     const data = drafts[mode];
     if (mode === 'register' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{12,}$/.test(data.password)) {
@@ -385,11 +395,25 @@
       const api = await services();
       if (mode === 'register' && !registered) {
         if (!pendingRegistration) pendingRegistration = { operationId: root.crypto.randomUUID(), fullName: data.fullName, email: data.email.trim(), password: data.password };
-        await root.JourneyApi.register(pendingRegistration);
-        pendingRegistration = null;
-        registered = true;
+        try {
+          await root.JourneyApi.register(pendingRegistration);
+          pendingRegistration = null;
+          registered = true;
+        } catch (error) {
+          if (error?.code !== 'CUSTOMER_REGISTRATION_CONFLICT') throw error;
+          pendingRegistration = null;
+          mode = 'login';
+          drafts.login = { ...drafts.login, email: data.email, password: data.password };
+          draw();
+          activeForm = dialog.querySelector('#thanarah-auth-form');
+          message(text('الحساب موجود. جارٍ التحقق من تسجيل الدخول…', 'Account exists. Checking sign-in…'), false);
+        }
       }
       if (!await api.login(data.email.trim(), data.password)) throw new Error(text('تعذر بدء الجلسة.', 'Could not start the session.'));
+      if (audience === 'customer' && await canOpenPlatformSetup(api)) {
+        root.location.assign('/platform-setup/');
+        return;
+      }
       if (audience === 'customer') await root.JourneyApi.me();
       // The existing applications, not the dialog, load their authorized views.
       root.dispatchEvent(new CustomEvent('thanarah:authenticated', { detail: { audience } }));
@@ -410,8 +434,8 @@
       busy = false;
       dialog.querySelectorAll('button').forEach(button => { button.disabled = false; });
       if (pendingRegistration) lockRegistration();
-      else form.querySelectorAll('input').forEach(input => { input.readOnly = registered; });
-      if (registered) form.querySelector('[type="submit"]').textContent = text('إعادة محاولة الدخول للحساب المنشأ', 'Retry sign-in to your new account');
+      else activeForm.querySelectorAll('input').forEach(input => { input.readOnly = registered; });
+      if (registered) activeForm.querySelector('[type="submit"]').textContent = text('إعادة محاولة الدخول للحساب المنشأ', 'Retry sign-in to your new account');
     }
   }
   document.addEventListener('submit', submit, true);

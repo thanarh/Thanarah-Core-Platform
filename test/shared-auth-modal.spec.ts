@@ -27,7 +27,7 @@ function harness(mode = 'register') {
   const message = { textContent: '', setAttribute: vi.fn() };
   const reference = { textContent: '' };
   const button = { disabled: false, textContent: '' };
-  const inputs = [{ readOnly: false }];
+  const inputs = [{ readOnly: false, focus: vi.fn() }];
   const form = {
     id: 'thanarah-auth-form',
     values: data,
@@ -40,6 +40,8 @@ function harness(mode = 'register') {
         ? form
         : selector === '[data-auth-message]'
           ? message
+          : selector === 'input'
+            ? inputs[0]
           : reference,
     querySelectorAll: (selector: string) => (selector === 'input' ? inputs : [button]),
     close: vi.fn(),
@@ -47,9 +49,12 @@ function harness(mode = 'register') {
   const login = vi.fn().mockResolvedValue(true);
   const register = vi.fn().mockResolvedValue({ id: 'synthetic' });
   const me = vi.fn().mockResolvedValue({ id: 'synthetic' });
+  const request = vi.fn().mockRejectedValue({ status: 403, code: 'FORBIDDEN' });
+  const location = { pathname: '/', search: '', assign: vi.fn() };
   const root = {
-    CompanyApi: { login },
+    CompanyApi: { login, request },
     JourneyApi: { register, me },
+    location,
     crypto: { randomUUID: vi.fn().mockReturnValue('synthetic-operation') },
     dispatchEvent: vi.fn(),
     addEventListener: vi.fn(),
@@ -57,7 +62,7 @@ function harness(mode = 'register') {
   } as Record<string, unknown>;
   const context = {
     window: root,
-    location: { pathname: '/', search: '' },
+    location,
     document: {
       readyState: 'loading',
       documentElement: { lang: 'ar' },
@@ -108,6 +113,7 @@ function harness(mode = 'register') {
     login,
     register,
     me,
+    request,
     event,
     data,
     message,
@@ -115,6 +121,7 @@ function harness(mode = 'register') {
     button,
     dialog,
     root,
+    location,
     inputs,
   };
 }
@@ -135,6 +142,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.register).toHaveBeenCalledWith({ ...h.data, operationId: 'synthetic-operation' });
     expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
     expect(h.me).toHaveBeenCalledOnce();
+    expect(h.request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
     expect(h.dialog.close).toHaveBeenCalledOnce();
     expect(h.root.dispatchEvent).toHaveBeenCalledTimes(2);
     expect(h.event.stopImmediatePropagation).toHaveBeenCalledOnce();
@@ -177,6 +185,31 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.inputs[0].readOnly).toBe(false);
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
     expect(h.dialog.close).not.toHaveBeenCalled();
+  });
+  it('redirects a platform administrator who signs in from the customer form', async () => {
+    const h = harness('login');
+    h.request.mockResolvedValueOnce({ items: [] });
+    await h.auth.submit(h.event);
+    expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
+    expect(h.request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
+    expect(h.location.assign).toHaveBeenCalledWith('/platform-setup/');
+    expect(h.me).not.toHaveBeenCalled();
+    expect(h.root.dispatchEvent).not.toHaveBeenCalled();
+  });
+  it('turns an existing-account registration conflict into sign-in and redirects admins', async () => {
+    const h = harness('register');
+    h.register.mockRejectedValueOnce({
+      status: 409,
+      code: 'CUSTOMER_REGISTRATION_CONFLICT',
+      message: 'Account already exists',
+    });
+    h.request.mockResolvedValueOnce({ items: [] });
+    await h.auth.submit(h.event);
+    expect(h.register).toHaveBeenCalledOnce();
+    expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
+    expect(h.location.assign).toHaveBeenCalledWith('/platform-setup/');
+    expect(h.me).not.toHaveBeenCalled();
+    expect(h.message.textContent).toContain('الحساب موجود');
   });
   it('prevents double submission while the server is still processing', async () => {
     const h = harness('login');
