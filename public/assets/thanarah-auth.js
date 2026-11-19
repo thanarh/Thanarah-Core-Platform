@@ -281,8 +281,8 @@
       <form id="thanarah-auth-form">
       ${register ? `<label for="ta-name">${text('الاسم الكامل', 'Full name')}</label><input id="ta-name" name="fullName" autocomplete="name" maxlength="191" required value="${escape(draft.fullName)}">` : ''}
       <label for="ta-email">${text('البريد الإلكتروني', 'Email')}</label><input id="ta-email" name="email" type="email" dir="ltr" autocomplete="username" required value="${escape(draft.email)}">
-      <label for="ta-password">${text('كلمة المرور', 'Password')}</label><input id="ta-password" name="password" type="password" dir="ltr" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="${register ? '12' : '1'}" ${register ? 'aria-describedby="ta-password-policy"' : ''} required value="${escape(draft.password)}">
-      ${register ? `<p class="ta-help" id="ta-password-policy">${text('12 محرفًا على الأقل تشمل حرفًا كبيرًا وصغيرًا ورقمًا ورمزًا خاصًا.', 'At least 12 characters including uppercase, lowercase, a number and a special character.')}</p>` : ''}
+      <label for="ta-password">${text('كلمة المرور', 'Password')}</label><div class="ta-password-control"><input id="ta-password" name="password" type="password" dir="ltr" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="${register ? '12' : '1'}" maxlength="128" ${register ? 'aria-describedby="ta-password-policy"' : ''} required value="${escape(draft.password)}"><button class="ta-password-toggle" type="button" data-password-toggle aria-pressed="false" aria-label="${text('إظهار كلمة المرور', 'Show password')}">${text('إظهار', 'Show')}</button></div>
+      ${register ? `<p class="ta-help" id="ta-password-policy">${text('من 12 إلى 128 محرفًا، مع حرف كبير وصغير ورقم ورمز خاص.', 'Use 12–128 characters with an uppercase letter, a lowercase letter, a number and a special character.')}</p>` : ''}
       <button class="ta-submit" type="submit">${register ? text('إنشاء الحساب', 'Create account') : text('دخول', 'Sign in')}</button></form>`}
       <p class="ta-message" data-auth-message role="alert" aria-live="polite"></p><p class="ta-help" data-auth-reference></p>`;
     if (pendingRegistration) {
@@ -344,6 +344,20 @@
       const button = event.target.closest('button');
       if (!button || busy) return;
       if (button.hasAttribute('data-auth-close')) return close();
+      if (button.hasAttribute('data-password-toggle')) {
+        const password = dialog.querySelector('#ta-password');
+        if (!password) return;
+        const reveal = password.type === 'password';
+        password.type = reveal ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(reveal));
+        button.setAttribute('aria-label', text(
+          reveal ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور',
+          reveal ? 'Hide password' : 'Show password'
+        ));
+        button.textContent = text(reveal ? 'إخفاء' : 'إظهار', reveal ? 'Hide' : 'Show');
+        password.focus({ preventScroll: true });
+        return;
+      }
       if (pendingRegistration) return;
       if (button.id === 'ta-country-trigger') {
         if (button.getAttribute('aria-expanded') === 'true') closeCountryPicker();

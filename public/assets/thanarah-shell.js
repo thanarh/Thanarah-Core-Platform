@@ -549,23 +549,28 @@
 
   language = readLanguage();
   var existingApp = document.getElementById('app') || document.getElementById('encounter-app');
-  var headerHost = document.createElement('div');
-  headerHost.innerHTML = header(language === 'ar');
-  var shellHeader = headerHost.firstElementChild;
-  if (existingApp && existingApp.parentNode) existingApp.parentNode.insertBefore(shellHeader, existingApp);
-  else document.body.insertBefore(shellHeader, document.body.firstChild);
-  var skip = shellHeader.querySelector('.thanarah-shell-skip');
-  var skipTarget = document.querySelector('main[id]') || existingApp || document.getElementById('inbox');
-  if (skipTarget) {
-    skip.href = '#' + skipTarget.id;
-    if (!skipTarget.hasAttribute('tabindex')) skipTarget.setAttribute('tabindex', '-1');
+  var shellHeader = null;
+  if (!customerPage) {
+    var headerHost = document.createElement('div');
+    headerHost.innerHTML = header(language === 'ar');
+    shellHeader = headerHost.firstElementChild;
+    if (existingApp && existingApp.parentNode) existingApp.parentNode.insertBefore(shellHeader, existingApp);
+    else document.body.insertBefore(shellHeader, document.body.firstChild);
+    var skip = shellHeader.querySelector('.thanarah-shell-skip');
+    var skipTarget = document.querySelector('main[id]') || existingApp || document.getElementById('inbox');
+    if (skipTarget) {
+      skip.href = '#' + skipTarget.id;
+      if (!skipTarget.hasAttribute('tabindex')) skipTarget.setAttribute('tabindex', '-1');
+    }
   }
 
-  var footerHost = document.createElement('div');
-  footerHost.innerHTML = footer(language === 'ar');
-  var shellFooter = footerHost.firstElementChild;
-  if (existingApp && existingApp.parentNode) existingApp.parentNode.insertBefore(shellFooter, existingApp.nextSibling);
-  else document.body.appendChild(shellFooter);
+  if (!customerPage) {
+    var footerHost = document.createElement('div');
+    footerHost.innerHTML = footer(language === 'ar');
+    var shellFooter = footerHost.firstElementChild;
+    if (existingApp && existingApp.parentNode) existingApp.parentNode.insertBefore(shellFooter, existingApp.nextSibling);
+    else document.body.appendChild(shellFooter);
+  }
 
   document.addEventListener('click', function (event) {
     var target = event.target instanceof Element ? event.target : null;

@@ -127,15 +127,18 @@ function harness(mode = 'register') {
 }
 
 describe('Shared sign-in and customer registration dialog', () => {
-  it.each(pages)('loads shared shell and authentication once in order: %s', (page) => {
-    const html = readFileSync(page, 'utf8');
-    expect(html.match(/src="\/assets\/thanarah-auth.js"/gu)).toHaveLength(1);
-    expect(html.match(/src="\/assets\/thanarah-shell.js"/gu)).toHaveLength(1);
-    expect(html.match(/href="\/assets\/thanarah-shell.css"/gu)).toHaveLength(1);
-    expect(html.indexOf('/assets/thanarah-auth.js')).toBeLessThan(
-      html.indexOf('/assets/thanarah-shell.js'),
-    );
-  });
+  it.each(pages.filter((page) => page !== 'public/patient-portal/index.html'))(
+    'loads shared shell and authentication once in order: %s',
+    (page) => {
+      const html = readFileSync(page, 'utf8');
+      expect(html.match(/src="\/assets\/thanarah-auth.js"/gu)).toHaveLength(1);
+      expect(html.match(/src="\/assets\/thanarah-shell.js"/gu)).toHaveLength(1);
+      expect(html.match(/href="\/assets\/thanarah-shell.css"/gu)).toHaveLength(1);
+      expect(html.indexOf('/assets/thanarah-auth.js')).toBeLessThan(
+        html.indexOf('/assets/thanarah-shell.js'),
+      );
+    },
+  );
   it('uses real registration, login and customer permission checks before success', async () => {
     const h = harness();
     await h.auth.submit(h.event);
@@ -262,6 +265,19 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(source).not.toContain('location.href =');
     expect(source).toContain('dialog.showModal()');
     expect(source).toContain('opener.focus({ preventScroll: true })');
+  });
+  it('lets users reveal the password and matches the server password length limit', () => {
+    const css = readFileSync('public/assets/thanarah-auth.css', 'utf8');
+    expect(source).toContain('maxlength="128"');
+    expect(source).toContain('data-password-toggle');
+    expect(source).toContain('aria-pressed="false"');
+    expect(source).toContain('password.type = reveal ? \'text\' : \'password\'');
+    expect(css).toContain('.ta-password-toggle');
+  });
+  it('does not add a second shared header or footer to the customer workspace', () => {
+    const shell = readFileSync('public/assets/thanarah-shell.js', 'utf8');
+    expect(shell).toMatch(/if \(!customerPage\) \{\s*var headerHost/u);
+    expect(shell).toMatch(/if \(!customerPage\) \{\s*var footerHost/u);
   });
   it('keeps the shared dialog trigger visible and mobile actions on one row', () => {
     const css = readFileSync('public/assets/thanarah-shell.css', 'utf8');

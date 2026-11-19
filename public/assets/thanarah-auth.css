@@ -131,6 +131,27 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   background: #183c2b;
   content: '';
 }
+.thanarah-auth .ta-password-control {
+  position: relative;
+  direction: inherit;
+}
+.thanarah-auth .ta-password-control input { display: block; }
+.thanarah-auth .ta-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 7px;
+  min-height: 32px;
+  padding: 3px 9px;
+  transform: translateY(-50%);
+  border: 1px solid #c9c7b9;
+  border-radius: 4px;
+  color: #45574b;
+  background: #f5f0e9;
+  font-size: 12px;
+  font-weight: 700;
+}
+.thanarah-auth[dir="rtl"] .ta-password-control input { padding-left: 76px; }
+.thanarah-auth[dir="ltr"] .ta-password-control input { padding-right: 76px; }
 .thanarah-auth form,
 .thanarah-auth .ta-phone { display: grid; gap: 8px; }
 .thanarah-auth label { color: #45574b; font-size: 13px; font-weight: 700; }
