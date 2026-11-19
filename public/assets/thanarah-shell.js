@@ -131,6 +131,12 @@
     return labels[audience] || labels.customer;
   }
 
+  function isProtectedWorkspaceAudience() {
+    return authenticatedAudience === 'platform' ||
+      authenticatedAudience === 'staff' ||
+      authenticatedAudience === 'tenant';
+  }
+
   function authControlsMarkup(ar) {
     if (authStatus === 'checking') {
       return '<span class="thanarah-shell-auth-status" role="status" aria-live="polite">' +
@@ -346,7 +352,7 @@
     var actions = document.querySelector('.thanarah-shell-auth-actions');
     var shellHeader = document.querySelector('.thanarah-shell-header');
     if (shellHeader) {
-      if (authenticatedAudience === 'staff' && isStaffRoute) {
+      if (isProtectedWorkspaceAudience() && isStaffRoute) {
         shellHeader.setAttribute('data-shell-actions-hidden', 'true');
       } else {
         shellHeader.removeAttribute('data-shell-actions-hidden');
@@ -377,7 +383,7 @@
     }
     if (menu) menu.setAttribute('aria-label', ar ? 'فتح القائمة' : 'Open menu');
     if (actions) {
-      var hideForWorkspace = authenticatedAudience && isStaffRoute;
+      var hideForWorkspace = isProtectedWorkspaceAudience() && isStaffRoute;
       actions.innerHTML = hideForWorkspace ? '' : authControlsMarkup(ar);
       actions.hidden = Boolean(hideForWorkspace);
     }
@@ -409,7 +415,7 @@
     var ar = language === 'ar';
     var actions = document.querySelector('.thanarah-shell-auth-actions');
     if (!actions) return;
-    if (audience === 'staff' && isStaffRoute) {
+    if (isProtectedWorkspaceAudience() && isStaffRoute) {
       var shellHeader = document.querySelector('.thanarah-shell-header');
       if (shellHeader) shellHeader.setAttribute('data-shell-actions-hidden', 'true');
       actions.innerHTML = '';
@@ -430,7 +436,10 @@
       script.src = '/company/api.js';
       script.onload = function () {
         if (root.CompanyApi) resolve(root.CompanyApi);
-        else reject(new Error('Sign-in service did not initialize.'));
+        else {
+          companyApiLoad = null;
+          reject(new Error('Sign-in service did not initialize.'));
+        }
       };
       script.onerror = function () {
         script.remove();

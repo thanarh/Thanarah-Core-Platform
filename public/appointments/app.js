@@ -414,7 +414,10 @@
     }
     await Promise.all(jobs);
     if (epoch !== state.workspaceEpoch) return;
-    if (Object.values(state.resourceErrors).some((error) => error && error.status === 401)) {
+    if (
+      Object.values(state.resourceErrors).some((error) => error && error.status === 401) ||
+      (state.subscriptionError && state.subscriptionError.status === 401)
+    ) {
       expireSession();
       return;
     }
@@ -621,7 +624,10 @@
   }
 
   async function changeView(view) {
-    if (view === 'appointments' && permission(PERMISSIONS.appointmentsRead)) {
+    if (view === 'overview' && OVERVIEW_PERMISSIONS.some(permission)) {
+      state.view = 'overview';
+      render();
+    } else if (view === 'appointments' && permission(PERMISSIONS.appointmentsRead)) {
       state.view = 'appointments';
       render();
       await loadAppointments();
@@ -667,7 +673,8 @@
       );
     if (state.view === 'no-access') return renderNoAccess();
     app.innerHTML = shellMarkup();
-    if (state.view === 'appointments') renderAppointments();
+    if (state.view === 'overview') renderOverview();
+    else if (state.view === 'appointments') renderAppointments();
     else renderPolicy();
   }
 
@@ -737,6 +744,7 @@
   }
 
   function shellMarkup() {
+    const showOverview = OVERVIEW_PERMISSIONS.some(permission);
     const showAppointments = permission(PERMISSIONS.appointmentsRead);
     const showPolicy = permission(PERMISSIONS.policyManage);
     const showEncounters = permission('tenant.encounters.read');
@@ -757,6 +765,7 @@
           </a>
           <div class="side-kicker">العمليات السريرية</div>
           <nav class="side-nav">
+            ${showOverview ? `<button class="nav-item ${state.view === 'overview' ? 'active' : ''}" type="button" data-action="view-overview" ${state.view === 'overview' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>لوحة العيادة</span></button>` : ''}
             ${showAppointments ? `<button class="nav-item ${state.view === 'appointments' ? 'active' : ''}" type="button" data-action="view-appointments" ${state.view === 'appointments' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('calendar')}</span><span>المواعيد</span></button>` : ''}
             ${showEncounters ? `<a class="nav-item" href="/encounters/" style="text-decoration:none"><span class="nav-icon">${icon('calendar')}</span><span>السجلات الطبية</span></a>` : ''}
             ${showFinance ? `<a class="nav-item" href="/finance/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>الفوترة والماليات</span></a>` : ''}
@@ -773,12 +782,90 @@
         </aside>
         <section class="main-area">
           <header class="topbar">
-            <div class="breadcrumbs"><span>العمليات</span><span aria-hidden="true"> / </span><strong>${state.view === 'policy' ? 'سياسة الجدولة' : 'المواعيد'}</strong></div>
+            <div class="breadcrumbs"><span>العمليات</span><span aria-hidden="true"> / </span><strong>${state.view === 'overview' ? 'لوحة العيادة' : state.view === 'policy' ? 'سياسة الجدولة' : 'المواعيد'}</strong></div>
             <div class="top-actions"><span class="zone-label">الأوقات حسب سياسة كل منشأة عند توفرها، وإلا توقيت الجهاز${browserZone ? ` · ${escapeHtml(browserZone)}` : ''}</span><span class="user-chip">${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><div class="mobile-session-actions"><button type="button" data-action="switch-workspace">تبديل</button><button type="button" data-action="logout">خروج</button></div></div>
           </header>
           <div class="page-content" id="page-content"></div>
         </section>
       </div>`;
+  }
+
+  function renderOverview() {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    const subscription = state.subscriptionPortal && state.subscriptionPortal.subscription;
+    const subscriptionStatus = subscription
+      ? ({
+          ACTIVE: 'نشطة',
+          SUSPENDED: 'موقوفة',
+          CANCELLED: 'ملغاة',
+          EXPIRED: 'منتهية',
+          PENDING: 'بانتظار التفعيل',
+        })[subscription.status] || subscription.status || 'غير محددة'
+      : '';
+    const formatSubscriptionDate = (value) => {
+      if (!value) return '';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      return new Intl.DateTimeFormat(dateLocale(), {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: browserZone || 'UTC',
+      }).format(date);
+    };
+    const subscriptionContent = !permission(PERMISSIONS.subscriptionsRead)
+      ? '<p class="overview-muted">لا تتوفر لحسابك صلاحية عرض بيانات الباقة.</p>'
+      : state.subscriptionError
+        ? `<div class="overview-alert" role="status">تعذر تحميل الباقة. ${escapeHtml(apiMessage(state.subscriptionError))}</div>`
+        : subscription
+          ? `<div class="overview-plan-name">${escapeHtml(subscription.planName || subscription.planKey || 'الباقة الحالية')}</div>
+             <div class="overview-plan-status"><span class="status-pill">${escapeHtml(subscriptionStatus)}</span>
+             ${subscription.endsAt ? `<span>تنتهي في ${escapeHtml(formatSubscriptionDate(subscription.endsAt) || 'تاريخ غير متاح')}</span>` : '<span>لا يوجد تاريخ انتهاء مسجل</span>'}</div>`
+          : '<p class="overview-muted">لا توجد باقة مرتبطة بهذه العيادة حتى الآن.</p>';
+    const modules = [];
+    if (permission(PERMISSIONS.appointmentsRead))
+      modules.push('<button class="overview-link" type="button" data-action="view-appointments"><span>المواعيد</span><span aria-hidden="true">←</span></button>');
+    if (permission('tenant.encounters.read'))
+      modules.push('<a class="overview-link" href="/encounters/"><span>السجلات الطبية</span><span aria-hidden="true">←</span></a>');
+    if (permission('tenant.finance.read'))
+      modules.push('<a class="overview-link" href="/finance/"><span>الفوترة والماليات</span><span aria-hidden="true">←</span></a>');
+    if (permission('tenant.communications.read'))
+      modules.push('<a class="overview-link" href="/communications/"><span>قنوات التواصل</span><span aria-hidden="true">←</span></a>');
+    if (permission('tenant.members.read') || permission('tenant.staff.read'))
+      modules.push('<a class="overview-link" href="/team-setup/"><span>الأعضاء والفريق</span><span aria-hidden="true">←</span></a>');
+    if (permission(PERMISSIONS.doctorsRead))
+      modules.push('<a class="overview-link" href="/doctor-setup/"><span>الأطباء</span><span aria-hidden="true">←</span></a>');
+    if (
+      permission(PERMISSIONS.servicesRead) ||
+      permission(PERMISSIONS.departmentsRead) ||
+      permission(PERMISSIONS.specialtiesRead)
+    )
+      modules.push('<a class="overview-link" href="/catalog-setup/"><span>التخصصات والخدمات</span><span aria-hidden="true">←</span></a>');
+    if (permission(PERMISSIONS.policyManage))
+      modules.push('<button class="overview-link" type="button" data-action="view-policy"><span>سياسة الجدولة</span><span aria-hidden="true">←</span></button>');
+    content.innerHTML = `
+      <div class="page-heading">
+        <div><span class="eyebrow">مساحة العيادة</span><h1>لوحة العيادة</h1><p>إدارة العيادة والاشتراك والخدمات المتاحة لحسابك من مكان واحد.</p></div>
+      </div>
+      <section class="overview-grid" aria-label="ملخص مساحة العيادة">
+        <article class="overview-card overview-clinic-card">
+          <span class="overview-label">العيادة الحالية</span>
+          <h2>${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</h2>
+          <p>تُعرض الوظائف المتاحة بحسب الصلاحيات المرتبطة بحسابك.</p>
+          <span class="overview-state"><span class="scope-dot"></span>مساحة العمل متاحة</span>
+        </article>
+        <article class="overview-card overview-subscription-card" id="clinic-subscription">
+          <span class="overview-label">الباقة والاشتراك</span>
+          ${subscriptionContent}
+        </article>
+      </section>
+      <section class="overview-modules" aria-labelledby="overview-modules-title">
+        <div class="overview-section-heading"><div><span class="eyebrow">مسارات العمل</span><h2 id="overview-modules-title">أدوات العيادة</h2></div><span class="overview-muted">تظهر الأدوات التي يتيحها دورك فقط</span></div>
+        ${modules.length
+          ? `<div class="overview-module-grid">${modules.join('')}</div>`
+          : '<p class="overview-muted">لا توجد أدوات متاحة لهذا الحساب حاليًا. اطلب من مسؤول العيادة مراجعة صلاحياتك.</p>'}
+      </section>`;
   }
 
   function renderAppointments() {
@@ -1556,7 +1643,7 @@
   async function switchWorkspace() {
     clearTenantData();
     state.workspace = null;
-    state.view = 'appointments';
+    state.view = 'overview';
     await loadWorkspaces();
   }
 
@@ -1636,6 +1723,7 @@
     else if (action === 'switch-workspace') await switchWorkspace();
     else if (action === 'retry-boot') await boot();
     else if (action === 'retry-workspaces') await loadWorkspaces();
+    else if (action === 'view-overview') await changeView('overview');
     else if (action === 'view-appointments') await changeView('appointments');
     else if (action === 'view-policy') await changeView('policy');
     else if (action === 'retry-appointments') await loadAppointments();
