@@ -125,6 +125,12 @@ body {
   gap: 9px;
 }
 
+.thanarah-shell-auth-status {
+  color: var(--thanarah-frame-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .thanarah-shell-action,
 .thanarah-shell-language {
   display: inline-flex;

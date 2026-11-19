@@ -142,7 +142,9 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.register).toHaveBeenCalledWith({ ...h.data, operationId: 'synthetic-operation' });
     expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
     expect(h.me).toHaveBeenCalledOnce();
-    expect(h.request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenNthCalledWith(1, '/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
+    expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
     expect(h.dialog.close).toHaveBeenCalledOnce();
     expect(h.root.dispatchEvent).toHaveBeenCalledTimes(2);
     expect(h.event.stopImmediatePropagation).toHaveBeenCalledOnce();
@@ -195,6 +197,28 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.location.assign).toHaveBeenCalledWith('/platform-setup/');
     expect(h.me).not.toHaveBeenCalled();
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
+  });
+  it('routes internal company staff to the company dashboard', async () => {
+    const h = harness('login');
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+    h.request.mockResolvedValueOnce({ permissions: ['dashboard.director'] });
+    await h.auth.submit(h.event);
+    expect(h.request).toHaveBeenNthCalledWith(1, '/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
+    expect(h.location.assign).toHaveBeenCalledWith('/company/');
+    expect(h.me).not.toHaveBeenCalled();
+  });
+  it('routes clinic members to the clinical workspace without trusting browser roles', async () => {
+    const h = harness('login');
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+    h.request.mockResolvedValueOnce({
+      items: [{ tenantId: 'synthetic-tenant', permissionCodes: ['tenant.appointments.read'] }],
+    });
+    await h.auth.submit(h.event);
+    expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
+    expect(h.location.assign).toHaveBeenCalledWith('/appointments/');
+    expect(h.me).not.toHaveBeenCalled();
   });
   it('turns an existing-account registration conflict into sign-in and redirects admins', async () => {
     const h = harness('register');

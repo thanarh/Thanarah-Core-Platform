@@ -26,7 +26,25 @@
     departmentsRead: 'tenant.departments.read',
     specialtiesRead: 'tenant.specialties.read',
     policyManage: 'tenant.appointments.policy.manage',
+    subscriptionsRead: 'tenant.subscriptions.read',
   };
+  const OVERVIEW_PERMISSIONS = [
+    'tenant.appointments.read',
+    'tenant.patients.read',
+    'tenant.encounters.read',
+    'tenant.facilities.read',
+    'tenant.branches.read',
+    'tenant.doctors.read',
+    'tenant.services.read',
+    'tenant.departments.read',
+    'tenant.specialties.read',
+    'tenant.members.read',
+    'tenant.staff.read',
+    'tenant.finance.read',
+    'tenant.communications.read',
+    'tenant.ai.read',
+    'tenant.subscriptions.read',
+  ];
   const PAGE_SIZE = 20;
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
   const formatNumber = (value) =>
@@ -39,7 +57,7 @@
     screen: 'boot',
     workspaces: [],
     workspace: null,
-    view: 'appointments',
+    view: 'overview',
     appointments: [],
     total: 0,
     offset: 0,
@@ -59,6 +77,8 @@
     facilities: [],
     branches: [],
     services: [],
+    subscriptionPortal: null,
+    subscriptionError: null,
     resourceErrors: {},
     listError: null,
     listLoading: false,
@@ -255,6 +275,8 @@
     state.facilities = [];
     state.branches = [];
     state.services = [];
+    state.subscriptionPortal = null;
+    state.subscriptionError = null;
     if (serviceAvailabilityRequests) serviceAvailabilityRequests.invalidate();
     state.createServiceAvailableIds = [];
     state.createServiceScope = null;
@@ -335,11 +357,7 @@
     const epoch = state.workspaceEpoch;
     state.workspace = workspace;
     window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
-    state.view = permission(PERMISSIONS.appointmentsRead)
-      ? 'appointments'
-      : permission(PERMISSIONS.policyManage)
-        ? 'policy'
-        : 'no-access';
+    state.view = OVERVIEW_PERMISSIONS.some(permission) ? 'overview' : 'no-access';
     if (state.view === 'no-access') {
       state.screen = 'workspace';
       render();
@@ -350,7 +368,7 @@
     await loadReferences();
     if (epoch !== state.workspaceEpoch || !hasWorkspace()) return;
     if (state.view === 'appointments') await loadAppointments();
-    else await loadPolicyFacilities();
+    else if (state.view === 'policy') await loadPolicyFacilities();
   }
 
   async function loadReferences() {
@@ -383,6 +401,17 @@
       limit: 100,
       offset: 0,
     });
+    if (permission(PERMISSIONS.subscriptionsRead)) {
+      jobs.push(
+        api.getTenantSubscriptionPortal(tenantId)
+          .then((result) => {
+            if (epoch === state.workspaceEpoch) state.subscriptionPortal = result;
+          })
+          .catch((error) => {
+            if (epoch === state.workspaceEpoch) state.subscriptionError = error;
+          }),
+      );
+    }
     await Promise.all(jobs);
     if (epoch !== state.workspaceEpoch) return;
     if (Object.values(state.resourceErrors).some((error) => error && error.status === 401)) {

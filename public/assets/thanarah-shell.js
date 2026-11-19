@@ -28,6 +28,12 @@
   var customerPage = path === '/customer';
   var language = 'ar';
   var authenticatedAudience = '';
+  var publicRoutes = [
+    '/', '/welcome', '/site', '/about', '/services', '/packages', '/why-thanarah', '/contact'
+  ];
+  var isPublicPage = publicRoutes.indexOf(path) !== -1;
+  var authStatus = isPublicPage ? 'checking' : 'guest';
+  var companyApiLoad = null;
   var staffRoutes = [
     '/platform', '/platform-saas', '/platform-setup', '/clinic-setup',
     '/doctor-setup', '/team-setup', '/catalog-setup', '/customer-admin',
@@ -106,6 +112,54 @@
     ];
   }
 
+  function workspaceDestination(audience) {
+    return ({
+      platform: '/platform-setup/',
+      staff: '/company/',
+      tenant: '/appointments/',
+      customer: '/customer/'
+    })[audience] || '/customer/';
+  }
+
+  function workspaceLabel(audience, ar) {
+    var labels = {
+      platform: ar ? 'إدارة المنصة' : 'Platform administration',
+      staff: ar ? 'لوحة الشركة' : 'Company dashboard',
+      tenant: ar ? 'لوحة العيادة' : 'Clinic workspace',
+      customer: ar ? 'مساحة العميل' : 'Customer workspace'
+    };
+    return labels[audience] || labels.customer;
+  }
+
+  function authControlsMarkup(ar) {
+    if (authStatus === 'checking') {
+      return '<span class="thanarah-shell-auth-status" role="status" aria-live="polite">' +
+        (ar ? 'جارٍ التحقق من الجلسة…' : 'Checking your session…') + '</span>';
+    }
+    if (authStatus === 'unavailable') {
+      return '<span class="thanarah-shell-auth-status" role="status">' +
+        (ar ? 'تعذر التحقق من الجلسة' : 'Could not verify your session') + '</span>' +
+        '<button class="thanarah-shell-action" type="button" data-session-retry>' +
+        (ar ? 'إعادة المحاولة' : 'Try again') + '</button>';
+    }
+    if (authenticatedAudience) {
+      return '<a class="thanarah-shell-action thanarah-shell-action-primary" data-authenticated-workspace href="' +
+        workspaceDestination(authenticatedAudience) + '">' +
+        workspaceLabel(authenticatedAudience, ar) + '</a>' +
+        '<button class="thanarah-shell-action" type="button" data-session-logout>' +
+        (ar ? 'خروج' : 'Sign out') + '</button>';
+    }
+    if (isStaffRoute) {
+      return '<button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="login" data-auth-audience="staff">' +
+        (ar ? 'دخول' : 'Sign in') + '</button>';
+    }
+    return '<button class="thanarah-shell-action" type="button" aria-label="' +
+      (ar ? 'تسجيل الدخول' : 'Sign in') + '" data-thanarah-auth="login" data-auth-audience="customer">' +
+      (ar ? 'دخول' : 'Sign in') + '</button>' +
+      '<button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="register" data-auth-audience="customer">' +
+      (ar ? 'إنشاء حساب' : 'Create account') + '</button>';
+  }
+
   function activeNav(item) {
     var key = item[2];
     if (key === 'workspace') return path === '/platform';
@@ -147,13 +201,7 @@
       return '<a href="' + item[0] + '"' + (activeNav(item) ? ' aria-current="page"' : '') +
         '>' + item[1] + '</a>';
     }).join('');
-    var authControls = mainAudience === 'staff'
-      ? '<button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="login" data-auth-audience="staff">' +
-        (ar ? 'دخول' : 'Sign in') + '</button>'
-      : '<button class="thanarah-shell-action" type="button" aria-label="' + (ar ? 'تسجيل الدخول' : 'Sign in') + '" data-thanarah-auth="login" data-auth-audience="customer">' +
-        (ar ? 'دخول' : 'Sign in') + '</button>' +
-        '<button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="register" data-auth-audience="customer">' +
-        (ar ? 'إنشاء حساب' : 'Create account') + '</button>';
+    var authControls = authControlsMarkup(ar);
     return '<header class="thanarah-shell thanarah-shell-header" data-thanarah-shell data-shell-audience="' +
       mainAudience + '">' +
       '<a class="thanarah-shell-skip" href="#main">' + (ar ? 'تجاوز إلى المحتوى' : 'Skip to content') + '</a>' +
@@ -329,28 +377,9 @@
     }
     if (menu) menu.setAttribute('aria-label', ar ? 'فتح القائمة' : 'Open menu');
     if (actions) {
-      if (authenticatedAudience === 'staff' && isStaffRoute) {
-        actions.innerHTML = '';
-        actions.hidden = true;
-      } else if (authenticatedAudience) {
-        actions.hidden = false;
-        var destination = authenticatedAudience === 'staff'
-          ? (staffRoutes.indexOf(path) !== -1 ? path + '/' : '/platform/')
-          : '/customer/';
-        actions.innerHTML = '<a class="thanarah-shell-action thanarah-shell-action-primary" data-authenticated-workspace href="' +
-          destination + '">' + (authenticatedAudience === 'staff'
-            ? (ar ? 'مساحة الفريق' : 'Team workspace')
-            : (ar ? 'مساحة العملاء' : 'Customer workspace')) + '</a>';
-      } else if (isStaffRoute) {
-        actions.hidden = false;
-        actions.innerHTML = '<button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="login" data-auth-audience="staff">' +
-          (ar ? 'دخول' : 'Sign in') + '</button>';
-      } else {
-        actions.hidden = false;
-        actions.innerHTML = '<button class="thanarah-shell-action" type="button" aria-label="' + (ar ? 'تسجيل الدخول' : 'Sign in') + '" data-thanarah-auth="login" data-auth-audience="customer">' +
-          (ar ? 'دخول' : 'Sign in') + '</button><button class="thanarah-shell-action thanarah-shell-action-primary" type="button" data-thanarah-auth="register" data-auth-audience="customer">' +
-          (ar ? 'إنشاء حساب' : 'Create account') + '</button>';
-      }
+      var hideForWorkspace = authenticatedAudience && isStaffRoute;
+      actions.innerHTML = hideForWorkspace ? '' : authControlsMarkup(ar);
+      actions.hidden = Boolean(hideForWorkspace);
     }
     var oldFooter = document.querySelector('.thanarah-shell-footer');
     if (oldFooter) {
@@ -365,14 +394,18 @@
     if (!event || !event.detail) return;
     if (event.detail.authenticated === false) {
       authenticatedAudience = '';
+      authStatus = 'guest';
       var shellHeader = document.querySelector('.thanarah-shell-header');
       if (shellHeader) shellHeader.removeAttribute('data-shell-actions-hidden');
       if (root.ThanarahWorkspaceNavigation) root.ThanarahWorkspaceNavigation.clear();
       setLocaleUI(language === 'ar');
       return;
     }
-    var audience = event.detail.audience === 'staff' ? 'staff' : 'customer';
+    var audience = ['platform', 'staff', 'tenant', 'customer'].indexOf(event.detail.audience) !== -1
+      ? event.detail.audience
+      : 'customer';
     authenticatedAudience = audience;
+    authStatus = 'authenticated';
     var ar = language === 'ar';
     var actions = document.querySelector('.thanarah-shell-auth-actions');
     if (!actions) return;
@@ -386,10 +419,95 @@
     var shellHeader = document.querySelector('.thanarah-shell-header');
     if (shellHeader) shellHeader.removeAttribute('data-shell-actions-hidden');
     actions.hidden = false;
-    var target = audience === 'staff' ? (staffRoutes.indexOf(path) !== -1 ? path + '/' : '/platform/') : '/customer/';
-    actions.innerHTML = '<a class="thanarah-shell-action thanarah-shell-action-primary" data-authenticated-workspace href="' + esc(target) + '">' +
-      (audience === 'staff' ? (ar ? 'مساحة الفريق' : 'Team workspace') :
-        (ar ? 'مساحة العملاء' : 'Customer workspace')) + '</a>';
+    actions.innerHTML = authControlsMarkup(ar);
+  }
+
+  function loadCompanyApi() {
+    if (root.CompanyApi) return Promise.resolve(root.CompanyApi);
+    if (companyApiLoad) return companyApiLoad;
+    companyApiLoad = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = '/company/api.js';
+      script.onload = function () {
+        if (root.CompanyApi) resolve(root.CompanyApi);
+        else reject(new Error('Sign-in service did not initialize.'));
+      };
+      script.onerror = function () {
+        script.remove();
+        companyApiLoad = null;
+        reject(new Error('Could not load the sign-in service.'));
+      };
+      document.head.appendChild(script);
+    });
+    return companyApiLoad;
+  }
+
+  async function resolveSessionAudience(api) {
+    var probes = [
+      ['/platform/tenants?limit=1&offset=0', 'platform'],
+      ['/internal/session', 'staff']
+    ];
+    for (var i = 0; i < probes.length; i += 1) {
+      try {
+        await api.request(probes[i][0]);
+        return probes[i][1];
+      } catch (error) {
+        if (![401, 403, 404].includes(error && error.status)) throw error;
+      }
+    }
+    try {
+      var workspaces = await api.request('/session/tenants');
+      if (Array.isArray(workspaces && workspaces.items) && workspaces.items.length) return 'tenant';
+    } catch (error) {
+      if (![401, 403, 404].includes(error && error.status)) throw error;
+    }
+    try {
+      await api.request('/customer/me');
+      return 'customer';
+    } catch (error) {
+      if (![401, 403, 404].includes(error && error.status)) throw error;
+    }
+    return '';
+  }
+
+  async function restorePublicSession() {
+    if (!isPublicPage) return;
+    authStatus = 'checking';
+    setLocaleUI(language === 'ar');
+    try {
+      var api = await loadCompanyApi();
+      if (!(await api.restoreSession())) {
+        authStatus = 'guest';
+        setLocaleUI(language === 'ar');
+        return;
+      }
+      var audience = await resolveSessionAudience(api);
+      if (audience) {
+        root.dispatchEvent(new CustomEvent('thanarah:auth-changed', {
+          detail: { audience: audience }
+        }));
+      } else {
+        authStatus = 'guest';
+        setLocaleUI(language === 'ar');
+      }
+    } catch (_) {
+      authStatus = 'unavailable';
+      setLocaleUI(language === 'ar');
+    }
+  }
+
+  async function logoutFromPublicHeader(button) {
+    button.disabled = true;
+    try {
+      var api = await loadCompanyApi();
+      await api.logout();
+      root.dispatchEvent(new CustomEvent('thanarah:auth-changed', {
+        detail: { authenticated: false }
+      }));
+    } catch (_) {
+      button.disabled = false;
+      button.textContent = language === 'ar' ? 'تعذر الخروج' : 'Sign-out failed';
+    }
   }
 
   function closeMenu() {
@@ -443,6 +561,17 @@
   document.addEventListener('click', function (event) {
     var target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    var logoutButton = target.closest('[data-session-logout]');
+    if (logoutButton) {
+      event.preventDefault();
+      void logoutFromPublicHeader(logoutButton);
+      return;
+    }
+    if (target.closest('[data-session-retry]')) {
+      event.preventDefault();
+      void restorePublicSession();
+      return;
+    }
     if (!target.closest('.thanarah-shell-language-wrap')) closeLanguageMenu(false);
     var menu = target.closest('.thanarah-shell-menu');
     if (menu) {
@@ -505,4 +634,5 @@
     language = event.detail && event.detail.locale === 'en' ? 'en' : 'ar';
     setLocaleUI(language === 'ar');
   });
+  void restorePublicSession();
 })(window, document);

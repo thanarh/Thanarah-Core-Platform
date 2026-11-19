@@ -113,14 +113,23 @@
     await ready;
     return root.CompanyApi;
   }
-  async function canOpenPlatformSetup(api) {
+  async function probeWorkspace(api, path) {
     try {
-      await api.request('/platform/tenants?limit=1&offset=0');
-      return true;
+      return await api.request(path);
     } catch (error) {
-      if (error?.status === 403) return false;
+      if ([401, 403, 404].includes(error?.status)) return null;
       throw error;
     }
+  }
+  async function resolveCustomerDestination(api) {
+    if (await probeWorkspace(api, '/platform/tenants?limit=1&offset=0')) {
+      return '/platform-setup/';
+    }
+    if (await probeWorkspace(api, '/internal/session')) return '/company/';
+    const workspaces = await probeWorkspace(api, '/session/tenants');
+    if (Array.isArray(workspaces?.items) && workspaces.items.length) return '/appointments/';
+    await root.JourneyApi.me();
+    return null;
   }
   function remember() {
     const form = dialog?.querySelector('#thanarah-auth-form');
@@ -410,11 +419,13 @@
         }
       }
       if (!await api.login(data.email.trim(), data.password)) throw new Error(text('تعذر بدء الجلسة.', 'Could not start the session.'));
-      if (audience === 'customer' && await canOpenPlatformSetup(api)) {
-        root.location.assign('/platform-setup/');
-        return;
+      if (audience === 'customer') {
+        const destination = await resolveCustomerDestination(api);
+        if (destination) {
+          root.location.assign(destination);
+          return;
+        }
       }
-      if (audience === 'customer') await root.JourneyApi.me();
       // The existing applications, not the dialog, load their authorized views.
       root.dispatchEvent(new CustomEvent('thanarah:authenticated', { detail: { audience } }));
       root.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience } }));
