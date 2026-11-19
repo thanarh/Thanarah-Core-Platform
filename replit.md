@@ -102,6 +102,11 @@ confirmation `ACTIVATE DEV TENANT STORAGE`, refuses to replace a different activ
 primary, and never drops or copies existing records. Production target changes
 remain an operator-controlled process and must not use this development command.
 
+For a compromised development SUPER_ADMIN password, use
+`npm run reset:platform-admin:dev`. This development-only command requires hidden
+password entry and exact confirmation, changes only the fixed development
+administrator, increments its token version, and revokes its active sessions.
+
 The provisioning method requests six indexes: the Patient-number unique index,
 two list indexes, and three Phase 33 duplicate-prevention unique indexes. The
 current readiness helper checks the Patient-number and duplicate indexes, but
