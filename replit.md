@@ -94,6 +94,14 @@ invokes `MongoTenantPatientStorage.ensureIndexesForTarget` before the registry
 change. This is not run at startup or during ordinary Patient requests; relevant
 write paths perform readiness checks.
 
+For an explicitly approved development clinic, operators can register and activate
+its persistent storage with
+`npm run tenant-storage:activate:dev -- <tenant-uuid> <clinic_database_dev>`.
+The command accepts only a separate dev/test database, requires the exact
+confirmation `ACTIVATE DEV TENANT STORAGE`, refuses to replace a different active
+primary, and never drops or copies existing records. Production target changes
+remain an operator-controlled process and must not use this development command.
+
 The provisioning method requests six indexes: the Patient-number unique index,
 two list indexes, and three Phase 33 duplicate-prevention unique indexes. The
 current readiness helper checks the Patient-number and duplicate indexes, but
