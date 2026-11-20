@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_TENANT_ROLES, TENANT_PERMISSION_DEFINITIONS } from '../src/tenant/tenant-authorization.constants';
+import {
+  DEFAULT_TENANT_ROLES,
+  TENANT_PERMISSION_DEFINITIONS,
+  type TenantPermissionCode,
+} from '../src/tenant/tenant-authorization.constants';
 import { PlatformDocumentConflictError } from '../src/platform-mongo/platform-mongo.errors';
 import {
   documentTimestamps,
@@ -8,7 +12,7 @@ import {
 } from '../src/platform-mongo/platform-mongo.models';
 import { migrateTenantRoleDefaults } from '../src/platform-mongo/tenant-role-defaults.migration';
 
-type MemoryDocument = Record<string, any>;
+type MemoryDocument = Record<string, unknown>;
 type MemoryCollection = {
   documents: MemoryDocument[];
   find: (filter: MemoryDocument) => { toArray: () => Promise<MemoryDocument[]> };
@@ -21,14 +25,20 @@ type MemoryCollection = {
     update: MemoryDocument,
   ) => Promise<MemoryDocument | null>;
 };
+type DefaultRole = { code: string; name: string; permissions: TenantPermissionCode[] };
 
 function matches(document: MemoryDocument, filter: MemoryDocument): boolean {
   return Object.entries(filter).every(([key, expected]) => {
     if (expected && typeof expected === 'object' && '$in' in expected) {
-      return expected.$in.includes(document[key]);
+      const candidates = expected.$in;
+      return Array.isArray(candidates) && candidates.includes(document[key]);
     }
     return document[key] === expected;
   });
+}
+
+function applySet(document: MemoryDocument, values: unknown): void {
+  if (values && typeof values === 'object') Object.assign(document, values);
 }
 
 function createMemoryDatabase(seed: Record<string, MemoryDocument[]> = {}) {
@@ -46,19 +56,22 @@ function createMemoryDatabase(seed: Record<string, MemoryDocument[]> = {}) {
         collection.documents.push(...inserted);
       },
       deleteMany: async (filter) => {
-        collection.documents = collection.documents.filter((document) => !matches(document, filter));
+        collection.documents = collection.documents.filter(
+          (document) => !matches(document, filter),
+        );
       },
       updateOne: async (filter, update) => {
         const document = collection.documents.find((candidate) => matches(candidate, filter));
         if (!document) return { matchedCount: 0 };
-        document.referenceVersion = (document.referenceVersion || 0) + 1;
-        Object.assign(document, update.$set || {});
+        const version = document.referenceVersion;
+        document.referenceVersion = typeof version === 'number' ? version + 1 : 1;
+        applySet(document, update.$set);
         return { matchedCount: 1 };
       },
       findOneAndUpdate: async (filter, update) => {
         const document = collection.documents.find((candidate) => matches(candidate, filter));
         if (!document) return null;
-        Object.assign(document, update.$set || {});
+        applySet(document, update.$set);
         return { ...document };
       },
     };
@@ -90,11 +103,25 @@ describe('tenant built-in role defaults migration', () => {
   it('updates built-in grants, creates specialized roles, and can be rerun safely', async () => {
     const tenantId = randomUUID();
     const permissions = permissionDocuments();
-    const permissionByCode = new Map(permissions.map((permission) => [permission.code, permission]));
-    const oldDefaults = [
-      { code: 'OWNER', name: 'Owner', permissions: TENANT_PERMISSION_DEFINITIONS.map(({ code }) => code) },
-      { code: 'ADMIN', name: 'Admin', permissions: ['tenant.facilities.read', 'tenant.finance.read'] },
-      { code: 'MEMBER', name: 'Member', permissions: ['tenant.patients.read', 'tenant.appointments.read'] },
+    const permissionByCode = new Map(
+      permissions.map((permission) => [permission.code, permission]),
+    );
+    const oldDefaults: DefaultRole[] = [
+      {
+        code: 'OWNER',
+        name: 'Owner',
+        permissions: TENANT_PERMISSION_DEFINITIONS.map(({ code }) => code),
+      },
+      {
+        code: 'ADMIN',
+        name: 'Admin',
+        permissions: ['tenant.facilities.read', 'tenant.finance.read'],
+      },
+      {
+        code: 'MEMBER',
+        name: 'Member',
+        permissions: ['tenant.patients.read', 'tenant.appointments.read'],
+      },
     ];
     const roles = oldDefaults.map((definition) => ({
       _id: randomUUID(),
@@ -109,7 +136,10 @@ describe('tenant built-in role defaults migration', () => {
     const roleByCode = new Map(roles.map((role) => [role.code, role]));
     const rolePermissions = oldDefaults.flatMap((definition) =>
       definition.permissions.map((code) => ({
-        _id: stableAssignmentId(roleByCode.get(definition.code)!._id, permissionByCode.get(code)!._id),
+        _id: stableAssignmentId(
+          roleByCode.get(definition.code)!._id,
+          permissionByCode.get(code)!._id,
+        ),
         tenantRoleId: roleByCode.get(definition.code)!._id,
         tenantPermissionId: permissionByCode.get(code)!._id,
         assignedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -130,8 +160,9 @@ describe('tenant built-in role defaults migration', () => {
         const grantLinks = db
           .collection('tenant_role_permissions')
           .documents.filter((link) => link.tenantRoleId === role._id);
-        const grants = grantLinks.map((link) =>
-          permissions.find((permission) => permission._id === link.tenantPermissionId)!.code,
+        const grants = grantLinks.map(
+          (link) =>
+            permissions.find((permission) => permission._id === link.tenantPermissionId)!.code,
         );
         return [role.code, { role, grants }];
       }),
@@ -180,9 +211,9 @@ describe('tenant built-in role defaults migration', () => {
       platform_audit_logs: [],
     });
 
-    await expect(migrateTenantRoleDefaults(db as never, {} as never, tenantId)).rejects.toBeInstanceOf(
-      PlatformDocumentConflictError,
-    );
+    await expect(
+      migrateTenantRoleDefaults(db as never, {} as never, tenantId),
+    ).rejects.toBeInstanceOf(PlatformDocumentConflictError);
     expect(db.collection('tenant_roles').documents).toEqual([customDoctor]);
     expect(db.collection('tenant_role_permissions').documents).toEqual([]);
   });
