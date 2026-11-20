@@ -61,10 +61,14 @@
     CLINIC_INVOICE_TRANSFER_STATE_CONFLICT:
       'تغيّرت حالة التحويل. حدّث البيانات قبل المتابعة.',
     SUBSCRIPTION_TRANSFER_UNAVAILABLE:
-      'التحويل البنكي للاشتراكات غير مفعّل أو غير مضبوط.',
+      'لا يوجد اشتراك نشط أو أن التحويل البنكي غير متاح لهذه العيادة.',
     SUBSCRIPTION_TRANSFER_STATE_CONFLICT:
-      'تغيّرت حالة التحويل أو يوجد طلب آخر قيد المراجعة.',
+      'يوجد إيصال قيد المراجعة أو معتمد بالفعل. حدّث بيانات الاشتراك.',
     SUBSCRIPTION_TRANSFER_NOT_FOUND: 'لم يعد طلب تحويل الاشتراك متاحًا.',
+    SUBSCRIPTION_PAYMENT_INPUT_INVALID:
+      'ملف الإيصال غير صالح. ارفع PDF أو JPG أو PNG بحجم لا يتجاوز 4 ميغابايت.',
+    PAYMENT_RECEIPT_INVALID:
+      'ملف الإيصال غير صالح. ارفع PDF أو JPG أو PNG بحجم لا يتجاوز 4 ميغابايت.',
     SUBSCRIPTION_PAYMENT_SETTINGS_CONFLICT:
       'تغيّرت إعدادات التحويل. أعد تحميلها قبل الحفظ.',
     CLINIC_FINANCE_AUDIT_CAPACITY:
@@ -543,12 +547,12 @@
     getTenantSubscriptionPortal(tenantId) {
       return request(tenantPath(tenantId, '/subscription-portal'));
     },
-    submitTenantSubscriptionTransfer(tenantId, file) {
+    submitTenantSubscriptionTransfer(tenantId, file, idempotencyKey = createIdempotencyKey()) {
       const form = new root.FormData();
       form.append('receipt', file);
       return request(tenantPath(tenantId, '/subscription-portal/transfers'), {
         method: 'POST',
-        headers: { 'Idempotency-Key': createIdempotencyKey() },
+        headers: { 'Idempotency-Key': idempotencyKey },
         body: form,
       });
     },

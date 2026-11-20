@@ -177,6 +177,22 @@ h1 { font-size: clamp(29px, 3.2vw, 42px); line-height: 1.18; letter-spacing: -.0
 .overview-state .scope-dot { margin: 0; }
 .overview-plan-name { margin-top: 13px; font-size: 23px; font-weight: 700; }
 .overview-plan-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; color: var(--ink-soft); font-size: 13px; }
+.overview-bank-details { display: grid; gap: 9px; margin: 18px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #fbfaf6; }
+.overview-bank-details div { display: flex; justify-content: space-between; gap: 12px; }
+.overview-bank-details dt { color: var(--ink-faint); font-size: 12px; }
+.overview-bank-details dd { margin: 0; color: var(--ink); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.overview-transfer-form { display: grid; gap: 9px; margin-top: 16px; }
+.overview-transfer-form label { color: var(--ink); font-size: 13px; font-weight: 700; }
+.overview-transfer-form input[type="file"] { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.overview-transfer-form small { color: var(--ink-soft); line-height: 1.7; }
+.overview-transfer-message { min-height: 0; margin: 0 !important; color: var(--red) !important; font-size: 13px; }
+.overview-transfer-success { margin-top: 12px !important; color: var(--green-deep) !important; font-size: 13px; font-weight: 700; }
+.overview-transfer-list { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.overview-transfer-list li { padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fbfaf6; }
+.overview-transfer-list strong, .overview-transfer-list small { display: block; }
+.overview-transfer-list strong { font-size: 13px; }
+.overview-transfer-list small { margin-top: 4px; color: var(--ink-soft); font-size: 11px; }
+.overview-transfer-list p { margin-top: 7px; color: var(--red); font-size: 12px; }
 .overview-muted { color: var(--ink-soft); font-size: 14px; line-height: 1.8; }
 .overview-alert { margin-top: 13px; padding: 10px 12px; border: 1px solid #e4bdb5; border-radius: 8px; color: var(--red); background: #fff7f4; font-size: 13px; line-height: 1.7; }
 .overview-modules { margin-top: 30px; }

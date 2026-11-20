@@ -175,6 +175,12 @@ interface ThanarahApi {
     invoiceId: string,
     expectedVersion: number,
   ): Promise<unknown>;
+  getTenantSubscriptionPortal(tenantId: string): Promise<unknown>;
+  submitTenantSubscriptionTransfer(
+    tenantId: string,
+    file: Blob,
+    idempotencyKey?: string,
+  ): Promise<unknown>;
 }
 
 runInThisContext(readFileSync('public/appointments/api.js', 'utf8'));
@@ -375,6 +381,26 @@ describe('Thanarah browser API client', () => {
       code: 'APPOINTMENT_SCHEDULE_CONFLICT',
       message: 'هذا الوقت لم يعد متاحًا. اختر وقتًا آخر.',
     });
+  });
+
+  it('submits clinic subscription receipts with a stable retry key and tenant-scoped path', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'transfer-id', status: 'PENDING_REVIEW' }, 201));
+
+    await api.login('owner@example.test', 'not-a-real-password');
+    await api.submitTenantSubscriptionTransfer(
+      'tenant-id',
+      new Blob(['%PDF-1.4 synthetic receipt'], { type: 'application/pdf' }),
+      'stable-receipt-key',
+    );
+
+    const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe('/api/v1/tenants/tenant-id/subscription-portal/transfers');
+    expect(options.method).toBe('POST');
+    expect(options.credentials).toBe('include');
+    expect(new Headers(options.headers).get('idempotency-key')).toBe('stable-receipt-key');
+    expect(options.body).toBeInstanceOf(FormData);
   });
 
   it('exposes tenant-scoped patient directory and lifecycle requests through the shared client', async () => {

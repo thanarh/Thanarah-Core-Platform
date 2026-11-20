@@ -27,6 +27,7 @@
     specialtiesRead: 'tenant.specialties.read',
     policyManage: 'tenant.appointments.policy.manage',
     subscriptionsRead: 'tenant.subscriptions.read',
+    subscriptionPaymentsSubmit: 'tenant.subscriptions.payments.submit',
   };
   const OVERVIEW_PERMISSIONS = [
     'tenant.appointments.read',
@@ -79,6 +80,9 @@
     services: [],
     subscriptionPortal: null,
     subscriptionError: null,
+    subscriptionTransferOperationId: '',
+    subscriptionTransferFile: null,
+    subscriptionTransferMessage: '',
     resourceErrors: {},
     listError: null,
     listLoading: false,
@@ -277,6 +281,9 @@
     state.services = [];
     state.subscriptionPortal = null;
     state.subscriptionError = null;
+    state.subscriptionTransferOperationId = '';
+    state.subscriptionTransferFile = null;
+    state.subscriptionTransferMessage = '';
     if (serviceAvailabilityRequests) serviceAvailabilityRequests.invalidate();
     state.createServiceAvailableIds = [];
     state.createServiceScope = null;
@@ -793,7 +800,10 @@
   function renderOverview() {
     const content = document.getElementById('page-content');
     if (!content) return;
-    const subscription = state.subscriptionPortal && state.subscriptionPortal.subscription;
+    const portal = state.subscriptionPortal || {};
+    const subscription = portal.subscription;
+    const transfers = Array.isArray(portal.transfers) ? portal.transfers : [];
+    const bankTransfer = portal.bankTransfer;
     const subscriptionStatus = subscription
       ? ({
           ACTIVE: 'نشطة',
@@ -814,6 +824,79 @@
         timeZone: browserZone || 'UTC',
       }).format(date);
     };
+    const formatTransferDate = (value) => {
+      if (!value) return 'تاريخ غير متاح';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return 'تاريخ غير متاح';
+      return new Intl.DateTimeFormat(dateLocale(), {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: browserZone || 'UTC',
+      }).format(date);
+    };
+    const startsAt = Date.parse(subscription?.startsAt || '');
+    const endsAt = subscription?.endsAt ? Date.parse(subscription.endsAt) : null;
+    const subscriptionPayable =
+      subscription?.status === 'ACTIVE' &&
+      Number.isFinite(startsAt) &&
+      startsAt <= Date.now() &&
+      (endsAt === null || (Number.isFinite(endsAt) && endsAt > Date.now()));
+    const bankDetailsAvailable =
+      bankTransfer?.enabled === true &&
+      Boolean(bankTransfer.bankName && bankTransfer.accountHolder && bankTransfer.iban);
+    const blockingTransfer = transfers.find((transfer) =>
+      ['PENDING_REVIEW', 'APPROVED'].includes(transfer.status),
+    );
+    const transferStatuses = {
+      PENDING_REVIEW: 'بانتظار مراجعة الإيصال',
+      APPROVED: 'تم اعتماد الإيصال',
+      REJECTED: 'مرفوض — راجع سبب الرفض',
+    };
+    const transferHistory = transfers.length
+      ? `<ul class="overview-transfer-list">${transfers
+          .map(
+            (transfer) => `<li>
+              <div><strong>${escapeHtml(transferStatuses[transfer.status] || 'حالة غير محددة')}</strong>
+                <small>${escapeHtml(formatTransferDate(transfer.submittedAt))} · ${escapeHtml(transfer.receiptFileName || 'إيصال تحويل')}</small>
+                ${transfer.reviewReason ? `<p>${escapeHtml(transfer.reviewReason)}</p>` : ''}
+              </div>
+            </li>`,
+          )
+          .join('')}</ul>`
+      : '';
+    const canSubmitTransfer =
+      permission(PERMISSIONS.subscriptionPaymentsSubmit) &&
+      subscriptionPayable &&
+      bankDetailsAvailable &&
+      !blockingTransfer;
+    const bankDetailsContent =
+      subscriptionPayable && bankDetailsAvailable
+        ? `<dl class="overview-bank-details">
+            <div><dt>البنك</dt><dd>${escapeHtml(bankTransfer.bankName)}</dd></div>
+            <div><dt>اسم المستفيد</dt><dd>${escapeHtml(bankTransfer.accountHolder)}</dd></div>
+            <div><dt>رقم الآيبان</dt><dd dir="ltr">${escapeHtml(bankTransfer.iban)}</dd></div>
+            <div><dt>العملة</dt><dd dir="ltr">${escapeHtml(bankTransfer.currencyCode || '—')}</dd></div>
+          </dl>`
+        : '';
+    const transferActionContent = canSubmitTransfer
+      ? `<form id="subscription-transfer-form" class="overview-transfer-form">
+          <label for="subscription-transfer-receipt">إيصال التحويل البنكي</label>
+          <input id="subscription-transfer-receipt" name="receipt" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" ${state.subscriptionTransferOperationId ? 'disabled' : ''} required>
+          <small>PDF أو JPG أو PNG، بحد أقصى 4 ميغابايت. رفع الإيصال لا يعني اعتماد السداد.</small>
+          ${state.subscriptionTransferOperationId && state.subscriptionTransferFile ? `<small>ملف إعادة المحاولة: ${escapeHtml(state.subscriptionTransferFile.name)}</small>` : ''}
+          <p class="overview-transfer-message" data-subscription-transfer-message role="alert">${escapeHtml(state.subscriptionTransferMessage || '')}</p>
+          <button class="btn btn-secondary" type="submit">${state.subscriptionTransferOperationId ? 'إعادة المحاولة بالملف نفسه' : 'إرسال الإيصال للمراجعة'}</button>
+        </form>`
+      : blockingTransfer
+        ? `<p class="overview-muted">${escapeHtml(transferStatuses[blockingTransfer.status] || 'يوجد تحويل مسجل بالفعل.')}. راجع سجل التحويلات أدناه.</p>`
+        : permission(PERMISSIONS.subscriptionPaymentsSubmit) &&
+            subscriptionPayable &&
+            !bankDetailsAvailable
+          ? '<p class="overview-muted">التحويل البنكي غير مفعّل أو لم تُستكمل بياناته. لم يتم تسجيل أي سداد.</p>'
+          : permission(PERMISSIONS.subscriptionPaymentsSubmit) && !subscriptionPayable
+            ? '<p class="overview-muted">لا يمكن إرسال إيصال قبل تفعيل اشتراك ساري.</p>'
+            : '';
     const subscriptionContent = !permission(PERMISSIONS.subscriptionsRead)
       ? '<p class="overview-muted">لا تتوفر لحسابك صلاحية عرض بيانات الباقة.</p>'
       : state.subscriptionError
@@ -821,8 +904,13 @@
         : subscription
           ? `<div class="overview-plan-name">${escapeHtml(subscription.planName || subscription.planKey || 'الباقة الحالية')}</div>
              <div class="overview-plan-status"><span class="status-pill">${escapeHtml(subscriptionStatus)}</span>
-             ${subscription.endsAt ? `<span>تنتهي في ${escapeHtml(formatSubscriptionDate(subscription.endsAt) || 'تاريخ غير متاح')}</span>` : '<span>لا يوجد تاريخ انتهاء مسجل</span>'}</div>`
-          : '<p class="overview-muted">لا توجد باقة مرتبطة بهذه العيادة حتى الآن.</p>';
+             ${subscription.endsAt ? `<span>تنتهي في ${escapeHtml(formatSubscriptionDate(subscription.endsAt) || 'تاريخ غير متاح')}</span>` : '<span>لا يوجد تاريخ انتهاء مسجل</span>'}</div>
+             ${bankDetailsContent}
+             ${state.subscriptionTransferMessage ? `<p class="overview-transfer-success" role="status">${escapeHtml(state.subscriptionTransferMessage)}</p>` : ''}
+             ${state.subscriptionTransferOperationId ? `<p class="overview-alert" role="alert">${escapeHtml(state.subscriptionTransferMessage || 'نتيجة الإرسال غير محسومة. أعد المحاولة بالملف نفسه أو حدّث الصفحة لمراجعة سجل التحويل.')}</p>` : ''}
+             ${transferHistory}
+             ${transferActionContent}`
+          : `<p class="overview-muted">لا توجد باقة مرتبطة بهذه العيادة حتى الآن.</p>${transferHistory}`;
     const modules = [];
     if (permission(PERMISSIONS.appointmentsRead))
       modules.push('<button class="overview-link" type="button" data-action="view-appointments"><span>المواعيد</span><span aria-hidden="true">←</span></button>');
@@ -1647,6 +1735,102 @@
     await loadWorkspaces();
   }
 
+  async function submitSubscriptionTransfer(form) {
+    const input = form.querySelector('input[name="receipt"]');
+    const button = form.querySelector('button[type="submit"]');
+    const messageNode = form.querySelector('[data-subscription-transfer-message]');
+    const tenantId = state.workspace?.tenantId;
+    const workspaceEpoch = state.workspaceEpoch;
+    const file = input?.files?.[0] || state.subscriptionTransferFile;
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
+    if (!tenantId || !permission(PERMISSIONS.subscriptionPaymentsSubmit)) {
+      if (messageNode) messageNode.textContent = 'لا تملك صلاحية إرسال إيصال اشتراك.';
+      return;
+    }
+    if (!file || file.size <= 0 || file.size > 4 * 1024 * 1024 || !allowedTypes.includes(file.type)) {
+      if (messageNode)
+        messageNode.textContent = 'اختر ملف PDF أو JPG أو PNG لا يتجاوز حجمه 4 ميغابايت.';
+      return;
+    }
+    if (!state.subscriptionTransferOperationId) {
+      state.subscriptionTransferOperationId = window.crypto.randomUUID();
+      state.subscriptionTransferFile = file;
+    }
+    state.subscriptionTransferMessage = '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'جارٍ إرسال الإيصال…';
+    }
+    if (messageNode) messageNode.textContent = '';
+    try {
+      const transfer = await api.submitTenantSubscriptionTransfer(
+        tenantId,
+        file,
+        state.subscriptionTransferOperationId,
+      );
+      if (
+        workspaceEpoch !== state.workspaceEpoch ||
+        state.workspace?.tenantId !== tenantId
+      ) return;
+      const currentTransfers = Array.isArray(state.subscriptionPortal?.transfers)
+        ? state.subscriptionPortal.transfers
+        : [];
+      state.subscriptionPortal = {
+        ...state.subscriptionPortal,
+        transfers: [transfer, ...currentTransfers.filter((item) => item.id !== transfer.id)],
+      };
+      state.subscriptionTransferOperationId = '';
+      state.subscriptionTransferFile = null;
+      state.subscriptionTransferMessage =
+        'تم إرسال الإيصال للمراجعة. لا يُسجَّل السداد قبل اعتماد التحويل.';
+      renderOverview();
+    } catch (error) {
+      if (
+        workspaceEpoch !== state.workspaceEpoch ||
+        state.workspace?.tenantId !== tenantId
+      ) return;
+      if (error.status === 401) {
+        expireSession();
+        return;
+      }
+      if (error.code === 'SUBSCRIPTION_TRANSFER_STATE_CONFLICT') {
+        state.subscriptionTransferOperationId = '';
+        state.subscriptionTransferFile = null;
+        try {
+          state.subscriptionPortal = await api.getTenantSubscriptionPortal(tenantId);
+        } catch (refreshError) {
+          if (workspaceEpoch === state.workspaceEpoch) state.subscriptionError = refreshError;
+        }
+        if (
+          workspaceEpoch !== state.workspaceEpoch ||
+          state.workspace?.tenantId !== tenantId
+        ) return;
+        state.subscriptionTransferMessage = '';
+        renderOverview();
+        return;
+      }
+      const retryUncertain = !error.status || error.status >= 500;
+      if (!retryUncertain) {
+        state.subscriptionTransferOperationId = '';
+        state.subscriptionTransferFile = null;
+      }
+      if (retryUncertain && input) input.disabled = true;
+      if (messageNode) {
+        messageNode.textContent = retryUncertain
+          ? `${apiMessage(error)} أعد المحاولة بالملف نفسه.`
+          : apiMessage(error);
+      }
+      if (button && retryUncertain) button.textContent = 'إعادة المحاولة بالملف نفسه';
+    } finally {
+      if (button?.isConnected) {
+        button.disabled = false;
+        if (!state.subscriptionTransferOperationId) {
+          button.textContent = 'إرسال الإيصال للمراجعة';
+        }
+      }
+    }
+  }
+
   const handleSubmit = async (event) => {
     const form = event.target;
     if (form.id === 'signin-form') {
@@ -1671,6 +1855,9 @@
           button.textContent = 'دخول إلى مساحة العمل';
         }
       }
+    } else if (form.id === 'subscription-transfer-form') {
+      event.preventDefault();
+      await submitSubscriptionTransfer(form);
     } else if (form.id === 'filter-form') {
       event.preventDefault();
       const data = new FormData(form);

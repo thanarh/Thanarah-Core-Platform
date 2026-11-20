@@ -11,6 +11,8 @@ function renderOverview(input: {
   permissionCodes: string[];
   workspaceName?: string;
   subscription?: Record<string, unknown> | null;
+  bankTransfer?: Record<string, unknown> | null;
+  transfers?: Record<string, unknown>[];
   subscriptionError?: { message?: string } | null;
 }) {
   const content = { innerHTML: '' };
@@ -19,8 +21,19 @@ function renderOverview(input: {
   };
   const state = {
     workspace: { displayName: input.workspaceName || 'Synthetic clinic', slug: 'synthetic-clinic' },
-    subscriptionPortal: input.subscription === undefined ? null : { subscription: input.subscription },
+    subscriptionPortal:
+      input.subscription === undefined &&
+      input.bankTransfer === undefined &&
+      input.transfers === undefined
+        ? null
+        : {
+            subscription: input.subscription ?? null,
+            bankTransfer: input.bankTransfer ?? null,
+            transfers: input.transfers ?? [],
+          },
     subscriptionError: input.subscriptionError || null,
+    subscriptionTransferMessage: '',
+    subscriptionTransferOperationId: '',
   };
   const permissions = new Set(input.permissionCodes);
   const run = runInNewContext(
@@ -44,6 +57,7 @@ function renderOverview(input: {
     (code) => permissions.has(code),
     {
       subscriptionsRead: 'tenant.subscriptions.read',
+      subscriptionPaymentsSubmit: 'tenant.subscriptions.payments.submit',
       appointmentsRead: 'tenant.appointments.read',
       doctorsRead: 'tenant.doctors.read',
       servicesRead: 'tenant.services.read',
@@ -106,5 +120,76 @@ describe('clinic owner overview', () => {
     });
     expect(html).toContain('تعذر تحميل الباقة');
     expect(html).toContain('Service unavailable');
+  });
+
+  it('shows bank details and receipt upload only for an active subscription and permitted owner', () => {
+    const html = renderOverview({
+      permissionCodes: ['tenant.subscriptions.read', 'tenant.subscriptions.payments.submit'],
+      subscription: {
+        planName: 'Synthetic Pro',
+        status: 'ACTIVE',
+        startsAt: '2026-01-01T00:00:00.000Z',
+        endsAt: '2027-01-01T00:00:00.000Z',
+      },
+      bankTransfer: {
+        enabled: true,
+        bankName: 'Synthetic Bank',
+        accountHolder: 'Synthetic Clinic',
+        iban: 'SA0000000000000000000000',
+        currencyCode: 'SAR',
+      },
+    });
+    expect(html).toContain('Synthetic Pro');
+    expect(html).toContain('Synthetic Bank');
+    expect(html).toContain('SA0000000000000000000000');
+    expect(html).toContain('id="subscription-transfer-form"');
+    expect(html).toContain('application/pdf,image/jpeg,image/png');
+    expect(html).toContain('رفع الإيصال لا يعني اعتماد السداد.');
+  });
+
+  it('does not expose the upload action to read-only roles or duplicate a pending transfer', () => {
+    const readOnlyHtml = renderOverview({
+      permissionCodes: ['tenant.subscriptions.read'],
+      subscription: {
+        planName: 'Synthetic Pro',
+        status: 'ACTIVE',
+        startsAt: '2026-01-01T00:00:00.000Z',
+      },
+      bankTransfer: {
+        enabled: true,
+        bankName: 'Synthetic Bank',
+        accountHolder: 'Synthetic Clinic',
+        iban: 'SA0000000000000000000000',
+        currencyCode: 'SAR',
+      },
+    });
+    expect(readOnlyHtml).not.toContain('id="subscription-transfer-form"');
+
+    const pendingHtml = renderOverview({
+      permissionCodes: ['tenant.subscriptions.read', 'tenant.subscriptions.payments.submit'],
+      subscription: {
+        planName: 'Synthetic Pro',
+        status: 'ACTIVE',
+        startsAt: '2026-01-01T00:00:00.000Z',
+      },
+      bankTransfer: {
+        enabled: true,
+        bankName: 'Synthetic Bank',
+        accountHolder: 'Synthetic Clinic',
+        iban: 'SA0000000000000000000000',
+        currencyCode: 'SAR',
+      },
+      transfers: [
+        {
+          id: 'transfer-id',
+          status: 'PENDING_REVIEW',
+          submittedAt: '2026-11-20T00:00:00.000Z',
+          receiptFileName: 'receipt.pdf',
+        },
+      ],
+    });
+    expect(pendingHtml).toContain('بانتظار مراجعة الإيصال');
+    expect(pendingHtml).toContain('receipt.pdf');
+    expect(pendingHtml).not.toContain('id="subscription-transfer-form"');
   });
 });
