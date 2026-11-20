@@ -33,7 +33,7 @@ describe('Saudi riyal symbol formatting', () => {
 
   it.each([
     ['public/site/index.html', '/site/app.js'],
-    ['public/welcome/index.html', '/site/app.js'],
+    ['public/welcome/index.html', '/welcome/app.js'],
     ['public/customer/index.html', '/customer/app.js'],
     ['public/customer-admin/index.html', '/customer-admin/app.js'],
     ['public/company/index.html', '/company/app.js'],

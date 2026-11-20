@@ -215,7 +215,7 @@ describe('Public website route and reusable component regressions', () => {
     expect(html).toContain('Approved scope');
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>');
-    expect(html).toContain('Demo price — not final');
+    expect(html).toContain('Demo price (not final)');
     expect(html).toContain('src="/assets/saudi-riyal-symbol.png"');
     expect(html).not.toContain('50 SAR');
     expect(html).toContain('/customer/?package=Lite');
@@ -360,7 +360,7 @@ describe('Public website route and reusable component regressions', () => {
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<img onerror=alert(1)>');
     expect(html).not.toContain('UNPUBLISHED_SCOPE');
-    expect(html).toContain('Demo price — not final');
+    expect(html).toContain('Demo price (not final)');
     expect(html).toContain('src="/assets/saudi-riyal-symbol.png"');
     expect(html).not.toContain('50 SAR');
     expect(html).not.toContain('999900');

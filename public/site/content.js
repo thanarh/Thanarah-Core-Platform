@@ -371,7 +371,7 @@
       askQuote: 'Ask about this package',
       startPackage: 'Start this package',
       quoteBased: 'Pricing and scope are discussed after assessment.',
-      demoPriceLabel: 'Demo price — not final',
+      demoPriceLabel: 'Demo price (not final)',
       publishedPriceLabel: 'Published price',
       noFeatures: 'No package features are currently published.',
       faqEyebrow: 'Frequently asked',
