@@ -386,25 +386,27 @@ describe('Thanarah browser API client', () => {
   it('submits clinic subscription receipts with a stable retry key and tenant-scoped path', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'transfer-id', status: 'PENDING_REVIEW' }, 201));
+      .mockResolvedValueOnce(jsonResponse({ id: 'transfer-id', status: 'PENDING_REVIEW' }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: 'transfer-id', status: 'PENDING_REVIEW' }));
 
     await api.login('owner@example.test', 'not-a-real-password');
-    await api.submitTenantSubscriptionTransfer(
-      'tenant-id',
-      new Blob(['%PDF-1.4 synthetic receipt'], { type: 'application/pdf' }),
-      'stable-receipt-key',
-    );
+    const receipt = new Blob(['%PDF-1.4 synthetic receipt'], { type: 'application/pdf' });
+    await api.submitTenantSubscriptionTransfer('tenant-id', receipt, 'stable-receipt-key');
+    await api.submitTenantSubscriptionTransfer('tenant-id', receipt, 'stable-receipt-key');
 
-    const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(url).toBe('/api/v1/tenants/tenant-id/subscription-portal/transfers');
-    expect(options.method).toBe('POST');
-    expect(options.credentials).toBe('include');
-    expect(new Headers(options.headers).get('idempotency-key')).toBe('stable-receipt-key');
-    expect(options.body).toBeInstanceOf(FormData);
-    const body = options.body as FormData;
-    expect(body.has('receipt')).toBe(true);
-    expect(body.has('amountMinor')).toBe(false);
-    expect(body.has('currencyCode')).toBe(false);
+    const first = fetchMock.mock.calls[1] as [string, RequestInit];
+    const retry = fetchMock.mock.calls[2] as [string, RequestInit];
+    for (const [url, options] of [first, retry]) {
+      expect(url).toBe('/api/v1/tenants/tenant-id/subscription-portal/transfers');
+      expect(options.method).toBe('POST');
+      expect(options.credentials).toBe('include');
+      expect(new Headers(options.headers).get('idempotency-key')).toBe('stable-receipt-key');
+      expect(options.body).toBeInstanceOf(FormData);
+      const body = options.body as FormData;
+      expect(body.has('receipt')).toBe(true);
+      expect(body.has('amountMinor')).toBe(false);
+      expect(body.has('currencyCode')).toBe(false);
+    }
   });
 
   it('exposes tenant-scoped patient directory and lifecycle requests through the shared client', async () => {
