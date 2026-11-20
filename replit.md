@@ -225,19 +225,20 @@ implementation phase explicitly authorizes that work.
 
 **Workflow:** `Start application` — runs `npx nest build && node dist/main`
 
-The app uses Node.js 22 and serves on **port 5000** in development mode. The
-Replit development environment explicitly selects the process-local tenant
-storage adapter. Its data is temporary and disappears when the process restarts.
+The app uses Node.js 22 and serves on **port 5000** in development mode. This
+workspace currently selects `TENANT_STORAGE_PROVIDER=mongodb` and
+`TENANT_STORAGE_LAYOUT=shared`, using the configured development
+`PLATFORM_MONGO_DATABASE`. `PLATFORM_MONGO_URI` is a Replit Secret and must never
+be printed or committed. The current development database is not production.
 
-No central MongoDB URI is configured in this workspace. The API server and
-Swagger docs can start without it, and `/health` reports process liveness;
-`/ready` returns 503 and database-backed platform features remain unavailable
-until an approved non-production MongoDB deployment is configured. To enable
-those features, set `PLATFORM_MONGO_URI` as a Replit Secret and set the matching
-non-secret `PLATFORM_MONGO_DATABASE` value in development settings. Never use
-production database credentials in this workspace. Tenant persistence also
-requires an explicitly provisioned and activated target; the memory adapter is
-for development only.
+In shared layout, clinic records use the configured platform Mongo database and
+are partitioned by the trusted tenant ID. Tenant-owned routes still require an
+active storage target in the central registry; a healthy `/ready` response proves
+Mongo connectivity, not that every clinic target is configured or that a
+particular clinic record survived a process restart. For a persistence check,
+use a uniquely synthetic tenant-scoped record, read it through the Mongo tenant
+adapter after restarting `Start application`, then remove only that exact test
+record. Never use production credentials, data, or targets from this workspace.
 
 ### Authentication configuration
 
