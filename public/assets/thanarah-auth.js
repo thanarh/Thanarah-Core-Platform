@@ -129,7 +129,7 @@
     const workspaces = await probeWorkspace(api, '/session/tenants');
     if (Array.isArray(workspaces?.items) && workspaces.items.length) return '/appointments/';
     await root.JourneyApi.me();
-    return null;
+    return '/customer/';
   }
   function remember() {
     const form = dialog?.querySelector('#thanarah-auth-form');

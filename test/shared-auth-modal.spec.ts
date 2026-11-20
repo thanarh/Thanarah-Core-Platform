@@ -139,7 +139,7 @@ describe('Shared sign-in and customer registration dialog', () => {
       );
     },
   );
-  it('uses real registration, login and customer permission checks before success', async () => {
+  it('redirects a verified customer to the customer workspace after registration', async () => {
     const h = harness();
     await h.auth.submit(h.event);
     expect(h.register).toHaveBeenCalledWith({ ...h.data, operationId: 'synthetic-operation' });
@@ -148,10 +148,9 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.request).toHaveBeenNthCalledWith(1, '/platform/tenants?limit=1&offset=0');
     expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
     expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
-    expect(h.dialog.close).toHaveBeenCalledOnce();
-    expect(h.root.dispatchEvent).toHaveBeenCalledTimes(2);
-    expect(h.event.stopImmediatePropagation).toHaveBeenCalledOnce();
-    expect(h.root.scrollTo).toHaveBeenCalledWith({ top: 213, left: 0, behavior: 'instant' });
+    expect(h.location.assign).toHaveBeenCalledWith('/customer/');
+    expect(h.dialog.close).not.toHaveBeenCalled();
+    expect(h.root.dispatchEvent).not.toHaveBeenCalled();
   });
   it('rejects weak registration passwords without calling any endpoint', async () => {
     const h = harness();
@@ -222,6 +221,19 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
     expect(h.location.assign).toHaveBeenCalledWith('/appointments/');
     expect(h.me).not.toHaveBeenCalled();
+  });
+  it('routes returning customer accounts to their dashboard instead of leaving them on the public page', async () => {
+    const h = harness('login');
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+    h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
+
+    await h.auth.submit(h.event);
+
+    expect(h.me).toHaveBeenCalledOnce();
+    expect(h.location.assign).toHaveBeenCalledWith('/customer/');
+    expect(h.root.dispatchEvent).not.toHaveBeenCalled();
+    expect(h.dialog.close).not.toHaveBeenCalled();
   });
   it('does not describe a sign-in routing conflict as a failed account creation', async () => {
     const h = harness('login');
