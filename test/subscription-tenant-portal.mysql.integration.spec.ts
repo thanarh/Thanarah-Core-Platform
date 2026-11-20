@@ -23,8 +23,8 @@ import { TenantContextGuard } from '../src/tenant/tenant-context.guard';
 import { TenantSubscriptionPortalController } from '../src/tenant/tenant-subscription-portal.controller';
 import { SubscriptionPaymentService } from '../src/subscriptions/subscription-payment.service';
 
-const enabled =
-  process.env.RUN_MYSQL_PAYMENT_TESTS === '1' && typeof process.env.MYSQL_DATABASE_URL === 'string';
+const mysqlDatabaseUrl = process.env.MYSQL_DATABASE_URL?.trim() ?? '';
+const enabled = process.env.RUN_MYSQL_PAYMENT_TESTS === '1' && mysqlDatabaseUrl.length > 0;
 const chromiumPath = process.env.CHROMIUM_PATH || '/repl/tools/bin/chromium';
 const browserEnabled = enabled && existsSync(chromiumPath);
 const tenantA = randomUUID();
@@ -82,8 +82,10 @@ class TestTenantContextGuard implements CanActivate {
 }
 
 describe.skipIf(!enabled)('Tenant subscription portal on disposable MySQL', () => {
+  if (!enabled) return;
+
   const prisma = new PrismaClient({
-    datasources: { db: { url: process.env.MYSQL_DATABASE_URL } },
+    datasources: { db: { url: mysqlDatabaseUrl } },
   });
   const payments = new SubscriptionPaymentService(prisma as never);
   let app: NestFastifyApplication;

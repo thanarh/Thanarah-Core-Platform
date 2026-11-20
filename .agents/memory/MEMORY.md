@@ -12,6 +12,7 @@
 - [Replit preview cookie partitioning](auth-preview-cookie-partitioning.md) — scope `SameSite=None; Secure; Partitioned` refresh cookies to embedded development previews only.
 - [Failure-injection isolation](failure-injection-isolation.md) — bound injected-failure requests and always clear server failpoints so timed-out tests cannot contaminate later cases.
 - [Disposable integration fixtures](disposable-integration-fixtures.md) — integration tests selected with `-t` must provision their own fixture data, not rely on state seeded by earlier tests.
+- [Optional Vitest suites](vitest-skipped-suite-initialization.md) — skipped suite callbacks still run to register tests; guard external client construction inside the callback.
 - [Encounter uncertain-mutation UI](encounter-uncertain-mutation-ui.md) — every clinical mutation error path must preserve the operation reference as well as the draft so status recovery remains available.
 - [Tenant storage readiness](tenant-storage-readiness.md) — probe the shared storage adapter, not every tenant target, and keep provider health behind a neutral contract.
 - [Docker exec restrictions](docker-exec-restrictions.md) — when Testcontainers exec cannot start processes, run disposable tools as helper containers and transfer data through container copy APIs.
