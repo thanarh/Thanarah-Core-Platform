@@ -140,7 +140,9 @@ async function main(args = process.argv.slice(2)) {
     const primary = await activation.setPrimaryTarget(parsed.tenantId, target.id);
     if (!primary) throw new Error('Could not select the clinic storage target.');
     console.log(
-      `Tenant storage is active for database "${parsed.databaseName}". No existing records were copied or deleted.`,
+      process.env.TENANT_STORAGE_LAYOUT === 'shared'
+        ? 'Tenant storage is active in the shared platform development database. No existing records were copied or deleted.'
+        : `Tenant storage is active for database "${parsed.databaseName}". No existing records were copied or deleted.`,
     );
   } catch {
     console.error(

@@ -18,6 +18,7 @@ async function main() {
   let app;
   const dbName = process.env.PLATFORM_MONGO_DATABASE;
   let clinicalName;
+  let secondClinicalName;
   try {
     await client.connect();
     const db = client.db(dbName);
@@ -41,6 +42,13 @@ async function main() {
       passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
       tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
     }));
+    const secondOwnerId = randomUUID();
+    const secondOwnerEmail = `${secondOwnerId}@example.test`;
+    await db.collection('platform_users').insertOne(platformUserSchema.parse({
+      _id: secondOwnerId, ...documentTimestamps(now), schemaVersion: 1, email: secondOwnerEmail, fullName: 'Second synthetic clinic owner',
+      passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
+      tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
+    }));
     const role = await db.collection('platform_roles').findOne({ code: 'SUPER_ADMIN' });
     assert.ok(role);
     await db.collection('platform_user_roles').insertOne({ _id: stableAssignmentId(userId, role._id), userId, roleId: role._id });
@@ -59,6 +67,7 @@ async function main() {
     }
     let token;
     let tenantToken;
+    let secondTenantToken;
     let refreshCookie;
     function auth(extra = {}) { return { authorization: `Bearer ${token}`, ...extra }; }
     const login = await request('POST', '/api/v1/auth/login', { email, password }, 200);
@@ -83,6 +92,55 @@ async function main() {
     await app.get(MongoTenantStorageActivationService).setPrimaryTarget(tenant.id, target.id);
     // Clinical routes use real authentication and the server-validated tenant header.
     const tenantAuth = () => ({ authorization: `Bearer ${tenantToken}`, 'x-tenant-id': tenant.id });
+    const secondTenant = (await request('POST', '/api/v1/platform/tenants', {
+      slug: `synthetic-${randomUUID()}`, legalName: 'Second synthetic clinic',
+    }, 201, auth())).json();
+    const secondMembership = (await request(
+      'POST',
+      `/api/v1/platform/tenants/${secondTenant.id}/memberships`,
+      { platformUserId: secondOwnerId },
+      201,
+      auth(),
+    )).json();
+    await request(
+      'POST',
+      `/api/v1/platform/tenants/${secondTenant.id}/memberships/${secondMembership.id}/activate`,
+      {},
+      200,
+      auth(),
+    );
+    await request(
+      'POST',
+      `/api/v1/platform/tenants/${secondTenant.id}/roles/bootstrap`,
+      { platformUserId: secondOwnerId },
+      200,
+      auth(),
+    );
+    const secondLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email: secondOwnerEmail, password },
+      200,
+    );
+    secondTenantToken = secondLogin.json().accessToken;
+    const secondTenantAuth = () => ({
+      authorization: `Bearer ${secondTenantToken}`,
+      'x-tenant-id': secondTenant.id,
+    });
+    secondClinicalName = `${dbName}_second_clinical`;
+    const secondTarget = await app.get(MongoTenantStorageRegistryService).registerTarget(
+      secondTenant.id,
+      secondClinicalName,
+    );
+    await app.get(MongoTenantStorageActivationService).setTargetStatus(
+      secondTenant.id,
+      secondTarget.id,
+      'ACTIVE',
+    );
+    await app.get(MongoTenantStorageActivationService).setPrimaryTarget(
+      secondTenant.id,
+      secondTarget.id,
+    );
     await request('GET', '/api/v1/session/tenants', undefined, 200, tenantAuth());
     await request('GET', '/api/v1/platform/plans', undefined, 200, auth());
     await request('GET', '/api/v1/platform/subscriptions', undefined, 200, auth());
@@ -107,6 +165,36 @@ async function main() {
     const patient = (await request('POST', `${prefix}/patients`, {
       patientNumber: 'SYNTHETIC-1', firstName: 'Synthetic', lastName: 'Patient',
     }, 201, tenantAuth())).json();
+    assert.equal(
+      await db.collection('patients').countDocuments({ _tenantId: tenant.id, _id: patient.id }),
+      1,
+      'Clinic patient data must be stored in the shared platform database with tenant scope',
+    );
+    assert.equal(
+      await client.db(clinicalName).collection('patients').countDocuments({ _tenantId: tenant.id }),
+      0,
+      'Shared layout must not write clinic patients to a separate tenant database',
+    );
+    const secondPatient = (await request('POST', `/api/v1/tenants/${secondTenant.id}/patients`, {
+      patientNumber: 'SYNTHETIC-1', firstName: 'Second', lastName: 'Patient',
+    }, 201, secondTenantAuth())).json();
+    assert.notEqual(secondPatient.id, patient.id);
+    const sharedPatients = await db.collection('patients')
+      .find({ patientNumber: 'SYNTHETIC-1' }, { projection: { _id: 1, _tenantId: 1 } })
+      .toArray();
+    assert.equal(sharedPatients.length, 2, 'Shared patient indexes must scope uniqueness by tenant');
+    assert.deepEqual(
+      new Set(sharedPatients.map((record) => record._tenantId)),
+      new Set([tenant.id, secondTenant.id]),
+    );
+    await request('GET', `${prefix}/patients/${secondPatient.id}`, undefined, 404, tenantAuth());
+    await request(
+      'GET',
+      `/api/v1/tenants/${secondTenant.id}/patients/${patient.id}`,
+      undefined,
+      404,
+      secondTenantAuth(),
+    );
     const startsAt = new Date(Date.now() + 2 * 86400_000);
     startsAt.setUTCMinutes(0, 0, 0);
     const appointment = (await request('POST', `${prefix}/appointments`, {
@@ -150,6 +238,13 @@ async function main() {
     await request('GET', '/ready', undefined, 200);
     await request('GET', '/api/v1/platform/tenants', undefined, 200, auth());
     await request('GET', `${prefix}/patients/${patient.id}`, undefined, 200, tenantAuth());
+    await request(
+      'GET',
+      `/api/v1/tenants/${secondTenant.id}/patients/${secondPatient.id}`,
+      undefined,
+      200,
+      secondTenantAuth(),
+    );
     await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, tenantAuth());
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: refreshCookie });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: rotatedCookie });
@@ -162,6 +257,7 @@ async function main() {
     if (app) await app.close();
     try {
       if (clinicalName) await client.db(clinicalName).dropDatabase();
+      if (secondClinicalName) await client.db(secondClinicalName).dropDatabase();
       await client.db(dbName).dropDatabase();
     } finally { await client.close(); }
   }

@@ -55,18 +55,24 @@ of inventing prices, legal policies, or tax rates.
 | System | ORM | Database | Scope |
 |--------|-----|----------|-------|
 | **Thanarah Central Platform** | Official MongoDB driver | Configured central MongoDB database | Global identities, authentication, sessions, roles, permissions, tenant identity and memberships, subscriptions, configuration and audit metadata |
-| **Tenant Healthcare and Operations** | Official MongoDB driver | Isolated MongoDB database per registered target | Tenant-owned healthcare and operational data |
+| **Tenant Healthcare and Operations** | Official MongoDB driver | Shared configured MongoDB database in shared layout | Tenant-owned healthcare and operational data, partitioned by tenant ID |
 
 Phase 14A adds a central-platform Tenant/Organization identity; Phase 14B adds
 its central platform-user membership relationship. Phase 28 established the
 trusted Patient storage boundary; Phase 29 adds central target metadata and a
 bounded official MongoDB client manager. A tenant may have multiple registered
-physical targets, but the current Patient adapter resolves exactly one active
-primary target and does not shard or automatically route across targets.
+targets, but the current Patient adapter resolves exactly one active primary
+target and does not shard or automatically route across targets. With
+`TENANT_STORAGE_LAYOUT=shared`, all clinic storage operations use
+`PLATFORM_MONGO_DATABASE`; each clinic remains isolated by server-controlled
+tenant IDs in its documents and indexes. `isolated` remains available for
+deployments intentionally using separate clinic databases.
 Development memory storage is opt-in and only selected with
 `TENANT_STORAGE_PROVIDER=memory` while `NODE_ENV=development`. Persistent
-runtime selection requires `TENANT_STORAGE_PROVIDER=mongodb`, the
-`TENANT_STORAGE_MONGO_URI` runtime secret, and an active primary registry target.
+runtime selection requires `TENANT_STORAGE_PROVIDER=mongodb` and an active
+primary registry target. Shared layout uses the existing platform Mongo URI and
+database; isolated layout may use the optional `TENANT_STORAGE_MONGO_URI`
+runtime secret.
 Targets are registered inactive and must be provisioned and activated
 explicitly. The central Patient model remains as legacy schema for data
 preservation; the runtime repository does not use it. No Patient data is moved
@@ -82,11 +88,12 @@ no public CRUD endpoints. No automatic database provisioning or production
 migration is performed. `/health` is liveness-only and `/ready` checks only
 central MongoDB transaction/index readiness, never every tenant database.
 
-The current secret mapping accepts only the `primary` connection reference and
-resolves it from `TENANT_STORAGE_MONGO_URI`, or the central Mongo URI when the
-separate tenant connection is not configured; unknown aliases fail closed. The
-manager caches at most four clients by connection reference and configures each
-driver pool with a maximum of 20 connections and bounded connection timeouts.
+The `primary` connection reference fails closed for unknown aliases. In shared
+layout it resolves only to the configured central Mongo URI and database; in
+isolated layout it resolves to `TENANT_STORAGE_MONGO_URI`, falling back to the
+central URI when that optional secret is absent. The manager caches at most four
+clients by connection reference and configures each driver pool with a maximum
+of 20 connections and bounded connection timeouts.
 For an existing, manually provisioned tenant database, operators register the
 target inactive. When an operator uses `MongoTenantStorageActivationService` to set
 the target `ACTIVE` or assign an already ACTIVE target as primary, the service
@@ -484,9 +491,10 @@ is included.
 ## MongoDB development initialization
 
 - Configure `PLATFORM_MONGO_URI` securely and set `PLATFORM_MONGO_DATABASE` to
-  the explicitly approved development database. A separate
-  `TENANT_STORAGE_MONGO_URI` is optional; registered target names remain
-  server-controlled. Do not request a MySQL URL.
+  the explicitly approved development database. Replit development uses the
+  shared layout, so clinic records use this same database and no second Mongo
+  URI is required. Registered target names remain server-controlled. Do not
+  request a MySQL URL.
 - `npm run mongo:initialize:dev` creates/verifies central indexes and
   authorization reference catalogs without creating accounts. It requires
   `NODE_ENV=development` and a dev/test database name, and is idempotent.
@@ -517,7 +525,10 @@ configuration belong to the cPanel environment.
 ## Historical cPanel/SQL deployment notes — not current MongoDB instructions
 
 - Set `DATABASE_URL`, `JWT_ACCESS_SECRET`, `AUTH_TRUSTED_PROXIES`, and `NODE_ENV=production` in the cPanel Node.js application environment.
-- Configure `TENANT_STORAGE_PROVIDER=mongodb` and supply `TENANT_STORAGE_MONGO_URI` through the hosting secret manager before enabling any active tenant target. Never put the URI in registry rows or source control.
+- Historical isolated deployments use `TENANT_STORAGE_MONGO_URI`; the current
+  shared layout uses `PLATFORM_MONGO_URI` and `PLATFORM_MONGO_DATABASE` for both
+  platform and clinic records. Never put a Mongo URI in registry rows or source
+  control.
 - Database host is `localhost` on cPanel.
 - Run `npx prisma migrate deploy` from the approved cPanel production environment for deployments that include new migrations.
 - The `prepare` script uses `husky || true` to prevent build failures in CI/production.

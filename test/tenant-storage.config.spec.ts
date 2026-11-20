@@ -7,6 +7,7 @@ describe('tenant storage configuration', () => {
     const config = validateEnv({});
 
     expect(config.TENANT_STORAGE_PROVIDER).toBe('mongodb');
+    expect(config.TENANT_STORAGE_LAYOUT).toBe('isolated');
     expect(config.TENANT_STORAGE_MONGO_URI).toBe('');
     expect(
       effectiveTenantStorageProvider(
@@ -25,6 +26,13 @@ describe('tenant storage configuration', () => {
     expect(effectiveTenantStorageProvider('mongodb', false)).toBe('mongodb');
     expect(() => validateEnv({ TENANT_STORAGE_PROVIDER: 'mysql' })).toThrow(
       /TENANT_STORAGE_PROVIDER/u,
+    );
+  });
+
+  it('accepts shared Mongo storage as an explicit layout', () => {
+    expect(validateEnv({ TENANT_STORAGE_LAYOUT: 'shared' }).TENANT_STORAGE_LAYOUT).toBe('shared');
+    expect(() => validateEnv({ TENANT_STORAGE_LAYOUT: 'single' })).toThrow(
+      /TENANT_STORAGE_LAYOUT/u,
     );
   });
 });

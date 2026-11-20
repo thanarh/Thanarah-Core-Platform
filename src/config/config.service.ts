@@ -56,6 +56,10 @@ export class ConfigService {
     return this.config.get('TENANT_STORAGE_PROVIDER', { infer: true });
   }
 
+  get tenantStorageLayout(): 'isolated' | 'shared' {
+    return this.config.get('TENANT_STORAGE_LAYOUT', { infer: true });
+  }
+
   get tenantStorageMongoUri(): string {
     return (
       this.config.get('TENANT_STORAGE_MONGO_URI', { infer: true }).trim() || this.platformMongoUri

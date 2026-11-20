@@ -52,24 +52,32 @@ export class TenantMongoClientManager implements OnApplicationShutdown {
       throw new TenantStorageNotConfiguredError();
     }
 
-    const uri = this.config.tenantStorageMongoUri.trim();
+    const shared = this.config.tenantStorageLayout === 'shared';
+    const uri = (shared ? this.config.platformMongoUri : this.config.tenantStorageMongoUri).trim();
     if (!uri) throw new TenantStorageNotConfiguredError();
+    // Shared layout maps every tenant's registry target to the central platform database.
+    const databaseName = shared ? this.config.platformMongoDatabase.trim() : target.databaseName;
+    if (!isValidTenantMongoDatabaseName(databaseName)) {
+      throw new TenantStorageNotConfiguredError();
+    }
 
     const client = await this.getClient(target.connectionReference, uri);
     try {
-      return client.db(target.databaseName);
+      return client.db(databaseName);
     } catch {
       throw new TenantStorageUnavailableError();
     }
   }
 
   async checkReadiness(): Promise<boolean> {
-    const uri = this.config.tenantStorageMongoUri.trim();
-    if (!uri) return false;
+    const shared = this.config.tenantStorageLayout === 'shared';
+    const uri = (shared ? this.config.platformMongoUri : this.config.tenantStorageMongoUri).trim();
+    const databaseName = shared ? this.config.platformMongoDatabase.trim() : 'admin';
+    if (!uri || (shared && !isValidTenantMongoDatabaseName(databaseName))) return false;
 
     try {
       const client = await this.getClient('primary', uri);
-      await client.db('admin').command({ ping: 1 });
+      await client.db(databaseName).command({ ping: 1 });
       return true;
     } catch {
       return false;

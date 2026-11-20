@@ -28,7 +28,7 @@ const target: TenantStorageTargetRecord = {
   updatedAt: new Date('2026-10-08T00:00:00.000Z'),
 };
 
-function createManager(uri = 'mongodb://fixture.invalid'): {
+function createManager(uri = 'mongodb://fixture.invalid', layout: 'isolated' | 'shared' = 'isolated'): {
   manager: TenantMongoClientManager;
   client: TenantMongoClient;
   factory: TenantMongoClientFactory;
@@ -43,7 +43,12 @@ function createManager(uri = 'mongodb://fixture.invalid'): {
   const factory: TenantMongoClientFactory = {
     create: vi.fn().mockReturnValue(client),
   };
-  const config = { tenantStorageMongoUri: uri } as ConfigService;
+  const config = {
+    tenantStorageMongoUri: uri,
+    tenantStorageLayout: layout,
+    platformMongoUri: 'mongodb://platform.fixture',
+    platformMongoDatabase: 'thanarah_platform_test',
+  } as ConfigService;
   return {
     manager: new TenantMongoClientManager(config, factory),
     client,
@@ -104,6 +109,37 @@ describe('TenantMongoClientManager', () => {
       unknownReference.manager.getDatabase({ ...target, databaseName: 'admin' }),
     ).rejects.toBeInstanceOf(TenantStorageNotConfiguredError);
     expect(unknownReference.factory.create).not.toHaveBeenCalled();
+  });
+
+  it('routes every tenant to the configured platform database in shared mode', async () => {
+    const { manager, client, factory, database } = createManager(
+      'mongodb://unused.fixture',
+      'shared',
+    );
+
+    await expect(manager.getDatabase(target)).resolves.toBe(database);
+    await expect(manager.getDatabase({ ...target, databaseName: 'tenant_beta' })).resolves.toBe(
+      database,
+    );
+
+    expect(factory.create).toHaveBeenCalledWith(
+      'mongodb://platform.fixture',
+      expect.objectContaining({ maxPoolSize: 20 }),
+    );
+    expect(client.db).toHaveBeenNthCalledWith(1, 'thanarah_platform_test');
+    expect(client.db).toHaveBeenNthCalledWith(2, 'thanarah_platform_test');
+  });
+
+  it('checks shared-layout readiness against the platform database and connection', async () => {
+    const { manager, client, factory } = createManager('mongodb://unused.fixture', 'shared');
+
+    await expect(manager.checkReadiness()).resolves.toBe(true);
+
+    expect(factory.create).toHaveBeenCalledWith(
+      'mongodb://platform.fixture',
+      expect.objectContaining({ serverSelectionTimeoutMS: 5_000 }),
+    );
+    expect(client.db).toHaveBeenCalledWith('thanarah_platform_test');
   });
 
   it('checks only the shared Mongo service and recovers after a transient ping failure', async () => {

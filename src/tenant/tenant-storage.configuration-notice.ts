@@ -11,7 +11,10 @@ export class TenantStorageConfigurationNotice implements OnModuleInit {
     if (this.config.isDevelopment) return;
     if (
       this.config.tenantStorageProvider === 'mongodb' &&
-      this.config.tenantStorageMongoUri.trim().length > 0
+      (this.config.tenantStorageLayout === 'shared'
+        ? this.config.platformMongoUri.trim().length > 0 &&
+          this.config.platformMongoDatabase.trim().length > 0
+        : this.config.tenantStorageMongoUri.trim().length > 0)
     ) {
       return;
     }

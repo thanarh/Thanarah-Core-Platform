@@ -27,6 +27,7 @@ integration('compiled MongoDB-only application', () => {
           PLATFORM_MONGO_URI: uri,
           PLATFORM_MONGO_DATABASE: `${base}_runtime`,
           TENANT_STORAGE_PROVIDER: 'mongodb',
+          TENANT_STORAGE_LAYOUT: 'shared',
           JWT_ACCESS_SECRET: 'synthetic-runtime-only-secret-not-used-anywhere-else',
           THROTTLE_LIMIT: '1000',
         },

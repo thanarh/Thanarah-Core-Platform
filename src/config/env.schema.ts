@@ -63,6 +63,7 @@ export const envSchema = z
     DATABASE_URL: z.string().default(''),
     MYSQL_DATABASE_URL: z.string().default(''),
     TENANT_STORAGE_PROVIDER: z.enum(['disabled', 'memory', 'mongodb']).default('mongodb'),
+    TENANT_STORAGE_LAYOUT: z.enum(['isolated', 'shared']).default('isolated'),
     TENANT_STORAGE_MONGO_URI: z.string().default(''),
     PLATFORM_MONGO_URI: z.string().default(''),
     PLATFORM_MONGO_DATABASE: z.string().default(''),
