@@ -5,10 +5,11 @@
     if (event.detail.audience === 'staff') void bootstrap();
   });
   const app = document.getElementById('app');
-  const state = { screen:'boot', plans:[], features:[], subscriptions:[], tenants:[], transfers:[], paymentSettings:null, loading:false, saving:false, error:'', success:'' };
+  const state = { screen:'boot', plans:[], features:[], subscriptions:[], tenants:[], transfers:[], paymentSettings:null, permissions:[], loading:false, saving:false, error:'', success:'' };
   const esc = value => String(value ?? '').replace(/[&<>"']/gu, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusLabel = status => ({ACTIVE:'نشط',INACTIVE:'غير نشط',ARCHIVED:'مؤرشف',SCHEDULED:'مجدول',SUSPENDED:'موقوف',CANCELLED:'ملغى',EXPIRED:'منتهٍ',PENDING_REVIEW:'بانتظار المراجعة',APPROVED:'مقبول',REJECTED:'مرفوض'})[status] || status;
   const errorText = error => error?.status === 401 ? 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى.' : error?.status === 403 ? 'لا تملك صلاحية تنفيذ هذا الإجراء.' : error?.status === 400 ? 'تحقق من الحقول والتواريخ المدخلة.' : error?.status === 409 ? 'تعذّر التغيير بسبب تعارض أو حالة غير مسموحة.' : error?.message || 'تعذّر إكمال الطلب. حاول مرة أخرى.';
+  const hasPermission = permission => state.permissions.includes(permission);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('click', onClick);
   void bootstrap();
@@ -24,12 +25,22 @@
     app.innerHTML=`<section class="workspace-screen"><form class="workspace-card" data-form="login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" required></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>${error?`<p class="form-error" role="alert">${esc(error)}</p>`:''}<button class="btn btn-primary" type="submit">دخول</button></form></section>`;
   }
   async function load() {
-    state.loading=true; state.error=''; state.screen='workspace'; render();
+    state.loading=true; state.error=''; state.screen='workspace'; state.permissions=[]; render();
     try {
+      const access = await api.getCurrentPlatformPermissions();
+      state.permissions = Array.isArray(access.permissionCodes) ? access.permissionCodes : [];
+      if (!['plans.read','features.read','subscriptions.read'].some(hasPermission)) {
+        state.error = 'لا يملك هذا الحساب صلاحية قراءة الخطط أو الميزات أو الاشتراكات.';
+        state.screen = 'denied';
+        return;
+      }
       const [plans,features,subscriptions,tenants,paymentSettings,transfers]=await Promise.all([
-        api.listPlatformPlans({limit:100,offset:0}), api.listPlatformFeatures({limit:100,offset:0}),
-        api.listPlatformSubscriptions({limit:100,offset:0}), api.listPlatformTenants({limit:100,offset:0}),
-        api.getPlatformSubscriptionPaymentSettings(), api.listPlatformSubscriptionTransfers({limit:100,offset:0}),
+        hasPermission('plans.read') ? api.listPlatformPlans({limit:100,offset:0}) : Promise.resolve({items:[]}),
+        hasPermission('features.read') ? api.listPlatformFeatures({limit:100,offset:0}) : Promise.resolve({items:[]}),
+        hasPermission('subscriptions.read') ? api.listPlatformSubscriptions({limit:100,offset:0}) : Promise.resolve({items:[]}),
+        hasPermission('platform.read') ? api.listPlatformTenants({limit:100,offset:0}) : Promise.resolve({items:[]}),
+        hasPermission('subscriptions.read') ? api.getPlatformSubscriptionPaymentSettings() : Promise.resolve(null),
+        hasPermission('subscriptions.read') ? api.listPlatformSubscriptionTransfers({limit:100,offset:0}) : Promise.resolve({items:[]}),
       ]);
       state.plans=plans.items||[]; state.features=features.items||[]; state.subscriptions=subscriptions.items||[]; state.tenants=tenants.items||[];
       state.paymentSettings=paymentSettings; state.transfers=transfers.items||[];
@@ -43,6 +54,46 @@
       app.innerHTML=`<section class="workspace-screen"><div class="workspace-card"><h1>${state.screen==='denied'?'الوصول محدود':'تعذّر فتح إدارة الاشتراكات'}</h1><p role="alert">${esc(state.error)}</p><button class="btn btn-secondary" data-action="${state.screen==='denied'?'logout':'retry'}" type="button">${state.screen==='denied'?'خروج':'إعادة المحاولة'}</button></div></section>`; return;
     }
      app.innerHTML=`<div class="app-frame"><aside class="sidebar"><a class="brand" href="/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة المنصة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">الخطط والاشتراكات</div></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>إدارة مركزية<span class="workspace-name">سجل يدوي</span></div><div class="side-actions"><button data-action="logout" type="button">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs">إدارة المنصة / <strong>الخطط والاشتراكات</strong></div><button class="platform-signout" data-action="logout" type="button">خروج</button></header><div class="page-content"><div class="saas-page"><div class="saas-top"><div><span class="eyebrow">إدارة مركزية</span><h1>الخطط والاشتراكات</h1><p class="saas-note">إدارة يدوية فقط؛ اعتماد الإيصال لا يغيّر حالة الاشتراك أو مدته، ولا ينفذ تحصيلًا.</p></div><button class="btn btn-secondary" data-action="refresh" type="button">تحديث</button></div>${state.error?`<div class="platform-alert error" role="alert">${esc(state.error)}</div>`:''}${state.success?`<div class="platform-success" role="status">${esc(state.success)}</div>`:''}${state.loading?'<div class="platform-empty">جارٍ تحميل البيانات…</div>':''}<div class="saas-grid">${renderPlans()}${renderFeatures()}${renderSubscriptions()}${renderPaymentSettings()}${renderSubscriptionTransferForm()}${renderTransfers()}</div></div></div></section></div>`;
+     applyPermissionVisibility();
+  }
+
+  function applyPermissionVisibility() {
+    if (typeof app.querySelectorAll !== 'function') return;
+    const cards = Array.from(app.querySelectorAll('.saas-card'));
+    const cardPermission = {
+      'الخطط': 'plans.read',
+      'الميزات': 'features.read',
+      'إسناد اشتراك': 'subscriptions.read',
+      'إعدادات التحويل البنكي للاشتراكات': 'subscriptions.read',
+      'تسجيل إيصال اشتراك': 'subscriptions.manage',
+      'إيصالات تحويل الاشتراكات': 'subscriptions.read',
+    };
+    cards.forEach(card => {
+      const heading = card.querySelector('h2')?.textContent?.trim();
+      const permission = cardPermission[heading];
+      if (permission && !hasPermission(permission)) card.hidden = true;
+    });
+    const selectors = [
+      ['[data-form="plan"], [data-form="edit-plan"], [data-action="plan-status"]', 'plans.manage'],
+      ['[data-form="feature"], [data-form="edit-feature"], [data-action="feature-status"]', 'features.manage'],
+      ['[data-form="subscription"], [data-form="payment-settings"], [data-form="subscription-transfer"], [data-form="transfer-review"], [data-action="subscription"]', 'subscriptions.manage'],
+    ];
+    for (const [selector, permission] of selectors) {
+      if (!hasPermission(permission)) app.querySelectorAll(selector).forEach(element => { element.hidden = true; });
+    }
+    if (!hasPermission('platform.read')) {
+      const assignment = app.querySelector('[data-form="subscription"]');
+      if (assignment) assignment.hidden = true;
+    }
+    if (!hasPermission('subscriptions.read')) {
+      app.querySelectorAll('[data-action="download-receipt"]').forEach(element => { element.hidden = true; });
+    }
+    const role = app.querySelector('.workspace-name');
+    if (role) role.textContent = `صلاحيات مفعّلة: ${state.permissions.length}`;
+    if (hasPermission('platform.read')) {
+      const nav = app.querySelector('.side-nav');
+      if (nav) nav.insertAdjacentHTML('beforeend', '<a class="nav-item" href="/platform-setup/">المؤسسات والعضويات</a>');
+    }
   }
   const statusClass = status => ['INACTIVE','SUSPENDED','SCHEDULED','PENDING_REVIEW'].includes(status)?'inactive':['ARCHIVED','CANCELLED','EXPIRED','REJECTED'].includes(status)?'archived':'';
   function renderPlans() {

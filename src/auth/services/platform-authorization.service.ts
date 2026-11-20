@@ -26,6 +26,10 @@ export class PlatformAuthorizationService {
     return this.authorization.findRoleCodesByUserId(userId);
   }
 
+  getPermissionCodes(userId: string): Promise<string[]> {
+    return this.authorization.findPermissionCodesByUserId(userId);
+  }
+
   getRoleIdsByUserId(userId: string): Promise<string[]> {
     return this.authorization.findRoleIdsByUserId(userId);
   }

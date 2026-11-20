@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '../config/config.module';
 import { DatabaseModule } from '../database/database.module';
 import { AuthController } from './auth.controller';
+import { PlatformPermissionsController } from './platform-permissions.controller';
 import { PlatformAuthGuard } from './guards/platform-auth.guard';
 import { PlatformAuthorizationGuard } from './guards/platform-authorization.guard';
 import { AuthPersistenceModule } from './auth-persistence.module';
@@ -43,7 +44,7 @@ const providers = [
     PlatformSecurityModule,
     JwtModule.register({}),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, PlatformPermissionsController],
   providers,
   exports: [...providers, AuthPersistenceModule, PlatformAuthorizationModule],
 })

@@ -12,6 +12,7 @@
     tenants: [],
     selectedId: '',
     memberships: [],
+    permissions: [],
     storage: null,
     storageLoading: false,
     storageSaving: false,
@@ -34,6 +35,7 @@
         })[character],
     );
   const selectedTenant = () => state.tenants.find((tenant) => tenant.id === state.selectedId);
+  const hasPermission = (permission) => state.permissions.includes(permission);
   const tenantStatus = (status) =>
     ({ ACTIVE: 'نشطة', SUSPENDED: 'موقوفة مؤقتًا', DEACTIVATED: 'غير نشطة' })[status] || status;
   const membershipStatus = (status) =>
@@ -71,9 +73,14 @@
     state.loading = true;
     state.error = '';
     state.screen = 'workspace';
+    state.permissions = [];
     render();
     try {
-      const result = await api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 });
+      const [access, result] = await Promise.all([
+        api.getCurrentPlatformPermissions(),
+        api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 }),
+      ]);
+      state.permissions = Array.isArray(access.permissionCodes) ? access.permissionCodes : [];
       state.tenants = result.items || [];
       if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
         state.selectedId = state.tenants[0]?.id || '';
@@ -141,6 +148,28 @@
     }
     const tenant = selectedTenant();
     app.innerHTML = `<div class="app-frame"><aside class="sidebar"><a class="brand" href="/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة المنصة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">المؤسسات والعضويات</div><a class="nav-item" href="/platform-saas/">الخطط والاشتراكات</a></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>إدارة مركزية<span class="workspace-name">المؤسسات</span></div><div class="side-actions"><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>المؤسسات والعضويات</strong></div><button class="platform-signout" type="button" data-action="logout">خروج</button></header><div class="page-content"><div class="platform-page"><div class="platform-head"><div><span class="eyebrow">إدارة مركزية</span><h1>المؤسسات والعضويات</h1><p>إدارة المؤسسات وحسابات المنصة المرتبطة بها.</p></div></div>${state.error ? `<div class="platform-alert error" role="alert">${esc(state.error)}</div>` : ''}${state.success ? `<div class="platform-success" role="status">${esc(state.success)}</div>` : ''}<div class="platform-grid"><section class="platform-card"><div class="platform-card-head"><div><h2>إنشاء مؤسسة</h2><p class="platform-muted">ستبدأ المؤسسة بحالة نشطة.</p></div></div><form class="platform-form" data-form="tenant"><label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label><label class="field"><span>الاسم القانوني *</span><input name="legalName" maxlength="191" required></label><label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label><button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'إنشاء المؤسسة'}</button></form></section><section class="platform-card"><div class="platform-card-head"><div><h2>المؤسسات</h2><p class="platform-muted">${state.tenants.length} مؤسسة محمّلة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>${state.loading ? '<div class="platform-empty">جارٍ تحميل المؤسسات…</div>' : state.tenants.length ? `<div class="platform-list">${state.tenants.map(renderTenant).join('')}</div>` : '<div class="platform-empty">لا توجد مؤسسات لعرضها.</div>'}</section></div>${tenant ? renderMemberships(tenant) : ''}<p class="platform-muted">تُطبق صلاحيات المنصة والتحقق من كل تغيير على الخادم. إضافة العضوية تتطلب معرّف حساب منصة موجودًا؛ لا تنشئ هذه الصفحة حسابات أو ترسل دعوات بريدية.</p></div></div></section></div>`;
+    applyPermissionVisibility();
+  }
+
+  function applyPermissionVisibility() {
+    if (typeof app.querySelectorAll !== 'function') return;
+    const role = app.querySelector('.workspace-name');
+    if (role) role.textContent = `صلاحيات مفعّلة: ${state.permissions.length}`;
+    const createForm = app.querySelector('[data-form="tenant"]');
+    if (!hasPermission('platform.manage')) {
+      const card = createForm?.closest('.platform-card');
+      if (card) {
+        card.innerHTML =
+          '<h2>إنشاء مؤسسة</h2><p class="platform-muted">حسابك للقراءة فقط؛ لا تملك صلاحية إدارة المؤسسات.</p>';
+      }
+      app.querySelectorAll('[data-action="tenant-status"], [data-action="membership-status"]').forEach(
+        (button) => button.remove(),
+      );
+      app.querySelector('[data-form="membership"]')?.remove();
+    }
+    if (!['plans.read', 'features.read', 'subscriptions.read'].some(hasPermission)) {
+      app.querySelector('a[href="/platform-saas/"]')?.remove();
+    }
   }
 
   function renderTenant(tenant) {

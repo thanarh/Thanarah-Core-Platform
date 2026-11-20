@@ -22,6 +22,9 @@ async function harness(storageResults: Array<{ status: string; canManage: boolea
   const listeners = new Map<string, (event: unknown) => Promise<void>>();
   const api = {
     restoreSession: vi.fn().mockResolvedValue(true),
+    getCurrentPlatformPermissions: vi.fn().mockResolvedValue({
+      permissionCodes: ['platform.read', 'platform.manage', 'plans.read', 'subscriptions.read'],
+    }),
     listPlatformTenants: vi.fn().mockResolvedValue({ items: [tenant] }),
     listPlatformTenantMemberships: vi.fn().mockResolvedValue({ items: [] }),
     getPlatformTenantStorage: vi.fn().mockImplementation(async () => storageResults.shift()),

@@ -30,6 +30,18 @@ async function harness(): Promise<{
   const listeners = new Map<string, (event: unknown) => Promise<void>>();
   const api = {
     restoreSession: async (): Promise<boolean> => true,
+    getCurrentPlatformPermissions: vi.fn().mockResolvedValue({
+      permissionCodes: [
+        'platform.read',
+        'platform.manage',
+        'plans.read',
+        'plans.manage',
+        'features.read',
+        'features.manage',
+        'subscriptions.read',
+        'subscriptions.manage',
+      ],
+    }),
     listPlatformPlans: vi.fn().mockResolvedValue({ items: [] }),
     listPlatformFeatures: async (): Promise<{ items: unknown[] }> => ({ items: [] }),
     listPlatformSubscriptions: vi.fn().mockResolvedValue({ items: [] }),

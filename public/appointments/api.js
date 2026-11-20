@@ -313,6 +313,10 @@
       return true;
     },
 
+    getCurrentPlatformPermissions() {
+      return request('/auth/permissions');
+    },
+
     async logout() {
       try {
         if (accessToken) await request('/auth/logout', { method: 'POST' });
