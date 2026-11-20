@@ -12,6 +12,10 @@
     tenants: [],
     selectedId: '',
     memberships: [],
+    storage: null,
+    storageLoading: false,
+    storageSaving: false,
+    storageError: '',
     loading: false,
     saving: false,
     error: '',
@@ -54,7 +58,7 @@
 
   function message(error) {
     if (error?.status === 401) return 'انتهت جلسة الدخول. سجّل الدخول مرة أخرى.';
-    if (error?.status === 403) return 'لا تملك صلاحية قراءة بيانات المنصة.';
+    if (error?.status === 403) return 'لا تملك صلاحية تنفيذ هذا الإجراء على المنصة.';
     return error?.message || 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   }
 
@@ -74,11 +78,16 @@
       if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
         state.selectedId = state.tenants[0]?.id || '';
       }
-      if (state.selectedId) await loadMemberships();
-      else state.memberships = [];
+      if (state.selectedId) {
+        await Promise.all([loadMemberships(), loadTenantStorage(state.selectedId)]);
+      } else {
+        state.memberships = [];
+        state.storage = null;
+      }
     } catch (error) {
       state.tenants = [];
       state.memberships = [];
+      state.storage = null;
       state.error = message(error);
       state.screen = error?.status === 401 ? 'signin' : error?.status === 403 ? 'denied' : 'workspace';
     } finally {
@@ -101,6 +110,22 @@
         state.memberships = [];
         state.error = message(error);
       }
+    }
+  }
+
+  async function loadTenantStorage(tenantId) {
+    state.storageLoading = true;
+    state.storageError = '';
+    try {
+      const result = await api.getPlatformTenantStorage(tenantId);
+      if (state.selectedId === tenantId) state.storage = result;
+    } catch (error) {
+      if (state.selectedId === tenantId) {
+        state.storage = null;
+        state.storageError = message(error);
+      }
+    } finally {
+      if (state.selectedId === tenantId) state.storageLoading = false;
     }
   }
 
@@ -129,8 +154,30 @@
     return `<article class="platform-item ${tenant.id === state.selectedId ? 'selected' : ''}" data-id="${esc(tenant.id)}"><div class="platform-item-main"><button class="platform-item-select" type="button" data-action="select-tenant" data-id="${esc(tenant.id)}"><strong>${esc(tenant.displayName || tenant.legalName)}</strong><small>${esc(tenant.slug)}</small></button><span class="platform-status ${tenant.status === 'SUSPENDED' ? 'suspended' : tenant.status === 'DEACTIVATED' ? 'deactivated' : ''}">${tenantStatus(tenant.status)}</span></div>${tenant.status !== 'DEACTIVATED' ? `<div class="platform-actions"><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="${action === 'suspend' ? 'SUSPENDED' : 'ACTIVE'}">${label}</button><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="DEACTIVATED">تعطيل نهائي</button></div>` : ''}</article>`;
   }
 
+  function renderTenantStorage(tenant) {
+    const status = state.storage?.status;
+    const labels = {
+      READY: ['جاهز', 'تُحفظ بيانات العيادة في Mongo ويمكن استخدامها بعد إعادة التشغيل.'],
+      PENDING: ['يحتاج تفعيلًا', 'يوجد هدف تخزين مسجّل؛ سيُفعّل بعد تجهيز فهارسه.'],
+      NOT_CONFIGURED: ['غير مهيأ', 'أنشئ تخزينًا دائمًا منفصلًا لهذه العيادة.'],
+      REVIEW_REQUIRED: ['يحتاج مراجعة', 'يوجد أكثر من هدف تخزين؛ لم يتم تغيير أي توجيه.'],
+    };
+    const [label, description] = labels[status] || [
+      state.storageLoading ? 'جارٍ الفحص' : 'الحالة غير متاحة',
+      'تحقق من حالة التخزين ثم أعد المحاولة.',
+    ];
+    const canProvision =
+      state.storage?.canManage &&
+      !state.storageLoading &&
+      !state.storageSaving &&
+      tenant.status === 'ACTIVE' &&
+      ['NOT_CONFIGURED', 'PENDING'].includes(status);
+    const buttonLabel = status === 'PENDING' ? 'تفعيل التخزين' : 'تهيئة تخزين العيادة';
+    return `<section class="platform-card platform-storage-card"><div class="platform-card-head"><div><h2>تخزين بيانات العيادة</h2><p class="platform-muted">${esc(tenant.displayName || tenant.legalName)}</p></div><span class="platform-status ${status === 'REVIEW_REQUIRED' ? 'suspended' : ''}">${esc(label)}</span></div><p>${esc(description)}</p><p class="platform-storage-note">سيُجهز النظام قاعدة Mongo وفهارسها لهذه العيادة. لا يحذف هذا الإجراء بيانات ولا ينقلها من قاعدة أخرى.</p>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة أولًا قبل تهيئة التخزين.</p>' : ''}${state.storageError ? `<p class="platform-alert error" role="alert">${esc(state.storageError)}</p><button class="btn btn-secondary" type="button" data-action="refresh-storage" data-id="${esc(tenant.id)}">إعادة فحص التخزين</button>` : ''}${state.storage?.status === 'REVIEW_REQUIRED' ? '<p class="platform-muted">لم يتغير أي مخزن تلقائيًا حمايةً لبيانات العيادة.</p>' : ''}${canProvision ? `<button class="btn btn-primary" type="button" data-action="provision-storage" data-id="${esc(tenant.id)}">${state.storageSaving ? 'جارٍ التجهيز…' : buttonLabel}</button>` : ''}</section>`;
+  }
+
   function renderMemberships(tenant) {
-    return `<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات ${esc(tenant.displayName || tenant.legalName)}</h2><p class="platform-muted">${esc(tenant.slug)} · ${state.memberships.length} عضوية</p></div></div><form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form><div class="platform-members">${state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
+    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات ${esc(tenant.displayName || tenant.legalName)}</h2><p class="platform-muted">${esc(tenant.slug)} · ${state.memberships.length} عضوية</p></div></div><form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form><div class="platform-members">${state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
   }
 
   function renderMembership(membership) {
@@ -206,10 +253,42 @@
       state.error = '';
       state.success = '';
       state.memberships = [];
+      state.storage = null;
+      state.storageError = '';
       state.loading = true;
       render();
-      await loadMemberships();
+      await Promise.all([loadMemberships(), loadTenantStorage(state.selectedId)]);
       state.loading = false;
+      return render();
+    }
+    if (action === 'provision-storage') {
+      const tenantId = button.dataset.id;
+      const tenant = state.tenants.find((item) => item.id === tenantId);
+      if (!tenant || state.storageSaving) return;
+      if (
+        !window.confirm(
+          'سيتم تهيئة قاعدة Mongo منفصلة للعيادة أو تفعيل هدفها المسجل. لن تُحذف أو تُنقل أي بيانات. متابعة؟',
+        )
+      )
+        return;
+      state.storageSaving = true;
+      state.storageError = '';
+      state.success = '';
+      render();
+      try {
+        await api.provisionPlatformTenantStorage(tenantId);
+        state.success = 'تم تجهيز تخزين العيادة وفهارسه.';
+        await loadTenantStorage(tenantId);
+      } catch (error) {
+        state.storageError = message(error);
+      } finally {
+        state.storageSaving = false;
+        render();
+      }
+      return;
+    }
+    if (action === 'refresh-storage') {
+      await loadTenantStorage(button.dataset.id);
       return render();
     }
     if (action === 'tenant-status') {

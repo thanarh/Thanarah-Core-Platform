@@ -49,6 +49,8 @@ import { PatientService } from './patient.service';
 import { TenantAppointmentController } from './tenant-appointment.controller';
 import { AppointmentService } from './appointment.service';
 import { TenantStorageModule } from './tenant-storage.module';
+import { TenantStorageAdminController } from './tenant-storage-admin.controller';
+import { TenantStorageProvisioningService } from './tenant-storage-provisioning.service';
 import { FacilitySchedulingPolicyController } from './facility-scheduling-policy.controller';
 import { FacilitySchedulingPolicyService } from './appointment-scheduling-policy.service';
 import { TenantWorkspaceController } from './tenant-workspace.controller';
@@ -89,6 +91,7 @@ import { ClinicWebsiteStore } from './clinic-website.store';
   ],
   controllers: [
     TenantController,
+    TenantStorageAdminController,
     TenantMembershipController,
     TenantMembershipDirectoryController,
     TenantWorkspaceController,
@@ -134,6 +137,7 @@ import { ClinicWebsiteStore } from './clinic-website.store';
     ClinicFinanceRepository,
     TenantRoleService,
     TenantService,
+    TenantStorageProvisioningService,
     TrustedTenantContextFactoryService,
     PatientPortalService,
     ClinicWebsiteStore,

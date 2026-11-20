@@ -33,6 +33,23 @@
   border-radius: 14px;
   background: #fff;
 }
+.platform-storage-card {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.platform-storage-card > p {
+  margin: 0;
+  color: #52635a;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.platform-storage-note {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f5f7f2;
+  color: #68756d !important;
+}
 .platform-card h2 {
   margin: 0;
   color: #214d3b;

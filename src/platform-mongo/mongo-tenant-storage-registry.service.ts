@@ -90,6 +90,19 @@ export class MongoTenantStorageRegistryService
     });
   }
 
+  async listTargetsForTenant(tenantId: string): Promise<TenantStorageTargetRecord[]> {
+    if (!z.string().uuid().safeParse(tenantId).success)
+      throw new Error('Invalid tenant identifier');
+    return this.run(async (tx) => {
+      const rows = await tx.db
+        .collection<MongoStorageTarget>('tenant_storage_targets')
+        .find({ tenantId, provider: 'MONGODB' }, { session: tx.session })
+        .sort({ createdAt: 1, _id: 1 })
+        .toArray();
+      return rows.map(storageTargetRecord);
+    });
+  }
+
   async registerTarget(tenantId: string, databaseName: string): Promise<TenantStorageTargetRecord> {
     if (!z.string().uuid().safeParse(tenantId).success)
       throw new Error('Invalid tenant identifier');

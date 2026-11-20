@@ -21,6 +21,10 @@
     APPOINTMENT_POLICY_VIOLATION: 'الموعد لا يطابق سياسة الجدولة الحالية.',
     APPOINTMENT_STATE_CONFLICT: 'تغيّرت حالة الموعد. حدّث الصفحة قبل المتابعة.',
     AUTH_INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+    TENANT_STORAGE_NOT_CONFIGURED: 'تخزين العيادات غير مضبوط في هذه البيئة.',
+    TENANT_STORAGE_UNAVAILABLE: 'تخزين العيادة غير متاح مؤقتًا؛ لم يتغير توجيه البيانات.',
+    TENANT_STORAGE_REVIEW_REQUIRED:
+      'توجد أكثر من قاعدة مسجلة لهذه العيادة؛ لم يتم تغيير أي بيانات. يلزم مراجعة الإعداد.',
     PATIENT_INPUT_INVALID: 'تحقق من بيانات المريض المطلوبة وصيغ الحقول.',
     PATIENT_ID_INVALID: 'معرّف المريض غير صالح.',
     PATIENT_NOT_FOUND: 'لم يعد سجل المريض متاحًا.',
@@ -377,6 +381,14 @@
         method: 'PATCH',
         body: { status },
       });
+    },
+
+    getPlatformTenantStorage(tenantId) {
+      return request(platformTenantPath(tenantId, '/storage'));
+    },
+
+    provisionPlatformTenantStorage(tenantId) {
+      return request(platformTenantPath(tenantId, '/storage'), { method: 'POST' });
     },
 
     listPlatformTenantMemberships(tenantId, options = {}) {
