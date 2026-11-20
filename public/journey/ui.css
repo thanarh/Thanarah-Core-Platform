@@ -86,3 +86,7 @@
   .package ul{padding-right:11px}
   .package .btn{min-height:32px;padding:4px 2px;font-size:8px}
 }
+.customer-password-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+.customer-password-input .input{min-width:0}
+.customer-password-toggle{min-width:72px;min-height:42px}
+.customer-password-toggle:focus-visible{outline:3px solid #1c5c3c55;outline-offset:2px}

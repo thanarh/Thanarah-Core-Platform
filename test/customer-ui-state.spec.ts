@@ -28,9 +28,13 @@ function ui() {
     testPrimaryOrderAction: undefined as unknown as (
       orders: Array<Record<string, unknown>>,
     ) => { type: string; orderId?: string },
+    testTogglePassword: undefined as unknown as (
+      input: { type: string; focus: ReturnType<typeof vi.fn> },
+      button: { textContent: string; setAttribute: ReturnType<typeof vi.fn> },
+    ) => void,
   };
   runInNewContext(source.replace(ending,
-     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;\n})();'), context);
+     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;\n})();'), context);
   return context;
 }
 function detail(status: string, available = false) {
@@ -69,6 +73,25 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('<span>تحتاج إلى إجراء</span><strong>2</strong>');
     expect(html).toContain('<span>قيد المتابعة</span><strong>1</strong>');
     expect(html).toContain('<span>عيادات مفعّلة</span><strong>2</strong>');
+  });
+  it('reveals and re-masks the customer password without submitting the form', () => {
+    const h = ui();
+    const input = { type: 'password', focus: vi.fn() };
+    const button = { textContent: 'إظهار', setAttribute: vi.fn() };
+
+    h.testTogglePassword(input, button);
+    expect(input.type).toBe('text');
+    expect(button.textContent).toBe('إخفاء');
+    expect(button.setAttribute).toHaveBeenCalledWith('aria-pressed', 'true');
+
+    h.testTogglePassword(input, button);
+    expect(input.type).toBe('password');
+    expect(button.textContent).toBe('إظهار');
+    expect(button.setAttribute).toHaveBeenCalledWith('aria-pressed', 'false');
+
+    expect(readFileSync('public/customer/app.js', 'utf8')).toContain(
+      'id="auth-password-toggle" class="btn outline small customer-password-toggle" type="button"',
+    );
   });
   it('filters order history by actionable, review, active, and closed states', () => {
     const filter = ui().testFilterOrders;
