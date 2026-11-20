@@ -62,6 +62,46 @@ integration('Mongo-only control-plane contracts', () => {
     iban: 'SYNTHETIC123456',
     currencyCode: 'SAR',
   });
+  const linkedMonthlyOrder = (now: Date): Document & { _id: string } => ({
+    _id: randomUUID(),
+    customerId: randomUUID(),
+    version: 1,
+    purpose: 'NEW',
+    packageCode: 'Lite',
+    packageSnapshot: {
+      code: 'Lite',
+      description: 'Synthetic monthly package',
+      features: ['Synthetic feature'],
+      planId: ids.plan,
+      priceMinor: '19900',
+      published: true,
+    },
+    requirements: [],
+    termsVersion: 1,
+    termsText: 'Synthetic terms for monthly clinic subscriptions.',
+    profile: {
+      legalName: 'Synthetic Clinic',
+      displayName: 'Synthetic Clinic',
+      registrationNumber: 'SYNTHETIC-1',
+      city: 'Riyadh',
+      address: 'Synthetic address for integration tests',
+      contactName: 'Synthetic Owner',
+      phoneE164: '+966500000000',
+    },
+    status: 'DELIVERED',
+    open: false,
+    managerId: ids.actor,
+    clientId: null,
+    tenantId: ids.tenant,
+    subscriptionId: ids.subscription,
+    parentOrderId: null,
+    reason: null,
+    createdAt: now,
+    updatedAt: now,
+    approvedBy: ids.actor,
+    activatedBy: ids.actor,
+    deliveredAt: now,
+  });
   const operation = (): Parameters<
     MongoEncounterOperationStore['encounterOperation']['create']
   >[0]['data'] => ({
@@ -116,6 +156,7 @@ integration('Mongo-only control-plane contracts', () => {
       'platform_plans',
       'subscription_payment_settings',
       'subscription_transfers',
+      'customer_orders',
       'encounter_operations',
       'tenant_storage_targets',
     ])
@@ -276,6 +317,66 @@ integration('Mongo-only control-plane contracts', () => {
       { _id: ids.subscription },
       { $set: { status: 'SUSPENDED' } },
     );
+    await expect(payments.submitTenantTransfer(ids.tenant, receipt, actor)).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+  it('uses only the linked one-month order price for clinic subscription receipts', async () => {
+    await payments.updateSettings(settings(), actor);
+    const startsAt = new Date(Date.now() - 60_000);
+    const endsAt = new Date(startsAt);
+    const day = endsAt.getUTCDate();
+    endsAt.setUTCDate(1);
+    endsAt.setUTCMonth(endsAt.getUTCMonth() + 1);
+    const lastDay = new Date(
+      Date.UTC(endsAt.getUTCFullYear(), endsAt.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    endsAt.setUTCDate(Math.min(day, lastDay));
+    await col('subscriptions').updateOne({ _id: ids.subscription }, { $set: { startsAt, endsAt } });
+    await col('customer_orders').insertOne(linkedMonthlyOrder(startsAt));
+
+    const portal = await payments.getTenantPortal(ids.tenant);
+    expect(portal.subscription).toMatchObject({
+      monthlyAmountMinor: '19900',
+      monthlyCurrencyCode: 'SAR',
+    });
+    const transfer = await payments.submitTenantTransfer(
+      ids.tenant,
+      receipt,
+      actor,
+      'tenant-monthly-key',
+    );
+    expect(transfer).toMatchObject({
+      status: 'PENDING_REVIEW',
+      amountMinor: '19900',
+      currencyCode: 'SAR',
+    });
+    const replay = await payments.submitTenantTransfer(
+      ids.tenant,
+      receipt,
+      actor,
+      'tenant-monthly-key',
+    );
+    expect(replay.id).toBe(transfer.id);
+  });
+  it('refuses clinic receipts when the subscription has no trusted monthly amount', async () => {
+    await payments.updateSettings(settings(), actor);
+    await expect(payments.submitTenantTransfer(ids.tenant, receipt, actor)).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+  it('does not treat a multi-month subscription as a monthly transfer', async () => {
+    await payments.updateSettings(settings(), actor);
+    const startsAt = new Date(Date.now() - 60_000);
+    const endsAt = new Date(startsAt);
+    endsAt.setUTCFullYear(endsAt.getUTCFullYear() + 1);
+    await col('subscriptions').updateOne({ _id: ids.subscription }, { $set: { startsAt, endsAt } });
+    await col('customer_orders').insertOne(linkedMonthlyOrder(startsAt));
+
+    expect((await payments.getTenantPortal(ids.tenant)).subscription).toMatchObject({
+      monthlyAmountMinor: null,
+      monthlyCurrencyCode: null,
+    });
     await expect(payments.submitTenantTransfer(ids.tenant, receipt, actor)).rejects.toMatchObject({
       status: 422,
     });

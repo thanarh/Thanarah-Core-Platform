@@ -51,6 +51,15 @@ export class SubscriptionTransferPaymentUnavailableError extends UnprocessableEn
   }
 }
 
+export class SubscriptionTransferAmountUnavailableError extends UnprocessableEntityException {
+  constructor() {
+    super({
+      code: 'SUBSCRIPTION_TRANSFER_AMOUNT_UNAVAILABLE',
+      message: 'A verified monthly subscription amount is not available',
+    });
+  }
+}
+
 export class SubscriptionPaymentStorageUnavailableError extends ServiceUnavailableException {
   constructor() {
     super({

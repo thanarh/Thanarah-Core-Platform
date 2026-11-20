@@ -60,7 +60,7 @@ export class TenantSubscriptionPortalController {
   @ApiOperation({
     summary: 'Submit a bank-transfer receipt for the current tenant subscription',
     description:
-      'Uses the trusted tenant context; clients cannot select another tenant or subscription. No price is inferred and no charge is collected.',
+      'Uses the trusted tenant context and monthly price from its linked customer order; clients cannot choose another tenant, subscription, or amount. No charge is collected.',
   })
   @ApiCreatedResponse({ description: 'Receipt stored for platform review' })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })

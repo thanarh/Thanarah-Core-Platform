@@ -69,6 +69,8 @@
       'ملف الإيصال غير صالح. ارفع PDF أو JPG أو PNG بحجم لا يتجاوز 4 ميغابايت.',
     PAYMENT_RECEIPT_INVALID:
       'ملف الإيصال غير صالح. ارفع PDF أو JPG أو PNG بحجم لا يتجاوز 4 ميغابايت.',
+    SUBSCRIPTION_TRANSFER_AMOUNT_UNAVAILABLE:
+      'لا يوجد مبلغ شهري موثوق لهذا الاشتراك؛ راجع طلب الباقة أو دورة الاشتراك مع الإدارة.',
     SUBSCRIPTION_PAYMENT_SETTINGS_CONFLICT:
       'تغيّرت إعدادات التحويل. أعد تحميلها قبل الحفظ.',
     CLINIC_FINANCE_AUDIT_CAPACITY:

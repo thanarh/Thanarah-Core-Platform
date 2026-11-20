@@ -51,6 +51,8 @@ export interface TenantSubscriptionTransferView {
   id: string;
   subscriptionId: string;
   status: SubscriptionTransferStatus;
+  amountMinor: string | null;
+  currencyCode: string | null;
   submittedAt: Date;
   reviewedAt: Date | null;
   reviewReason: string | null;
@@ -499,6 +501,8 @@ function presentTenantTransfer(transfer: SubscriptionTransferView): TenantSubscr
     id: transfer.id,
     subscriptionId: transfer.subscriptionId,
     status: transfer.status,
+    amountMinor: transfer.amountMinor,
+    currencyCode: transfer.currencyCode,
     submittedAt: transfer.submittedAt,
     reviewedAt: transfer.reviewedAt,
     reviewReason: transfer.reviewReason,

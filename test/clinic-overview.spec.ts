@@ -79,6 +79,13 @@ function renderOverview(input: {
   return content.innerHTML;
 }
 
+function activeMonthlyPeriod() {
+  const now = new Date();
+  const startsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const endsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() };
+}
+
 describe('clinic owner overview', () => {
   it('shows the actual clinic plan and only permission-backed module links', () => {
     const html = renderOverview({
@@ -123,13 +130,15 @@ describe('clinic owner overview', () => {
   });
 
   it('shows bank details and receipt upload only for an active subscription and permitted owner', () => {
+    const period = activeMonthlyPeriod();
     const html = renderOverview({
       permissionCodes: ['tenant.subscriptions.read', 'tenant.subscriptions.payments.submit'],
       subscription: {
         planName: 'Synthetic Pro',
         status: 'ACTIVE',
-        startsAt: '2026-01-01T00:00:00.000Z',
-        endsAt: '2027-01-01T00:00:00.000Z',
+        ...period,
+        monthlyAmountMinor: '19900',
+        monthlyCurrencyCode: 'SAR',
       },
       bankTransfer: {
         enabled: true,
@@ -142,6 +151,7 @@ describe('clinic owner overview', () => {
     expect(html).toContain('Synthetic Pro');
     expect(html).toContain('Synthetic Bank');
     expect(html).toContain('SA0000000000000000000000');
+    expect(html).toContain('199.00 SAR');
     expect(html).toContain('id="subscription-transfer-form"');
     expect(html).toContain('application/pdf,image/jpeg,image/png');
     expect(html).toContain('رفع الإيصال لا يعني اعتماد السداد.');
@@ -183,6 +193,8 @@ describe('clinic owner overview', () => {
         {
           id: 'transfer-id',
           status: 'PENDING_REVIEW',
+          amountMinor: '19900',
+          currencyCode: 'SAR',
           submittedAt: '2026-11-20T00:00:00.000Z',
           receiptFileName: 'receipt.pdf',
         },
@@ -190,6 +202,28 @@ describe('clinic owner overview', () => {
     });
     expect(pendingHtml).toContain('بانتظار مراجعة الإيصال');
     expect(pendingHtml).toContain('receipt.pdf');
+    expect(pendingHtml).toContain('المبلغ المسجل: 199.00 SAR');
     expect(pendingHtml).not.toContain('id="subscription-transfer-form"');
+  });
+
+  it('does not allow an amount-less subscription to submit a receipt', () => {
+    const html = renderOverview({
+      permissionCodes: ['tenant.subscriptions.read', 'tenant.subscriptions.payments.submit'],
+      subscription: {
+        planName: 'Synthetic Pro',
+        status: 'ACTIVE',
+        startsAt: '2026-01-01T00:00:00.000Z',
+        endsAt: '2026-12-01T00:00:00.000Z',
+      },
+      bankTransfer: {
+        enabled: true,
+        bankName: 'Synthetic Bank',
+        accountHolder: 'Synthetic Clinic',
+        iban: 'SA0000000000000000000000',
+        currencyCode: 'SAR',
+      },
+    });
+    expect(html).not.toContain('id="subscription-transfer-form"');
+    expect(html).toContain('لا يوجد مبلغ شهري موثوق');
   });
 });

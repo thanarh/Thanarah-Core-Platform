@@ -401,6 +401,10 @@ describe('Thanarah browser API client', () => {
     expect(options.credentials).toBe('include');
     expect(new Headers(options.headers).get('idempotency-key')).toBe('stable-receipt-key');
     expect(options.body).toBeInstanceOf(FormData);
+    const body = options.body as FormData;
+    expect(body.has('receipt')).toBe(true);
+    expect(body.has('amountMinor')).toBe(false);
+    expect(body.has('currencyCode')).toBe(false);
   });
 
   it('exposes tenant-scoped patient directory and lifecycle requests through the shared client', async () => {

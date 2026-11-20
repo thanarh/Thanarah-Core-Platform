@@ -27,6 +27,7 @@ import {
   SubscriptionPaymentSettingsConflictError,
   SubscriptionPaymentStorageUnavailableError,
   SubscriptionTransferConflictError,
+  SubscriptionTransferAmountUnavailableError,
   SubscriptionTransferNotFoundError,
   SubscriptionTransferPaymentUnavailableError,
 } from '../subscriptions/subscription-payment.errors';
@@ -40,6 +41,8 @@ import {
 import { mongoBusinessTransaction } from './mongo-business-transaction';
 import { subscriptionSchema, platformPlanSchema } from './platform-mongo.models';
 import type { SubscriptionDocument, PlatformPlanDocument } from './platform-mongo.models';
+import { orderSchema } from '../customer-journey/journey.model';
+import { resolveMonthlySubscriptionPrice } from '../subscriptions/monthly-subscription-price';
 
 const historyEvent = z
   .object({
@@ -193,6 +196,7 @@ export class MongoSubscriptionPaymentService implements Pick<
         .findOne({ _id: row.planId }, { session: tx.session });
       if (!rawPlan) throw new SubscriptionPaymentStorageUnavailableError();
       const plan = parseMongoDocument(platformPlanSchema, rawPlan);
+      const monthlyPrice = await this.monthlyPrice(tx, row);
       return {
         id: row._id,
         planName: plan.name,
@@ -201,6 +205,8 @@ export class MongoSubscriptionPaymentService implements Pick<
         startsAt: row.startsAt,
         endsAt: row.endsAt,
         cancelledAt: row.cancelledAt,
+        monthlyAmountMinor: monthlyPrice?.amountMinor ?? null,
+        monthlyCurrencyCode: monthlyPrice?.currencyCode ?? null,
       };
     });
     const [settings, transfers] = await Promise.all([
@@ -274,8 +280,7 @@ export class MongoSubscriptionPaymentService implements Pick<
           !settings.bankName ||
           !settings.accountHolder ||
           !settings.iban ||
-          !settings.currencyCode ||
-          (parsed.data.currencyCode && parsed.data.currencyCode !== settings.currencyCode)
+          !settings.currencyCode
         )
           throw new SubscriptionTransferPaymentUnavailableError();
         // Conflict with independent settings edits and subscription status changes.
@@ -297,6 +302,10 @@ export class MongoSubscriptionPaymentService implements Pick<
           .collection<SubscriptionDocument>('subscriptions')
           .findOne({ _id: subscriptionId }, { session: tx.session });
         if (!subscription) throw new SubscriptionNotFoundError();
+        const amount = expectedTenantId ? await this.monthlyPrice(tx, subscription) : parsed.data;
+        if (expectedTenantId && !amount) throw new SubscriptionTransferAmountUnavailableError();
+        if (amount?.currencyCode && amount.currencyCode !== settings.currencyCode)
+          throw new SubscriptionTransferPaymentUnavailableError();
         const collection = tx.db.collection<Transfer>('subscription_transfers');
         if (keyHash) {
           const raw = await collection.findOne(
@@ -308,8 +317,8 @@ export class MongoSubscriptionPaymentService implements Pick<
             if (
               row.subscriptionId !== subscriptionId ||
               row.receiptSha256 !== receipt.sha256 ||
-              (row.amountMinor ?? undefined) !== parsed.data.amountMinor ||
-              row.currencyCode !== (parsed.data.currencyCode ?? null)
+              (row.amountMinor ?? undefined) !== amount?.amountMinor ||
+              row.currencyCode !== (amount?.currencyCode ?? null)
             )
               throw new SubscriptionTransferConflictError();
             return this.present(row);
@@ -331,8 +340,8 @@ export class MongoSubscriptionPaymentService implements Pick<
           tenantId: subscription.tenantId,
           subscriptionId,
           status: 'PENDING_REVIEW',
-          amountMinor: parsed.data.amountMinor ?? null,
-          currencyCode: parsed.data.currencyCode ?? null,
+          amountMinor: amount?.amountMinor ?? null,
+          currencyCode: amount?.currencyCode ?? null,
           receiptFileName: receipt.fileName,
           receiptMimeType: receipt.mimeType,
           receiptSha256: receipt.sha256,
@@ -494,11 +503,50 @@ export class MongoSubscriptionPaymentService implements Pick<
       id: row.id,
       subscriptionId: row.subscriptionId,
       status: row.status,
+      amountMinor: row.amountMinor,
+      currencyCode: row.currencyCode,
       submittedAt: row.submittedAt,
       reviewedAt: row.reviewedAt,
       reviewReason: row.reviewReason,
       receiptFileName: row.receiptFileName,
     };
+  }
+
+  private async monthlyPrice(
+    tx: Context,
+    subscription: SubscriptionDocument,
+  ): Promise<{ amountMinor: string; currencyCode: string } | null> {
+    const orders = await tx.db
+      .collection('customer_orders')
+      .find(
+        {
+          tenantId: subscription.tenantId,
+          subscriptionId: subscription._id,
+          status: { $in: ['ACTIVE', 'DELIVERED'] },
+        },
+        { session: tx.session },
+      )
+      .limit(2)
+      .toArray();
+    if (orders.length !== 1) return null;
+    const order = parseMongoDocument(orderSchema, orders[0]);
+    const price = resolveMonthlySubscriptionPrice({
+      subscription: {
+        id: subscription._id,
+        tenantId: subscription.tenantId,
+        planId: subscription.planId,
+        startsAt: subscription.startsAt,
+        endsAt: subscription.endsAt ?? null,
+      },
+      order: {
+        tenantId: order.tenantId,
+        subscriptionId: order.subscriptionId,
+        planId: order.packageSnapshot.planId,
+        status: order.status,
+        priceMinor: order.packageSnapshot.priceMinor,
+      },
+    });
+    return price;
   }
 
   private writeError(error: unknown): never {

@@ -845,6 +845,26 @@
     const bankDetailsAvailable =
       bankTransfer?.enabled === true &&
       Boolean(bankTransfer.bankName && bankTransfer.accountHolder && bankTransfer.iban);
+    const monthlyAmountMinor = Number(subscription?.monthlyAmountMinor);
+    const monthlyCurrencyCode = subscription?.monthlyCurrencyCode;
+    const monthlyAmountAvailable =
+      Number.isSafeInteger(monthlyAmountMinor) &&
+      monthlyAmountMinor > 0 &&
+      monthlyCurrencyCode === 'SAR' &&
+      bankTransfer?.currencyCode === monthlyCurrencyCode;
+    const formatMoneyMinor = (amountMinor, currencyCode) => {
+      const amount = Number(amountMinor);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return '';
+      const formatted = new Intl.NumberFormat(dateLocale(), {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(amount / 100);
+      return `${formatted} ${currencyCode}`;
+    };
+    const monthlyAmountContent =
+      subscriptionPayable && monthlyAmountAvailable
+        ? `<div class="overview-monthly-amount"><span>المبلغ الشهري المعتمد</span><strong dir="ltr">${escapeHtml(formatMoneyMinor(monthlyAmountMinor, monthlyCurrencyCode))}</strong></div>`
+        : '';
     const blockingTransfer = transfers.find((transfer) =>
       ['PENDING_REVIEW', 'APPROVED'].includes(transfer.status),
     );
@@ -859,6 +879,7 @@
             (transfer) => `<li>
               <div><strong>${escapeHtml(transferStatuses[transfer.status] || 'حالة غير محددة')}</strong>
                 <small>${escapeHtml(formatTransferDate(transfer.submittedAt))} · ${escapeHtml(transfer.receiptFileName || 'إيصال تحويل')}</small>
+                ${transfer.amountMinor && transfer.currencyCode ? `<small>المبلغ المسجل: ${escapeHtml(formatMoneyMinor(transfer.amountMinor, transfer.currencyCode))}</small>` : ''}
                 ${transfer.reviewReason ? `<p>${escapeHtml(transfer.reviewReason)}</p>` : ''}
               </div>
             </li>`,
@@ -869,6 +890,7 @@
       permission(PERMISSIONS.subscriptionPaymentsSubmit) &&
       subscriptionPayable &&
       bankDetailsAvailable &&
+      monthlyAmountAvailable &&
       !blockingTransfer;
     const bankDetailsContent =
       subscriptionPayable && bankDetailsAvailable
@@ -884,6 +906,7 @@
           <label for="subscription-transfer-receipt">إيصال التحويل البنكي</label>
           <input id="subscription-transfer-receipt" name="receipt" type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" ${state.subscriptionTransferOperationId ? 'disabled' : ''} required>
           <small>PDF أو JPG أو PNG، بحد أقصى 4 ميغابايت. رفع الإيصال لا يعني اعتماد السداد.</small>
+          <small>المبلغ الذي سيسجله النظام: ${escapeHtml(formatMoneyMinor(monthlyAmountMinor, monthlyCurrencyCode))}</small>
           ${state.subscriptionTransferOperationId && state.subscriptionTransferFile ? `<small>ملف إعادة المحاولة: ${escapeHtml(state.subscriptionTransferFile.name)}</small>` : ''}
           <p class="overview-transfer-message" data-subscription-transfer-message role="alert">${escapeHtml(state.subscriptionTransferMessage || '')}</p>
           <button class="btn btn-secondary" type="submit">${state.subscriptionTransferOperationId ? 'إعادة المحاولة بالملف نفسه' : 'إرسال الإيصال للمراجعة'}</button>
@@ -894,6 +917,11 @@
             subscriptionPayable &&
             !bankDetailsAvailable
           ? '<p class="overview-muted">التحويل البنكي غير مفعّل أو لم تُستكمل بياناته. لم يتم تسجيل أي سداد.</p>'
+          : permission(PERMISSIONS.subscriptionPaymentsSubmit) &&
+              subscriptionPayable &&
+              bankDetailsAvailable &&
+              !monthlyAmountAvailable
+            ? '<p class="overview-muted">لا يوجد مبلغ شهري موثوق مرتبط بطلب هذه الباقة أو أن العملة لا تطابق بيانات التحويل. لن يمكن إرسال إيصال حتى تُراجع الإدارة الطلب.</p>'
           : permission(PERMISSIONS.subscriptionPaymentsSubmit) && !subscriptionPayable
             ? '<p class="overview-muted">لا يمكن إرسال إيصال قبل تفعيل اشتراك ساري.</p>'
             : '';
@@ -905,6 +933,7 @@
           ? `<div class="overview-plan-name">${escapeHtml(subscription.planName || subscription.planKey || 'الباقة الحالية')}</div>
              <div class="overview-plan-status"><span class="status-pill">${escapeHtml(subscriptionStatus)}</span>
              ${subscription.endsAt ? `<span>تنتهي في ${escapeHtml(formatSubscriptionDate(subscription.endsAt) || 'تاريخ غير متاح')}</span>` : '<span>لا يوجد تاريخ انتهاء مسجل</span>'}</div>
+             ${monthlyAmountContent}
              ${bankDetailsContent}
              ${state.subscriptionTransferMessage ? `<p class="overview-transfer-success" role="status">${escapeHtml(state.subscriptionTransferMessage)}</p>` : ''}
              ${state.subscriptionTransferOperationId ? `<p class="overview-alert" role="alert">${escapeHtml(state.subscriptionTransferMessage || 'نتيجة الإرسال غير محسومة. أعد المحاولة بالملف نفسه أو حدّث الصفحة لمراجعة سجل التحويل.')}</p>` : ''}
