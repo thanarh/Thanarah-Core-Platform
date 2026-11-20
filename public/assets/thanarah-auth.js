@@ -453,8 +453,7 @@
     } catch (error) {
       if (pendingRegistration && error.status && error.status < 500) pendingRegistration = null;
       message((registered ? text('تم إنشاء الحساب. تعذر بدء الجلسة؛ أعد محاولة الدخول. ', 'Account created. Sign-in failed; retry signing in. ') : '') +
-        (error.status === 409 ? text('تعذر إنشاء الحساب بهذه البيانات. تحقق منها أو جرّب تسجيل الدخول.', 'Could not create this account. Check your details or try signing in.') :
-          error.message || text('تعذر إتمام العملية. أعد المحاولة.', 'Could not complete the request. Try again.')));
+        (error.message || text('تعذر إتمام العملية. أعد المحاولة.', 'Could not complete the request. Try again.')));
     } finally {
       busy = false;
       dialog.querySelectorAll('button').forEach(button => { button.disabled = false; });

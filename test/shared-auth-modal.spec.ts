@@ -223,6 +223,21 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.location.assign).toHaveBeenCalledWith('/appointments/');
     expect(h.me).not.toHaveBeenCalled();
   });
+  it('does not describe a sign-in routing conflict as a failed account creation', async () => {
+    const h = harness('login');
+    h.request.mockRejectedValueOnce({
+      status: 409,
+      code: 'WORKSPACE_CONFLICT',
+      message: 'تعذر تحميل لوحة الحساب بسبب تعارض.',
+    });
+
+    await h.auth.submit(h.event);
+
+    expect(h.message.textContent).toContain('تعذر تحميل لوحة الحساب بسبب تعارض.');
+    expect(h.message.textContent).not.toContain('تعذر إنشاء الحساب');
+    expect(h.dialog.close).not.toHaveBeenCalled();
+    expect(h.root.dispatchEvent).not.toHaveBeenCalled();
+  });
   it('turns an existing-account registration conflict into sign-in and redirects admins', async () => {
     const h = harness('register');
     h.register.mockRejectedValueOnce({
