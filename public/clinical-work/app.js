@@ -4,6 +4,7 @@
   const app = document.getElementById('clinical-app');
   const toastNode = document.getElementById('clinical-toast');
   const api = window.ThanarahApi;
+  const access = window.ClinicalWorkPermissions;
   const state = {
     screen: 'boot', workspaces: [], workspace: null, permissions: new Set(),
     tab: 'prescriptions', rows: [], eligible: [], encounters: [], loading: false,
@@ -60,12 +61,6 @@
     }
   };
   const copy = () => T[state.lang] || T.ar;
-  const PERM = {
-    prescriptions:['tenant.prescriptions.read','tenant.prescriptions.create','tenant.prescriptions.sign','tenant.prescriptions.dispense'],
-    labs:['tenant.labs.orders.read','tenant.labs.orders.create','tenant.labs.results.read','tenant.labs.results.write'],
-    imaging:['tenant.imaging.orders.read','tenant.imaging.orders.create','tenant.imaging.reports.read','tenant.imaging.reports.write'],
-    insurance:['tenant.insurance.read','tenant.insurance.manage','tenant.insurance.submit','tenant.insurance.review']
-  };
   const tabInfo = {
     prescriptions:{label:'prescriptions',read:'tenant.prescriptions.read',list:'listPrescriptions',kind:'PRESCRIPTION'},
     labs:{label:'labs',read:'tenant.labs.orders.read',list:'listLabOrders',kind:'LAB'},
@@ -73,7 +68,7 @@
     insurance:{label:'insurance',read:'tenant.insurance.read',list:'listInsuranceRequests',kind:'INSURANCE'}
   };
 
-  if (!app || !api) return;
+  if (!app || !api || !access) return;
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   window.addEventListener('thanarah:authenticated', event => { if (event.detail?.audience === 'staff') void bootstrap(); });
@@ -119,7 +114,7 @@
     state.workspace = workspace;
     state.permissions = new Set(workspace.permissionCodes);
     window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
-    const first = Object.keys(tabInfo).find(key => has(tabInfo[key].read) || (key === 'insurance' && PERM.insurance.some(has)));
+    const first = access.visibleTabs(state.permissions).find(key => tabInfo[key]);
     state.screen = 'workspace'; state.tab = first || 'prescriptions'; render();
     if (!first) return;
     await loadList();
@@ -176,7 +171,7 @@
     if (state.screen === 'no-workspaces') { app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.noWorkspace)}</h1></section>`; return; }
     if (state.screen === 'screen-error') { app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.error)}</h1><p>${esc(state.screenError || t.genericError)}</p><button class="cw-btn primary" data-action="retry-session">${esc(t.retry)}</button></section>`; return; }
     const workspaceName = state.workspace?.name || state.workspace?.tenantName || '';
-    const tabs = Object.keys(tabInfo).filter(key => has(tabInfo[key].read) || (key === 'insurance' && PERM.insurance.some(has)));
+    const tabs = access.visibleTabs(state.permissions).filter(key => tabInfo[key]);
     if (!tabs.length) {
       app.innerHTML = `<div class="cw-shell"><section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.deniedTitle)}</h1><p>${esc(t.denied)}</p></section></div>`; return;
     }
@@ -200,10 +195,7 @@
     </div>`;
   }
   function createAllowed(tab) {
-    if (tab === 'prescriptions') return has('tenant.prescriptions.create');
-    if (tab === 'labs') return has('tenant.labs.orders.create');
-    if (tab === 'imaging') return has('tenant.imaging.orders.create');
-    return has('tenant.insurance.manage');
+    return access.canCreate(state.permissions, tab);
   }
   function renderRow(row) {
     const t=copy(), d=row.details || {}, status=statusText(row.status);
@@ -216,11 +208,26 @@
      return `<article class="cw-item"><div><div class="cw-row"><strong>${esc(description || t.details)}</strong><span class="cw-badge" data-status="${esc(row.status)}">${esc(status)}</span></div><small>${esc(t.patient)}: ${esc(row.patientNumber || shortId(row.patientId))} · ${esc(t.encounter)}: ${esc(shortId(row.encounterId))}</small><small>${esc(t.created)}: ${esc(dateText(row.createdAt))}${row.id?` · ${esc(shortId(row.id))}`:''}</small></div><div class="cw-row-actions">${actions}</div></article>`;
   }
   function actionButtons(row) {
-    const id=esc(row.id), status=row.status;
-    if (row.kind === 'PRESCRIPTION') return `${status==='DRAFT'&&has('tenant.prescriptions.sign')?`<button class="cw-btn primary" data-action="sign" data-id="${id}">${esc(copy().sign)}</button>`:''}${status==='SIGNED'&&has('tenant.prescriptions.dispense')?`<button class="cw-btn primary" data-action="dispense" data-id="${id}">${esc(copy().dispense)}</button>`:''}${status==='DRAFT'&&has('tenant.prescriptions.cancel')?`<button class="cw-btn danger" data-action="cancel-prescription" data-id="${id}">${esc(copy().cancel)}</button>`:''}`;
-    if (row.kind === 'LAB') return `${status==='ORDERED'&&has('tenant.labs.results.write')?`<button class="cw-btn primary" data-action="record-lab" data-id="${id}">${esc(copy().recordResult)}</button>`:''}${has('tenant.labs.results.read')?`<button class="cw-btn" data-action="show-lab" data-id="${id}">${esc(copy().viewContent)}</button>`:''}`;
-    if (row.kind === 'IMAGING') return `${status==='ORDERED'&&has('tenant.imaging.reports.write')?`<button class="cw-btn primary" data-action="record-imaging" data-id="${id}">${esc(copy().recordReport)}</button>`:''}${has('tenant.imaging.reports.read')?`<button class="cw-btn" data-action="show-imaging" data-id="${id}">${esc(copy().viewContent)}</button>`:''}`;
-    return `${status==='DRAFT'&&has('tenant.insurance.submit')?`<button class="cw-btn primary" data-action="submit-insurance" data-id="${id}">${esc(copy().submit)}</button>`:''}${status==='SUBMITTED'&&has('tenant.insurance.review')?`<button class="cw-btn primary" data-action="review-insurance" data-id="${id}">${esc(copy().review)}</button>`:''}${status==='DRAFT'&&has('tenant.insurance.manage')?`<button class="cw-btn danger" data-action="cancel-insurance" data-id="${id}">${esc(copy().cancelRequest)}</button>`:''}`;
+    const id = esc(row.id);
+    const buttons = {
+      sign: { label: copy().sign, style: 'primary' },
+      dispense: { label: copy().dispense, style: 'primary' },
+      'cancel-prescription': { label: copy().cancel, style: 'danger' },
+      'record-lab': { label: copy().recordResult, style: 'primary' },
+      'show-lab': { label: copy().viewContent, style: '' },
+      'record-imaging': { label: copy().recordReport, style: 'primary' },
+      'show-imaging': { label: copy().viewContent, style: '' },
+      'submit-insurance': { label: copy().submit, style: 'primary' },
+      'review-insurance': { label: copy().review, style: 'primary' },
+      'cancel-insurance': { label: copy().cancelRequest, style: 'danger' },
+    };
+    return access
+      .rowActions(row.kind, row.status, state.permissions)
+      .map((action) => {
+        const button = buttons[action];
+        return `<button class="cw-btn ${button.style}" data-action="${action}" data-id="${id}">${esc(button.label)}</button>`;
+      })
+      .join('');
   }
   function statusText(status) {
     const map={DRAFT:'draft',SIGNED:'signed',DISPENSED:'dispensed',ORDERED:'ordered',RESULTED:'resulted',REPORTED:'reported',SUBMITTED:'submitted',APPROVED:'approved',DENIED:'deniedStatus',CANCELLED:'cancelled'};
