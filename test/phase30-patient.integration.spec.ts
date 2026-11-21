@@ -30,7 +30,6 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { MongoClient, type Db, type Document } from 'mongodb';
 import { BSON } from 'mongodb';
 import {
@@ -52,6 +51,33 @@ import type {
 const requireFromWorkspace = createRequire(
   resolve(process.cwd(), 'test/phase30-patient.integration.spec.ts'),
 );
+interface DisposableDockerContainerOptions {
+  image: string;
+  name?: string;
+  environment?: Record<string, string>;
+  ports?: number[];
+  entrypoint?: string;
+  command?: string[];
+  extraHosts?: string[];
+}
+
+interface DisposableDockerContainerHandle {
+  create(): string;
+  start(options?: { waitForLog?: RegExp; startupTimeoutMs?: number }): Promise<this>;
+  getHost(): string;
+  getMappedPort(containerPort: number): number;
+  copyFromContainer(sourcePath: string, targetPath: string): Promise<void>;
+  copyToContainer(sourcePath: string, targetPath: string): Promise<void>;
+  stop(): Promise<void>;
+}
+
+const { DisposableDockerContainer } = requireFromWorkspace(
+  '../scripts/disposable-docker.cjs',
+) as {
+  DisposableDockerContainer: new (
+    options: DisposableDockerContainerOptions,
+  ) => DisposableDockerContainerHandle;
+};
 const { APP_CONSTANTS } = requireFromWorkspace('../dist/common/constants/app.constants');
 const { PasswordHasherService } = requireFromWorkspace(
   '../dist/auth/security/password-hasher.service',
@@ -291,8 +317,8 @@ class MongoFindAndModifyReplyDropProxy {
 const mongoFactory = new TrackingRealMongoClientFactory();
 const tenantA = createTestTenant('tenant_a');
 const tenantB = createTestTenant('tenant_b');
-let mongoContainer: StartedTestContainer | undefined;
-let mysqlContainer: StartedTestContainer | undefined;
+let mongoContainer: DisposableDockerContainerHandle | undefined;
+let mysqlContainer: DisposableDockerContainerHandle | undefined;
 let mongoAdminClient: MongoClient | undefined;
 let application: NestFastifyApplication | undefined;
 let mongoUri = '';
@@ -339,28 +365,36 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
     mysqlPassword = randomBytes(24).toString('hex');
     mysqlRootPassword = randomBytes(24).toString('hex');
 
-    mongoContainer = await new GenericContainer(MONGO_IMAGE)
-      .withCommand(['mongod', '--setParameter', 'enableTestCommands=1'])
-      .withEnvironment({
+    mongoContainer = new DisposableDockerContainer({
+      image: MONGO_IMAGE,
+      name: `thanarah-phase30-mongo-${RUN_ID}`,
+      command: ['mongod', '--setParameter', 'enableTestCommands=1'],
+      environment: {
         MONGO_INITDB_ROOT_USERNAME: MONGO_ROOT_USER,
         MONGO_INITDB_ROOT_PASSWORD: mongoPassword,
-      })
-      .withExposedPorts(27017)
-      .withWaitStrategy(Wait.forLogMessage(/Waiting for connections/, 1))
-      .withStartupTimeout(120_000)
-      .start();
+      },
+      ports: [27017],
+    });
+    await mongoContainer.start({
+      waitForLog: /Waiting for connections/,
+      startupTimeoutMs: 120_000,
+    });
 
-    mysqlContainer = await new GenericContainer(MYSQL_IMAGE)
-      .withEnvironment({
+    mysqlContainer = new DisposableDockerContainer({
+      image: MYSQL_IMAGE,
+      name: `thanarah-phase30-mysql-${RUN_ID}`,
+      environment: {
         MYSQL_ROOT_PASSWORD: mysqlRootPassword,
         MYSQL_DATABASE: TEST_MYSQL_DATABASE,
         MYSQL_USER: TEST_MYSQL_USER,
         MYSQL_PASSWORD: mysqlPassword,
-      })
-      .withExposedPorts(3306)
-      .withWaitStrategy(Wait.forLogMessage(/ready for connections.*port: 3306/i, 1))
-      .withStartupTimeout(120_000)
-      .start();
+      },
+      ports: [3306],
+    });
+    await mysqlContainer.start({
+      waitForLog: /ready for connections.*port: 3306/i,
+      startupTimeoutMs: 120_000,
+    });
 
     const mongoHost = mongoContainer.getHost();
     const mongoPort = mongoContainer.getMappedPort(27017);
@@ -6886,7 +6920,7 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
     const backupMarker = `PHASE49-${RUN_ID}`;
     const restoreDatabase = `restore_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
     const restoredMongoNames = new Map<string, string>();
-    const mysqlUtilityContainers: StartedTestContainer[] = [];
+    const mysqlUtilityContainers: DisposableDockerContainerHandle[] = [];
     let restoredPrisma: InstanceType<typeof PrismaClient> | undefined;
 
     try {
@@ -6901,26 +6935,25 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
         Array<{ version: string; databaseName: string }>
       >('SELECT VERSION() AS version, DATABASE() AS databaseName');
       const dumpPath = '/tmp/phase49-central.sql';
-      const dumpUtility = await new GenericContainer(MYSQL_IMAGE)
-        .withEntrypoint(['/bin/sh'])
-        .withCommand([
+      const dumpUtility = new DisposableDockerContainer({
+        image: MYSQL_IMAGE,
+        name: `thanarah-phase49-dump-${RUN_ID}`,
+        entrypoint: '/bin/sh',
+        command: [
           '-c',
           `mysqldump --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root --single-transaction --routines --triggers --events --no-tablespaces '${TEST_MYSQL_DATABASE}' > '${dumpPath}' && echo PHASE49_DUMP_READY && sleep 120`,
-        ])
-        .withEnvironment({ MYSQL_PWD: mysqlRootPassword })
-        .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
-        .withWaitStrategy(Wait.forLogMessage(/PHASE49_DUMP_READY/u, 1))
-        .withStartupTimeout(60_000)
-        .start();
-      mysqlUtilityContainers.push(dumpUtility);
-      const dumpArchiveChunks: Buffer[] = [];
-      for await (const chunk of await dumpUtility.copyArchiveFromContainer(dumpPath)) {
-        dumpArchiveChunks.push(Buffer.from(chunk));
-      }
-      const sqlArtifact = execFileSync('tar', ['-xOf', '-'], {
-        input: Buffer.concat(dumpArchiveChunks),
-        maxBuffer: 512 * 1024 * 1024,
+        ],
+        environment: { MYSQL_PWD: mysqlRootPassword },
+        extraHosts: ['host.docker.internal:host-gateway'],
       });
+      await dumpUtility.start({
+        waitForLog: /PHASE49_DUMP_READY/u,
+        startupTimeoutMs: 60_000,
+      });
+      mysqlUtilityContainers.push(dumpUtility);
+      const dumpHostPath = join(rootDirectory, 'phase49-central.sql');
+      await dumpUtility.copyFromContainer(dumpPath, dumpHostPath);
+      const sqlArtifact = readFileSync(dumpHostPath);
       expect(sqlArtifact.byteLength).toBeGreaterThan(0);
 
       const tenantSnapshots: Array<{
@@ -7010,20 +7043,25 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
       expect(bundle.payload.tenants).toHaveLength(2);
 
       const sqlPath = `/tmp/${created.backupId}.sql`;
-      const restoreUtility = await new GenericContainer(MYSQL_IMAGE)
-        .withEntrypoint(['/bin/sh'])
-        .withCommand([
+      const sqlHostPath = join(rootDirectory, `${created.backupId}.sql`);
+      writeFileSync(sqlHostPath, bundle.payload.central);
+      const restoreUtility = new DisposableDockerContainer({
+        image: MYSQL_IMAGE,
+        name: `thanarah-phase49-restore-${RUN_ID}`,
+        entrypoint: '/bin/sh',
+        command: [
           '-c',
           `mysql --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root -e "CREATE DATABASE \\\`${restoreDatabase}\\\`" && mysql --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root '${restoreDatabase}' < '${sqlPath}' && echo PHASE49_RESTORE_READY && sleep 120`,
-        ])
-        .withEnvironment({ MYSQL_PWD: mysqlRootPassword })
-        .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
-        .withCopyContentToContainer([
-          { target: sqlPath, content: bundle.payload.central.toString('utf8') },
-        ])
-        .withWaitStrategy(Wait.forLogMessage(/PHASE49_RESTORE_READY/u, 1))
-        .withStartupTimeout(60_000)
-        .start();
+        ],
+        environment: { MYSQL_PWD: mysqlRootPassword },
+        extraHosts: ['host.docker.internal:host-gateway'],
+      });
+      restoreUtility.create();
+      await restoreUtility.copyToContainer(sqlHostPath, sqlPath);
+      await restoreUtility.start({
+        waitForLog: /PHASE49_RESTORE_READY/u,
+        startupTimeoutMs: 60_000,
+      });
       mysqlUtilityContainers.push(restoreUtility);
 
       const restoreUrl = new URL(mysqlRootUri);

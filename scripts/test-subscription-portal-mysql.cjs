@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { cpSync, mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
-const { GenericContainer, Wait } = require('testcontainers');
+const { DisposableDockerContainer } = require('./disposable-docker.cjs');
 
 async function main() {
   if (process.env.DOCKER_HOST !== 'unix:///var/run/docker.sock') {
@@ -67,17 +67,21 @@ async function main() {
   process.once('SIGTERM', stop);
   try {
     console.log('Starting disposable MySQL; application database secrets are not used.');
-    container = await new GenericContainer('mysql:8.0.41')
-      .withEnvironment({
+    container = new DisposableDockerContainer({
+      image: 'mysql:8.0.41',
+      name: `thanarah-subscription-mysql-${database.slice(-12)}`,
+      environment: {
         MYSQL_ROOT_PASSWORD: rootPassword,
         MYSQL_DATABASE: database,
         MYSQL_USER: 'portal_test',
         MYSQL_PASSWORD: password,
-      })
-      .withExposedPorts(3306)
-      .withWaitStrategy(Wait.forLogMessage(/ready for connections.*port: 3306/i, 1))
-      .withStartupTimeout(120_000)
-      .start();
+      },
+      ports: [3306],
+    });
+    await container.start({
+      waitForLog: /ready for connections.*port: 3306/i,
+      startupTimeoutMs: 120_000,
+    });
     if (stopping) throw new Error('Test run cancelled.');
     const uri = `mysql://portal_test:${password}@${container.getHost()}:${container.getMappedPort(3306)}/${database}`;
     const schema = join(temporaryRoot, 'prisma', 'schema.prisma');
