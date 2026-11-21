@@ -1,39 +1,33 @@
 # Thanarah Security Findings and Remediation
 
-**Updated:** 2026-11-03  
-**Disposition:** Unresolved findings; no dependency changes applied.
+**Updated:** 2026-11-21  
+**Disposition:** Current dependency and code scans reported no findings.
 
-## Scanner totals and scope
+## Current scan
 
-The 2026-11-03 Replit dependency audit reported **2 critical, 2 high, and 11 moderate** findings. Replit SAST and HoundDog reported zero findings. Earlier npm audit results documented in `PHASE_51_SECURITY_HARDENING_REPORT.md` have different totals (full tree: 2 critical, 4 high, 4 moderate; production tree: 0 critical, 4 high, 2 moderate). These tools' totals are not interchangeable and may count package paths/advisories differently.
+- Replit dependency audit: 0 critical, 0 high, 0 moderate, 0 low, 0 informational.
+- Replit SAST: 0 findings.
+- Replit HoundDog privacy/dataflow scan: 0 findings.
+- `npm audit`: 0 vulnerabilities.
 
-## Enumerated package/advisory findings
+These results describe the current scans only; they do not prove the application is free of all security issues.
 
-The fresh scan reports 15 advisory/package instances: 2 critical, 2 high, and 11 moderate. Dependency paths and runtime/development scope below were reconciled with `npm explain`; all findings are recorded against `package-lock.json`.
+## Test-tool dependency change
 
-| Finding | Dependency path / scope | Reported issue | Fix and compatibility status |
-|---|---|---|---|
-| Critical: `tinypool` 1.1.1 — GHSA-5gmw-xhrv-c9v3 | `vitest` → `tinypool`; development/test | Prototype-pollution gadget can influence worker options and lead to code execution | 2.1.1 reported; major update; not applied |
-| Critical: `tinypool` 1.1.1 — GHSA-85c8-ppgw-ccpr | `vitest` → `tinypool`; development/test | Prototype-pollution gadget can redirect worker loading | 2.1.2 reported; major update; not applied |
-| High: `deepmerge-ts` 7.1.5 — GHSA-ggr8-5vv4-36mx | `prisma` → `@prisma/config` → `deepmerge-ts`; development/tooling | Recursive object graphs can exhaust the stack | 8.0.0 reported; major update; not applied |
-| High: `zod` 3.25.76 — GHSA-mrhx-c7xc-m3w5 | Root direct dependency; runtime | Oversized invalid arrays can exhaust memory | 4.6.6 reported; major update; not applied |
-| Moderate: `@vitest/mocker` 3.2.7 — GHSA-82fw-gwwq-j7x9 | `vitest` → `@vitest/mocker`; development/test | Redirect mock path validation gap | 4.1.11 reported; major update; not applied |
-| Moderate: `@vitest/mocker` 3.2.7 — GHSA-qxg6-89mg-rqv8 | `vitest` → `@vitest/mocker`; development/test | Manual mock URL code injection | 4.1.12 reported; major update; not applied |
-| Moderate: `vitest` 3.2.7 — GHSA-82fw-gwwq-j7x9 | Root direct dev dependency | Same mocker redirect path validation advisory | 4.1.11 reported; major update; not applied |
-| Moderate: `deepmerge` 4.3.1 — GHSA-gcqx-w48m-w2h4 | `@nestjs/cli` → `fork-ts-checker-webpack-plugin` → `deepmerge`; development/tooling | Prototype poisoning | No fix version reported by this scan |
-| Moderate: `glob` 13.0.6 — GHSA-3g3m-2fjr-6pw4 | `@fastify/static` and Nest CLI dependency paths; runtime/tooling | Abort can leave filesystem traversal running | 14.0.2 reported; major update; not applied |
-| Moderate: `glob` 10.5.0 — GHSA-3g3m-2fjr-6pw4 | `testcontainers` → `archiver` → `archiver-utils` → `glob`; development/test | Abort can leave filesystem traversal running | 14.0.2 reported; major update; not applied |
-| Moderate: `js-yaml` 5.3.0 — GHSA-r3ph-w7gj-g6xm | `@nestjs/swagger` 11.4.7 pins `js-yaml` exactly at 5.3.0; runtime | Denial of service in YAML parsing | 5.4.1 reported; same major, but exact parent pin means an override or Swagger update is required. Not applied without isolated compatibility evidence |
-| Moderate: `minimatch` 10.2.6 — GHSA-g3hv-75wg-m249 | TypeScript ESLint toolchain; development | Pattern amplification / resource exhaustion | 11.0.1 reported; major update; not applied |
-| Moderate: `minimatch` 9.0.9 — GHSA-g3hv-75wg-m249 | `testcontainers` → `archiver` → `archiver-utils` → `glob` → `minimatch`; development/test | Pattern amplification / resource exhaustion | 11.0.1 reported; major update; not applied |
-| Moderate: `minimatch` 5.1.9 — GHSA-g3hv-75wg-m249 | `testcontainers` → `archiver` → `readdir-glob` → `minimatch`; development/test | Pattern amplification / resource exhaustion | 11.0.1 reported; major update; not applied |
-| Moderate: `minimatch` 3.1.5 — GHSA-g3hv-75wg-m249 | ESLint configuration; development | Pattern amplification / resource exhaustion | 11.0.1 reported; major update; not applied |
+- Removed `testcontainers` and its vulnerable transitive `glob`/`minimatch` chain from the development dependency tree.
+- Replaced it with `scripts/disposable-docker.cjs`, using the existing Docker CLI and no additional package.
+- The helper requires the explicitly selected local Docker socket, binds service ports to loopback, uses host networking only for short-lived MySQL dump/restore utilities, redacts environment values from Docker errors, and removes containers during cleanup.
+- A trial override to Archiver 8 failed the Testcontainers file-copy compatibility check, so it was reverted before removing Testcontainers.
 
-## Actions and decision
+## Verification and remaining blockers
 
-- No dependency version or lockfile change was made in this continuation.
-- The only reported non-major fix is `js-yaml` 5.4.1; the installed parent pins 5.3.0 exactly, so applying it needs an override or parent update. It remains unapplied without isolated compatibility evidence.
-- No critical/high finding is dismissed because it is in development tooling.
-- Do not apply major upgrades without isolated compatibility assessment and full regression evidence.
+- Type checking and Nest build passed.
+- 18 focused UI and clinical test files passed: 159 tests.
+- Docker helper smoke checks passed for readiness detection, dynamic port mapping, and file copy in both directions; no test containers remained afterward.
+- The focused phase 30 integration setup started MongoDB and MySQL and applied migrations, then stopped before assertions because the current application module does not provide the legacy `PrismaService` expected by that test.
+- The disposable MySQL portal runner also started MySQL and applied migrations, then stopped before assertions because its Nest test module lacks `MongoSubscriptionPaymentService`.
+- These integration-test wiring issues are separate from the dependency change and still need remediation before claiming full integration coverage.
 
-The project remains **NOT READY** from a dependency-security perspective. Findings are enumerated but not remediated.
+## Historical note
+
+The findings documented on 2026-11-03 were superseded by the current scan and are not current package counts.

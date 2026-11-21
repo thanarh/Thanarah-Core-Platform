@@ -45,15 +45,20 @@ class DisposableDockerContainer {
     name = `thanarah-test-${randomUUID().replaceAll('-', '').slice(0, 16)}`,
     environment = {},
     ports = [],
+    network,
     entrypoint,
     command = [],
     extraHosts = [],
   }) {
     if (!image) throw new Error('A Docker image is required for the disposable test container.');
+    if (network && network !== 'host') {
+      throw new Error('Disposable test containers may only use the local host network.');
+    }
     this.image = image;
     this.name = name;
     this.environment = environment;
     this.ports = ports;
+    this.network = network;
     this.entrypoint = entrypoint;
     this.command = command;
     this.extraHosts = extraHosts;
@@ -67,6 +72,7 @@ class DisposableDockerContainer {
     for (const port of this.ports) {
       args.push('--publish', `127.0.0.1::${port}`);
     }
+    if (this.network) args.push('--network', this.network);
     for (const name of Object.keys(this.environment)) {
       args.push('--env', name);
     }
@@ -101,11 +107,9 @@ class DisposableDockerContainer {
   async waitForLog(pattern, timeoutMs) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const output = runDocker(
-        ['logs', '--tail', '200', this.containerId],
-        this.environment,
-        { includeStderr: true },
-      );
+      const output = runDocker(['logs', '--tail', '200', this.containerId], this.environment, {
+        includeStderr: true,
+      });
       pattern.lastIndex = 0;
       if (pattern.test(output)) return;
 

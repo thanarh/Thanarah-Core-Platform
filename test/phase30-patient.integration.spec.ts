@@ -56,6 +56,7 @@ interface DisposableDockerContainerOptions {
   name?: string;
   environment?: Record<string, string>;
   ports?: number[];
+  network?: string;
   entrypoint?: string;
   command?: string[];
   extraHosts?: string[];
@@ -71,9 +72,7 @@ interface DisposableDockerContainerHandle {
   stop(): Promise<void>;
 }
 
-const { DisposableDockerContainer } = requireFromWorkspace(
-  '../scripts/disposable-docker.cjs',
-) as {
+const { DisposableDockerContainer } = requireFromWorkspace('../scripts/disposable-docker.cjs') as {
   DisposableDockerContainer: new (
     options: DisposableDockerContainerOptions,
   ) => DisposableDockerContainerHandle;
@@ -6941,10 +6940,10 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
         entrypoint: '/bin/sh',
         command: [
           '-c',
-          `mysqldump --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root --single-transaction --routines --triggers --events --no-tablespaces '${TEST_MYSQL_DATABASE}' > '${dumpPath}' && echo PHASE49_DUMP_READY && sleep 120`,
+          `mysqldump --host=127.0.0.1 --port=${mysqlContainer.getMappedPort(3306)} --user=root --single-transaction --routines --triggers --events --no-tablespaces '${TEST_MYSQL_DATABASE}' > '${dumpPath}' && echo PHASE49_DUMP_READY && sleep 120`,
         ],
         environment: { MYSQL_PWD: mysqlRootPassword },
-        extraHosts: ['host.docker.internal:host-gateway'],
+        network: 'host',
       });
       await dumpUtility.start({
         waitForLog: /PHASE49_DUMP_READY/u,
@@ -7051,10 +7050,10 @@ describe('Real tenant MongoDB Patient and Appointment runtime verification', () 
         entrypoint: '/bin/sh',
         command: [
           '-c',
-          `mysql --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root -e "CREATE DATABASE \\\`${restoreDatabase}\\\`" && mysql --host=host.docker.internal --port=${mysqlContainer.getMappedPort(3306)} --user=root '${restoreDatabase}' < '${sqlPath}' && echo PHASE49_RESTORE_READY && sleep 120`,
+          `mysql --host=127.0.0.1 --port=${mysqlContainer.getMappedPort(3306)} --user=root -e "CREATE DATABASE \\\`${restoreDatabase}\\\`" && mysql --host=127.0.0.1 --port=${mysqlContainer.getMappedPort(3306)} --user=root '${restoreDatabase}' < '${sqlPath}' && echo PHASE49_RESTORE_READY && sleep 120`,
         ],
         environment: { MYSQL_PWD: mysqlRootPassword },
-        extraHosts: ['host.docker.internal:host-gateway'],
+        network: 'host',
       });
       restoreUtility.create();
       await restoreUtility.copyToContainer(sqlHostPath, sqlPath);
