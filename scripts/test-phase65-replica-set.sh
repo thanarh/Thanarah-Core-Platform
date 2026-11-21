@@ -77,6 +77,14 @@ test_pid=""
 elif [[ "${1:-}" == "--subscription-portal-only" ]]; then
 PHASE65_PLATFORM_MONGO_URI="$uri" \
 PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
+    -t 'provisions and verifies exact index keys/options including identity collation' --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
   npx vitest run test/subscription-tenant-portal.mongo.integration.spec.ts --reporter=verbose &
 test_pid=$!
 wait "$test_pid"

@@ -9,8 +9,8 @@ Each integration test that may be selected with a Vitest name filter must create
 
 **How to apply:** Prefer self-contained fixtures and suite-level setup for shared immutable records. Until a legacy test is isolated, use the complete disposable suite as the acceptance check for changes inside that journey.
 
-For Nest integration tests running with `NODE_ENV=development`, point `MYSQL_DATABASE_URL` at the disposable MySQL instance; `DATABASE_URL` is not the development source. Give the disposable database a name containing an explicit `test` token so the development URL policy accepts it.
+For disposable MongoDB replica-set tests, initialize the replica set before running suites against its normal seed-list URI, including when a single suite is selected. Give each suite a short, unique database name no longer than MongoDB's 63-character limit; do not append a full UUID to an already long runner database name.
 
-**Why:** A Replit-managed `DATABASE_URL` may be PostgreSQL, while development rejects unmarked MySQL database names. Setting only `DATABASE_URL` or naming the database `phase30_<random>` leaves Prisma disconnected without making the test's intent obvious.
+**Why:** An uninitialized MongoDB member reports `RSGhost` to topology-aware clients, and a long runner prefix plus a UUID can exceed the database-name limit, preventing fixture setup and cleanup.
 
-**How to apply:** When a disposable app reports that its central DB is disconnected, inspect both the config-selected env key and the safe database-name policy before investigating container connectivity.
+**How to apply:** Keep replica-set initialization in a runner/bootstrap suite that targeted runs execute first. Use a purpose-prefixed short database identifier and explicitly drop only that test database during cleanup.

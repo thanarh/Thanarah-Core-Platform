@@ -1,5 +1,5 @@
 import { MongoClient } from 'mongodb';
-import type { ClientSession, MongoClientOptions } from 'mongodb';
+import type { ClientSession, Db, MongoClientOptions } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import {
@@ -1560,34 +1560,22 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
       deactivatedAt: null,
     });
     const now = new Date();
-    const permissions = TENANT_PERMISSION_DEFINITIONS.map((permission) => ({
-      _id: newStableId(),
-      ...documentTimestamps(now),
-      schemaVersion: 1 as const,
-      code: permission.code,
-      description: permission.description,
-    }));
     const membershipId = newStableId();
     const platformUserId = newStableId();
-    await Promise.all([
-      manager
-        .getDatabase()
-        .then((db) => db.collection('tenant_permissions').insertMany(permissions)),
-      manager.getDatabase().then((db) =>
-        db.collection('tenant_memberships').insertOne({
-          _id: membershipId,
-          ...documentTimestamps(now),
-          schemaVersion: 1,
-          tenantId: tenant._id,
-          platformUserId,
-          status: 'ACTIVE',
-          statusChangedAt: now,
-          activatedAt: now,
-          suspendedAt: null,
-          removedAt: null,
-        }),
-      ),
-    ]);
+    const db = await manager.getDatabase();
+    await ensureTenantPermissionCatalog(db);
+    await db.collection('tenant_memberships').insertOne({
+      _id: membershipId,
+      ...documentTimestamps(now),
+      schemaVersion: 1,
+      tenantId: tenant._id,
+      platformUserId,
+      status: 'ACTIVE',
+      statusChangedAt: now,
+      activatedAt: now,
+      suspendedAt: null,
+      removedAt: null,
+    });
     const permissionCode = TENANT_PERMISSION_DEFINITIONS[0].code;
     const custom = await roles.create({
       tenantId: tenant._id,
@@ -1659,16 +1647,8 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     const now = new Date();
     const platformUserId = newStableId();
     const db = await manager.getDatabase();
+    await ensureTenantPermissionCatalog(db);
     await Promise.all([
-      db.collection('tenant_permissions').insertMany(
-        TENANT_PERMISSION_DEFINITIONS.map((permission) => ({
-          _id: newStableId(),
-          ...documentTimestamps(now),
-          schemaVersion: 1,
-          code: permission.code,
-          description: permission.description,
-        })),
-      ),
       db.collection('platform_users').insertOne({
         _id: platformUserId,
         ...documentTimestamps(now),
@@ -1805,3 +1785,24 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     ).resolves.toBeNull();
   });
 });
+
+async function ensureTenantPermissionCatalog(db: Db): Promise<void> {
+  const now = new Date();
+  await db.collection('tenant_permissions').bulkWrite(
+    TENANT_PERMISSION_DEFINITIONS.map((permission) => ({
+      updateOne: {
+        filter: { code: permission.code },
+        update: {
+          $setOnInsert: {
+            _id: newStableId(),
+            ...documentTimestamps(now),
+            schemaVersion: 1,
+            code: permission.code,
+            description: permission.description,
+          },
+        },
+        upsert: true,
+      },
+    })),
+  );
+}

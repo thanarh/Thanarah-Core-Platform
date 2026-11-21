@@ -15,18 +15,18 @@ These results describe the current scans only; they do not prove the application
 ## Test-tool dependency change
 
 - Removed `testcontainers` and its vulnerable transitive `glob`/`minimatch` chain from the development dependency tree.
-- Replaced it with `scripts/disposable-docker.cjs`, using the existing Docker CLI and no additional package.
-- The helper requires the explicitly selected local Docker socket, binds service ports to loopback, uses host networking only for short-lived MySQL dump/restore utilities, redacts environment values from Docker errors, and removes containers during cleanup.
+- Replaced the legacy Prisma/MySQL integration paths with MongoDB replica-set suites using the existing Docker CLI runner; no test-only container package is required.
+- The runner starts three disposable loopback-only MongoDB members sequentially, initializes a replica set before target suites, and removes containers on exit.
 - A trial override to Archiver 8 failed the Testcontainers file-copy compatibility check, so it was reverted before removing Testcontainers.
 
-## Verification and remaining blockers
+## Verification
 
-- Type checking and Nest build passed.
+- `npm run type-check` and the Nest build passed.
 - 18 focused UI and clinical test files passed: 159 tests.
-- Docker helper smoke checks passed for readiness detection, dynamic port mapping, and file copy in both directions; no test containers remained afterward.
-- The focused phase 30 integration setup started MongoDB and MySQL and applied migrations, then stopped before assertions because the current application module does not provide the legacy `PrismaService` expected by that test.
-- The disposable MySQL portal runner also started MySQL and applied migrations, then stopped before assertions because its Nest test module lacks `MongoSubscriptionPaymentService`.
-- These integration-test wiring issues are separate from the dependency change and still need remediation before claiming full integration coverage.
+- `npm run test:subscription-portal:mongo` passed all 5 HTTP integration cases against disposable MongoDB, including tenant isolation, permission checks, receipt bytes, monthly amount, and review status.
+- `npm run test:phase30` passed the authenticated patient/appointment/encounter flow, browser workspace smoke, recovery checks, and real application restart against the disposable MongoDB replica set.
+- `npm run test:phase42` passed all 87 MongoDB integration checks across platform, role/scheduling, doctor scope, control plane, tenant subscription portal, tenant storage, and the compiled application runtime.
+- Test data and containers were disposable; no production database was used.
 
 ## Historical note
 

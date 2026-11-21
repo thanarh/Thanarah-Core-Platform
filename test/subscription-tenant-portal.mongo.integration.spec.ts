@@ -48,7 +48,7 @@ const actor: AuthenticatedPlatformUser = {
 };
 const tenantPermissions = new Set<string>();
 const authorization = {
-  authorize: async (_context: TrustedTenantContext, permission: string) => {
+  authorize: async (_context: TrustedTenantContext, permission: string): Promise<void> => {
     if (!tenantPermissions.has(permission)) throw new TenantPermissionDeniedError();
   },
 };
@@ -118,7 +118,7 @@ describe.skipIf(!enabled)('Mongo-backed tenant subscription portal HTTP integrat
 
     client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
     await client.connect();
-    db = client.db(`${base}_portal_${randomUUID().replaceAll('-', '')}`);
+    db = client.db(`phase65_portal_${randomUUID().replaceAll('-', '')}`);
     await provisionPlatformMongoIndexes(db);
     manager = new PlatformMongoClientManager(
       { platformMongoUri: uri, platformMongoDatabase: db.databaseName } as ConfigService,
@@ -227,11 +227,7 @@ describe.skipIf(!enabled)('Mongo-backed tenant subscription portal HTTP integrat
   afterAll(async () => {
     await app?.close();
     await manager?.onApplicationShutdown();
-    if (
-      db &&
-      base &&
-      /^phase65_platform_[a-zA-Z0-9_]+_portal_[a-f0-9]{32}$/u.test(db.databaseName)
-    ) {
+    if (db && base && /^phase65_portal_[a-f0-9]{32}$/u.test(db.databaseName)) {
       await db.dropDatabase();
     }
     await client?.close();

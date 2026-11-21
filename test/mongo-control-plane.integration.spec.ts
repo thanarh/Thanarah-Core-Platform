@@ -145,11 +145,12 @@ integration('Mongo-only control-plane contracts', () => {
       indexer as never,
       indexer as never,
       indexer as never,
+      indexer as never,
     );
     await provisionPlatformMongoIndexes(db);
   }, 30_000);
   beforeEach(async () => {
-    ensureIndexesForTarget.mockClear();
+    ensureIndexesForTarget.mockReset().mockResolvedValue(undefined);
     for (const name of [
       'tenants',
       'subscriptions',
@@ -445,7 +446,7 @@ integration('Mongo-only control-plane contracts', () => {
     expect(await activation.setTargetStatus(ids.tenant, first.id, 'ACTIVE')).toMatchObject({
       status: 'ACTIVE',
     });
-    expect(ensureIndexesForTarget).toHaveBeenCalledTimes(4);
+    expect(ensureIndexesForTarget).toHaveBeenCalledTimes(5);
     await activation.setPrimaryTarget(ids.tenant, first.id);
     expect(await registry.findActivePrimaryTarget(context, first.id)).toMatchObject({
       id: first.id,

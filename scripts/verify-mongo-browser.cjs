@@ -73,8 +73,18 @@ module.exports = async function verifyMongoBrowser({ origin, email, password, fa
     await evaluate(`document.querySelector('#email').value=${JSON.stringify(email)};
       document.querySelector('#password').value=${JSON.stringify(password)};
       document.querySelector('#signin-form').requestSubmit(); true`);
-    await waitFor(`!!document.querySelector('#filter-facility option[value="${facilityId}"]') &&
-      !!document.querySelector('#filter-doctor option[value="${doctorId}"]')`, 'Signed-in appointment workspace did not load MongoDB catalogs');
+    await waitFor(
+      `!!document.querySelector('[data-action="view-appointments"]')`,
+      'Signed-in workspace navigation did not load',
+    );
+    await evaluate(
+      `document.querySelector('[data-action="view-appointments"]').click(); true`,
+    );
+    await waitFor(
+      `!!document.querySelector('#filter-facility option[value="${facilityId}"]') &&
+      !!document.querySelector('#filter-doctor option[value="${doctorId}"]')`,
+      'Signed-in appointment workspace did not load MongoDB catalogs',
+    );
     assert.equal(await evaluate("!!document.querySelector('#signin-form')"), false);
     console.log('MONGO_BROWSER_WORKSPACE_PASSED');
   } finally {
