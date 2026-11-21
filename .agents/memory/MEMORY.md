@@ -29,6 +29,7 @@
 - [Browser completion signals](browser-completion-signals.md) — navigation and mutation waits must distinguish transient documents and pre-existing content from completed operations.
 - [Payment sequencing](geidea-payment-sequencing.md) — Paymob is selected for the final payment stage, after manual bank-transfer flows.
 - [Vitest package alignment](vitest-package-alignment.md) — keep Vitest and its coverage provider on the same exact release when npm peer resolution fails.
+- [Dependency compatibility boundaries](dependency-compatibility-boundaries.md) — keep overrides within parent package ranges and isolate test-only tools from production when fixes are unavailable.
 - [Browser focus during page loads](browser-focus-during-load.md) — let asynchronous workspace rendering settle before testing focus; root replacement can drop focus.
 - [Mongo tenant event expiry](mongo-tenant-event-expiry.md) — TTL indexes require BSON dates; filter reads on the same expiry field because TTL cleanup is asynchronous.
 - [تشغيل ثنارة داخليًا](thanarah-internal-operations.md) — نطاق المرحلة الثانية؛ الإغلاق يتطلب صلاحيات دقيقة وتدقيقًا ومطابقة مالية.
