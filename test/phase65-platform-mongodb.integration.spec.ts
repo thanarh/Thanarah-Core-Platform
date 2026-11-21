@@ -1642,6 +1642,79 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     ).rejects.toBeInstanceOf(TenantPermissionCatalogUnavailableError);
   });
 
+  it('creates a platform admin as the first owner only when a tenant has no memberships', async () => {
+    const roles = new MongoTenantRoleRepository(manager);
+    const tenant = await repositories.tenants.create({
+      _id: newStableId(),
+      ...documentTimestamps(),
+      schemaVersion: 1,
+      slug: `first-owner-${newStableId()}`,
+      legalName: 'Synthetic First Owner Tenant',
+      displayName: 'Synthetic First Owner Tenant',
+      status: 'ACTIVE',
+      statusChangedAt: new Date(),
+      suspendedAt: null,
+      deactivatedAt: null,
+    });
+    const now = new Date();
+    const platformUserId = newStableId();
+    const db = await manager.getDatabase();
+    await Promise.all([
+      db.collection('tenant_permissions').insertMany(
+        TENANT_PERMISSION_DEFINITIONS.map((permission) => ({
+          _id: newStableId(),
+          ...documentTimestamps(now),
+          schemaVersion: 1,
+          code: permission.code,
+          description: permission.description,
+        })),
+      ),
+      db.collection('platform_users').insertOne({
+        _id: platformUserId,
+        ...documentTimestamps(now),
+        schemaVersion: 1,
+        email: `${platformUserId}@example.invalid`,
+        passwordHash: 'synthetic-test-hash',
+        fullName: 'Synthetic First Owner',
+        status: 'ACTIVE',
+        tokenVersion: 0,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      }),
+    ]);
+
+    const result = await roles.bootstrapInitialOwner({
+      tenantId: tenant._id,
+      platformUserId,
+      createMembershipIfTenantEmpty: true,
+    });
+    const membership = await db.collection('tenant_memberships').findOne({
+      _id: result.ownerMembershipId,
+      tenantId: tenant._id,
+      platformUserId,
+      status: 'ACTIVE',
+    });
+    const ownerRole = await db
+      .collection('tenant_roles')
+      .findOne({ tenantId: tenant._id, code: 'OWNER' });
+
+    expect(membership).not.toBeNull();
+    expect(
+      await db.collection('tenant_membership_roles').findOne({
+        tenantId: tenant._id,
+        membershipId: result.ownerMembershipId,
+        tenantRoleId: ownerRole?._id,
+      }),
+    ).not.toBeNull();
+    await expect(
+      roles.bootstrapInitialOwner({
+        tenantId: tenant._id,
+        platformUserId,
+        createMembershipIfTenantEmpty: true,
+      }),
+    ).rejects.toBeInstanceOf(TenantOwnerBootstrapConflictError);
+  });
+
   it('enforces active facility and tenant scope for branch CRUD and lifecycle updates', async () => {
     const facilities = new MongoFacilityRepository(manager);
     const branches = new MongoBranchRepository(manager);

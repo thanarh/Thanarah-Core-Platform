@@ -27,6 +27,7 @@ import {
   newStableId,
   stableAssignmentId,
   tenantMembershipRoleSchema,
+  tenantMembershipSchema,
   tenantPermissionSchema,
   tenantRolePermissionSchema,
   tenantRoleSchema,
@@ -38,6 +39,7 @@ import type {
   TenantPermissionDocument,
   TenantRoleDocument,
   TenantRolePermissionDocument,
+  PlatformUserDocument,
 } from './platform-mongo.models';
 
 const TRANSACTION_OPTIONS: TransactionOptions = {
@@ -173,6 +175,7 @@ export class MongoTenantRoleRepository implements TenantRolePersistencePort {
   bootstrapInitialOwner(input: {
     tenantId: string;
     platformUserId: string;
+    createMembershipIfTenantEmpty?: boolean;
   }): Promise<TenantRoleBootstrapResult> {
     return this.transaction(async (db, session) => {
       await this.acquireTenantBootstrapLock(db, session, input.tenantId);
@@ -181,9 +184,44 @@ export class MongoTenantRoleRepository implements TenantRolePersistencePort {
         .findOne({ _id: input.tenantId }, { session, projection: { status: 1 } });
       if (!tenant || tenant.status !== TenantStatus.ACTIVE) this.abortOwnerBootstrap();
 
-      const membership = await db
-        .collection<TenantMembershipDocument>('tenant_memberships')
-        .findOne(
+      const memberships = db.collection<TenantMembershipDocument>('tenant_memberships');
+      let membership: Pick<TenantMembershipDocument, '_id'> | null = null;
+      if (input.createMembershipIfTenantEmpty) {
+        const existingMembership = await memberships.findOne(
+          { tenantId: input.tenantId },
+          { session, projection: { _id: 1 } },
+        );
+        const platformUser = await db
+          .collection<PlatformUserDocument>('platform_users')
+          .findOne(
+            { _id: input.platformUserId, status: 'ACTIVE' },
+            { session, projection: { _id: 1 } },
+          );
+        if (existingMembership || !platformUser) this.abortOwnerBootstrap();
+
+        const now = new Date();
+        const initialMembership = tenantMembershipSchema.safeParse({
+          _id: newStableId(),
+          ...documentTimestamps(now),
+          schemaVersion: 1,
+          tenantId: input.tenantId,
+          platformUserId: input.platformUserId,
+          status: TenantMembershipStatus.ACTIVE,
+          statusChangedAt: now,
+          activatedAt: now,
+          suspendedAt: null,
+          removedAt: null,
+        });
+        if (!initialMembership.success) throw new PlatformDocumentValidationError();
+        try {
+          await memberships.insertOne(initialMembership.data, { session });
+        } catch (error) {
+          if (this.isDuplicateKey(error)) this.abortOwnerBootstrap();
+          throw error;
+        }
+        membership = { _id: initialMembership.data._id };
+      } else {
+        membership = await memberships.findOne(
           {
             tenantId: input.tenantId,
             platformUserId: input.platformUserId,
@@ -191,6 +229,7 @@ export class MongoTenantRoleRepository implements TenantRolePersistencePort {
           },
           { session, projection: { _id: 1 } },
         );
+      }
       if (!membership) this.abortOwnerBootstrap();
 
       const roleCodes = DEFAULT_TENANT_ROLES.map((role) => role.code);

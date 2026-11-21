@@ -188,6 +188,7 @@ export interface TenantRolePersistencePort {
   bootstrapInitialOwner(input: {
     tenantId: string;
     platformUserId: string;
+    createMembershipIfTenantEmpty?: boolean;
   }): Promise<TenantRoleBootstrapResult>;
 }
 
