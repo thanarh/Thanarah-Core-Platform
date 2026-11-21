@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4efe7">
+    <title>العمل السريري | ثناره</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">
+    <link rel="stylesheet" href="/appointments/styles.css">
+    <link rel="stylesheet" href="/assets/thanarah-web-experience.css">
+    <link rel="stylesheet" href="/assets/thanarah-shell.css">
+    <link rel="stylesheet" href="/clinical-work/app.css">
+    <script defer src="/assets/thanarah-translations.js"></script>
+    <script defer src="/assets/thanarah-i18n.js"></script>
+    <script defer src="/appointments/api.js"></script>
+    <script defer src="/clinical-work/app.js"></script>
+  </head>
+  <body>
+    <main id="clinical-app" class="clinical-app" aria-live="polite">
+      <section class="cw-loading"><div class="cw-skeleton"></div><div class="cw-skeleton short"></div><p>جارٍ التحقق من جلسة الدخول…</p></section>
+    </main>
+    <div id="clinical-toast" class="cw-toast" role="status" aria-live="polite"></div>
+    <script defer src="/assets/thanarah-auth.js"></script>
+    <script defer src="/assets/thanarah-shell.js"></script>
+  </body>
+</html>

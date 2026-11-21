@@ -69,6 +69,8 @@ import {
 } from './clinic-website.controller';
 import { ClinicWebsiteService } from './clinic-website.service';
 import { ClinicWebsiteStore } from './clinic-website.store';
+import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
+import { ClinicalWorkflowService } from './clinical-workflow.service';
 
 @Module({
   imports: [
@@ -109,6 +111,7 @@ import { ClinicWebsiteStore } from './clinic-website.store';
     TenantAppointmentController,
     FacilitySchedulingPolicyController,
     TenantEncounterController,
+    TenantClinicalWorkflowController,
     TenantClinicFinanceController,
     TenantSubscriptionPortalController,
     PatientPortalController,
@@ -133,6 +136,7 @@ import { ClinicWebsiteStore } from './clinic-website.store';
     AppointmentService,
     FacilitySchedulingPolicyService,
     EncounterService,
+    ClinicalWorkflowService,
     ClinicFinanceService,
     ClinicFinanceRepository,
     TenantRoleService,

@@ -14,3 +14,17 @@ When changing built-in role profiles, retain their existing role codes and updat
 **Why:** Existing membership and staff assignments refer to persisted role records; changing codes can leave old access in place or orphan assignments.
 
 **How to apply:** Preserve `OWNER`, `ADMIN`, and `MEMBER` identifiers during permission migrations, and audit per-tenant changes before applying them.
+
+For Smart Clinic, the user approved this role mapping on 2026-11-21:
+- `OWNER`: full tenant access.
+- `ADMIN`: operational settings, without clinical documentation or finance approvals.
+- `DOCTOR`: create and sign prescriptions, create lab/imaging orders, and read results.
+- `NURSE`: read and document within nursing scope, without prescribing.
+- `RECEPTIONIST`: patients and appointments only.
+- `FINANCE_PREPARER`: prepare and submit insurance requests.
+- `FINANCE_APPROVER`: review insurance decisions.
+- `PHARMACIST`, `LAB_TECH`, and `IMAGING_TECH`: separate restricted workflow roles.
+
+**Why:** The user explicitly approved this concrete role-to-permission mapping.
+
+**How to apply:** Keep the clinical, pharmacy, and finance duties separate; do not assign a role to an account without confirming its intended clinic identity.

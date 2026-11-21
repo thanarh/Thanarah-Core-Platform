@@ -38,7 +38,7 @@
     '/platform', '/platform-saas', '/platform-setup', '/clinic-setup',
     '/doctor-setup', '/team-setup', '/catalog-setup', '/customer-admin',
     '/company', '/ai-admin', '/appointments', '/patients', '/encounters',
-    '/finance', '/communications', '/website-inquiries', '/website-builder'
+    '/clinical-work', '/finance', '/communications', '/website-inquiries', '/website-builder'
   ];
   var isStaffRoute = staffRoutes.indexOf(path) !== -1;
   var pageNames = {
@@ -66,6 +66,7 @@
     '/appointments': ['المواعيد', 'Appointments'],
     '/patients': ['المرضى', 'Patients'],
     '/encounters': ['الزيارات الطبية', 'Encounters'],
+    '/clinical-work': ['الطلبات الطبية', 'Clinical work'],
     '/finance': ['المالية', 'Finance'],
     '/communications': ['التواصل', 'Communications']
   };
@@ -282,6 +283,17 @@
       en: 'Medical records'
     },
     {
+      path: '/clinical-work',
+      any: [
+        'tenant.prescriptions.read', 'tenant.prescriptions.create', 'tenant.prescriptions.sign',
+        'tenant.prescriptions.dispense', 'tenant.labs.orders.read', 'tenant.labs.orders.create',
+        'tenant.labs.results.write', 'tenant.imaging.orders.read', 'tenant.imaging.orders.create',
+        'tenant.imaging.reports.write', 'tenant.insurance.read', 'tenant.insurance.manage'
+      ],
+      ar: 'الطلبات الطبية',
+      en: 'Clinical work'
+    },
+    {
       path: '/clinic-setup',
       any: ['tenant.facilities.read', 'tenant.branches.read'],
       ar: 'المنشآت والفروع',
@@ -314,6 +326,21 @@
   function renderTenantSidebars() {
     if (!activeWorkspacePermissions) return;
     var granted = new Set(activeWorkspacePermissions);
+    document.querySelectorAll('.sidebar .side-nav').forEach(function (nav) {
+      tenantNavigation.forEach(function (item) {
+        var target = item.path + '/';
+        var exists = Array.from(nav.querySelectorAll('a[href]')).some(function (link) {
+          var href = (link.getAttribute('href') || '').split(/[?#]/u)[0].replace(/\/+$/u, '');
+          return href === item.path;
+        });
+        if (exists) return;
+        var link = document.createElement('a');
+        link.className = 'nav-item';
+        link.href = target;
+        link.textContent = language === 'en' ? item.en : item.ar;
+        nav.appendChild(link);
+      });
+    });
     document.querySelectorAll('.sidebar .side-nav a[href]').forEach(function (link) {
       var targetPath = (link.getAttribute('href') || '').split(/[?#]/u)[0].replace(/\/+$/u, '');
       var item = tenantNavigation.find(function (entry) { return entry.path === targetPath; });

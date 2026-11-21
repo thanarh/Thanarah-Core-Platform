@@ -14,6 +14,7 @@ import { MongoTenantPatientStorage } from './mongo-tenant-patient.storage';
 import { MongoTenantAppointmentStorage } from './mongo-tenant-appointment.storage';
 import { MongoTenantEncounterStorage } from './mongo-tenant-encounter.storage';
 import { MongoTenantClinicFinanceStorage } from './mongo-tenant-clinic-finance.storage';
+import { MongoTenantClinicalWorkflowStorage } from './mongo-tenant-clinical-workflow.storage';
 import { PATIENT_REPOSITORY, TenantStoragePatientRepository } from './patient.repository';
 import { TenantAppointmentRepository } from './appointment.repository';
 import { APPOINTMENT_REPOSITORY } from './tenant-appointment.storage';
@@ -54,6 +55,14 @@ import {
   UnconfiguredClinicFinanceStorage,
 } from './tenant-clinic-finance.storage';
 import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
+import {
+  CLINICAL_WORK_REPOSITORY,
+  CLINICAL_WORK_STORAGE,
+  type ClinicalWorkStorage,
+} from './clinical-workflow.storage';
+import { InMemoryClinicalWorkStorage } from './in-memory-clinical-workflow.storage';
+import { UnconfiguredClinicalWorkStorage } from './unconfigured-clinical-workflow.storage';
+import { TenantStorageClinicalWorkRepository } from './clinical-workflow.repository';
 
 @Module({
   imports: [ConfigModule, DatabaseModule],
@@ -123,6 +132,7 @@ import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
     MongoTenantAppointmentStorage,
     MongoTenantEncounterStorage,
     MongoTenantClinicFinanceStorage,
+    MongoTenantClinicalWorkflowStorage,
     TenantStorageConfigurationNotice,
     InMemoryTenantPatientStorage,
     UnconfiguredTenantPatientStorage,
@@ -132,6 +142,8 @@ import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
     UnconfiguredTenantEncounterStorage,
     InMemoryClinicFinanceStorage,
     UnconfiguredClinicFinanceStorage,
+    InMemoryClinicalWorkStorage,
+    UnconfiguredClinicalWorkStorage,
     {
       provide: TENANT_PATIENT_STORAGE,
       inject: [
@@ -229,6 +241,29 @@ import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
         return unconfigured;
       },
     },
+    {
+      provide: CLINICAL_WORK_STORAGE,
+      inject: [
+        ConfigService,
+        MongoTenantClinicalWorkflowStorage,
+        InMemoryClinicalWorkStorage,
+        UnconfiguredClinicalWorkStorage,
+      ],
+      useFactory: (
+        config: ConfigService,
+        persistent: MongoTenantClinicalWorkflowStorage,
+        memory: InMemoryClinicalWorkStorage,
+        unconfigured: UnconfiguredClinicalWorkStorage,
+      ): ClinicalWorkStorage => {
+        const provider = effectiveTenantStorageProvider(
+          config.tenantStorageProvider,
+          config.isDevelopment,
+        );
+        if (provider === 'mongodb') return persistent;
+        if (provider === 'memory') return memory;
+        return unconfigured;
+      },
+    },
     TenantAppointmentRepository,
     {
       provide: APPOINTMENT_REPOSITORY,
@@ -239,11 +274,17 @@ import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
       provide: ENCOUNTER_REPOSITORY,
       useExisting: TenantStorageEncounterRepository,
     },
+    TenantStorageClinicalWorkRepository,
+    {
+      provide: CLINICAL_WORK_REPOSITORY,
+      useExisting: TenantStorageClinicalWorkRepository,
+    },
   ],
   exports: [
     PATIENT_REPOSITORY,
     APPOINTMENT_REPOSITORY,
     ENCOUNTER_REPOSITORY,
+    CLINICAL_WORK_REPOSITORY,
     TENANT_STORAGE_RESOLVER,
     MongoTenantStorageRegistryService,
     MongoTenantStorageActivationService,
@@ -253,6 +294,7 @@ import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
     MongoTenantPatientStorage,
     MongoTenantAppointmentStorage,
     MongoTenantEncounterStorage,
+    MongoTenantClinicalWorkflowStorage,
     CLINIC_FINANCE_STORAGE,
     MongoTenantClinicFinanceStorage,
   ],

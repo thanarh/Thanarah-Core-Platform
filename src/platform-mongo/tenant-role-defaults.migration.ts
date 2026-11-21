@@ -1,5 +1,8 @@
 import { PlatformAuditEventType } from '../common/domain-enums';
-import { TENANT_PERMISSION_DEFINITIONS, DEFAULT_TENANT_ROLES } from '../tenant/tenant-authorization.constants';
+import {
+  TENANT_PERMISSION_DEFINITIONS,
+  DEFAULT_TENANT_ROLES,
+} from '../tenant/tenant-authorization.constants';
 import { TenantPermissionCatalogUnavailableError } from '../tenant/tenant-authorization.errors';
 import type { ClientSession, Db } from 'mongodb';
 import {
@@ -22,7 +25,7 @@ import type {
   TenantRolePermissionDocument,
 } from './platform-mongo.models';
 
-export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v2';
+export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v3';
 
 export type TenantRoleDefaultsMigrationResult = {
   tenantId: string;
@@ -88,7 +91,7 @@ export async function migrateTenantRoleDefaults(
       sessionId: null,
       requestId: TENANT_ROLE_DEFAULTS_MIGRATION_ID,
       ipAddress: null,
-      userAgent: 'migration:tenant-role-defaults-v2',
+      userAgent: 'migration:tenant-role-defaults-v3',
       occurredAt: now,
       metadata: {
         migrationId: TENANT_ROLE_DEFAULTS_MIGRATION_ID,
@@ -119,7 +122,9 @@ export async function migrateTenantRoleDefaults(
           .collection<TenantPermissionDocument>('tenant_permissions')
           .find({ _id: { $in: oldLinks.map((link) => link.tenantPermissionId) } }, { session })
           .toArray();
-        const oldPermissionById = new Map(oldPermissions.map((permission) => [permission._id, permission]));
+        const oldPermissionById = new Map(
+          oldPermissions.map((permission) => [permission._id, permission]),
+        );
         previousPermissionCodes = oldLinks.map((link) => {
           const permission = oldPermissionById.get(link.tenantPermissionId);
           if (!permission) throw new PlatformDocumentValidationError();
@@ -144,8 +149,11 @@ export async function migrateTenantRoleDefaults(
       createdRoleCodes.push(definition.code);
     }
 
-    const metadataChanged = isNew || role.name !== definition.name ||
-      role.description !== definition.description || !role.isSystemRole;
+    const metadataChanged =
+      isNew ||
+      role.name !== definition.name ||
+      role.description !== definition.description ||
+      !role.isSystemRole;
     if (!isNew && (metadataChanged || permissionsChanged)) {
       const result = await roleCollection.findOneAndUpdate(
         { _id: role._id, tenantId, isSystemRole: true },

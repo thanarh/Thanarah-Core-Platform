@@ -88,6 +88,10 @@
     CLINIC_WEBSITE_SLUG_CONFLICT: 'هذا الرابط التجريبي مستخدم لموقع منشور آخر.',
     CLINIC_WEBSITE_VERSION_NOT_FOUND: 'إصدار الموقع المطلوب غير متاح.',
     CLINIC_WEBSITE_NOT_PUBLISHED: 'لا يوجد موقع منشور بهذا الرابط.',
+    CLINICAL_WORK_INPUT_INVALID: 'راجع بيانات الطلب الطبي أو الموافقة.',
+    CLINICAL_WORK_NOT_FOUND: 'لم يعد هذا الطلب متاحًا.',
+    CLINICAL_WORK_STATE_CONFLICT: 'تغيّرت حالة الطلب. حدّث البيانات قبل المتابعة.',
+    CLINICAL_WORK_SCOPE_FORBIDDEN: 'هذا الطلب خارج نطاق المنشأة أو الفرع المعيّن.',
   };
 
   class ApiError extends Error {
@@ -730,6 +734,152 @@
         body: input,
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
       });
+    },
+
+    listPrescriptions(tenantId, options = {}) {
+      return request(
+        withQuery(tenantPath(tenantId, '/clinical-work/prescriptions'), listOptions(options)),
+      );
+    },
+
+    createPrescription(tenantId, input) {
+      return request(tenantPath(tenantId, '/clinical-work/prescriptions'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    signPrescription(tenantId, prescriptionId) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/prescriptions/${encodeURIComponent(prescriptionId)}/sign`,
+        ),
+        { method: 'POST' },
+      );
+    },
+
+    dispensePrescription(tenantId, prescriptionId) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/prescriptions/${encodeURIComponent(prescriptionId)}/dispense`,
+        ),
+        { method: 'POST' },
+      );
+    },
+
+    cancelPrescription(tenantId, prescriptionId, reason) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/prescriptions/${encodeURIComponent(prescriptionId)}/cancel`,
+        ),
+        { method: 'POST', body: { reason } },
+      );
+    },
+
+    listLabOrders(tenantId, options = {}) {
+      return request(
+        withQuery(tenantPath(tenantId, '/clinical-work/laboratory'), listOptions(options)),
+      );
+    },
+
+    createLabOrder(tenantId, input) {
+      return request(tenantPath(tenantId, '/clinical-work/laboratory'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    getLabResult(tenantId, orderId) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`,
+        ),
+      );
+    },
+
+    recordLabResult(tenantId, orderId, input) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`,
+        ),
+        { method: 'POST', body: input },
+      );
+    },
+
+    listImagingOrders(tenantId, options = {}) {
+      return request(withQuery(tenantPath(tenantId, '/clinical-work/imaging'), listOptions(options)));
+    },
+
+    createImagingOrder(tenantId, input) {
+      return request(tenantPath(tenantId, '/clinical-work/imaging'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    getImagingReport(tenantId, orderId) {
+      return request(
+        tenantPath(tenantId, `/clinical-work/imaging/${encodeURIComponent(orderId)}/report`),
+      );
+    },
+
+    recordImagingReport(tenantId, orderId, input) {
+      return request(
+        tenantPath(tenantId, `/clinical-work/imaging/${encodeURIComponent(orderId)}/report`),
+        { method: 'POST', body: input },
+      );
+    },
+
+    listInsuranceRequests(tenantId, options = {}) {
+      return request(withQuery(tenantPath(tenantId, '/clinical-work/insurance'), listOptions(options)));
+    },
+
+    listEligibleInsuranceEncounters(tenantId, options = {}) {
+      return request(
+        withQuery(
+          tenantPath(tenantId, '/clinical-work/insurance/eligible-encounters'),
+          listOptions(options),
+        ),
+      );
+    },
+
+    createInsuranceRequest(tenantId, input) {
+      return request(tenantPath(tenantId, '/clinical-work/insurance'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    submitInsuranceRequest(tenantId, orderId) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/insurance/${encodeURIComponent(orderId)}/submit`,
+        ),
+        { method: 'POST' },
+      );
+    },
+
+    reviewInsuranceRequest(tenantId, orderId, input) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/insurance/${encodeURIComponent(orderId)}/review`,
+        ),
+        { method: 'POST', body: input },
+      );
+    },
+
+    cancelInsuranceRequest(tenantId, orderId, reason) {
+      return request(
+        tenantPath(tenantId, `/clinical-work/insurance/${encodeURIComponent(orderId)}/cancel`),
+        { method: 'POST', body: { reason } },
+      );
     },
 
     listEncounters(tenantId, options = {}) {
