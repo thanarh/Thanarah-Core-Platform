@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" ]]; then
-  echo "Usage: $0 [--runtime-only]" >&2
+if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" ]]; then
+  echo "Usage: $0 [--runtime-only|--subscription-portal-only]" >&2
   exit 1
 fi
 
@@ -74,6 +74,13 @@ PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
 test_pid=$!
 wait "$test_pid"
 test_pid=""
+elif [[ "${1:-}" == "--subscription-portal-only" ]]; then
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/subscription-tenant-portal.mongo.integration.spec.ts --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
 else
 PHASE65_PLATFORM_MONGO_URI="$uri" \
 PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
@@ -103,6 +110,13 @@ test_pid=$!
 wait "$test_pid"
 test_pid=""
 
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/subscription-tenant-portal.mongo.integration.spec.ts --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+
 PHASE64_MONGO_URI="$uri" \
   npx vitest run test/phase64-mongodb-application.integration.spec.ts --reporter=verbose &
 test_pid=$!
@@ -110,10 +124,12 @@ wait "$test_pid"
 test_pid=""
 fi
 
-npm run build
-PHASE65_PLATFORM_MONGO_URI="$uri" \
-PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
-  npx vitest run test/mongo-only-runtime.integration.spec.ts --reporter=verbose &
-test_pid=$!
-wait "$test_pid"
-test_pid=""
+if [[ "${1:-}" != "--subscription-portal-only" ]]; then
+  npm run build
+  PHASE65_PLATFORM_MONGO_URI="$uri" \
+  PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+    npx vitest run test/mongo-only-runtime.integration.spec.ts --reporter=verbose &
+  test_pid=$!
+  wait "$test_pid"
+  test_pid=""
+fi
