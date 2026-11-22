@@ -343,6 +343,7 @@ function buildFilter(
   }
   if (filter.appointmentId) clauses.push({ appointmentId: filter.appointmentId });
   if (filter.patientId) clauses.push({ patientId: filter.patientId });
+  if (filter.patientIds) clauses.push({ patientId: { $in: filter.patientIds } });
   if (filter.doctorId) clauses.push({ doctorId: filter.doctorId });
   if (filter.facilityId) clauses.push({ facilityId: filter.facilityId });
   if (filter.branchId) clauses.push({ branchId: filter.branchId });

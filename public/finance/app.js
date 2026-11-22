@@ -37,6 +37,8 @@
     patientOptions: [], patientOptionsLoading: false, patientOptionsError: null,
     patientSearch: '',
     encounterOptions: [], encounterOptionsLoading: false, encounterOptionsError: null,
+    encounterSearch: '', encounterOffset: 0, encounterTotal: 0, encounterHasNext: false,
+    encounterRequestId: 0,
     invoice: null, detailLoading: false, detailError: null, detailId: null,
     editor: null, transition: null, busy: false, workspaceEpoch: 0, listRequestId: 0,
   };
@@ -63,6 +65,7 @@
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
+  document.addEventListener('keydown', onKeyDown);
   void bootstrap();
 
   function currencyDigits(code) {
@@ -157,6 +160,9 @@
     state.patientOptionsError = null; state.patientSearch = '';
     state.encounterOptions = []; state.encounterOptionsLoading = false;
     state.encounterOptionsError = null;
+    state.encounterSearch = ''; state.encounterOffset = 0;
+    state.encounterTotal = 0; state.encounterHasNext = false;
+    state.encounterRequestId++;
     state.paymentSettings = null; state.paymentSettingsError = null;
     state.subscriptionPortal = null; state.subscriptionLoading = false;
     state.subscriptionError = null; state.subscriptionUploading = false;
@@ -532,6 +538,10 @@
     state.patientSearch = '';
     state.encounterOptions = [];
     state.encounterOptionsError = null;
+    state.encounterSearch = '';
+    state.encounterOffset = 0;
+    state.encounterTotal = 0;
+    state.encounterHasNext = false;
     renderModal();
     void loadPatientOptions();
     void loadInvoiceEncounterOptions();
@@ -566,24 +576,37 @@
       if (state.editor) renderModal();
     }
   }
-  async function loadInvoiceEncounterOptions() {
+  async function loadInvoiceEncounterOptions(search = state.encounterSearch, offset = 0) {
     if (!state.editor || !state.workspace || !allowed(PERMISSIONS.manage)) return;
+    const editor = state.editor;
+    const workspace = state.workspace;
+    const requestId = ++state.encounterRequestId;
+    state.encounterSearch = String(search || '').trim();
+    state.encounterOffset = offset;
     state.encounterOptions = [];
     state.encounterOptionsError = null;
     state.encounterOptionsLoading = true;
     renderModal();
     try {
-      const result = await api.listClinicInvoiceEncounters(state.workspace.tenantId, {
-        limit: 100,
-        offset: 0,
-        ...(state.editor.encounterId ? { encounterId: state.editor.encounterId } : {}),
+      const result = await api.listClinicInvoiceEncounters(workspace.tenantId, {
+        limit: PAGE_SIZE,
+        offset,
+        ...(state.encounterSearch ? { search: state.encounterSearch } : {}),
+        ...(editor.encounterId ? { encounterId: editor.encounterId } : {}),
       });
+      if (requestId !== state.encounterRequestId || state.editor !== editor || state.workspace !== workspace) return;
       state.encounterOptions = itemsOf(result);
+      state.encounterTotal = Number(result?.total) || 0;
+      state.encounterHasNext = !!result?.hasNext;
     } catch (error) {
-      state.encounterOptionsError = error;
+      if (requestId === state.encounterRequestId && state.editor === editor && state.workspace === workspace) {
+        state.encounterOptionsError = error;
+      }
     } finally {
-      state.encounterOptionsLoading = false;
-      if (state.editor) renderModal();
+      if (requestId === state.encounterRequestId && state.editor === editor && state.workspace === workspace) {
+        state.encounterOptionsLoading = false;
+        renderModal();
+      }
     }
   }
   function renderModal() {
@@ -612,9 +635,17 @@
     const settings = state.settings || {};
     const currency = e.currencyCode || settings.currencyCode || 'SAR';
     const manual = settings.numberingPolicy?.mode === 'MANUAL';
+    const encounterSearchField = `<label class="field"><span>ابحث عن زيارة مكتملة</span><div class="detail-actions"><input class="control" type="search" name="encounterSearch" maxlength="100" value="${esc(state.encounterSearch)}" placeholder="اسم المريض أو رقم المريض"><button class="btn btn-secondary btn-small" type="button" data-action="search-invoice-encounters" ${state.encounterOptionsLoading ? 'disabled' : ''}>بحث</button></div></label>`;
     const encounterField = `<label class="field"><span>ربط الزيارة المكتملة</span><select class="control" name="encounterId" ${state.encounterOptionsLoading || state.encounterOptionsError || !allowed(PERMISSIONS.manage) ? 'disabled' : ''}><option value="">بدون ربط بزيارة</option>${state.encounterOptions.map((encounter) => `<option value="${esc(encounter.encounterId)}" ${e.encounterId === encounter.encounterId ? 'selected' : ''}>${esc(encounter.patientNumber)} · ${esc(encounter.patientName)} · ${esc(formatStamp(encounter.encounterAt))}</option>`).join('')}</select>${state.encounterOptionsLoading ? '<small class="form-note">جارٍ تحميل الزيارات المكتملة…</small>' : state.encounterOptionsError ? `<small class="form-note">${esc(message(state.encounterOptionsError))}</small>` : '<small class="form-note">اختيار الزيارة يربط الفاتورة بالمريض تلقائيًا.</small>'}</label>`;
-    const patientField = `<label class="field"><span>ابحث عن سجل المريض</span><div class="detail-actions"><input class="control" name="patientSearch" maxlength="100" value="${esc(state.patientSearch)}" placeholder="الاسم أو رقم المريض"><button class="btn btn-secondary btn-small" type="button" data-action="search-patients" ${state.patientOptionsLoading || !allowed(PERMISSIONS.patientRead) ? 'disabled' : ''}>بحث</button></div></label><label class="field"><span>ربط سجل المريض</span><select class="control" name="patientId" ${state.patientOptionsLoading || state.patientOptionsError || !allowed(PERMISSIONS.patientRead) ? 'disabled' : ''}><option value="">بدون ربط</option>${state.patientOptions.map((patient) => `<option value="${esc(patient.id)}" ${e.patientId === patient.id ? 'selected' : ''}>${esc(patient.preferredName || `${patient.firstName} ${patient.lastName}`)} · ${esc(patient.patientNumber)}</option>`).join('')}</select>${state.patientOptionsError ? `<small class="form-note">${esc(state.patientOptionsError.message)}</small>` : ''}</label>`;
-    const fields = encounterField + patientField + (settings.customFields || []).map((field) => {
+    const encounterPageStart = state.encounterTotal ? state.encounterOffset + 1 : 0;
+    const encounterPageEnd = Math.min(state.encounterOffset + PAGE_SIZE, state.encounterTotal);
+    const encounterPager = state.encounterTotal > PAGE_SIZE || state.encounterOffset > 0
+      ? `<div class="span-all detail-actions"><span class="form-note">الزيارات ${new Intl.NumberFormat('ar').format(encounterPageStart)}–${new Intl.NumberFormat('ar').format(encounterPageEnd)} من ${new Intl.NumberFormat('ar').format(state.encounterTotal)}</span><button class="btn btn-secondary btn-small" type="button" data-action="previous-invoice-encounters" ${state.encounterOffset === 0 || state.encounterOptionsLoading ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="next-invoice-encounters" ${!state.encounterHasNext || state.encounterOptionsLoading ? 'disabled' : ''}>التالي</button></div>`
+      : '';
+    const patientField = allowed(PERMISSIONS.patientRead)
+      ? `<label class="field"><span>ابحث عن سجل المريض</span><div class="detail-actions"><input class="control" name="patientSearch" maxlength="100" value="${esc(state.patientSearch)}" placeholder="الاسم أو رقم المريض"><button class="btn btn-secondary btn-small" type="button" data-action="search-patients" ${state.patientOptionsLoading ? 'disabled' : ''}>بحث</button></div></label><label class="field"><span>ربط سجل المريض</span><select class="control" name="patientId" ${state.patientOptionsLoading || state.patientOptionsError ? 'disabled' : ''}><option value="">بدون ربط</option>${state.patientOptions.map((patient) => `<option value="${esc(patient.id)}" ${e.patientId === patient.id ? 'selected' : ''}>${esc(patient.preferredName || `${patient.firstName} ${patient.lastName}`)} · ${esc(patient.patientNumber)}</option>`).join('')}</select>${state.patientOptionsError ? `<small class="form-note">${esc(state.patientOptionsError.message)}</small>` : ''}</label>`
+      : '<div class="permission-note span-all">سيُربط المريض تلقائيًا عند اختيار زيارة مكتملة.</div>';
+    const fields = encounterSearchField + encounterField + encounterPager + patientField + (settings.customFields || []).map((field) => {
       const id = `custom-${esc(field.key)}`;
       const value = e.customFieldValues[field.key];
       if (field.type === 'BOOLEAN') return `<label class="field"><span>${esc(field.label)}${field.required ? ' *' : ''}</span><select class="control" data-custom-key="${esc(field.key)}"><option value="">اختر</option><option value="true" ${value === true ? 'selected' : ''}>نعم</option><option value="false" ${value === false ? 'selected' : ''}>لا</option></select></label>`;
@@ -1107,6 +1138,28 @@
       await loadPatientOptions(form?.querySelector('[name="patientSearch"]')?.value || '');
       return;
     }
+    if (action === 'search-invoice-encounters' && state.editor) {
+      const form = button.closest('form');
+      if (form) readEditorFields(form);
+      await loadInvoiceEncounterOptions(
+        form?.querySelector('[name="encounterSearch"]')?.value || '',
+        0,
+      );
+      return;
+    }
+    if (
+      (action === 'previous-invoice-encounters' || action === 'next-invoice-encounters') &&
+      state.editor
+    ) {
+      const form = button.closest('form');
+      if (form) readEditorFields(form);
+      const offset =
+        action === 'previous-invoice-encounters'
+          ? Math.max(0, state.encounterOffset - PAGE_SIZE)
+          : state.encounterOffset + PAGE_SIZE;
+      await loadInvoiceEncounterOptions(state.encounterSearch, offset);
+      return;
+    }
     if (action === 'download-invoice-transfer') {
       if (!state.workspace || !allowed(PERMISSIONS.paymentRead)) return;
       try {
@@ -1164,6 +1217,14 @@
       return;
     }
     if (action === 'remove-setting-item') { button.closest('.settings-item')?.remove(); return; }
+  }
+  function onKeyDown(event) {
+    if (event.key !== 'Enter' || event.target?.name !== 'encounterSearch') return;
+    event.preventDefault();
+    const button = event.target.closest('form')?.querySelector(
+      '[data-action="search-invoice-encounters"]',
+    );
+    if (button && !button.disabled) button.click();
   }
   function closeModal() {
     state.editor = null; state.invoice = null; state.detailId = null; state.detailError = null;

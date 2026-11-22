@@ -153,6 +153,7 @@ function matchesFilter(record: EncounterRecord, filter: EncounterListFilter): bo
   }
   if (filter.appointmentId && record.appointmentId !== filter.appointmentId) return false;
   if (filter.patientId && record.patientId !== filter.patientId) return false;
+  if (filter.patientIds && !filter.patientIds.includes(record.patientId)) return false;
   if (filter.doctorId && record.doctorId !== filter.doctorId) return false;
   if (filter.facilityId && record.facilityId !== filter.facilityId) return false;
   if (filter.branchId && record.branchId !== filter.branchId) return false;

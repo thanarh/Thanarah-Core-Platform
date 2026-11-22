@@ -501,7 +501,7 @@ describe('ClinicFinanceService', () => {
       id: encounterId,
       patientId,
       facilityId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      branchId: null,
+      branchId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
       status: 'COMPLETED',
       encounterAt: new Date('2026-11-20T10:00:00.000Z'),
     };
@@ -524,6 +524,10 @@ describe('ClinicFinanceService', () => {
         lastName: 'Patient',
         preferredName: null,
         status: 'ACTIVE',
+      }),
+      list: vi.fn().mockResolvedValue({
+        items: [{ id: patientId }],
+        total: 1,
       }),
     };
     const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
@@ -578,5 +582,39 @@ describe('ClinicFinanceService', () => {
     expect(
       JSON.stringify(await service.listInvoiceEncounters(context, { limit: 100, offset: 0 })),
     ).not.toContain('clinical');
+    await expect(
+      service.listInvoiceEncounters(context, {
+        search: 'PT-SYNTHETIC-01',
+        limit: 1,
+        offset: 0,
+      }),
+    ).resolves.toMatchObject({
+      items: [{ encounterId, patientNumber: 'PT-SYNTHETIC-01' }],
+    });
+    expect(patients.list).toHaveBeenCalledWith(context, {
+      search: 'PT-SYNTHETIC-01',
+      status: 'ACTIVE',
+      limit: 100,
+      offset: 0,
+    });
+    expect(encounters.list).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({ patientIds: [patientId], limit: 1, offset: 0 }),
+    );
+
+    staffScopes.resolveMembershipScope.mockResolvedValue({
+      facilities: [],
+      branches: [{ id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }],
+    });
+    await expect(
+      service.createInvoice(
+        context,
+        { ...invoiceInput(), patientId: null, encounterId, taxPolicyId: null },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicFinanceInputError);
+    await expect(service.listInvoices(context, { limit: 50, offset: 0 })).resolves.toMatchObject({
+      total: 1,
+    });
   });
 });

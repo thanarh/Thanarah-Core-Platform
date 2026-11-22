@@ -58,7 +58,7 @@ import { PatientStatus } from './patient.model';
 import { Optional } from '@nestjs/common';
 import { ENCOUNTER_REPOSITORY } from './tenant-encounter.storage';
 import type { EncounterRepository } from './encounter.repository';
-import type { EncounterAccessScope, EncounterRecord } from './encounter.model';
+import type { EncounterAccessScope, EncounterListResult, EncounterRecord } from './encounter.model';
 import { TenantStaffScopeService } from './tenant-staff-scope.service';
 import type { PatientRecord } from './patient.model';
 
@@ -200,12 +200,33 @@ export class ClinicFinanceService {
           branchIds: membershipScope.branches.map(({ id }) => id),
         }
       : { unrestricted: true, facilityIds: [], branchIds: [] };
-    const result = await this.encounters.list(context, {
+    const filter = {
       status: 'COMPLETED',
       limit: parsed.data.limit,
       offset: parsed.data.offset,
       accessScope,
-    });
+    } as const;
+    let result: EncounterListResult;
+    if (parsed.data.search) {
+      const patients = await this.patients.list(context, {
+        search: parsed.data.search,
+        status: PatientStatus.ACTIVE,
+        limit: 100,
+        offset: 0,
+      });
+      const patientIds = patients.items.map(({ id }) => id);
+      result = patientIds.length
+        ? await this.encounters.list(context, { ...filter, patientIds })
+        : {
+            items: [],
+            total: 0,
+            limit: parsed.data.limit,
+            offset: parsed.data.offset,
+            hasNext: false,
+          };
+    } else {
+      result = await this.encounters.list(context, filter);
+    }
     const items = [];
     for (const encounter of result.items) {
       const patient = await this.patients.findByIdForTenant(context, encounter.patientId);

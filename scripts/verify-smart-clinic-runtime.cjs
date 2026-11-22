@@ -318,7 +318,7 @@ async function verifySmartClinicJourney({
 
   const eligibleEncounters = await request(
     'GET',
-    `${prefix}/finance/eligible-encounters?limit=100&offset=0&encounterId=${encounter.id}`,
+    `${prefix}/finance/eligible-encounters?search=${encodeURIComponent(patient.patientNumber)}&limit=100&offset=0&encounterId=${encounter.id}`,
     undefined,
     200,
     preparer.auth(),
@@ -330,6 +330,17 @@ async function verifySmartClinicJourney({
   assert.equal(eligibleReference.patientId, patient.id);
   assert.equal(eligibleReference.patientNumber, patient.patientNumber);
   assert.equal(Object.hasOwn(eligibleReference, 'clinical'), false);
+  const nameSearch = await request(
+    'GET',
+    `${prefix}/finance/eligible-encounters?search=${encodeURIComponent(`${patient.firstName} ${patient.lastName}`)}&limit=100&offset=0`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.ok(
+    itemsOf(nameSearch.json()).some((item) => item.encounterId === encounter.id),
+    'Finance preparers must be able to search completed visits by patient name',
+  );
 
   const taxPolicyId = randomUUID();
   await request(
@@ -454,6 +465,180 @@ async function verifySmartClinicJourney({
     secondTenantAuth.headers,
   );
   assert.equal(itemsOf(foreignInvoices.json()).length, 0);
+
+  const branchBase = `${prefix}/facilities/${appointment.facilityId}/branches`;
+  const branchA = (
+    await request(
+      'POST',
+      branchBase,
+      { name: `Synthetic finance branch A ${randomUUID()}` },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  const branchB = (
+    await request(
+      'POST',
+      branchBase,
+      { name: `Synthetic finance branch B ${randomUUID()}` },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  const financeStaff = (
+    await request(
+      'POST',
+      `${prefix}/staff`,
+      {
+        membershipId: preparer.membershipId,
+        displayName: 'Synthetic branch-scoped finance preparer',
+      },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  await request(
+    'POST',
+    `${prefix}/staff/${financeStaff.id}/branches`,
+    { branchId: branchA.id },
+    201,
+    tenantAuth(),
+  );
+
+  async function createCompletedBranchVisit(branchId, suffix) {
+    const created = (
+      await request(
+        'POST',
+        `${prefix}/encounters/direct`,
+        {
+          patientId: patient.id,
+          doctorId: encounter.doctorId,
+          facilityId: appointment.facilityId,
+          branchId,
+        },
+        201,
+        { ...tenantAuth(), 'idempotency-key': `synthetic-branch-visit-${suffix}` },
+      )
+    ).json();
+    const completed = (
+      await request(
+        'POST',
+        `${prefix}/encounters/${created.id}/complete`,
+        { expectedVersion: created.version },
+        200,
+        tenantAuth(),
+      )
+    ).json();
+    assert.equal(completed.status, 'COMPLETED');
+    return completed;
+  }
+
+  const branchVisitA = await createCompletedBranchVisit(branchA.id, 'a');
+  const secondBranchVisitA = await createCompletedBranchVisit(branchA.id, 'a-second');
+  const branchVisitB = await createCompletedBranchVisit(branchB.id, 'b');
+  const visitSearchUrl =
+    `${prefix}/finance/eligible-encounters?search=${encodeURIComponent(patient.patientNumber)}`;
+  const firstVisitPage = await request(
+    'GET',
+    `${visitSearchUrl}&limit=1&offset=0`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(firstVisitPage.json().total, 2);
+  assert.equal(itemsOf(firstVisitPage.json()).length, 1);
+  assert.equal(firstVisitPage.json().hasNext, true);
+  const secondVisitPage = await request(
+    'GET',
+    `${visitSearchUrl}&limit=1&offset=1`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(secondVisitPage.json().total, 2);
+  assert.equal(itemsOf(secondVisitPage.json()).length, 1);
+  assert.equal(secondVisitPage.json().hasNext, false);
+  assert.notEqual(
+    itemsOf(firstVisitPage.json())[0]?.encounterId,
+    itemsOf(secondVisitPage.json())[0]?.encounterId,
+  );
+  assert.ok(
+    ![...itemsOf(firstVisitPage.json()), ...itemsOf(secondVisitPage.json())].some(
+      (item) => item.encounterId === branchVisitB.id,
+    ),
+    'Branch-scoped finance search must not return visits from another branch',
+  );
+
+  const invoiceCountBeforeBranchCheck = itemsOf(
+    (
+      await request(
+        'GET',
+        `${prefix}/finance/invoices?limit=100&offset=0`,
+        undefined,
+        200,
+        preparer.auth(),
+      )
+    ).json(),
+  ).length;
+  const branchInvoice = (
+    await request(
+      'POST',
+      `${prefix}/finance/invoices`,
+      {
+        patientId: patient.id,
+        encounterId: branchVisitA.id,
+        recipientName: 'Synthetic branch A patient',
+        invoiceDate: new Date().toISOString().slice(0, 10),
+        customFieldValues: {},
+        taxPolicyId,
+        lines: [
+          {
+            id: randomUUID(),
+            description: 'Synthetic branch-scoped consultation',
+            quantityMilli: 1000,
+            unitPriceMinor: 1000,
+          },
+        ],
+      },
+      201,
+      { ...preparer.auth(), 'idempotency-key': `synthetic-branch-invoice-${randomUUID()}` },
+    )
+  ).json();
+  assert.equal(branchInvoice.encounterId, branchVisitA.id);
+  await request(
+    'POST',
+    `${prefix}/finance/invoices`,
+    {
+      patientId: patient.id,
+      encounterId: branchVisitB.id,
+      recipientName: 'Synthetic branch B patient',
+      invoiceDate: new Date().toISOString().slice(0, 10),
+      customFieldValues: {},
+      taxPolicyId,
+      lines: [
+        {
+          id: randomUUID(),
+          description: 'Synthetic forbidden branch visit',
+          quantityMilli: 1000,
+          unitPriceMinor: 1000,
+        },
+      ],
+    },
+    400,
+    { ...preparer.auth(), 'idempotency-key': `synthetic-forbidden-branch-${randomUUID()}` },
+  );
+  const invoicesAfterBranchCheck = await request(
+    'GET',
+    `${prefix}/finance/invoices?limit=100&offset=0`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(
+    itemsOf(invoicesAfterBranchCheck.json()).length,
+    invoiceCountBeforeBranchCheck + 1,
+    'An out-of-branch visit must not create an invoice',
+  );
 
   return {
     prescriptionId: prescription.id,

@@ -103,6 +103,19 @@ module.exports = async function verifyMongoBrowser({ origin, email, password, fa
       true,
       'Finance UI must label the completed visit link clearly',
     );
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector('input[name="encounterSearch"]') && !!document.querySelector('[data-action="search-invoice-encounters"]')`,
+      ),
+      true,
+      'Finance UI must provide name-or-number visit search',
+    );
+    await evaluate(`document.querySelector('input[name="encounterSearch"]').value='Synthetic Patient';
+      document.querySelector('[data-action="search-invoice-encounters"]').click(); true`);
+    await waitFor(
+      `!!document.querySelector('select[name="encounterId"]') && !document.querySelector('select[name="encounterId"]').disabled`,
+      'Completed-visit search did not return to an interactive state',
+    );
     console.log('MONGO_BROWSER_WORKSPACE_PASSED');
   } finally {
     for (const item of pending.values()) clearTimeout(item.timer);

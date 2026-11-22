@@ -538,11 +538,13 @@ function cloneRecord(record: PatientRecord): PatientRecord {
 
 function matchesSearch(patient: PatientRecord, search: string | undefined): boolean {
   if (!search) return true;
-  const normalizedSearch = search.toLowerCase();
-  return PATIENT_DIRECTORY_SEARCH_FIELDS.some((field) => {
-    const value = patient[field];
-    return typeof value === 'string' && value.toLowerCase().includes(normalizedSearch);
-  });
+  const searchTerms = search.toLowerCase().split(/\s+/u).filter(Boolean);
+  return searchTerms.every((term) =>
+    PATIENT_DIRECTORY_SEARCH_FIELDS.some((field) => {
+      const value = patient[field];
+      return typeof value === 'string' && value.toLowerCase().includes(term);
+    }),
+  );
 }
 
 function toPatientDirectoryRecord(patient: PatientRecord): PatientDirectoryRecord {

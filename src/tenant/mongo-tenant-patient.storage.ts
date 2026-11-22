@@ -201,14 +201,17 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
     query: ListPatientsQuery,
   ): Promise<TenantPatientList> {
     const collection = await this.getCollection(context, route);
+    const searchTerms = query.search?.split(/\s+/u).filter(Boolean) ?? [];
     const filter: Filter<PatientMongoDocument> = {
       _tenantId: context.tenantId,
       ...(query.status ? { status: query.status } : {}),
       ...(query.patientNumber ? { patientNumber: query.patientNumber } : {}),
-      ...(query.search
+      ...(searchTerms.length
         ? {
-            $or: PATIENT_DIRECTORY_SEARCH_FIELDS.map((field) => ({
-              [field]: { $regex: escapeRegex(query.search!), $options: 'i' },
+            $and: searchTerms.map((term) => ({
+              $or: PATIENT_DIRECTORY_SEARCH_FIELDS.map((field) => ({
+                [field]: { $regex: escapeRegex(term), $options: 'i' },
+              })),
             })),
           }
         : {}),

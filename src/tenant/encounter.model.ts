@@ -171,6 +171,7 @@ export interface EncounterAccessScope {
 
 export interface EncounterListFilter {
   search?: string;
+  patientIds?: string[];
   appointmentId?: string;
   patientId?: string;
   doctorId?: string;

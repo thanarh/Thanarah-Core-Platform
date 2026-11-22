@@ -166,6 +166,13 @@ export class TenantClinicFinanceController {
     description:
       'Returns only completed visit identifiers and basic patient labels for invoice linking; clinical notes and diagnoses are not included.',
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description:
+      'Search active patients by name or patient number; results include completed visits only.',
+  })
   @ApiQuery({ name: 'limit', required: false, type: Number, minimum: 1, maximum: 100 })
   @ApiQuery({ name: 'offset', required: false, type: Number, minimum: 0, maximum: 100_000 })
   @ApiOkResponse({ description: 'Invoice-eligible encounter references returned' })
