@@ -8,6 +8,11 @@ const { documentTimestamps, stableAssignmentId, platformUserSchema } = require('
 const { PasswordHasherService } = require('../dist/auth/security/password-hasher.service');
 const { MongoTenantStorageRegistryService } = require('../dist/platform-mongo/mongo-tenant-storage-registry.service');
 const { MongoTenantStorageActivationService } = require('../dist/platform-mongo/mongo-tenant-storage-activation.service');
+const {
+  createSmartClinicActors,
+  verifySmartClinicJourney,
+  verifySmartClinicPersistence,
+} = require('./verify-smart-clinic-runtime.cjs');
 
 async function verifyPatientDuplicateControls({ app, db, prefix, tenantId, tenantAuth, secondTenantAuth }) {
   const collection = db.collection('patients');
@@ -382,8 +387,20 @@ async function main() {
     }, 201, auth())).json();
     assert.ok(subscription.id);
     const prefix = `/api/v1/tenants/${tenant.id}`;
+    const smartClinicActors = await createSmartClinicActors({
+      db,
+      request,
+      tenantId: tenant.id,
+      prefix,
+      password,
+      platformAuth: () => auth(),
+      tenantAuth,
+    });
     const facility = (await request('POST', `${prefix}/facilities`, { name: 'Synthetic facility' }, 201, tenantAuth())).json();
-    const staff = (await request('POST', `${prefix}/staff`, { membershipId: membership.id, displayName: 'Synthetic doctor' }, 201, tenantAuth())).json();
+    const staff = (await request('POST', `${prefix}/staff`, {
+      membershipId: smartClinicActors.DOCTOR.membershipId,
+      displayName: 'Synthetic doctor',
+    }, 201, tenantAuth())).json();
     await request('POST', `${prefix}/staff/${staff.id}/facilities`, { facilityId: facility.id }, 201, tenantAuth());
     const doctor = (await request('POST', `${prefix}/doctors`, { staffId: staff.id }, 201, tenantAuth())).json();
     const service = (await request('POST', `${prefix}/services`, { name: 'Synthetic consultation' }, 201, tenantAuth())).json();
@@ -446,11 +463,43 @@ async function main() {
     }, 201, tenantAuth())).json();
     assert.ok(appointment.id);
     const encounterHeaders = { ...tenantAuth(), 'idempotency-key': 'synthetic-encounter-create' };
-    const encounter = (await request('POST', `${prefix}/encounters/from-appointment`, { appointmentId: appointment.id }, 201, encounterHeaders)).json();
+    const doctorHeaders = {
+      ...smartClinicActors.DOCTOR.auth(),
+      'idempotency-key': encounterHeaders['idempotency-key'],
+    };
+    const encounter = (await request(
+      'POST',
+      `${prefix}/encounters/from-appointment`,
+      { appointmentId: appointment.id },
+      201,
+      doctorHeaders,
+    )).json();
     assert.ok(encounter.id);
-    const replay = (await request('POST', `${prefix}/encounters/from-appointment`, { appointmentId: appointment.id }, 201, encounterHeaders)).json();
+    const replay = (await request(
+      'POST',
+      `${prefix}/encounters/from-appointment`,
+      { appointmentId: appointment.id },
+      201,
+      doctorHeaders,
+    )).json();
     assert.equal(replay.id, encounter.id);
     assert.ok(await db.collection('encounter_operations').findOne({ tenantId: tenant.id, resourceId: encounter.id, mutationState: 'CONFIRMED' }));
+    const smartClinicRecords = await verifySmartClinicJourney({
+      request,
+      prefix,
+      tenantId: tenant.id,
+      tenantAuth,
+      secondTenantAuth: {
+        tenantId: secondTenant.id,
+        headers: secondTenantAuth(),
+      },
+      actors: smartClinicActors,
+      patient,
+      appointment,
+      encounter,
+    });
+    assert.equal(smartClinicRecords.encounterId, encounter.id);
+    assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
     await request('GET', `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`, undefined, 403, auth());
     assert.equal((await app.inject({ method: 'GET', url: '/appointments/' })).statusCode, 200);
@@ -489,12 +538,19 @@ async function main() {
       secondTenantAuth(),
     );
     await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, tenantAuth());
+    await verifySmartClinicPersistence({
+      request,
+      prefix,
+      actors: smartClinicActors,
+      records: smartClinicRecords,
+    });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: refreshCookie });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: rotatedCookie });
     await request('GET', '/api/v1/platform/tenants', undefined, 401, auth());
     await request('POST', '/api/v1/auth/logout-all', {}, 204, tenantAuth());
     await request('GET', `${prefix}/patients/${patient.id}`, undefined, 401, tenantAuth());
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: ownerCookie });
+    console.log('SMART_CLINIC_MONGO_JOURNEY_PASSED');
     console.log('MONGO_ONLY_RUNTIME_PASSED');
   } finally {
     if (app) await app.close();
