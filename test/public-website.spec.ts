@@ -141,6 +141,21 @@ describe('Public website route and reusable component regressions', () => {
       expect(promo).not.toContain('SAR');
     },
   );
+  it.each(['ar', 'en'] as const)('gives the services page a clear next step in %s', (language) => {
+    const translations = {
+      window: {
+        ThanarahSiteContent: {} as Record<'ar' | 'en', Record<string, string>>,
+      },
+    };
+    runInNewContext(readFileSync('public/site/content.js', 'utf8'), translations);
+    const copy = translations.window.ThanarahSiteContent[language];
+    const html = renderers(language).services();
+
+    expect(html).toContain(`href="/packages/">${copy.servicesCtaPackages}</a>`);
+    expect(html).toContain(`href="/contact/">${copy.servicesCtaContact}</a>`);
+    expect(html).toContain(`<span class="eyebrow">${copy.futureEyebrow}</span>`);
+    expect(html).toContain(`<h2>${copy.futureTitle}</h2>`);
+  });
   it('shows the supplied founder identity and photograph on About in both languages', () => {
     for (const language of ['ar', 'en'] as const) {
       const html = renderers(language).about();

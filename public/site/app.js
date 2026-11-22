@@ -595,6 +595,17 @@
     return (
       '<main id="main">' +
       pageIntro(t.navServices, t.servicesTitle, t.servicesIntro, 'intro-services') +
+      '<div class="wrap services-cta-wrap"><div class="services-cta"><div class="services-cta-copy"><span class="eyebrow">' +
+      t.servicesCtaLabel +
+      '</span><h2>' +
+      t.servicesCtaTitle +
+      '</h2><p>' +
+      t.servicesCtaIntro +
+      '</p></div><div class="services-cta-actions"><a class="button" href="/packages/">' +
+      t.servicesCtaPackages +
+      '</a><a class="button ghost" href="/contact/">' +
+      t.servicesCtaContact +
+      '</a></div></div></div>' +
       '<section class="page-body"><div class="wrap"><div class="section-header"><div><span class="eyebrow">' +
       (locale === 'ar' ? 'قدرات حالية' : 'CURRENT CAPABILITIES') +
       '</span><h2>' +
@@ -659,7 +670,7 @@
       '</p></div></div>' +
       workflowScene() +
       '</section><section class="future-panel"><div class="future-intro"><span class="eyebrow">' +
-      t.futureTitle +
+      t.futureEyebrow +
       '</span><h2>' +
       t.futureTitle +
       '</h2><p>' +

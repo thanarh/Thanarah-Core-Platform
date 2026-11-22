@@ -146,6 +146,12 @@
       servicesTitle: 'خدمات تنطلق من احتياج المنشأة.',
       servicesIntro:
         'نوضح ما هو قائم ضمن الأساس السريري، ونفصل عنه الخدمات التي ما زالت مستقبلية أو تحتاج إلى تقييم قبل أي التزام.',
+      servicesCtaLabel: 'الخطوة التالية',
+      servicesCtaTitle: 'ابدأ من احتياج عيادتك',
+      servicesCtaIntro:
+        'استعرض الباقات المنشورة أو تواصل معنا لمناقشة احتياج عيادتك وتقييم النطاق المناسب.',
+      servicesCtaPackages: 'استعرض الباقات',
+      servicesCtaContact: 'ناقش احتياجك',
       serviceTypesTitle: 'ما الذي يمكن مناقشته؟',
       serviceTypesIntro:
         'ستجد أمام كل مجال حالته الحالية بوضوح؛ المنشور فقط هو ما نعرضه كخدمة قائمة.',
@@ -164,6 +170,7 @@
       catalogError: 'تعذر تحميل الكتالوج. حاول مرة أخرى.',
       retry: 'إعادة المحاولة',
       futureTitle: 'احتياجات قيد التقييم أو التطوير',
+      futureEyebrow: 'غير متاح للشراء حاليًا',
       futureIntro:
         'يمكن مناقشة هذه الاحتياجات لتقييم ملاءمتها، لكنها ليست خدمات مباشرة متاحة للشراء الآن.',
       futureWebsite: 'منشئ مواقع العيادات',
@@ -433,6 +440,12 @@
       servicesTitle: 'Services grounded in the needs of each practice.',
       servicesIntro:
         'We clarify what exists in the clinical foundation and distinguish it from future work or services that need assessment before any commitment.',
+      servicesCtaLabel: 'NEXT STEP',
+      servicesCtaTitle: 'Start with your clinic’s needs',
+      servicesCtaIntro:
+        'Explore published packages or contact us to discuss your clinic’s needs and assess a suitable scope.',
+      servicesCtaPackages: 'Explore packages',
+      servicesCtaContact: 'Discuss your needs',
       serviceTypesTitle: 'What can we discuss?',
       serviceTypesIntro:
         'Each area is clearly marked with its current status; only published items are presented as existing services.',
@@ -453,6 +466,7 @@
       catalogError: 'Could not load the catalogue. Please try again.',
       retry: 'Try again',
       futureTitle: 'Needs under assessment or development',
+      futureEyebrow: 'Not available to purchase now',
       futureIntro:
         'We can discuss these needs to assess fit, but they are not direct services available for purchase today.',
       futureWebsite: 'Clinic website builder',
