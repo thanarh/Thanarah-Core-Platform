@@ -26,6 +26,7 @@
     "tenant-storage:activate:dev": "npm run build && node scripts/activate-tenant-storage-dev.cjs",
     "prisma:dev": "npm run build && node scripts/prisma-dev.cjs",
     "test": "vitest run",
+    "verify:public-services-navigation": "node scripts/verify-public-services-navigation.cjs",
     "test:phase30": "bash scripts/test-phase65-replica-set.sh --runtime-only",
     "test:phase42": "bash scripts/test-phase65-replica-set.sh",
     "test:subscription-portal:mongo": "bash scripts/test-phase65-replica-set.sh --subscription-portal-only",
