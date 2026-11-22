@@ -9,6 +9,230 @@ const { PasswordHasherService } = require('../dist/auth/security/password-hasher
 const { MongoTenantStorageRegistryService } = require('../dist/platform-mongo/mongo-tenant-storage-registry.service');
 const { MongoTenantStorageActivationService } = require('../dist/platform-mongo/mongo-tenant-storage-activation.service');
 
+async function verifyPatientDuplicateControls({ app, db, prefix, tenantId, tenantAuth, secondTenantAuth }) {
+  const collection = db.collection('patients');
+  const races = [
+    {
+      rule: 'phone',
+      patients: [
+        {
+          patientNumber: 'SYNTHETIC-DUP-PHONE-A',
+          firstName: 'RacePhone',
+          middleName: 'Same',
+          lastName: 'Patient',
+          phone: '+966500000101',
+          email: 'race-phone-a@example.test',
+          dateOfBirth: '1980-01-01',
+        },
+        {
+          patientNumber: 'SYNTHETIC-DUP-PHONE-B',
+          firstName: 'racephone',
+          middleName: 'Same',
+          lastName: 'Patient',
+          phone: '+966500000101',
+          email: 'race-phone-b@example.test',
+          dateOfBirth: '1981-01-01',
+        },
+      ],
+    },
+    {
+      rule: 'email',
+      patients: [
+        {
+          patientNumber: 'SYNTHETIC-DUP-EMAIL-A',
+          firstName: 'RaceEmail',
+          lastName: 'Patient',
+          phone: '+966500000102',
+          email: 'race-email@example.test',
+          dateOfBirth: '1980-02-01',
+        },
+        {
+          patientNumber: 'SYNTHETIC-DUP-EMAIL-B',
+          firstName: 'RaceEmail',
+          lastName: 'Patient',
+          phone: '+966500000103',
+          email: 'race-email@example.test',
+          dateOfBirth: '1981-02-01',
+        },
+      ],
+    },
+    {
+      rule: 'date of birth',
+      patients: [
+        {
+          patientNumber: 'SYNTHETIC-DUP-DOB-A',
+          firstName: 'RaceBirth',
+          middleName: 'First',
+          lastName: 'Patient',
+          phone: '+966500000104',
+          email: 'race-dob-a@example.test',
+          dateOfBirth: '1982-03-04',
+        },
+        {
+          patientNumber: 'SYNTHETIC-DUP-DOB-B',
+          firstName: 'racebirth',
+          middleName: 'Different',
+          lastName: 'Patient',
+          phone: '+966500000105',
+          email: 'race-dob-b@example.test',
+          dateOfBirth: '1982-03-04',
+        },
+      ],
+    },
+  ];
+
+  for (const race of races) {
+    const responses = await Promise.all(
+      race.patients.map((payload) =>
+        app.inject({
+          method: 'POST',
+          url: `${prefix}/patients`,
+          payload,
+          headers: tenantAuth(),
+        }),
+      ),
+    );
+    assert.deepEqual(
+      responses.map((response) => response.statusCode).sort((left, right) => left - right),
+      [201, 409],
+      `The ${race.rule} duplicate race must create only one patient`,
+    );
+    const conflict = responses.find((response) => response.statusCode === 409);
+    assert.deepEqual(conflict?.json().error, {
+      code: 'PATIENT_DUPLICATE_POSSIBLE',
+      message: 'A possible matching patient already exists.',
+    });
+    assert.equal(
+      await collection.countDocuments({
+        _tenantId: tenantId,
+        patientNumber: { $in: race.patients.map((patient) => patient.patientNumber) },
+      }),
+      1,
+      `Only one ${race.rule} duplicate may persist`,
+    );
+  }
+
+  const phoneRace = races[0];
+  const crossTenantCopy = {
+    ...phoneRace.patients[0],
+    patientNumber: 'SYNTHETIC-CROSS-TENANT-DUP-PHONE',
+  };
+  const crossTenantResponse = await app.inject({
+    method: 'POST',
+    url: `/api/v1/tenants/${secondTenantAuth.tenantId}/patients`,
+    payload: crossTenantCopy,
+    headers: secondTenantAuth.headers,
+  });
+  assert.equal(crossTenantResponse.statusCode, 201, crossTenantResponse.body);
+
+  const updateSources = [
+    {
+      patientNumber: 'SYNTHETIC-DUP-UPDATE-A',
+      firstName: 'UpdateSourceA',
+      lastName: 'Patient',
+      phone: '+966500000201',
+      email: 'update-source-a@example.test',
+    },
+    {
+      patientNumber: 'SYNTHETIC-DUP-UPDATE-B',
+      firstName: 'UpdateSourceB',
+      lastName: 'Patient',
+      phone: '+966500000202',
+      email: 'update-source-b@example.test',
+    },
+  ];
+  const updateIds = [];
+  for (const payload of updateSources) {
+    const response = await app.inject({
+      method: 'POST',
+      url: `${prefix}/patients`,
+      payload,
+      headers: tenantAuth(),
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    updateIds.push(response.json().id);
+  }
+  const updateResponses = await Promise.all(
+    updateIds.map((patientId) =>
+      app.inject({
+        method: 'PATCH',
+        url: `${prefix}/patients/${patientId}`,
+        payload: {
+          firstName: 'ConcurrentUpdate',
+          lastName: 'Patient',
+          phone: '+966500000299',
+        },
+        headers: tenantAuth(),
+      }),
+    ),
+  );
+  assert.deepEqual(
+    updateResponses.map((response) => response.statusCode).sort((left, right) => left - right),
+    [200, 409],
+    'Concurrent identity updates must leave at most one patient with the new identity',
+  );
+  assert.equal(
+    updateResponses.find((response) => response.statusCode === 409)?.json().error?.code,
+    'PATIENT_DUPLICATE_POSSIBLE',
+  );
+  const updateRecords = await collection
+    .find({ _tenantId: tenantId, _id: { $in: updateIds } })
+    .toArray();
+  assert.equal(updateRecords.length, 2);
+  assert.equal(
+    updateRecords.filter(
+      (patient) =>
+        patient.firstName === 'ConcurrentUpdate' &&
+        patient.lastName === 'Patient' &&
+        patient.phone === '+966500000299',
+    ).length,
+    1,
+    'Exactly one concurrent update may claim the duplicate identity',
+  );
+
+  const duplicatePhoneIndex = 'tenant_patient_duplicate_phone_name_unique_idx';
+  const existingIndexes = await collection.indexes();
+  assert.ok(existingIndexes.some((index) => index.name === duplicatePhoneIndex));
+  let indexDropped = false;
+  try {
+    await collection.dropIndex(duplicatePhoneIndex);
+    indexDropped = true;
+    const blockedNumber = 'SYNTHETIC-MISSING-DUP-INDEX';
+    const blocked = await app.inject({
+      method: 'POST',
+      url: `${prefix}/patients`,
+      payload: {
+        patientNumber: blockedNumber,
+        firstName: 'IndexUnavailable',
+        lastName: 'Patient',
+        phone: '+966500000301',
+        email: 'index-unavailable@example.test',
+      },
+      headers: tenantAuth(),
+    });
+    assert.equal(blocked.statusCode, 503, blocked.body);
+    assert.equal(blocked.json().error?.code, 'TENANT_STORAGE_UNAVAILABLE');
+    assert.equal(
+      await collection.countDocuments({ _tenantId: tenantId, patientNumber: blockedNumber }),
+      0,
+      'The API must not write a patient while a required duplicate index is missing',
+    );
+  } finally {
+    if (indexDropped) {
+      await collection.createIndex(
+        { _tenantId: 1, firstName: 1, middleName: 1, lastName: 1, phone: 1 },
+        {
+          name: duplicatePhoneIndex,
+          unique: true,
+          partialFilterExpression: { phone: { $type: 'string' } },
+          collation: { locale: 'en', strength: 2 },
+        },
+      );
+    }
+  }
+  assert.ok((await collection.indexes()).some((index) => index.name === duplicatePhoneIndex));
+}
+
 async function main() {
   if (!/^phase65_platform_[A-Za-z0-9_]+_runtime$/u.test(process.env.PLATFORM_MONGO_DATABASE || '') ||
     !/^mongodb:\/\/127\.0\.0\.1:45271,127\.0\.0\.1:45272,127\.0\.0\.1:45273\/\?replicaSet=rs0&retryWrites=true$/u.test(process.env.PLATFORM_MONGO_URI || '')) {
@@ -195,6 +419,17 @@ async function main() {
       404,
       secondTenantAuth(),
     );
+    await verifyPatientDuplicateControls({
+      app,
+      db,
+      prefix,
+      tenantId: tenant.id,
+      tenantAuth,
+      secondTenantAuth: {
+        tenantId: secondTenant.id,
+        headers: secondTenantAuth(),
+      },
+    });
     const startsAt = new Date(Date.now() + 2 * 86400_000);
     startsAt.setUTCMinutes(0, 0, 0);
     const appointment = (await request('POST', `${prefix}/appointments`, {

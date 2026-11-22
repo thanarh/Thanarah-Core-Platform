@@ -9,6 +9,7 @@ import {
   OfficialTenantMongoClientFactory,
   TenantMongoClientManager,
 } from '../src/tenant/tenant-mongo-client.manager';
+import { TenantStorageUnavailableError } from '../src/tenant/tenant-storage.errors';
 import type {
   TenantMongoClient,
   TenantMongoClientFactory,
@@ -257,4 +258,159 @@ integration('Phase 64 actual Thanarah MongoDB application integration', () => {
         .countDocuments({ _id: 'recovered' }),
     ).toBe(1);
   }, 30_000);
+
+  it('enforces duplicate identity indexes during concurrent patient writes', async () => {
+    await patients.ensureIndexesForTarget(target);
+    const collection = factory.client?.db(databaseName).collection('patients');
+    if (!collection) throw new Error('Application MongoDB client was not initialized');
+    const racePairs = [
+      [
+        {
+          patientNumber: 'P64-DUP-PHONE-A',
+          firstName: 'P64Phone',
+          middleName: 'Same',
+          lastName: 'Patient',
+          phone: '+15550104001',
+          email: 'p64-phone-a@example.test',
+          dateOfBirth: new Date('1980-01-01T00:00:00.000Z'),
+        },
+        {
+          patientNumber: 'P64-DUP-PHONE-B',
+          firstName: 'p64phone',
+          middleName: 'Same',
+          lastName: 'Patient',
+          phone: '+15550104001',
+          email: 'p64-phone-b@example.test',
+          dateOfBirth: new Date('1981-01-01T00:00:00.000Z'),
+        },
+      ],
+      [
+        {
+          patientNumber: 'P64-DUP-EMAIL-A',
+          firstName: 'P64Email',
+          lastName: 'Patient',
+          phone: '+15550104002',
+          email: 'p64-email@example.test',
+          dateOfBirth: new Date('1980-02-01T00:00:00.000Z'),
+        },
+        {
+          patientNumber: 'P64-DUP-EMAIL-B',
+          firstName: 'P64Email',
+          lastName: 'Patient',
+          phone: '+15550104003',
+          email: 'p64-email@example.test',
+          dateOfBirth: new Date('1981-02-01T00:00:00.000Z'),
+        },
+      ],
+      [
+        {
+          patientNumber: 'P64-DUP-DOB-A',
+          firstName: 'P64Birth',
+          middleName: 'First',
+          lastName: 'Patient',
+          phone: '+15550104004',
+          email: 'p64-dob-a@example.test',
+          dateOfBirth: new Date('1982-03-04T00:00:00.000Z'),
+        },
+        {
+          patientNumber: 'P64-DUP-DOB-B',
+          firstName: 'p64birth',
+          middleName: 'Different',
+          lastName: 'Patient',
+          phone: '+15550104005',
+          email: 'p64-dob-b@example.test',
+          dateOfBirth: new Date('1982-03-04T00:00:00.000Z'),
+        },
+      ],
+    ];
+
+    for (const pair of racePairs) {
+      const results = await Promise.all(
+        pair.map((input) => patients.create(context, route, input)),
+      );
+      expect(results.map((result) => result.kind).sort()).toEqual([
+        'changed',
+        'possible-duplicate',
+      ]);
+      expect(
+        await collection.countDocuments({
+          _tenantId: tenantId,
+          patientNumber: { $in: pair.map((patient) => patient.patientNumber) },
+        }),
+      ).toBe(1);
+    }
+
+    const sourceInputs = [
+      {
+        patientNumber: 'P64-DUP-UPDATE-A',
+        firstName: 'P64UpdateSourceA',
+        lastName: 'Patient',
+        phone: '+15550104011',
+        email: 'p64-update-a@example.test',
+      },
+      {
+        patientNumber: 'P64-DUP-UPDATE-B',
+        firstName: 'P64UpdateSourceB',
+        lastName: 'Patient',
+        phone: '+15550104012',
+        email: 'p64-update-b@example.test',
+      },
+    ];
+    const sourceResults = await Promise.all(
+      sourceInputs.map((input) => patients.create(context, route, input)),
+    );
+    expect(sourceResults.map((result) => result.kind)).toEqual(['changed', 'changed']);
+    const sourceIds = sourceResults.map((result) => {
+      if (result.kind !== 'changed') throw new Error('Expected patient creation');
+      return result.record.id;
+    });
+    const updateResults = await Promise.all(
+      sourceIds.map((id) =>
+        patients.update(context, route, id, {
+          firstName: 'P64ConcurrentUpdate',
+          lastName: 'Patient',
+          phone: '+15550104019',
+        }),
+      ),
+    );
+    expect(updateResults.map((result) => result.kind).sort()).toEqual([
+      'changed',
+      'possible-duplicate',
+    ]);
+    expect(
+      await collection.countDocuments({
+        _tenantId: tenantId,
+        firstName: 'P64ConcurrentUpdate',
+        lastName: 'Patient',
+        phone: '+15550104019',
+      }),
+    ).toBe(1);
+  }, 30_000);
+
+  it('fails closed without writing when a required duplicate index is missing', async () => {
+    await patients.ensureIndexesForTarget(target);
+    const collection = factory.client?.db(databaseName).collection('patients');
+    if (!collection) throw new Error('Application MongoDB client was not initialized');
+    const indexName = 'tenant_patient_duplicate_phone_name_unique_idx';
+    expect((await collection.indexes()).some((index) => index.name === indexName)).toBe(true);
+    await collection.dropIndex(indexName);
+
+    try {
+      await expect(
+        patients.create(context, route, {
+          patientNumber: 'P64-NO-DUP-INDEX',
+          firstName: 'P64IndexUnavailable',
+          lastName: 'Patient',
+          phone: '+15550104021',
+        }),
+      ).rejects.toBeInstanceOf(TenantStorageUnavailableError);
+      await expect(
+        patients.findByPatientNumber(context, route, 'P64-NO-DUP-INDEX'),
+      ).resolves.toBeNull();
+    } finally {
+      await patients.ensureIndexesForTarget(target);
+    }
+
+    expect((await collection.indexes()).some((index) => index.name === indexName)).toBe(true);
+  }, 20_000);
 });

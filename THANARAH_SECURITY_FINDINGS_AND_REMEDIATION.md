@@ -25,7 +25,7 @@ These results describe the current scans only; they do not prove the application
 - 18 focused UI and clinical test files passed: 159 tests.
 - `npm run test:subscription-portal:mongo` passed all 5 HTTP integration cases against disposable MongoDB, including tenant isolation, permission checks, receipt bytes, monthly amount, and review status.
 - `npm run test:phase30` passed the authenticated patient/appointment/encounter flow, browser workspace smoke, recovery checks, and real application restart against the disposable MongoDB replica set.
-- `npm run test:phase42` passed all 87 MongoDB integration checks across platform, role/scheduling, doctor scope, control plane, tenant subscription portal, tenant storage, and the compiled application runtime.
+- `npm run test:phase42` passed all 89 MongoDB integration checks across platform, role/scheduling, doctor scope, control plane, tenant subscription portal, tenant storage, and the compiled application runtime. This includes patient duplicate races and fail-closed behavior for a missing index.
 - Test data and containers were disposable; no production database was used.
 
 ## Historical note
