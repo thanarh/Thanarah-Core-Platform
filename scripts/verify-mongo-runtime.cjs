@@ -189,6 +189,14 @@ async function verifyPatientDuplicateControls({ app, db, prefix, tenantId, tenan
     1,
     'Exactly one concurrent update may claim the duplicate identity',
   );
+  assert.equal(
+    updateRecords.filter(
+      (patient) =>
+        patient.firstName === 'UpdateSourceA' || patient.firstName === 'UpdateSourceB',
+    ).length,
+    1,
+    'The rejected concurrent update must preserve its original patient record',
+  );
 
   const duplicatePhoneIndex = 'tenant_patient_duplicate_phone_name_unique_idx';
   const existingIndexes = await collection.indexes();

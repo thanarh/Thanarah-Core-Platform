@@ -4,7 +4,7 @@
 **Date:** 2026-10-10  
 **Scope:** Tenant MongoDB deployment assumptions required to assess Phase 33 Patient duplicate protection.
 
-## Current test status update — 2026-11-21
+## Current test status update — 2026-11-23
 
 The legacy Phase 30 Prisma/MySQL integration suite and MySQL subscription-portal runner were removed after the application became MongoDB-only. The current `npm run test:phase42` suite passed 89 checks on a disposable three-member MongoDB 7.0.17 replica set, including all three patient duplicate-creation rules, concurrent identity updates, the API's 503/no-write behavior when an index is missing, clinic workflows, and application restart. `npm run test:subscription-portal:mongo` also passes five portal HTTP cases.
 
@@ -137,7 +137,7 @@ These are proposals, not approved deployment facts:
 
 ## Non-production validation matrix
 
-This matrix was written before the 2026-11-21 Mongo-only suite update above. “Existing test source” in the historical entries below does not mean the test was run for this document or that the environment matches production.
+This matrix was written before the 2026-11-23 Mongo-only suite update above. “Existing test source” in the historical entries below does not mean the test was run for this document or that the environment matches production.
 
 | Scenario | Required non-production evidence | Existing test source | Status |
 |---|---|---|---|

@@ -385,6 +385,15 @@ integration('Phase 64 actual Thanarah MongoDB application integration', () => {
         phone: '+15550104019',
       }),
     ).toBe(1);
+    const persistedSources = await collection
+      .find({ _tenantId: tenantId, _id: { $in: sourceIds } })
+      .toArray();
+    expect(
+      persistedSources.filter(
+        (patient) =>
+          patient.firstName === 'P64UpdateSourceA' || patient.firstName === 'P64UpdateSourceB',
+      ),
+    ).toHaveLength(1);
   }, 30_000);
 
   it('fails closed without writing when a required duplicate index is missing', async () => {
