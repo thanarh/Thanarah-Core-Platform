@@ -132,7 +132,9 @@ async function main() {
         ready: document.readyState,
         path: location.pathname,
         active: !!document.querySelector('nav a[aria-current="page"]'),
-        language: !!document.querySelector('[data-language]'),
+        language: !!document.querySelector('.thanarah-shell-language'),
+        controls: Array.from(document.querySelectorAll('button, a, select'))
+          .slice(0, 12).map((item) => item.outerHTML.slice(0, 180)),
         heading: !!document.querySelector('h1')
       })`);
       throw new Error(
@@ -145,7 +147,7 @@ async function main() {
       await waitFor(
         `document.readyState === "complete" && location.pathname === ${JSON.stringify(path)} &&
           !!document.querySelector('nav a[aria-current="page"]') &&
-          !!document.querySelector('[data-language]') && !!document.querySelector('h1')`,
+          !!document.querySelector('.thanarah-shell-language') && !!document.querySelector('h1')`,
         `Page did not load: ${path}`,
       );
     }
@@ -208,7 +210,12 @@ async function main() {
     );
 
     await navigate('/services/');
-    await evaluate(`document.querySelector('[data-language]').click(); true`);
+    await evaluate(`document.querySelector('[data-locale-toggle]').click(); true`);
+    await waitFor(
+      `document.querySelector('.thanarah-shell-language-menu')?.hidden === false`,
+      'Language menu did not open',
+    );
+    await evaluate(`document.querySelector('[data-locale-choice="en"]').click(); true`);
     await waitFor(
       `document.documentElement.lang === "en" &&
         document.querySelector('.services-cta-actions a[href="/packages/"]')?.textContent.trim() === "Explore packages"`,
