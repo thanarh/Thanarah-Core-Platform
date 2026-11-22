@@ -258,8 +258,7 @@ suite('Customer journey isolated business acceptance', () => {
     expect(c.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Customize']);
     expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
-    expect(c.services).toHaveLength(2);
-    expect(c.services[0].description).not.toContain('UNPUBLISHED SERVICE DETAILS');
+    expect(c.services).toHaveLength(0);
     expect(c.termsText).toBe('');
   });
   it('keeps customer registration separate from new-order intake', async () => {

@@ -65,17 +65,14 @@ describe('customer catalog defaults', () => {
     );
   });
 
-  it('shows a clearly marked demo catalog without opening order intake', async () => {
+  it('shows a demo catalog without exposing draft services or opening order intake', async () => {
     const catalog = defaultCatalog();
     const published = await accountsFor(catalog).publicCatalog();
     expect(published.demo).toBe(true);
     expect(published.registrationOpen).toBe(true);
     expect(published.ordersOpen).toBe(false);
     expect(published.termsText).toBe('');
-    expect(published.services.map((item) => item.key)).toEqual([
-      'clinic-operations',
-      'team-access',
-    ]);
+    expect(published.services).toEqual([]);
     expect(published.documents).toEqual([]);
     expect(published.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Customize']);
     expect(published.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
@@ -87,8 +84,22 @@ describe('customer catalog defaults', () => {
     catalog.draft.services[0].description = 'Unreviewed private draft details';
     catalog.draft.packages[0].priceMinor = '99900';
     const published = await accountsFor(catalog).publicCatalog();
-    expect(published.services[0].description).not.toContain('Unreviewed private draft details');
+    expect(published.services).toEqual([]);
     expect(published.packages[0].priceMinor).toBe('19900');
+  });
+
+  it('shows explicitly published services when a live catalog exists', async () => {
+    const catalog = defaultCatalog();
+    catalog.live = structuredClone(catalog.draft);
+    catalog.live.services[0].description = 'Approved clinic operations service.';
+    catalog.live.services[1].published = false;
+    catalog.liveVersion = 1;
+
+    const published = await accountsFor(catalog).publicCatalog();
+
+    expect(published.demo).toBe(false);
+    expect(published.services.map((item) => item.key)).toEqual(['clinic-operations']);
+    expect(published.services[0].description).toBe('Approved clinic operations service.');
   });
 
   it('exposes only independently published package content', async () => {

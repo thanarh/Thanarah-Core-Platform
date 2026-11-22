@@ -37,7 +37,7 @@ export class JourneyAccounts {
         registrationOpen: live.registrationOpen,
         ordersOpen: demo ? false : live.ordersOpen,
         termsText: catalog.live?.termsText ?? '',
-        services: live.services.filter((x) => x.published),
+        services: demo ? [] : live.services.filter((x) => x.published),
         packages,
         documents: demo ? [] : live.documents,
         whatsapp: WHATSAPP,
