@@ -9,6 +9,7 @@ const { PasswordHasherService } = require('../dist/auth/security/password-hasher
 const { MongoTenantStorageRegistryService } = require('../dist/platform-mongo/mongo-tenant-storage-registry.service');
 const { MongoTenantStorageActivationService } = require('../dist/platform-mongo/mongo-tenant-storage-activation.service');
 const {
+  authenticateSmartClinicActors,
   createSmartClinicActors,
   verifySmartClinicJourney,
   verifySmartClinicPersistence,
@@ -462,6 +463,20 @@ async function main() {
       startsAt: startsAt.toISOString(), endsAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
     }, 201, tenantAuth())).json();
     assert.ok(appointment.id);
+    await app.listen(0, '127.0.0.1');
+    const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+    await require('./verify-mongo-browser.cjs')({
+      origin,
+      email: ownerEmail,
+      password,
+      facilityId: facility.id,
+      doctorId: doctor.id,
+    });
+    await authenticateSmartClinicActors({
+      request,
+      actors: smartClinicActors,
+      password,
+    });
     const encounterHeaders = { ...tenantAuth(), 'idempotency-key': 'synthetic-encounter-create' };
     const doctorHeaders = {
       ...smartClinicActors.DOCTOR.auth(),
@@ -495,6 +510,7 @@ async function main() {
       },
       actors: smartClinicActors,
       patient,
+      secondPatient,
       appointment,
       encounter,
     });
@@ -503,9 +519,6 @@ async function main() {
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
     await request('GET', `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`, undefined, 403, auth());
     assert.equal((await app.inject({ method: 'GET', url: '/appointments/' })).statusCode, 200);
-    await app.listen(0, '127.0.0.1');
-    const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-    await require('./verify-mongo-browser.cjs')({ origin, email: ownerEmail, password, facilityId: facility.id, doctorId: doctor.id });
     // A missing invariant blocks readiness, then recovers after explicit index repair.
     await db.collection('encounter_operations').dropIndex('ux_encounter_operation_history');
     await request('GET', '/ready', undefined, 503);

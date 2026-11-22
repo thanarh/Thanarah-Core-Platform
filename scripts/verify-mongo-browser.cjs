@@ -86,6 +86,23 @@ module.exports = async function verifyMongoBrowser({ origin, email, password, fa
       'Signed-in appointment workspace did not load MongoDB catalogs',
     );
     assert.equal(await evaluate("!!document.querySelector('#signin-form')"), false);
+    await send('Page.navigate', { url: `${origin}/finance/` });
+    await waitFor(
+      `!!document.querySelector('[data-action="new-invoice"]:not(:disabled)')`,
+      'Signed-in finance workspace did not load',
+    );
+    await evaluate(`document.querySelector('[data-action="new-invoice"]:not(:disabled)').click(); true`);
+    await waitFor(
+      `!!document.querySelector('select[name="encounterId"]')`,
+      'Invoice editor did not show its completed-visit selector',
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('select[name="encounterId"]').closest('label').innerText.includes('ربط الزيارة المكتملة')`,
+      ),
+      true,
+      'Finance UI must label the completed visit link clearly',
+    );
     console.log('MONGO_BROWSER_WORKSPACE_PASSED');
   } finally {
     for (const item of pending.values()) clearTimeout(item.timer);

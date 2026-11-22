@@ -340,6 +340,7 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       ...current,
       ...(patch.currencyCode === undefined ? {} : { currencyCode: patch.currencyCode }),
       ...(patch.patientId === undefined ? {} : { patientId: patch.patientId }),
+      ...(patch.encounterId === undefined ? {} : { encounterId: patch.encounterId }),
       ...(patch.recipientName === undefined ? {} : { recipientName: patch.recipientName }),
       ...(patch.invoiceDate === undefined ? {} : { invoiceDate: patch.invoiceDate }),
       ...(patch.customFieldValues === undefined

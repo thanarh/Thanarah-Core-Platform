@@ -24,6 +24,7 @@ import {
   clinicInvoiceTransferIdSchema,
   clinicInvoiceTransitionSchema,
   createClinicInvoiceSchema,
+  listClinicInvoiceEncountersQuerySchema,
   listClinicInvoicesQuerySchema,
   returnClinicInvoiceToDraftSchema,
   updateClinicFinanceSettingsSchema,
@@ -32,6 +33,7 @@ import {
 } from './clinic-finance.dto';
 import type {
   CreateClinicInvoiceInput,
+  ListClinicInvoiceEncountersQuery,
   ListClinicInvoicesQuery,
   UpdateClinicFinanceSettingsInput,
   UpdateClinicPaymentSettingsInput,
@@ -54,6 +56,11 @@ import type { ReceiptUpload } from '../common/receipt-upload';
 import { PATIENT_REPOSITORY, type PatientRepository } from './patient.repository';
 import { PatientStatus } from './patient.model';
 import { Optional } from '@nestjs/common';
+import { ENCOUNTER_REPOSITORY } from './tenant-encounter.storage';
+import type { EncounterRepository } from './encounter.repository';
+import type { EncounterAccessScope, EncounterRecord } from './encounter.model';
+import { TenantStaffScopeService } from './tenant-staff-scope.service';
+import type { PatientRecord } from './patient.model';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,128}$/u;
 const MAX_INVOICE_HISTORY = 1_000;
@@ -84,6 +91,10 @@ export class ClinicFinanceService {
   constructor(
     @Inject(ClinicFinanceRepository) private readonly repository: ClinicFinanceRepository,
     @Optional() @Inject(PATIENT_REPOSITORY) private readonly patients?: PatientRepository,
+    @Optional() @Inject(ENCOUNTER_REPOSITORY) private readonly encounters?: EncounterRepository,
+    @Optional()
+    @Inject(TenantStaffScopeService)
+    private readonly staffScopes?: TenantStaffScopeService,
   ) {}
 
   async getSettings(context: Parameters<ClinicFinanceRepository['getSettings']>[0]) {
@@ -172,6 +183,54 @@ export class ClinicFinanceService {
     return { ...result, items: result.items.map(presentInvoice) };
   }
 
+  async listInvoiceEncounters(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    query: ListClinicInvoiceEncountersQuery,
+  ) {
+    if (!this.encounters || !this.patients || !this.staffScopes) {
+      throw new ClinicFinanceInputError();
+    }
+    const parsed = listClinicInvoiceEncountersQuerySchema.safeParse(query);
+    if (!parsed.success) throw new ClinicFinanceInputError();
+    const membershipScope = await this.staffScopes.resolveMembershipScope(context);
+    const accessScope: EncounterAccessScope = membershipScope
+      ? {
+          unrestricted: false,
+          facilityIds: membershipScope.facilities.map(({ id }) => id),
+          branchIds: membershipScope.branches.map(({ id }) => id),
+        }
+      : { unrestricted: true, facilityIds: [], branchIds: [] };
+    const result = await this.encounters.list(context, {
+      status: 'COMPLETED',
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+      accessScope,
+    });
+    const items = [];
+    for (const encounter of result.items) {
+      const patient = await this.patients.findByIdForTenant(context, encounter.patientId);
+      if (!patient || patient.status !== PatientStatus.ACTIVE) continue;
+      items.push(presentInvoiceEncounter(encounter, patient));
+    }
+    const requestedEncounterId = parsed.data.encounterId?.toLowerCase();
+    if (requestedEncounterId && !items.some((item) => item.encounterId === requestedEncounterId)) {
+      const encounter = await this.encounters.findById(context, requestedEncounterId);
+      const inScope =
+        encounter &&
+        (membershipScope === null ||
+          membershipScope.facilities.some(({ id }) => id === encounter.facilityId) ||
+          (encounter.branchId !== null &&
+            membershipScope.branches.some(({ id }) => id === encounter.branchId)));
+      if (encounter?.status === 'COMPLETED' && inScope) {
+        const patient = await this.patients.findByIdForTenant(context, encounter.patientId);
+        if (patient?.status === PatientStatus.ACTIVE) {
+          items.push(presentInvoiceEncounter(encounter, patient));
+        }
+      }
+    }
+    return { ...result, items };
+  }
+
   async listPatientInvoices(
     context: TrustedPatientPortalContext,
     patientId: string,
@@ -228,8 +287,19 @@ export class ClinicFinanceService {
     }
     const settings = await this.repository.getSettings(context);
     validateInvoiceContents(parsed.data, settings, false);
-    if (parsed.data.patientId) {
-      const patient = await this.requireTenantPatient(context, parsed.data.patientId);
+    const encounter = parsed.data.encounterId
+      ? await this.requireCompletedTenantEncounter(context, parsed.data.encounterId)
+      : null;
+    if (
+      encounter &&
+      parsed.data.patientId &&
+      parsed.data.patientId.toLowerCase() !== encounter.patientId.toLowerCase()
+    ) {
+      throw new ClinicFinanceInputError();
+    }
+    const patientId = encounter?.patientId ?? parsed.data.patientId ?? null;
+    if (patientId) {
+      const patient = await this.requireTenantPatient(context, patientId);
       if (patient.status !== PatientStatus.ACTIVE) throw new ClinicFinanceInputError();
     }
     const now = new Date();
@@ -241,7 +311,8 @@ export class ClinicFinanceService {
     const invoice: ClinicInvoice = {
       id,
       tenantId: context.tenantId,
-      patientId: parsed.data.patientId ?? null,
+      patientId,
+      encounterId: encounter?.id ?? null,
       invoiceNumber: null,
       manualInvoiceNumber: parsed.data.manualInvoiceNumber ?? null,
       status: 'DRAFT',
@@ -288,8 +359,23 @@ export class ClinicFinanceService {
       throw new ClinicInvoiceStateConflictError();
     }
     const settings = await this.repository.getSettings(context);
-    if (parsed.data.patientId) {
-      const patient = await this.requireTenantPatient(context, parsed.data.patientId);
+    const requestedEncounterId =
+      parsed.data.encounterId === undefined ? current.encounterId : parsed.data.encounterId;
+    const encounter = requestedEncounterId
+      ? await this.requireCompletedTenantEncounter(context, requestedEncounterId)
+      : null;
+    const requestedPatientId =
+      parsed.data.patientId === undefined ? current.patientId : parsed.data.patientId;
+    if (
+      encounter &&
+      requestedPatientId &&
+      requestedPatientId.toLowerCase() !== encounter.patientId.toLowerCase()
+    ) {
+      throw new ClinicFinanceInputError();
+    }
+    const patientId = encounter?.patientId ?? requestedPatientId ?? null;
+    if (patientId) {
+      const patient = await this.requireTenantPatient(context, patientId);
       if (patient.status !== PatientStatus.ACTIVE) throw new ClinicFinanceInputError();
     }
     const nextCurrency = parsed.data.currencyCode ?? current.currencyCode;
@@ -304,7 +390,11 @@ export class ClinicFinanceService {
       context,
       id.data,
       parsed.data.expectedVersion,
-      parsed.data,
+      {
+        ...parsed.data,
+        patientId,
+        encounterId: encounter?.id ?? null,
+      },
       actor.userId,
       new Date(),
     );
@@ -641,6 +731,25 @@ export class ClinicFinanceService {
     return patient;
   }
 
+  private async requireCompletedTenantEncounter(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    encounterId: string,
+  ) {
+    if (!this.encounters || !this.staffScopes) throw new ClinicFinanceInputError();
+    const encounter = await this.encounters.findById(context, encounterId.toLowerCase());
+    if (!encounter || encounter.status !== 'COMPLETED') throw new ClinicFinanceInputError();
+    const membershipScope = await this.staffScopes.resolveMembershipScope(context);
+    if (
+      membershipScope !== null &&
+      !membershipScope.facilities.some(({ id }) => id === encounter.facilityId) &&
+      (encounter.branchId === null ||
+        !membershipScope.branches.some(({ id }) => id === encounter.branchId))
+    ) {
+      throw new ClinicFinanceInputError();
+    }
+    return encounter;
+  }
+
   private assertActor(
     context: Parameters<ClinicFinanceRepository['getSettings']>[0],
     actor: AuthenticatedPlatformUser,
@@ -649,6 +758,25 @@ export class ClinicFinanceService {
       throw new ClinicFinanceInputError();
     }
   }
+}
+
+function presentInvoiceEncounter(
+  encounter: Pick<EncounterRecord, 'id' | 'encounterAt' | 'status'>,
+  patient: Pick<
+    PatientRecord,
+    'id' | 'patientNumber' | 'preferredName' | 'firstName' | 'middleName' | 'lastName'
+  >,
+) {
+  return {
+    encounterId: encounter.id,
+    patientId: patient.id,
+    patientNumber: patient.patientNumber,
+    patientName:
+      patient.preferredName ||
+      [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' '),
+    encounterAt: encounter.encounterAt,
+    status: encounter.status,
+  };
 }
 
 function validateSettings(input: UpdateClinicFinanceSettingsInput): void {

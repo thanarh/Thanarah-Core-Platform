@@ -50,6 +50,7 @@ import {
   updateClinicFinanceSettingsSchema,
   updateClinicPaymentSettingsSchema,
   updateClinicInvoiceSchema,
+  listClinicInvoiceEncountersQuerySchema,
   clinicInvoiceTransitionSchema,
   clinicInvoiceTransferIdSchema,
   clinicInvoiceTransferStatusSchema,
@@ -57,6 +58,7 @@ import {
 } from './clinic-finance.dto';
 import type {
   CreateClinicInvoiceInput,
+  ListClinicInvoiceEncountersQuery,
   ListClinicInvoicesQuery,
   UpdateClinicFinanceSettingsInput,
   UpdateClinicInvoiceInput,
@@ -155,6 +157,25 @@ export class TenantClinicFinanceController {
     @Query(new ZodValidationPipe(listClinicInvoicesQuerySchema)) query: ListClinicInvoicesQuery,
   ) {
     return this.finance.listInvoices(context, query);
+  }
+
+  @Get('eligible-encounters')
+  @RequireTenantPermissions('tenant.finance.manage')
+  @ApiOperation({
+    summary: 'List completed visits with billing-safe patient references',
+    description:
+      'Returns only completed visit identifiers and basic patient labels for invoice linking; clinical notes and diagnoses are not included.',
+  })
+  @ApiQuery({ name: 'limit', required: false, type: Number, minimum: 1, maximum: 100 })
+  @ApiQuery({ name: 'offset', required: false, type: Number, minimum: 0, maximum: 100_000 })
+  @ApiOkResponse({ description: 'Invoice-eligible encounter references returned' })
+  @ApiForbiddenResponse({ description: 'Tenant invoice management permission is required' })
+  listInvoiceEncounters(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(listClinicInvoiceEncountersQuerySchema))
+    query: ListClinicInvoiceEncountersQuery,
+  ) {
+    return this.finance.listInvoiceEncounters(context, query);
   }
 
   @Post('invoices')

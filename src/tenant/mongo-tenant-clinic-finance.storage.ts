@@ -424,6 +424,7 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     const update = withoutUndefined({
       currencyCode: patch.currencyCode,
       patientId: patch.patientId,
+      encounterId: patch.encounterId,
       recipientName: patch.recipientName,
       invoiceDate: patch.invoiceDate,
       customFieldValues: patch.customFieldValues,
@@ -1166,6 +1167,7 @@ function toInvoice(document: ClinicInvoiceDocument): ClinicInvoice {
     id: document._id,
     tenantId: document._tenantId,
     patientId: document.patientId ?? null,
+    encounterId: document.encounterId ?? null,
     invoiceNumber: document.invoiceNumber ?? null,
     manualInvoiceNumber: document.manualInvoiceNumber ?? null,
     status: document.status,

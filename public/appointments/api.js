@@ -670,6 +670,15 @@
       });
     },
 
+    listClinicInvoiceEncounters(tenantId, options = {}) {
+      return request(
+        withQuery(
+          tenantPath(tenantId, '/finance/eligible-encounters'),
+          listOptions(options),
+        ),
+      );
+    },
+
     updateClinicInvoice(tenantId, invoiceId, input) {
       return request(
         tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`),

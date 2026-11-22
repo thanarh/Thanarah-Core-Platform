@@ -490,4 +490,93 @@ describe('ClinicFinanceService', () => {
       transferStatus: { status: 'APPROVED', reviewReason: 'Receipt checked' },
     });
   });
+
+  it('links invoices to completed visits and exposes only billing-safe visit references', async () => {
+    const storage = new InMemoryClinicFinanceStorage();
+    const resolver = new TenantStorageResolverService(new DevelopmentTenantDatabaseRegistry());
+    const repository = new ClinicFinanceRepository(storage, resolver);
+    const patientId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const encounterId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const encounter = {
+      id: encounterId,
+      patientId,
+      facilityId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      branchId: null,
+      status: 'COMPLETED',
+      encounterAt: new Date('2026-11-20T10:00:00.000Z'),
+    };
+    const encounters = {
+      findById: vi.fn().mockResolvedValue(encounter),
+      list: vi.fn().mockResolvedValue({
+        items: [encounter],
+        total: 1,
+        limit: 100,
+        offset: 0,
+        hasNext: false,
+      }),
+    };
+    const patients = {
+      findByIdForTenant: vi.fn().mockResolvedValue({
+        id: patientId,
+        patientNumber: 'PT-SYNTHETIC-01',
+        firstName: 'Synthetic',
+        middleName: null,
+        lastName: 'Patient',
+        preferredName: null,
+        status: 'ACTIVE',
+      }),
+    };
+    const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
+    const service = new ClinicFinanceService(
+      repository,
+      patients as never,
+      encounters as never,
+      staffScopes as never,
+    );
+    const context = trustedContext(tenantId);
+
+    const invoice = await service.createInvoice(
+      context,
+      { ...invoiceInput(), patientId: null, encounterId, taxPolicyId: null },
+      actor,
+    );
+    expect(invoice).toMatchObject({ patientId, encounterId });
+    await expect(
+      service.createInvoice(
+        context,
+        {
+          ...invoiceInput(),
+          patientId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+          encounterId,
+          taxPolicyId: null,
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicFinanceInputError);
+
+    await expect(
+      service.listInvoiceEncounters(context, { limit: 100, offset: 0 }),
+    ).resolves.toMatchObject({
+      total: 1,
+      items: [
+        {
+          encounterId,
+          patientId,
+          patientNumber: 'PT-SYNTHETIC-01',
+          patientName: 'Synthetic Patient',
+          status: 'COMPLETED',
+        },
+      ],
+    });
+    expect(encounters.list).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({
+        status: 'COMPLETED',
+        accessScope: { unrestricted: true, facilityIds: [], branchIds: [] },
+      }),
+    );
+    expect(
+      JSON.stringify(await service.listInvoiceEncounters(context, { limit: 100, offset: 0 })),
+    ).not.toContain('clinical');
+  });
 });

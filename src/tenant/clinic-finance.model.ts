@@ -105,6 +105,7 @@ export interface ClinicInvoice {
   id: string;
   tenantId: string;
   patientId: string | null;
+  encounterId: string | null;
   invoiceNumber: string | null;
   manualInvoiceNumber: string | null;
   status: ClinicInvoiceStatus;

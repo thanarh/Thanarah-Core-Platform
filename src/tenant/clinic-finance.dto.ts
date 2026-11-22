@@ -95,6 +95,7 @@ const customValuesSchema = z.record(z.string(), z.union([z.string().max(1000), z
 
 export const createClinicInvoiceSchema = z.object({
   patientId: z.string().uuid().nullable().optional(),
+  encounterId: z.string().uuid().nullable().optional(),
   recipientName: z.string().trim().min(1).max(191),
   invoiceDate: dateOnlySchema,
   customFieldValues: customValuesSchema.default({}),
@@ -114,6 +115,7 @@ export const updateClinicInvoiceSchema = z
       .refine(isSupportedCurrencyCode)
       .optional(),
     patientId: z.string().uuid().nullable().optional(),
+    encounterId: z.string().uuid().nullable().optional(),
     recipientName: z.string().trim().min(1).max(191).optional(),
     invoiceDate: dateOnlySchema.optional(),
     customFieldValues: customValuesSchema.optional(),
@@ -148,8 +150,17 @@ export const listClinicInvoicesQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
+export const listClinicInvoiceEncountersQuerySchema = z.object({
+  encounterId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+
 export type UpdateClinicFinanceSettingsInput = z.infer<typeof updateClinicFinanceSettingsSchema>;
 export type UpdateClinicPaymentSettingsInput = z.infer<typeof updateClinicPaymentSettingsSchema>;
 export type CreateClinicInvoiceInput = z.infer<typeof createClinicInvoiceSchema>;
 export type UpdateClinicInvoiceInput = z.infer<typeof updateClinicInvoiceSchema>;
 export type ListClinicInvoicesQuery = z.infer<typeof listClinicInvoicesQuerySchema>;
+export type ListClinicInvoiceEncountersQuery = z.infer<
+  typeof listClinicInvoiceEncountersQuerySchema
+>;

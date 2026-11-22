@@ -36,6 +36,7 @@
     transferError: null,
     patientOptions: [], patientOptionsLoading: false, patientOptionsError: null,
     patientSearch: '',
+    encounterOptions: [], encounterOptionsLoading: false, encounterOptionsError: null,
     invoice: null, detailLoading: false, detailError: null, detailId: null,
     editor: null, transition: null, busy: false, workspaceEpoch: 0, listRequestId: 0,
   };
@@ -154,6 +155,8 @@
     state.listError = null; state.listLoading = false; state.settings = null;
     state.patientOptions = []; state.patientOptionsLoading = false;
     state.patientOptionsError = null; state.patientSearch = '';
+    state.encounterOptions = []; state.encounterOptionsLoading = false;
+    state.encounterOptionsError = null;
     state.paymentSettings = null; state.paymentSettingsError = null;
     state.subscriptionPortal = null; state.subscriptionLoading = false;
     state.subscriptionError = null; state.subscriptionUploading = false;
@@ -391,7 +394,9 @@
     const host = document.getElementById('page-view');
     if (!host) return;
     const canCreate = allowed(PERMISSIONS.manage);
-    host.innerHTML = `<div class="page-heading"><div><span class="eyebrow">فواتير تشغيلية مستقلة</span><h1>فواتير العيادة</h1><p>أنشئ المسودات، راجعها، ثم أصدرها عند اكتمال الإعداد.</p></div><div class="heading-actions">${canCreate ? '<button class="btn btn-primary" type="button" data-action="new-invoice"><span aria-hidden="true">＋</span> فاتورة جديدة</button>' : ''}</div></div><form class="filters-panel" data-form="filters"><label class="field search-field"><span>بحث</span><input class="control" name="search" type="search" maxlength="100" placeholder="ابحث باسم المستلم أو رقم الفاتورة" value="${esc(state.search)}"></label><label class="field"><span>الحالة</span><select class="control" name="status"><option value="">كل الحالات</option>${['DRAFT','REVIEWED','ISSUED'].map((status) => `<option value="${status}" ${state.statusFilter === status ? 'selected' : ''}>${statusLabel(status)}</option>`).join('')}</select></label><button class="btn btn-secondary filter-submit" type="submit">تطبيق المرشحات</button></form><div class="list-status"><span>${state.listLoading ? 'جارٍ تحديث قائمة الفواتير…' : `عدد النتائج: ${new Intl.NumberFormat('ar').format(state.total)}`}</span><span>تعرض هذه المساحة فواتير العيادة فقط، وليست اشتراكات ثناره.</span></div><section class="records">${state.listLoading && !state.invoices.length ? loadingMarkup() : state.listError ? errorMarkup('invoices') : !state.invoices.length ? emptyInvoices(canCreate) : invoiceTable()}${state.invoices.length && !state.listError ? pagination() : ''}</section>`;
+    const createDisabled = state.settingsLoading || !state.settings;
+    const createButton = `<button class="btn btn-primary" type="button" data-action="new-invoice" ${createDisabled ? 'disabled title="انتظر تحميل إعدادات الفوترة"' : ''}><span aria-hidden="true">＋</span> فاتورة جديدة</button>`;
+    host.innerHTML = `<div class="page-heading"><div><span class="eyebrow">فواتير تشغيلية مستقلة</span><h1>فواتير العيادة</h1><p>أنشئ المسودات، راجعها، ثم أصدرها عند اكتمال الإعداد.</p></div><div class="heading-actions">${canCreate ? createButton : ''}</div></div><form class="filters-panel" data-form="filters"><label class="field search-field"><span>بحث</span><input class="control" name="search" type="search" maxlength="100" placeholder="ابحث باسم المستلم أو رقم الفاتورة" value="${esc(state.search)}"></label><label class="field"><span>الحالة</span><select class="control" name="status"><option value="">كل الحالات</option>${['DRAFT','REVIEWED','ISSUED'].map((status) => `<option value="${status}" ${state.statusFilter === status ? 'selected' : ''}>${statusLabel(status)}</option>`).join('')}</select></label><button class="btn btn-secondary filter-submit" type="submit">تطبيق المرشحات</button></form><div class="list-status"><span>${state.listLoading ? 'جارٍ تحديث قائمة الفواتير…' : `عدد النتائج: ${new Intl.NumberFormat('ar').format(state.total)}`}</span><span>تعرض هذه المساحة فواتير العيادة فقط، وليست اشتراكات ثناره.</span></div><section class="records">${state.listLoading && !state.invoices.length ? loadingMarkup() : state.listError ? errorMarkup('invoices') : !state.invoices.length ? emptyInvoices(canCreate, createDisabled) : invoiceTable()}${state.invoices.length && !state.listError ? pagination() : ''}</section>`;
   }
   function subscriptionStatusLabel(status) {
     return ({
@@ -441,8 +446,8 @@
     const error = kind === 'invoices' ? state.listError : state.settingsError;
     return `<div class="error-state" role="alert"><div class="empty-mark">${icon('invoice')}</div><h2>تعذّر تحميل ${kind === 'invoices' ? 'الفواتير' : 'الإعدادات'}</h2><p>${esc(message(error))}</p><button class="btn btn-secondary" type="button" data-action="retry-${kind}">إعادة المحاولة</button></div>`;
   }
-  function emptyInvoices(canCreate) {
-    return `<div class="empty-state"><div class="empty-mark">${icon('invoice')}</div><h2>لا توجد فواتير هنا بعد</h2><p>${state.search || state.statusFilter ? 'لا تطابق الفواتير المرشحات الحالية. جرّب تعديل البحث أو الحالة.' : canCreate ? 'ابدأ بمسودة فاتورة. لن تُصدر أو تُحصّل أي مبالغ قبل إجراء الإصدار من قبل مستخدم مخوّل.' : 'لا توجد فواتير ضمن نطاق وصولك حاليًا.'}</p>${canCreate && !state.search && !state.statusFilter ? '<button class="btn btn-primary" type="button" data-action="new-invoice">إنشاء مسودة فاتورة</button>' : ''}</div>`;
+  function emptyInvoices(canCreate, createDisabled) {
+    return `<div class="empty-state"><div class="empty-mark">${icon('invoice')}</div><h2>لا توجد فواتير هنا بعد</h2><p>${state.search || state.statusFilter ? 'لا تطابق الفواتير المرشحات الحالية. جرّب تعديل البحث أو الحالة.' : canCreate ? 'ابدأ بمسودة فاتورة. لن تُصدر أو تُحصّل أي مبالغ قبل إجراء الإصدار من قبل مستخدم مخوّل.' : 'لا توجد فواتير ضمن نطاق وصولك حاليًا.'}</p>${canCreate && !state.search && !state.statusFilter ? `<button class="btn btn-primary" type="button" data-action="new-invoice" ${createDisabled ? 'disabled title="انتظر تحميل إعدادات الفوترة"' : ''}>إنشاء مسودة فاتورة</button>` : ''}</div>`;
   }
   function invoiceTable() {
     const currency = state.settings?.currencyCode || 'SAR';
@@ -503,7 +508,7 @@
     const currencyChanged = !!invoice && invoiceCurrency !== currencyCode;
     return {
       id: invoice?.id || null, version: invoice?.version || null, recipientName: invoice?.recipientName || '',
-      patientId: invoice?.patientId || '',
+      patientId: invoice?.patientId || '', encounterId: invoice?.encounterId || '',
       currencyCode, currencyChanged,
       invoiceDate: invoice?.invoiceDate || today(), manualInvoiceNumber: invoice?.manualInvoiceNumber || '',
       taxPolicyId: invoice?.taxPolicyId || '', customFieldValues: { ...(invoice?.customFieldValues || {}) },
@@ -525,8 +530,11 @@
     state.patientOptions = [];
     state.patientOptionsError = null;
     state.patientSearch = '';
+    state.encounterOptions = [];
+    state.encounterOptionsError = null;
     renderModal();
     void loadPatientOptions();
+    void loadInvoiceEncounterOptions();
   }
   async function loadPatientOptions(search = state.patientSearch) {
     if (!state.editor || !state.workspace) return;
@@ -558,6 +566,26 @@
       if (state.editor) renderModal();
     }
   }
+  async function loadInvoiceEncounterOptions() {
+    if (!state.editor || !state.workspace || !allowed(PERMISSIONS.manage)) return;
+    state.encounterOptions = [];
+    state.encounterOptionsError = null;
+    state.encounterOptionsLoading = true;
+    renderModal();
+    try {
+      const result = await api.listClinicInvoiceEncounters(state.workspace.tenantId, {
+        limit: 100,
+        offset: 0,
+        ...(state.editor.encounterId ? { encounterId: state.editor.encounterId } : {}),
+      });
+      state.encounterOptions = itemsOf(result);
+    } catch (error) {
+      state.encounterOptionsError = error;
+    } finally {
+      state.encounterOptionsLoading = false;
+      if (state.editor) renderModal();
+    }
+  }
   function renderModal() {
     if (state.editor) { modalRoot.innerHTML = editorMarkup(); return; }
     if (state.transition) { modalRoot.innerHTML = transitionMarkup(); return; }
@@ -584,14 +612,15 @@
     const settings = state.settings || {};
     const currency = e.currencyCode || settings.currencyCode || 'SAR';
     const manual = settings.numberingPolicy?.mode === 'MANUAL';
+    const encounterField = `<label class="field"><span>ربط الزيارة المكتملة</span><select class="control" name="encounterId" ${state.encounterOptionsLoading || state.encounterOptionsError || !allowed(PERMISSIONS.manage) ? 'disabled' : ''}><option value="">بدون ربط بزيارة</option>${state.encounterOptions.map((encounter) => `<option value="${esc(encounter.encounterId)}" ${e.encounterId === encounter.encounterId ? 'selected' : ''}>${esc(encounter.patientNumber)} · ${esc(encounter.patientName)} · ${esc(formatStamp(encounter.encounterAt))}</option>`).join('')}</select>${state.encounterOptionsLoading ? '<small class="form-note">جارٍ تحميل الزيارات المكتملة…</small>' : state.encounterOptionsError ? `<small class="form-note">${esc(message(state.encounterOptionsError))}</small>` : '<small class="form-note">اختيار الزيارة يربط الفاتورة بالمريض تلقائيًا.</small>'}</label>`;
     const patientField = `<label class="field"><span>ابحث عن سجل المريض</span><div class="detail-actions"><input class="control" name="patientSearch" maxlength="100" value="${esc(state.patientSearch)}" placeholder="الاسم أو رقم المريض"><button class="btn btn-secondary btn-small" type="button" data-action="search-patients" ${state.patientOptionsLoading || !allowed(PERMISSIONS.patientRead) ? 'disabled' : ''}>بحث</button></div></label><label class="field"><span>ربط سجل المريض</span><select class="control" name="patientId" ${state.patientOptionsLoading || state.patientOptionsError || !allowed(PERMISSIONS.patientRead) ? 'disabled' : ''}><option value="">بدون ربط</option>${state.patientOptions.map((patient) => `<option value="${esc(patient.id)}" ${e.patientId === patient.id ? 'selected' : ''}>${esc(patient.preferredName || `${patient.firstName} ${patient.lastName}`)} · ${esc(patient.patientNumber)}</option>`).join('')}</select>${state.patientOptionsError ? `<small class="form-note">${esc(state.patientOptionsError.message)}</small>` : ''}</label>`;
-    const fields = patientField + (settings.customFields || []).map((field) => {
+    const fields = encounterField + patientField + (settings.customFields || []).map((field) => {
       const id = `custom-${esc(field.key)}`;
       const value = e.customFieldValues[field.key];
       if (field.type === 'BOOLEAN') return `<label class="field"><span>${esc(field.label)}${field.required ? ' *' : ''}</span><select class="control" data-custom-key="${esc(field.key)}"><option value="">اختر</option><option value="true" ${value === true ? 'selected' : ''}>نعم</option><option value="false" ${value === false ? 'selected' : ''}>لا</option></select></label>`;
       return `<label class="field"><span>${esc(field.label)}${field.required ? ' *' : ''}</span><input class="control" id="${id}" data-custom-key="${esc(field.key)}" type="${field.type === 'DATE' ? 'date' : 'text'}" maxlength="1000" value="${esc(value ?? '')}" ${field.required ? 'required' : ''}></label>`;
     }).join('');
-     return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header class="dialog-header"><div><h2 id="editor-title">${e.id ? 'تعديل مسودة الفاتورة' : 'مسودة فاتورة جديدة'}</h2><p>المسودة قابلة للتعديل ولا تعني إصدار الفاتورة أو تحصيل مبلغ.</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><form data-form="invoice-editor">${e.currencyChanged ? '<div class="notice">تغيرت العملة المضبوطة منذ إنشاء المسودة. أعد إدخال أسعار جميع البنود بعملة الإعداد الحالية قبل الحفظ.</div>' : ''}<div class="form-grid"><label class="field"><span>اسم المستلم *</span><input class="control" name="recipientName" maxlength="191" required value="${esc(e.recipientName)}"></label><label class="field"><span>تاريخ الفاتورة *</span><input class="control" name="invoiceDate" type="date" required value="${esc(e.invoiceDate)}"></label>${manual ? `<label class="field"><span>رقم الفاتورة اليدوي *</span><input class="control" name="manualInvoiceNumber" maxlength="64" required value="${esc(e.manualInvoiceNumber)}"></label>` : ''}<label class="field"><span>سياسة الضريبة</span><select class="control" name="taxPolicyId"><option value="">غير محددة</option>${(settings.taxPolicies || []).map((policy) => `<option value="${esc(policy.id)}" ${e.taxPolicyId === policy.id ? 'selected' : ''}>${esc(policy.name)}${policy.type === 'NO_TAX' ? ' · بلا ضريبة' : ''}</option>`).join('')}</select></label>${fields ? `<div class="span-all form-grid">${fields}</div>` : ''}<div class="span-all line-editor"><div class="line-editor-head"><h3>بنود الفاتورة</h3><button class="btn btn-secondary btn-small" type="button" data-action="add-line">إضافة بند</button></div>${e.lines.map((line, index) => `<div class="line-row" data-line-index="${index}"><label class="field description-field"><span>وصف البند *</span><input class="control" data-line="description" maxlength="256" required value="${esc(line.description)}"></label><label class="field"><span>الكمية *</span><input class="control mono" data-line="quantity" inputmode="decimal" required value="${esc(line.quantity)}" aria-label="كمية البند ${index + 1}"></label><label class="field"><span>سعر الوحدة (${esc(currency)}) *</span><input class="control mono" data-line="unitPrice" inputmode="decimal" required value="${esc(line.unitPrice)}" aria-label="سعر الوحدة للبند ${index + 1}"></label><button class="line-remove" type="button" data-action="remove-line" data-index="${index}" aria-label="حذف البند ${index + 1}" ${e.lines.length === 1 ? 'disabled' : ''}>حذف</button></div>`).join('')}<div class="line-preview"><span>العملة · ${esc(currency)}. يظهر الإجمالي المعتمد بعد المراجعة وفق سياسة المنشأة.</span><strong>بعد المراجعة</strong></div></div></div>${e.error ? `<div class="inline-message" role="alert" style="margin-top:15px">${esc(message(e.error))}${e.error.status === 409 && e.id ? '<button class="btn btn-secondary btn-small" type="button" data-action="refresh-editor">تحميل النسخة الحالية من الخادم</button>' : ''}</div>` : ''}<div class="dialog-footer"><span class="form-note">تُرسل الكميات بالألف والأسعار بوحدات العملة الصغرى.</span><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="close-modal">إلغاء</button><button class="btn btn-primary" type="submit" ${e.saving ? 'disabled' : ''}>${e.saving ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button></div></div></form></div></section></div>`;
+    return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header class="dialog-header"><div><h2 id="editor-title">${e.id ? 'تعديل مسودة الفاتورة' : 'مسودة فاتورة جديدة'}</h2><p>المسودة قابلة للتعديل ولا تعني إصدار الفاتورة أو تحصيل مبلغ.</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><form data-form="invoice-editor">${e.currencyChanged ? '<div class="notice">تغيرت العملة المضبوطة منذ إنشاء المسودة. أعد إدخال أسعار جميع البنود بعملة الإعداد الحالية قبل الحفظ.</div>' : ''}<div class="form-grid"><label class="field"><span>اسم المستلم *</span><input class="control" name="recipientName" maxlength="191" required value="${esc(e.recipientName)}"></label><label class="field"><span>تاريخ الفاتورة *</span><input class="control" name="invoiceDate" type="date" required value="${esc(e.invoiceDate)}"></label>${manual ? `<label class="field"><span>رقم الفاتورة اليدوي *</span><input class="control" name="manualInvoiceNumber" maxlength="64" required value="${esc(e.manualInvoiceNumber)}"></label>` : ''}<label class="field"><span>سياسة الضريبة</span><select class="control" name="taxPolicyId"><option value="">غير محددة</option>${(settings.taxPolicies || []).map((policy) => `<option value="${esc(policy.id)}" ${e.taxPolicyId === policy.id ? 'selected' : ''}>${esc(policy.name)}${policy.type === 'NO_TAX' ? ' · بلا ضريبة' : ''}</option>`).join('')}</select></label>${fields ? `<div class="span-all form-grid">${fields}</div>` : ''}<div class="span-all line-editor"><div class="line-editor-head"><h3>بنود الفاتورة</h3><button class="btn btn-secondary btn-small" type="button" data-action="add-line">إضافة بند</button></div>${e.lines.map((line, index) => `<div class="line-row" data-line-index="${index}"><label class="field description-field"><span>وصف البند *</span><input class="control" data-line="description" maxlength="256" required value="${esc(line.description)}"></label><label class="field"><span>الكمية *</span><input class="control mono" data-line="quantity" inputmode="decimal" required value="${esc(line.quantity)}" aria-label="كمية البند ${index + 1}"></label><label class="field"><span>سعر الوحدة (${esc(currency)}) *</span><input class="control mono" data-line="unitPrice" inputmode="decimal" required value="${esc(line.unitPrice)}" aria-label="سعر الوحدة للبند ${index + 1}"></label><button class="line-remove" type="button" data-action="remove-line" data-index="${index}" aria-label="حذف البند ${index + 1}" ${e.lines.length === 1 ? 'disabled' : ''}>حذف</button></div>`).join('')}<div class="line-preview"><span>العملة · ${esc(currency)}. يظهر الإجمالي المعتمد بعد المراجعة وفق سياسة المنشأة.</span><strong>بعد المراجعة</strong></div></div></div>${e.error ? `<div class="inline-message" role="alert" style="margin-top:15px">${esc(message(e.error))}${e.error.status === 409 && e.id ? '<button class="btn btn-secondary btn-small" type="button" data-action="refresh-editor">تحميل النسخة الحالية من الخادم</button>' : ''}</div>` : ''}<div class="dialog-footer"><span class="form-note">تُرسل الكميات بالألف والأسعار بوحدات العملة الصغرى.</span><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="close-modal">إلغاء</button><button class="btn btn-primary" type="submit" ${e.saving ? 'disabled' : ''}>${e.saving ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button></div></div></form></div></section></div>`;
   }
   function detailMarkup() {
     if (state.detailLoading) return `<div class="overlay"><section class="dialog dialog-narrow" role="dialog" aria-modal="true"><header class="dialog-header"><div><h2>تفاصيل الفاتورة</h2><p>جارٍ تحميل بيانات الفاتورة وسجلها.</p></div><button class="icon-button" data-action="close-modal" type="button" aria-label="إغلاق">×</button></header>${loadingMarkup()}</section></div>`;
@@ -606,7 +635,7 @@
     }).join('');
     const tax = state.settings?.taxPolicies?.find((policy) => policy.id === invoice.taxPolicyId);
     const history = Array.isArray(invoice.history) ? invoice.history : [];
-    return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title"><header class="dialog-header"><div><span class="status-pill" data-status="${esc(invoice.status)}">${statusLabel(invoice.status)}</span><h2 id="detail-title" style="margin-top:9px">${esc(invoice.invoiceNumber || invoice.manualInvoiceNumber || 'مسودة بلا رقم')}</h2><p>${esc(invoice.recipientName)} · ${esc(formatDate(invoice.invoiceDate))}</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><div class="detail-grid"><div class="detail-item"><small>الحالة</small><strong>${statusLabel(invoice.status)}</strong></div><div class="detail-item"><small>العملة</small><strong class="mono">${currency === 'SAR' ? window.ThanarahCurrency.symbolMarkup() : esc(currency)}</strong></div><div class="detail-item"><small>الإصدار الحالي</small><strong class="mono">${esc(invoice.version)}</strong></div><div class="detail-item"><small>السياسة المرتبطة</small><strong>${esc(invoice.reviewedPolicy?.taxPolicy?.name || tax?.name || 'غير محددة')}</strong></div>${customFields}</div><section class="detail-section"><h3>بنود الفاتورة</h3>${lines.length ? `<div class="table-wrap"><table class="detail-lines"><thead><tr><th>الوصف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines.map((line, index) => `<tr><td>${esc(line.description)}</td><td class="mono">${esc(quantityInput(line.quantityMilli))}</td><td>${formatMinor(line.unitPriceMinor, currency)}</td><td>${formatMinor(invoice.totals?.lineTotalsMinor?.[index], currency)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="permission-note">لا توجد بنود.</div>'}${invoice.totals ? `<div class="totals"><div class="total-row"><span>المجموع الفرعي</span><strong>${moneyText(invoice.totals.subtotalMinor, currency)}</strong></div><div class="total-row"><span>الضريبة وفق السياسة</span><strong>${moneyText(invoice.totals.taxMinor, currency)}</strong></div><div class="total-row grand"><span>الإجمالي</span><strong>${moneyText(invoice.totals.totalMinor, currency)}</strong></div></div>` : '<p class="form-note">الإجماليات النهائية تظهر بعد مراجعة المسودة.</p>'}</section>${invoice.status === 'ISSUED' ? '<div class="notice">تم إصدار الفاتورة. الإصدار لا يجمع أي مدفوعات ولا ينفذ عملية تحصيل.</div>' : ''}${invoice.status === 'REVIEWED' ? '<div class="notice">تم تثبيت إجماليات المراجعة وفق نسخة السياسات المحفوظة. الإصدار لا يجمع أي مدفوعات.</div>' : ''}<section class="detail-section"><h3>سجل التدقيق</h3>${history.length ? `<div class="history-list">${history.map((event) => `<div class="history-entry"><strong>${({ CREATED: 'إنشاء المسودة', UPDATED: 'تحديث المسودة', REVIEWED: 'مراجعة', RETURNED_TO_DRAFT: 'إعادة إلى المسودة', ISSUED: 'إصدار' })[event.action] || esc(event.action)} · الإصدار ${esc(event.version)}</strong><span>${esc(formatStamp(event.at))}<br>${esc(event.summary || '')}</span></div>`).join('')}</div>` : '<p class="form-note">لا توجد أحداث تدقيق معروضة.</p>'}</section><div class="detail-actions">${invoice.status === 'DRAFT' && allowed(PERMISSIONS.manage) ? '<button class="btn btn-secondary" type="button" data-action="edit-invoice">تعديل المسودة</button>' : ''}${invoice.status === 'DRAFT' && allowed(PERMISSIONS.review) ? '<button class="btn btn-primary" type="button" data-action="review-invoice">إرسال للمراجعة</button>' : ''}${invoice.status === 'REVIEWED' && allowed(PERMISSIONS.review) ? '<button class="btn btn-secondary" type="button" data-action="return-draft">إعادة إلى المسودة</button>' : ''}${invoice.status === 'REVIEWED' && allowed(PERMISSIONS.issue) ? '<button class="btn btn-primary" type="button" data-action="issue-invoice">إصدار الفاتورة</button>' : ''}</div></div></section></div>`;
+    return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title"><header class="dialog-header"><div><span class="status-pill" data-status="${esc(invoice.status)}">${statusLabel(invoice.status)}</span><h2 id="detail-title" style="margin-top:9px">${esc(invoice.invoiceNumber || invoice.manualInvoiceNumber || 'مسودة بلا رقم')}</h2><p>${esc(invoice.recipientName)} · ${esc(formatDate(invoice.invoiceDate))}</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><div class="detail-grid"><div class="detail-item"><small>الحالة</small><strong>${statusLabel(invoice.status)}</strong></div><div class="detail-item"><small>العملة</small><strong class="mono">${currency === 'SAR' ? window.ThanarahCurrency.symbolMarkup() : esc(currency)}</strong></div><div class="detail-item"><small>الإصدار الحالي</small><strong class="mono">${esc(invoice.version)}</strong></div><div class="detail-item"><small>الزيارة المرتبطة</small><strong class="mono"><bdi dir="ltr">${esc(invoice.encounterId || 'لا توجد زيارة')}</bdi></strong></div><div class="detail-item"><small>السياسة المرتبطة</small><strong>${esc(invoice.reviewedPolicy?.taxPolicy?.name || tax?.name || 'غير محددة')}</strong></div>${customFields}</div><section class="detail-section"><h3>بنود الفاتورة</h3>${lines.length ? `<div class="table-wrap"><table class="detail-lines"><thead><tr><th>الوصف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines.map((line, index) => `<tr><td>${esc(line.description)}</td><td class="mono">${esc(quantityInput(line.quantityMilli))}</td><td>${formatMinor(line.unitPriceMinor, currency)}</td><td>${formatMinor(invoice.totals?.lineTotalsMinor?.[index], currency)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="permission-note">لا توجد بنود.</div>'}${invoice.totals ? `<div class="totals"><div class="total-row"><span>المجموع الفرعي</span><strong>${moneyText(invoice.totals.subtotalMinor, currency)}</strong></div><div class="total-row"><span>الضريبة وفق السياسة</span><strong>${moneyText(invoice.totals.taxMinor, currency)}</strong></div><div class="total-row grand"><span>الإجمالي</span><strong>${moneyText(invoice.totals.totalMinor, currency)}</strong></div></div>` : '<p class="form-note">الإجماليات النهائية تظهر بعد مراجعة المسودة.</p>'}</section>${invoice.status === 'ISSUED' ? '<div class="notice">تم إصدار الفاتورة. الإصدار لا يجمع أي مدفوعات ولا ينفذ عملية تحصيل.</div>' : ''}${invoice.status === 'REVIEWED' ? '<div class="notice">تم تثبيت إجماليات المراجعة وفق نسخة السياسات المحفوظة. الإصدار لا يجمع أي مدفوعات.</div>' : ''}<section class="detail-section"><h3>سجل التدقيق</h3>${history.length ? `<div class="history-list">${history.map((event) => `<div class="history-entry"><strong>${({ CREATED: 'إنشاء المسودة', UPDATED: 'تحديث المسودة', REVIEWED: 'مراجعة', RETURNED_TO_DRAFT: 'إعادة إلى المسودة', ISSUED: 'إصدار' })[event.action] || esc(event.action)} · الإصدار ${esc(event.version)}</strong><span>${esc(formatStamp(event.at))}<br>${esc(event.summary || '')}</span></div>`).join('')}</div>` : '<p class="form-note">لا توجد أحداث تدقيق معروضة.</p>'}</section><div class="detail-actions">${invoice.status === 'DRAFT' && allowed(PERMISSIONS.manage) ? '<button class="btn btn-secondary" type="button" data-action="edit-invoice">تعديل المسودة</button>' : ''}${invoice.status === 'DRAFT' && allowed(PERMISSIONS.review) ? '<button class="btn btn-primary" type="button" data-action="review-invoice">إرسال للمراجعة</button>' : ''}${invoice.status === 'REVIEWED' && allowed(PERMISSIONS.review) ? '<button class="btn btn-secondary" type="button" data-action="return-draft">إعادة إلى المسودة</button>' : ''}${invoice.status === 'REVIEWED' && allowed(PERMISSIONS.issue) ? '<button class="btn btn-primary" type="button" data-action="issue-invoice">إصدار الفاتورة</button>' : ''}</div></div></section></div>`;
   }
   function invoiceTransferMarkup(invoice) {
     if (!invoice || invoice.status !== 'ISSUED') return '';
@@ -669,6 +698,9 @@
     if (allowed(PERMISSIONS.patientRead) && !state.patientOptionsLoading && !state.patientOptionsError) {
       e.patientId = String(data.get('patientId') || '');
     }
+    if (!state.encounterOptionsLoading && !state.encounterOptionsError) {
+      e.encounterId = String(data.get('encounterId') || '');
+    }
     const values = {};
     (state.settings?.customFields || []).forEach((field) => {
       const input = form.querySelector(`[data-custom-key="${CSS.escape(field.key)}"]`);
@@ -696,6 +728,7 @@
     const payload = {
       ...(e.id ? { currencyCode: e.currencyCode } : {}),
       patientId: e.patientId || null,
+      encounterId: e.encounterId || null,
       recipientName: e.recipientName,
       invoiceDate: e.invoiceDate,
       customFieldValues: e.customFieldValues,
@@ -983,6 +1016,32 @@
   }
   function onChange(event) {
     const target = event.target;
+    if (target.name === 'encounterId' && state.editor) {
+      state.editor.encounterId = String(target.value || '');
+      const encounter = state.encounterOptions.find(
+        (item) => item.encounterId === state.editor.encounterId,
+      );
+      if (encounter) {
+        state.editor.patientId = encounter.patientId;
+        if (!state.editor.recipientName.trim()) {
+          state.editor.recipientName = encounter.patientName;
+        }
+        renderModal();
+        if (allowed(PERMISSIONS.patientRead)) void loadPatientOptions();
+      }
+    }
+    if (target.name === 'patientId' && state.editor) {
+      state.editor.patientId = String(target.value || '');
+      const selected = state.patientOptions.find((patient) => patient.id === target.value);
+      const linkedEncounter = state.encounterOptions.find(
+        (item) => item.encounterId === state.editor.encounterId,
+      );
+      if (selected && linkedEncounter && selected.id !== linkedEncounter.patientId) {
+        state.editor.encounterId = '';
+        toast('تم فك ربط الزيارة لاختلاف سجل المريض.', true);
+        renderModal();
+      }
+    }
     if (target.name === 'taxType') {
       const row = target.closest('[data-tax-policy]');
       row?.querySelectorAll('[name="taxRate"],[name="calculation"],[name="rounding"]').forEach((node) => {

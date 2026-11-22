@@ -23,22 +23,21 @@ async function createSmartClinicActors({
   const roles = itemsOf((await request('GET', `${prefix}/roles`, undefined, 200, tenantAuth())).json());
   const roleByCode = new Map(roles.map((role) => [role.code, role]));
   const passwordHash = await new PasswordHasherService().hash(password);
-  const roleCodes = [
-    'DOCTOR',
-    'PHARMACIST',
-    'LAB_TECH',
-    'IMAGING_TECH',
-    'FINANCE_PREPARER',
-    'FINANCE_APPROVER',
-    'RECEPTIONIST',
-  ];
+  const roleAssignments = {
+    DOCTOR: ['DOCTOR'],
+    CLINICAL_SUPPORT: ['PHARMACIST', 'LAB_TECH', 'IMAGING_TECH'],
+    FINANCE_PREPARER: ['FINANCE_PREPARER'],
+    FINANCE_APPROVER: ['FINANCE_APPROVER'],
+    RECEPTIONIST: ['RECEPTIONIST'],
+  };
   const actors = {};
 
-  for (const roleCode of roleCodes) {
-    const role = roleByCode.get(roleCode);
-    assert.ok(role?.id, `The built-in ${roleCode} role must be provisioned`);
+  for (const [actorCode, roleCodes] of Object.entries(roleAssignments)) {
+    for (const roleCode of roleCodes) {
+      assert.ok(roleByCode.get(roleCode)?.id, `The built-in ${roleCode} role must be provisioned`);
+    }
     const userId = randomUUID();
-    const email = `synthetic-${roleCode.toLowerCase()}-${userId}@example.test`;
+    const email = `synthetic-${actorCode.toLowerCase()}-${userId}@example.test`;
     const now = new Date();
     await db.collection('platform_users').insertOne(
       platformUserSchema.parse({
@@ -46,7 +45,7 @@ async function createSmartClinicActors({
         ...documentTimestamps(now),
         schemaVersion: 1,
         email,
-        fullName: `Synthetic ${roleCode}`,
+        fullName: `Synthetic ${actorCode}`,
         passwordHash,
         status: 'ACTIVE',
         tokenVersion: 0,
@@ -70,29 +69,42 @@ async function createSmartClinicActors({
       200,
       platformAuth(),
     );
-    await request(
-      'POST',
-      `${prefix}/memberships/${membership.id}/roles/${role.id}`,
-      undefined,
-      201,
-      tenantAuth(),
-    );
-    const login = await request('POST', '/api/v1/auth/login', { email, password }, 200);
-    const actor = {
-      roleCode,
+    for (const roleCode of roleCodes) {
+      await request(
+        'POST',
+        `${prefix}/memberships/${membership.id}/roles/${roleByCode.get(roleCode).id}`,
+        undefined,
+        201,
+        tenantAuth(),
+      );
+    }
+    actors[actorCode] = {
+      roleCodes,
       userId,
       email,
       membershipId: membership.id,
-      token: login.json().accessToken,
+      token: null,
       auth() {
+        assert.ok(this.token, `${this.roleCodes.join(',')} must be authenticated before use`);
         return { authorization: `Bearer ${this.token}`, 'x-tenant-id': tenantId };
       },
     };
-    assert.ok(actor.token, `${roleCode} must be able to sign in`);
-    actors[roleCode] = actor;
   }
 
   return actors;
+}
+
+async function authenticateSmartClinicActors({ request, actors, password }) {
+  for (const actor of Object.values(actors)) {
+    const login = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email: actor.email, password },
+      200,
+    );
+    actor.token = login.json().accessToken;
+    assert.ok(actor.token, `${actor.roleCodes.join(',')} must be able to sign in`);
+  }
 }
 
 async function verifySmartClinicJourney({
@@ -103,14 +115,13 @@ async function verifySmartClinicJourney({
   secondTenantAuth,
   actors,
   patient,
+  secondPatient,
   appointment,
   encounter,
 }) {
   const expectedTabs = {
     DOCTOR: ['prescriptions', 'labs', 'imaging'],
-    PHARMACIST: ['prescriptions'],
-    LAB_TECH: ['labs'],
-    IMAGING_TECH: ['imaging'],
+    CLINICAL_SUPPORT: ['prescriptions', 'labs', 'imaging'],
     FINANCE_PREPARER: ['insurance'],
     FINANCE_APPROVER: ['insurance'],
     RECEPTIONIST: [],
@@ -129,9 +140,7 @@ async function verifySmartClinicJourney({
   }
 
   const doctor = actors.DOCTOR;
-  const pharmacist = actors.PHARMACIST;
-  const labTech = actors.LAB_TECH;
-  const imagingTech = actors.IMAGING_TECH;
+  const clinicalSupport = actors.CLINICAL_SUPPORT;
   const preparer = actors.FINANCE_PREPARER;
   const approver = actors.FINANCE_APPROVER;
   const receptionist = actors.RECEPTIONIST;
@@ -178,7 +187,7 @@ async function verifySmartClinicJourney({
     doctor.auth(),
   );
   assert.deepEqual(
-    uiAccess.rowActions('PRESCRIPTION', 'SIGNED', workspaces.PHARMACIST.permissionCodes),
+    uiAccess.rowActions('PRESCRIPTION', 'SIGNED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['dispense'],
   );
   await request(
@@ -186,7 +195,7 @@ async function verifySmartClinicJourney({
     `${clinicalBase}/prescriptions/${prescription.id}/dispense`,
     undefined,
     201,
-    pharmacist.auth(),
+    clinicalSupport.auth(),
   );
 
   const labOrder = (
@@ -203,7 +212,7 @@ async function verifySmartClinicJourney({
     )
   ).json();
   assert.deepEqual(
-    uiAccess.rowActions('LAB', 'ORDERED', workspaces.LAB_TECH.permissionCodes),
+    uiAccess.rowActions('LAB', 'ORDERED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['record-lab', 'show-lab'],
   );
   await request(
@@ -220,7 +229,7 @@ async function verifySmartClinicJourney({
       ],
     },
     201,
-    labTech.auth(),
+    clinicalSupport.auth(),
   );
 
   const imagingOrder = (
@@ -239,7 +248,7 @@ async function verifySmartClinicJourney({
     )
   ).json();
   assert.deepEqual(
-    uiAccess.rowActions('IMAGING', 'ORDERED', workspaces.IMAGING_TECH.permissionCodes),
+    uiAccess.rowActions('IMAGING', 'ORDERED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['record-imaging', 'show-imaging'],
   );
   await request(
@@ -250,7 +259,7 @@ async function verifySmartClinicJourney({
       impression: 'Synthetic test report only.',
     },
     201,
-    imagingTech.auth(),
+    clinicalSupport.auth(),
   );
 
   const insurance = (
@@ -293,6 +302,35 @@ async function verifySmartClinicJourney({
     approver.auth(),
   );
 
+  const currentEncounter = (
+    await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, doctor.auth())
+  ).json();
+  const completedEncounter = (
+    await request(
+      'POST',
+      `${prefix}/encounters/${encounter.id}/complete`,
+      { expectedVersion: currentEncounter.version },
+      200,
+      doctor.auth(),
+    )
+  ).json();
+  assert.equal(completedEncounter.status, 'COMPLETED');
+
+  const eligibleEncounters = await request(
+    'GET',
+    `${prefix}/finance/eligible-encounters?limit=100&offset=0&encounterId=${encounter.id}`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  const eligibleReference = itemsOf(eligibleEncounters.json()).find(
+    (item) => item.encounterId === encounter.id,
+  );
+  assert.ok(eligibleReference, 'Finance preparers must see the completed visit reference');
+  assert.equal(eligibleReference.patientId, patient.id);
+  assert.equal(eligibleReference.patientNumber, patient.patientNumber);
+  assert.equal(Object.hasOwn(eligibleReference, 'clinical'), false);
+
   const taxPolicyId = randomUUID();
   await request(
     'PUT',
@@ -318,7 +356,8 @@ async function verifySmartClinicJourney({
       'POST',
       `${prefix}/finance/invoices`,
       {
-        patientId: patient.id,
+        patientId: null,
+        encounterId: encounter.id,
         recipientName: 'Synthetic patient',
         invoiceDate: new Date().toISOString().slice(0, 10),
         customFieldValues: {},
@@ -338,6 +377,29 @@ async function verifySmartClinicJourney({
   ).json();
   assert.equal(invoice.status, 'DRAFT');
   assert.equal(invoice.patientId, patient.id);
+  assert.equal(invoice.encounterId, encounter.id);
+  await request(
+    'POST',
+    `/api/v1/tenants/${secondTenantAuth.tenantId}/finance/invoices`,
+    {
+      patientId: secondPatient.id,
+      encounterId: encounter.id,
+      recipientName: 'Second synthetic patient',
+      invoiceDate: new Date().toISOString().slice(0, 10),
+      customFieldValues: {},
+      taxPolicyId: null,
+      lines: [
+        {
+          id: randomUUID(),
+          description: 'Synthetic cross-tenant attempt',
+          quantityMilli: 1000,
+          unitPriceMinor: 0,
+        },
+      ],
+    },
+    400,
+    secondTenantAuth.headers,
+  );
   assert.deepEqual(
     uiAccess.rowActions('INSURANCE', 'DRAFT', workspaces.FINANCE_PREPARER.permissionCodes),
     ['submit-insurance', 'cancel-insurance'],
@@ -363,26 +425,13 @@ async function verifySmartClinicJourney({
   assert.equal(issuedInvoice.status, 'ISSUED');
   assert.equal(issuedInvoice.invoiceNumber, 'TEST-001');
   assert.equal(issuedInvoice.patientId, patient.id);
+  assert.equal(issuedInvoice.encounterId, encounter.id);
   assert.equal(issuedInvoice.currencyCode, 'SAR');
-
-  const currentEncounter = (
-    await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, doctor.auth())
-  ).json();
-  const completedEncounter = (
-    await request(
-      'POST',
-      `${prefix}/encounters/${encounter.id}/complete`,
-      { expectedVersion: currentEncounter.version },
-      200,
-      doctor.auth(),
-    )
-  ).json();
-  assert.equal(completedEncounter.status, 'COMPLETED');
 
   for (const [path, actor, expectedStatus] of [
     [`${clinicalBase}/prescriptions?encounterId=${encounter.id}`, doctor, 'DISPENSED'],
-    [`${clinicalBase}/laboratory?encounterId=${encounter.id}`, labTech, 'RESULTED'],
-    [`${clinicalBase}/imaging?encounterId=${encounter.id}`, imagingTech, 'REPORTED'],
+    [`${clinicalBase}/laboratory?encounterId=${encounter.id}`, clinicalSupport, 'RESULTED'],
+    [`${clinicalBase}/imaging?encounterId=${encounter.id}`, clinicalSupport, 'REPORTED'],
     [`${clinicalBase}/insurance?encounterId=${encounter.id}`, approver, 'APPROVED'],
   ]) {
     const list = await request('GET', path, undefined, 200, actor.auth());
@@ -431,13 +480,13 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
     },
     {
       path: `${prefix}/clinical-work/laboratory?encounterId=${records.encounterId}`,
-      actor: actors.LAB_TECH,
+      actor: actors.CLINICAL_SUPPORT,
       id: records.labOrderId,
       status: 'RESULTED',
     },
     {
       path: `${prefix}/clinical-work/imaging?encounterId=${records.encounterId}`,
-      actor: actors.IMAGING_TECH,
+      actor: actors.CLINICAL_SUPPORT,
       id: records.imagingOrderId,
       status: 'REPORTED',
     },
@@ -469,7 +518,8 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
       (invoice) =>
         invoice.id === records.invoiceId &&
         invoice.invoiceNumber === records.invoiceNumber &&
-        invoice.status === 'ISSUED',
+        invoice.status === 'ISSUED' &&
+        invoice.encounterId === records.encounterId,
     ),
     'The issued synthetic invoice must remain after an application restart',
   );
@@ -483,4 +533,9 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
   assert.equal(encounter.json().status, 'COMPLETED');
 }
 
-module.exports = { createSmartClinicActors, verifySmartClinicJourney, verifySmartClinicPersistence };
+module.exports = {
+  authenticateSmartClinicActors,
+  createSmartClinicActors,
+  verifySmartClinicJourney,
+  verifySmartClinicPersistence,
+};
