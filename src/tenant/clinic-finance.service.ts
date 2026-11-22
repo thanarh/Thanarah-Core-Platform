@@ -43,15 +43,22 @@ import type { TrustedPatientPortalContext } from './tenant-context.contract';
 import {
   ClinicFinanceInputError,
   ClinicFinanceSettingsConflictError,
+  ClinicInvoiceBranchVisitRequiredError,
   ClinicInvoiceIdempotencyConflictError,
   ClinicInvoiceNotFoundError,
   ClinicInvoicePaymentUnavailableError,
+  ClinicInvoicePatientSearchChangedError,
+  ClinicInvoicePatientSearchTooBroadError,
   ClinicInvoicePolicyUnavailableError,
   ClinicInvoiceStateConflictError,
   ClinicInvoiceTransferNotFoundError,
 } from './clinic-finance.errors';
 import { ClinicFinanceRepository } from './clinic-finance.repository';
-import { createClinicInvoiceAuditEvent, newClinicInvoiceId } from './tenant-clinic-finance.storage';
+import {
+  createClinicInvoiceAuditEvent,
+  newClinicInvoiceId,
+  type ClinicInvoiceAccessScope,
+} from './tenant-clinic-finance.storage';
 import type { ReceiptUpload } from '../common/receipt-upload';
 import { PATIENT_REPOSITORY, type PatientRepository } from './patient.repository';
 import { PatientStatus } from './patient.model';
@@ -64,6 +71,8 @@ import type { PatientRecord } from './patient.model';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,128}$/u;
 const MAX_INVOICE_HISTORY = 1_000;
+const INVOICE_SEARCH_PATIENT_PAGE_SIZE = 100;
+const MAX_INVOICE_SEARCH_PATIENT_MATCHES = 1_000;
 
 export interface ClinicInvoicePaymentSettingsView {
   version: number;
@@ -179,7 +188,8 @@ export class ClinicFinanceService {
   ): Promise<ClinicInvoicePage> {
     const parsed = listClinicInvoicesQuerySchema.safeParse(query);
     if (!parsed.success) throw new ClinicFinanceInputError();
-    const result = await this.repository.listInvoices(context, parsed.data);
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    const result = await this.repository.listInvoices(context, parsed.data, accessScope);
     return { ...result, items: result.items.map(presentInvoice) };
   }
 
@@ -208,13 +218,7 @@ export class ClinicFinanceService {
     } as const;
     let result: EncounterListResult;
     if (parsed.data.search) {
-      const patients = await this.patients.list(context, {
-        search: parsed.data.search,
-        status: PatientStatus.ACTIVE,
-        limit: 100,
-        offset: 0,
-      });
-      const patientIds = patients.items.map(({ id }) => id);
+      const patientIds = await this.searchInvoicePatientIds(context, parsed.data.search);
       result = patientIds.length
         ? await this.encounters.list(context, { ...filter, patientIds })
         : {
@@ -290,8 +294,8 @@ export class ClinicFinanceService {
   ) {
     const parsedId = clinicInvoiceIdSchema.safeParse(invoiceId);
     if (!parsedId.success) throw new ClinicFinanceInputError();
-    const invoice = await this.repository.findInvoice(context, parsedId.data);
-    if (!invoice) throw new ClinicInvoiceNotFoundError();
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    const invoice = await this.requireInvoiceInScope(context, parsedId.data, accessScope);
     return presentInvoice(invoice);
   }
 
@@ -305,6 +309,10 @@ export class ClinicFinanceService {
     const parsed = createClinicInvoiceSchema.safeParse(input);
     if (!parsed.success || (idempotencyKey && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))) {
       throw new ClinicFinanceInputError();
+    }
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    if (accessScope && !parsed.data.encounterId) {
+      throw new ClinicInvoiceBranchVisitRequiredError();
     }
     const settings = await this.repository.getSettings(context);
     validateInvoiceContents(parsed.data, settings, false);
@@ -375,13 +383,17 @@ export class ClinicFinanceService {
     const id = clinicInvoiceIdSchema.safeParse(invoiceId);
     const parsed = updateClinicInvoiceSchema.safeParse(input);
     if (!id.success || !parsed.success) throw new ClinicFinanceInputError();
-    const current = await this.requireInvoice(context, id.data);
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    const current = await this.requireInvoiceInScope(context, id.data, accessScope);
     if (current.status !== 'DRAFT' || current.version !== parsed.data.expectedVersion) {
       throw new ClinicInvoiceStateConflictError();
     }
     const settings = await this.repository.getSettings(context);
     const requestedEncounterId =
       parsed.data.encounterId === undefined ? current.encounterId : parsed.data.encounterId;
+    if (accessScope && !requestedEncounterId) {
+      throw new ClinicInvoiceBranchVisitRequiredError();
+    }
     const encounter = requestedEncounterId
       ? await this.requireCompletedTenantEncounter(context, requestedEncounterId)
       : null;
@@ -463,6 +475,7 @@ export class ClinicFinanceService {
     const id = clinicInvoiceIdSchema.safeParse(invoiceId);
     const parsed = returnClinicInvoiceToDraftSchema.safeParse(input);
     if (!id.success || !parsed.success) throw new ClinicFinanceInputError();
+    await this.requireInvoice(context, id.data);
     const returned = await this.repository.returnToDraft(
       context,
       id.data,
@@ -672,13 +685,17 @@ export class ClinicFinanceService {
     context: Parameters<ClinicFinanceRepository['getSettings']>[0],
     filters: { invoiceId?: string; status?: ClinicInvoiceTransferStatus },
   ): Promise<ClinicInvoiceTransferView[]> {
-    if (filters.invoiceId && !clinicInvoiceIdSchema.safeParse(filters.invoiceId).success) {
+    const parsedInvoiceId = filters.invoiceId
+      ? clinicInvoiceIdSchema.safeParse(filters.invoiceId)
+      : undefined;
+    if (parsedInvoiceId && !parsedInvoiceId.success) {
       throw new ClinicFinanceInputError();
     }
-    if (filters.invoiceId && !(await this.repository.findInvoice(context, filters.invoiceId))) {
-      throw new ClinicInvoiceNotFoundError();
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    if (parsedInvoiceId?.success) {
+      await this.requireInvoiceInScope(context, parsedInvoiceId.data, accessScope);
     }
-    return (await this.repository.listTransfers(context, filters)).map(presentTransfer);
+    return (await this.repository.listTransfers(context, filters, accessScope)).map(presentTransfer);
   }
 
   async getTransferReceipt(
@@ -688,9 +705,8 @@ export class ClinicFinanceService {
     if (!clinicInvoiceTransferIdSchema.safeParse(transferId).success) {
       throw new ClinicFinanceInputError();
     }
-    const transfer = await this.repository.findTransfer(context, transferId);
-    if (!transfer) throw new ClinicInvoiceTransferNotFoundError();
-    return transfer;
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    return this.requireTransferInScope(context, transferId, accessScope);
   }
 
   async reviewInvoiceTransfer(
@@ -712,6 +728,8 @@ export class ClinicFinanceService {
     ) {
       throw new ClinicFinanceInputError();
     }
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    await this.requireTransferInScope(context, parsedId.data, accessScope);
     const updated = await this.repository.reviewTransfer(
       context,
       parsedId.data,
@@ -734,12 +752,113 @@ export class ClinicFinanceService {
     context: Parameters<ClinicFinanceRepository['getSettings']>[0],
     invoiceId: string,
   ): Promise<ClinicInvoice> {
-    const invoice = await this.repository.findInvoice(context, invoiceId);
-    if (!invoice) throw new ClinicInvoiceNotFoundError();
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    const invoice = await this.requireInvoiceInScope(context, invoiceId, accessScope);
     if (invoice.history.length >= MAX_INVOICE_HISTORY) {
       throw new ClinicInvoiceStateConflictError();
     }
     return invoice;
+  }
+
+  private async resolveInvoiceAccessScope(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+  ): Promise<ClinicInvoiceAccessScope | undefined> {
+    if (!this.staffScopes) throw new ClinicFinanceInputError();
+    const membershipScope = await this.staffScopes.resolveMembershipScope(context);
+    if (membershipScope === null) return undefined;
+    return {
+      facilityIds: membershipScope.facilities.map(({ id }) => id.toLowerCase()),
+      branchIds: membershipScope.branches.map(({ id }) => id.toLowerCase()),
+    };
+  }
+
+  private async searchInvoicePatientIds(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    search: string,
+  ): Promise<string[]> {
+    if (!this.patients) throw new ClinicFinanceInputError();
+    const firstPage = await this.patients.list(context, {
+      search,
+      status: PatientStatus.ACTIVE,
+      limit: INVOICE_SEARCH_PATIENT_PAGE_SIZE,
+      offset: 0,
+    });
+    if (firstPage.total > MAX_INVOICE_SEARCH_PATIENT_MATCHES) {
+      throw new ClinicInvoicePatientSearchTooBroadError(MAX_INVOICE_SEARCH_PATIENT_MATCHES);
+    }
+
+    const offsets: number[] = [];
+    for (
+      let offset = INVOICE_SEARCH_PATIENT_PAGE_SIZE;
+      offset < firstPage.total;
+      offset += INVOICE_SEARCH_PATIENT_PAGE_SIZE
+    ) {
+      offsets.push(offset);
+    }
+    const remainingPages = await Promise.all(
+      offsets.map((offset) =>
+        this.patients!.list(context, {
+          search,
+          status: PatientStatus.ACTIVE,
+          limit: INVOICE_SEARCH_PATIENT_PAGE_SIZE,
+          offset,
+        }),
+      ),
+    );
+    if (remainingPages.some((page) => page.total !== firstPage.total)) {
+      throw new ClinicInvoicePatientSearchChangedError();
+    }
+
+    const patientIds = [
+      ...new Set(
+        [firstPage, ...remainingPages]
+          .flatMap((page) => page.items.map(({ id }) => id.toLowerCase())),
+      ),
+    ];
+    if (patientIds.length !== firstPage.total) {
+      throw new ClinicInvoicePatientSearchChangedError();
+    }
+    return patientIds;
+  }
+
+  private async requireInvoiceInScope(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    invoiceId: string,
+    accessScope: ClinicInvoiceAccessScope | undefined,
+  ): Promise<ClinicInvoice> {
+    const invoice = await this.repository.findInvoice(context, invoiceId);
+    if (!invoice) throw new ClinicInvoiceNotFoundError();
+    if (accessScope) {
+      if (!invoice.encounterId || !this.encounters) {
+        throw new ClinicInvoiceNotFoundError();
+      }
+      const encounter = await this.encounters.findById(context, invoice.encounterId.toLowerCase());
+      const locationIsAllowed =
+        encounter !== null &&
+        (accessScope.facilityIds.includes(encounter.facilityId.toLowerCase()) ||
+          (encounter.branchId !== null &&
+            accessScope.branchIds.includes(encounter.branchId.toLowerCase())));
+      if (!locationIsAllowed) throw new ClinicInvoiceNotFoundError();
+    }
+    return invoice;
+  }
+
+  private async requireTransferInScope(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    transferId: string,
+    accessScope: ClinicInvoiceAccessScope | undefined,
+  ): Promise<ClinicInvoiceTransfer> {
+    const transfer = await this.repository.findTransfer(context, transferId);
+    if (!transfer) throw new ClinicInvoiceTransferNotFoundError();
+    try {
+      await this.requireInvoiceInScope(context, transfer.invoiceId, accessScope);
+    } catch (error) {
+      if (error instanceof ClinicInvoiceNotFoundError) {
+        throw new ClinicInvoiceTransferNotFoundError();
+      }
+      throw error;
+    }
+    return transfer;
   }
 
   private async requireTenantPatient(

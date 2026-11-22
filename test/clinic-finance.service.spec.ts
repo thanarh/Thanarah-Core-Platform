@@ -3,16 +3,20 @@ import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
 import {
   ClinicFinanceInputError,
   ClinicFinanceSettingsConflictError,
+  ClinicInvoiceBranchVisitRequiredError,
   ClinicInvoiceIdempotencyConflictError,
   ClinicInvoiceNotFoundError,
   ClinicInvoicePaymentUnavailableError,
+  ClinicInvoicePatientSearchTooBroadError,
   ClinicInvoicePolicyUnavailableError,
   ClinicInvoiceStateConflictError,
+  ClinicInvoiceTransferNotFoundError,
 } from '../src/tenant/clinic-finance.errors';
 import { ClinicFinanceService } from '../src/tenant/clinic-finance.service';
 import type { ReceiptUpload } from '../src/common/receipt-upload';
 import { ClinicFinanceRepository } from '../src/tenant/clinic-finance.repository';
 import { InMemoryClinicFinanceStorage } from '../src/tenant/tenant-clinic-finance.storage';
+import { TenantStorageUnavailableError } from '../src/tenant/tenant-storage.errors';
 import { TrustedTenantContextFactoryService } from '../src/tenant/tenant-context.service';
 import {
   DevelopmentTenantDatabaseRegistry,
@@ -50,7 +54,8 @@ function serviceFixture() {
   const storage = new InMemoryClinicFinanceStorage();
   const resolver = new TenantStorageResolverService(new DevelopmentTenantDatabaseRegistry());
   const repository = new ClinicFinanceRepository(storage, resolver);
-  return new ClinicFinanceService(repository);
+  const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
+  return new ClinicFinanceService(repository, undefined, undefined, staffScopes as never);
 }
 
 function invoiceInput(description = 'Clinic visit') {
@@ -106,6 +111,145 @@ describe('ClinicFinanceService', () => {
         userId: '77777777-7777-4777-8777-777777777777',
       }),
     ).rejects.toBeInstanceOf(ClinicFinanceInputError);
+  });
+
+  it('applies branch scope to invoice reads, mutations, and transfer access', async () => {
+    const context = trustedContext(tenantId);
+    const invoiceId = '99999999-9999-4999-8999-999999999998';
+    const transferId = '99999999-9999-4999-8999-999999999997';
+    const foreignEncounterId = '99999999-9999-4999-8999-999999999996';
+    const repository = {
+      listInvoices: vi.fn().mockResolvedValue({
+        items: [],
+        total: 0,
+        limit: 20,
+        offset: 0,
+        hasNext: false,
+      }),
+      findInvoice: vi.fn().mockResolvedValue({
+        id: invoiceId,
+        encounterId: foreignEncounterId,
+        history: [],
+        status: 'DRAFT',
+        version: 1,
+      }),
+      returnToDraft: vi.fn(),
+      reviewInvoice: vi.fn(),
+      issueInvoice: vi.fn(),
+      listTransfers: vi.fn(),
+      findTransfer: vi.fn().mockResolvedValue({
+        id: transferId,
+        invoiceId,
+        status: 'PENDING_REVIEW',
+        version: 1,
+      }),
+      reviewTransfer: vi.fn(),
+    };
+    const encounters = {
+      findById: vi.fn().mockResolvedValue({
+        id: foreignEncounterId,
+        facilityId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        branchId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      }),
+    };
+    const staffScopes = {
+      resolveMembershipScope: vi.fn().mockResolvedValue({
+        facilities: [],
+        branches: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }],
+      }),
+    };
+    const service = new ClinicFinanceService(
+      repository as never,
+      undefined,
+      encounters as never,
+      staffScopes as never,
+    );
+
+    await service.listInvoices(context, { limit: 20, offset: 0 });
+    expect(repository.listInvoices).toHaveBeenCalledWith(
+      context,
+      { limit: 20, offset: 0 },
+      { facilityIds: [], branchIds: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'] },
+    );
+    await expect(service.getInvoice(context, invoiceId)).rejects.toBeInstanceOf(
+      ClinicInvoiceNotFoundError,
+    );
+    await expect(
+      service.reviewInvoice(context, invoiceId, { expectedVersion: 1 }, actor),
+    ).rejects.toBeInstanceOf(ClinicInvoiceNotFoundError);
+    await expect(
+      service.issueInvoice(context, invoiceId, { expectedVersion: 1 }, actor),
+    ).rejects.toBeInstanceOf(ClinicInvoiceNotFoundError);
+    await expect(
+      service.returnToDraft(context, invoiceId, { expectedVersion: 1, reason: 'Wrong branch' }, actor),
+    ).rejects.toBeInstanceOf(ClinicInvoiceNotFoundError);
+    await expect(service.listInvoiceTransfers(context, { invoiceId })).rejects.toBeInstanceOf(
+      ClinicInvoiceNotFoundError,
+    );
+    await expect(service.getTransferReceipt(context, transferId)).rejects.toBeInstanceOf(
+      ClinicInvoiceTransferNotFoundError,
+    );
+    await expect(
+      service.reviewInvoiceTransfer(
+        context,
+        transferId,
+        { expectedVersion: 1, reason: 'Wrong branch' },
+        'APPROVED',
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicInvoiceTransferNotFoundError);
+    expect(repository.returnToDraft).not.toHaveBeenCalled();
+    expect(repository.reviewInvoice).not.toHaveBeenCalled();
+    expect(repository.issueInvoice).not.toHaveBeenCalled();
+    expect(repository.listTransfers).not.toHaveBeenCalled();
+    expect(repository.reviewTransfer).not.toHaveBeenCalled();
+  });
+
+  it('requires branch-scoped staff to link a new invoice to an allowed visit', async () => {
+    const context = trustedContext(tenantId);
+    const repository = { getSettings: vi.fn() };
+    const staffScopes = {
+      resolveMembershipScope: vi.fn().mockResolvedValue({
+        facilities: [],
+        branches: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }],
+      }),
+    };
+    const service = new ClinicFinanceService(
+      repository as never,
+      undefined,
+      undefined,
+      staffScopes as never,
+    );
+
+    await expect(service.createInvoice(context, invoiceInput(), actor)).rejects.toBeInstanceOf(
+      ClinicInvoiceBranchVisitRequiredError,
+    );
+    expect(repository.getSettings).not.toHaveBeenCalled();
+  });
+
+  it('asks users to narrow invoice searches beyond the bounded patient-match limit', async () => {
+    const context = trustedContext(tenantId);
+    const patients = {
+      list: vi.fn().mockResolvedValue({
+        items: Array.from({ length: 100 }, (_, index) => ({ id: `patient-${index}` })),
+        total: 1_001,
+      }),
+      findByIdForTenant: vi.fn(),
+    };
+    const encounters = { list: vi.fn(), findById: vi.fn() };
+    const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
+    const service = new ClinicFinanceService(
+      {} as never,
+      patients as never,
+      encounters as never,
+      staffScopes as never,
+    );
+
+    await expect(
+      service.listInvoiceEncounters(context, { search: 'CommonName', limit: 100, offset: 0 }),
+    ).rejects.toBeInstanceOf(ClinicInvoicePatientSearchTooBroadError);
+    expect(patients.list).toHaveBeenCalledTimes(1);
+    expect(encounters.list).not.toHaveBeenCalled();
   });
 
   it('saves versioned settings, retries idempotently, reviews, then issues without payment', async () => {
@@ -401,7 +545,13 @@ describe('ClinicFinanceService', () => {
     const patients = {
       findByIdForTenant: vi.fn().mockResolvedValue({ id: patientId, status: 'ACTIVE' }),
     };
-    const service = new ClinicFinanceService(repository, patients as never);
+    const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
+    const service = new ClinicFinanceService(
+      repository,
+      patients as never,
+      undefined,
+      staffScopes as never,
+    );
     const context = trustedContext(tenantId);
     const portalContext = {
       tenantId,
@@ -613,8 +763,8 @@ describe('ClinicFinanceService', () => {
         actor,
       ),
     ).rejects.toBeInstanceOf(ClinicFinanceInputError);
-    await expect(service.listInvoices(context, { limit: 50, offset: 0 })).resolves.toMatchObject({
-      total: 1,
-    });
+    await expect(
+      service.listInvoices(context, { limit: 50, offset: 0 }),
+    ).rejects.toBeInstanceOf(TenantStorageUnavailableError);
   });
 });

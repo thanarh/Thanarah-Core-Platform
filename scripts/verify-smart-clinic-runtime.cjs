@@ -19,11 +19,12 @@ async function createSmartClinicActors({
   password,
   platformAuth,
   tenantAuth,
+  roleAssignments: requestedRoleAssignments,
 }) {
   const roles = itemsOf((await request('GET', `${prefix}/roles`, undefined, 200, tenantAuth())).json());
   const roleByCode = new Map(roles.map((role) => [role.code, role]));
   const passwordHash = await new PasswordHasherService().hash(password);
-  const roleAssignments = {
+  const roleAssignments = requestedRoleAssignments ?? {
     DOCTOR: ['DOCTOR'],
     CLINICAL_SUPPORT: ['PHARMACIST', 'LAB_TECH', 'IMAGING_TECH'],
     FINANCE_PREPARER: ['FINANCE_PREPARER'],
@@ -108,9 +109,12 @@ async function authenticateSmartClinicActors({ request, actors, password }) {
 }
 
 async function verifySmartClinicJourney({
+  db,
   request,
   prefix,
   tenantId,
+  password,
+  platformAuth,
   tenantAuth,
   secondTenantAuth,
   actors,
@@ -504,6 +508,41 @@ async function verifySmartClinicJourney({
     201,
     tenantAuth(),
   );
+  const branchBActors = await createSmartClinicActors({
+    db,
+    request,
+    tenantId,
+    prefix,
+    password,
+    platformAuth,
+    tenantAuth,
+    roleAssignments: { FINANCE_PREPARER: ['FINANCE_PREPARER'] },
+  });
+  await authenticateSmartClinicActors({
+    request,
+    actors: branchBActors,
+    password,
+  });
+  const branchBPreparer = branchBActors.FINANCE_PREPARER;
+  const branchBFinanceStaff = (
+    await request(
+      'POST',
+      `${prefix}/staff`,
+      {
+        membershipId: branchBPreparer.membershipId,
+        displayName: 'Synthetic branch B finance preparer',
+      },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  await request(
+    'POST',
+    `${prefix}/staff/${branchBFinanceStaff.id}/branches`,
+    { branchId: branchB.id },
+    201,
+    tenantAuth(),
+  );
 
   async function createCompletedBranchVisit(branchId, suffix) {
     const created = (
@@ -605,6 +644,176 @@ async function verifySmartClinicJourney({
     )
   ).json();
   assert.equal(branchInvoice.encounterId, branchVisitA.id);
+  const branchInvoiceB = (
+    await request(
+      'POST',
+      `${prefix}/finance/invoices`,
+      {
+        patientId: patient.id,
+        encounterId: branchVisitB.id,
+        recipientName: 'Synthetic branch B patient',
+        invoiceDate: new Date().toISOString().slice(0, 10),
+        customFieldValues: {},
+        taxPolicyId,
+        lines: [
+          {
+            id: randomUUID(),
+            description: 'Synthetic branch B consultation',
+            quantityMilli: 1000,
+            unitPriceMinor: 1000,
+          },
+        ],
+      },
+      201,
+      { ...tenantAuth(), 'idempotency-key': `synthetic-branch-b-invoice-${randomUUID()}` },
+    )
+  ).json();
+  const unlinkedInvoice = (
+    await request(
+      'POST',
+      `${prefix}/finance/invoices`,
+      {
+        patientId: patient.id,
+        recipientName: 'Synthetic unlinked invoice',
+        invoiceDate: new Date().toISOString().slice(0, 10),
+        customFieldValues: {},
+        taxPolicyId,
+        lines: [
+          {
+            id: randomUUID(),
+            description: 'Synthetic clinic-wide invoice',
+            quantityMilli: 1000,
+            unitPriceMinor: 1000,
+          },
+        ],
+      },
+      201,
+      { ...tenantAuth(), 'idempotency-key': `synthetic-unlinked-invoice-${randomUUID()}` },
+    )
+  ).json();
+  await request(
+    'POST',
+    `${prefix}/finance/invoices`,
+    {
+      patientId: patient.id,
+      recipientName: 'Synthetic forbidden unlinked invoice',
+      invoiceDate: new Date().toISOString().slice(0, 10),
+      customFieldValues: {},
+      taxPolicyId,
+      lines: [
+        {
+          id: randomUUID(),
+          description: 'Synthetic branch-scoped invoice without a visit',
+          quantityMilli: 1000,
+          unitPriceMinor: 1000,
+        },
+      ],
+    },
+    400,
+    { ...preparer.auth(), 'idempotency-key': `synthetic-forbidden-unlinked-${randomUUID()}` },
+  );
+  const branchScopedInvoices = await request(
+    'GET',
+    `${prefix}/finance/invoices?limit=100&offset=0`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(branchScopedInvoices.json().total, 1);
+  assert.deepEqual(itemsOf(branchScopedInvoices.json()).map((item) => item.id), [branchInvoice.id]);
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${branchInvoice.id}`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${branchInvoiceB.id}`,
+    undefined,
+    404,
+    preparer.auth(),
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${unlinkedInvoice.id}`,
+    undefined,
+    404,
+    preparer.auth(),
+  );
+  await request(
+    'PATCH',
+    `${prefix}/finance/invoices/${branchInvoiceB.id}`,
+    { expectedVersion: branchInvoiceB.version, recipientName: 'Unauthorized branch edit' },
+    404,
+    preparer.auth(),
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${branchInvoice.id}`,
+    undefined,
+    404,
+    branchBPreparer.auth(),
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${branchInvoiceB.id}`,
+    undefined,
+    200,
+    branchBPreparer.auth(),
+  );
+  await request(
+    'PATCH',
+    `${prefix}/finance/invoices/${branchInvoice.id}`,
+    { expectedVersion: branchInvoice.version, recipientName: 'Unauthorized branch B edit' },
+    404,
+    branchBPreparer.auth(),
+  );
+  const branchBScopedInvoices = await request(
+    'GET',
+    `${prefix}/finance/invoices?limit=100&offset=0`,
+    undefined,
+    200,
+    branchBPreparer.auth(),
+  );
+  assert.equal(branchBScopedInvoices.json().total, 1);
+  assert.deepEqual(
+    itemsOf(branchBScopedInvoices.json()).map((item) => item.id),
+    [branchInvoiceB.id],
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${unlinkedInvoice.id}`,
+    undefined,
+    404,
+    branchBPreparer.auth(),
+  );
+  await request(
+    'GET',
+    `${prefix}/finance/invoices/${unlinkedInvoice.id}`,
+    undefined,
+    200,
+    tenantAuth(),
+  );
+  const updatedOwnBranchInvoice = await request(
+    'PATCH',
+    `${prefix}/finance/invoices/${branchInvoiceB.id}`,
+    { expectedVersion: branchInvoiceB.version, recipientName: 'Synthetic branch B updated' },
+    200,
+    branchBPreparer.auth(),
+  );
+  assert.equal(updatedOwnBranchInvoice.json().version, branchInvoiceB.version + 1);
+  const unchangedBranchInvoiceB = await request(
+    'GET',
+    `${prefix}/finance/invoices/${branchInvoiceB.id}`,
+    undefined,
+    200,
+    tenantAuth(),
+  );
+  assert.equal(unchangedBranchInvoiceB.json().status, 'DRAFT');
+  assert.equal(unchangedBranchInvoiceB.json().version, branchInvoiceB.version + 1);
+  assert.equal(unchangedBranchInvoiceB.json().recipientName, 'Synthetic branch B updated');
   await request(
     'POST',
     `${prefix}/finance/invoices`,
@@ -639,6 +848,81 @@ async function verifySmartClinicJourney({
     invoiceCountBeforeBranchCheck + 1,
     'An out-of-branch visit must not create an invoice',
   );
+
+  const broadSearchEncounterIds = [];
+  for (let index = 0; index < 101; index += 1) {
+    const suffix = String(index).padStart(3, '0');
+    const birthYear = 1950 + Math.floor(index / 12);
+    const birthMonth = String((index % 12) + 1).padStart(2, '0');
+    const wideSearchPatient = (
+      await request(
+        'POST',
+        `${prefix}/patients`,
+        {
+          patientNumber: `SYNTHETIC-WIDE-SEARCH-${suffix}`,
+          firstName: 'RepeatedSearchName',
+          lastName: `Match${suffix}`,
+          phone: `+9665${10000000 + index}`,
+          email: `synthetic-wide-search-${suffix}@example.test`,
+          dateOfBirth: `${birthYear}-${birthMonth}-01`,
+        },
+        201,
+        tenantAuth(),
+      )
+    ).json();
+    const createdVisit = (
+      await request(
+        'POST',
+        `${prefix}/encounters/direct`,
+        {
+          patientId: wideSearchPatient.id,
+          doctorId: encounter.doctorId,
+          facilityId: appointment.facilityId,
+          branchId: branchA.id,
+        },
+        201,
+        { ...tenantAuth(), 'idempotency-key': `synthetic-wide-search-visit-${suffix}` },
+      )
+    ).json();
+    const completedVisit = await request(
+      'POST',
+      `${prefix}/encounters/${createdVisit.id}/complete`,
+      { expectedVersion: createdVisit.version },
+      200,
+      tenantAuth(),
+    );
+    assert.equal(completedVisit.json().status, 'COMPLETED');
+    broadSearchEncounterIds.push(createdVisit.id);
+  }
+
+  const broadSearchUrl =
+    `${prefix}/finance/eligible-encounters?search=${encodeURIComponent('RepeatedSearchName')}`;
+  const broadFirstPage = await request(
+    'GET',
+    `${broadSearchUrl}&limit=100&offset=0`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(broadFirstPage.json().total, 101);
+  assert.equal(itemsOf(broadFirstPage.json()).length, 100);
+  assert.equal(broadFirstPage.json().hasNext, true);
+  const broadSecondPage = await request(
+    'GET',
+    `${broadSearchUrl}&limit=100&offset=100`,
+    undefined,
+    200,
+    preparer.auth(),
+  );
+  assert.equal(broadSecondPage.json().total, 101);
+  assert.equal(itemsOf(broadSecondPage.json()).length, 1);
+  assert.equal(broadSecondPage.json().hasNext, false);
+  const pagedEncounterIds = [
+    ...itemsOf(broadFirstPage.json()),
+    ...itemsOf(broadSecondPage.json()),
+  ].map((item) => item.encounterId);
+  assert.equal(new Set(pagedEncounterIds).size, 101);
+  assert.deepEqual(new Set(pagedEncounterIds), new Set(broadSearchEncounterIds));
 
   return {
     prescriptionId: prescription.id,

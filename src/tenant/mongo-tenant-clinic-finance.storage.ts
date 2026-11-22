@@ -50,6 +50,7 @@ import {
   createSettingsRevision,
   type ClinicFinanceSettingsSaveInput,
   type ClinicFinanceStorage,
+  type ClinicInvoiceAccessScope,
   type ClinicInvoiceCreateResult,
 } from './tenant-clinic-finance.storage';
 import { DEFAULT_CLINIC_INVOICE_SETTINGS } from './clinic-finance.model';
@@ -57,6 +58,29 @@ import { DEFAULT_CLINIC_INVOICE_SETTINGS } from './clinic-finance.model';
 const SETTINGS_COLLECTION_NAME = 'clinic_finance_settings';
 const INVOICE_COLLECTION_NAME = 'clinic_invoices';
 const TRANSFER_COLLECTION_NAME = 'clinic_invoice_transfers';
+const ENCOUNTER_COLLECTION_NAME = 'encounters';
+
+function invoiceEncounterAccessMatch(
+  tenantId: string,
+  accessScope: ClinicInvoiceAccessScope,
+): Document {
+  const allowedLocations: Document[] = [];
+  if (accessScope.facilityIds.length > 0) {
+    allowedLocations.push({ facilityId: { $in: [...accessScope.facilityIds] } });
+  }
+  if (accessScope.branchIds.length > 0) {
+    allowedLocations.push({ branchId: { $in: [...accessScope.branchIds] } });
+  }
+  return {
+    linkedEncounter: {
+      $elemMatch: {
+        _tenantId: tenantId.toLowerCase(),
+        $or: allowedLocations,
+      },
+    },
+  };
+}
+
 const SETTINGS_UNIQUE_INDEX = {
   name: 'clinic_finance_settings_tenant_unique',
   key: { _tenantId: 1 },
@@ -309,6 +333,7 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListClinicInvoicesQuery,
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceListResult> {
     const collection = await this.getInvoiceCollection(context, route);
     const search = query.search ? new RegExp(escapeRegex(query.search), 'i') : undefined;
@@ -326,6 +351,54 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         : {}),
     };
     try {
+      if (accessScope) {
+        if (accessScope.facilityIds.length === 0 && accessScope.branchIds.length === 0) {
+          return {
+            items: [],
+            total: 0,
+            limit: query.limit,
+            offset: query.offset,
+            hasNext: false,
+          };
+        }
+        const result = await collection
+          .aggregate<Document>([
+            { $match: filter },
+            {
+              $lookup: {
+                from: ENCOUNTER_COLLECTION_NAME,
+                localField: 'encounterId',
+                foreignField: '_id',
+                as: 'linkedEncounter',
+              },
+            },
+            { $match: invoiceEncounterAccessMatch(context.tenantId, accessScope) },
+            {
+              $facet: {
+                items: [
+                  { $sort: { createdAt: -1, _id: -1 } },
+                  { $skip: query.offset },
+                  { $limit: query.limit },
+                  { $project: { linkedEncounter: 0 } },
+                ],
+                totals: [{ $count: 'count' }],
+              },
+            },
+          ])
+          .next();
+        const documents = (result?.items as ClinicInvoiceDocument[] | undefined) ?? [];
+        const total = Number(
+          (result?.totals as Array<{ count: number }> | undefined)?.[0]?.count ?? 0,
+        );
+        const items = documents.map(toInvoice);
+        return {
+          items,
+          total,
+          limit: query.limit,
+          offset: query.offset,
+          hasNext: query.offset + items.length < total,
+        };
+      }
       const [documents, total] = await Promise.all([
         collection
           .find(filter)
@@ -692,10 +765,50 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     context: TrustedTenantStorageContext,
     route: TenantStorageRoute,
     filters: { invoiceId?: string; status?: ClinicInvoiceTransferStatus },
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceTransfer[]> {
     const collection = await this.getTransferCollection(context, route);
     await this.assertTransferIndexes(collection);
     try {
+      if (accessScope) {
+        if (accessScope.facilityIds.length === 0 && accessScope.branchIds.length === 0) {
+          return [];
+        }
+        const documents = await collection
+          .aggregate<ClinicInvoiceTransferDocument>([
+            {
+              $match: {
+                _tenantId: context.tenantId,
+                ...(filters.invoiceId ? { invoiceId: filters.invoiceId } : {}),
+                ...(filters.status ? { status: filters.status } : {}),
+              },
+            },
+            {
+              $lookup: {
+                from: INVOICE_COLLECTION_NAME,
+                localField: 'invoiceId',
+                foreignField: '_id',
+                as: 'linkedInvoice',
+              },
+            },
+            { $unwind: '$linkedInvoice' },
+            { $match: { 'linkedInvoice._tenantId': context.tenantId.toLowerCase() } },
+            {
+              $lookup: {
+                from: ENCOUNTER_COLLECTION_NAME,
+                localField: 'linkedInvoice.encounterId',
+                foreignField: '_id',
+                as: 'linkedEncounter',
+              },
+            },
+            { $match: invoiceEncounterAccessMatch(context.tenantId, accessScope) },
+            { $sort: { submittedAt: -1, _id: -1 } },
+            { $limit: 100 },
+            { $project: { linkedInvoice: 0, linkedEncounter: 0 } },
+          ])
+          .toArray();
+        return documents.map(toTransfer);
+      }
       const documents = await collection
         .find({
           _tenantId: context.tenantId,

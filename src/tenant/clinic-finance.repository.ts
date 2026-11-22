@@ -26,6 +26,7 @@ import {
   CLINIC_FINANCE_STORAGE,
   type ClinicFinanceSettingsSaveInput,
   type ClinicFinanceStorage,
+  type ClinicInvoiceAccessScope,
   type ClinicInvoiceCreateResult,
 } from './tenant-clinic-finance.storage';
 
@@ -69,8 +70,11 @@ export class ClinicFinanceRepository {
   listInvoices(
     context: TrustedTenantContext,
     query: ListClinicInvoicesQuery,
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceListResult> {
-    return this.withRoute(context, (route) => this.storage.listInvoices(context, route, query));
+    return this.withRoute(context, (route) =>
+      this.storage.listInvoices(context, route, query, accessScope),
+    );
   }
 
   listPatientInvoices(
@@ -177,9 +181,10 @@ export class ClinicFinanceRepository {
   listTransfers(
     context: TrustedTenantStorageContext,
     filters: { invoiceId?: string; status?: ClinicInvoiceTransferStatus },
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceTransfer[]> {
     return this.withStorageRoute(context, (route) =>
-      this.storage.listTransfers(context, route, filters),
+      this.storage.listTransfers(context, route, filters, accessScope),
     );
   }
 

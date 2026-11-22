@@ -153,6 +153,10 @@ interface ThanarahApi {
     options?: Record<string, string | number | undefined>,
   ): Promise<unknown>;
   getClinicInvoice(tenantId: string, invoiceId: string): Promise<unknown>;
+  listClinicInvoiceEncounters(
+    tenantId: string,
+    options?: Record<string, string | number | undefined>,
+  ): Promise<unknown>;
   createClinicInvoice(tenantId: string, input: Record<string, unknown>): Promise<unknown>;
   updateClinicInvoice(
     tenantId: string,
@@ -380,6 +384,54 @@ describe('Thanarah browser API client', () => {
       status: 409,
       code: 'APPOINTMENT_SCHEDULE_CONFLICT',
       message: 'هذا الوقت لم يعد متاحًا. اختر وقتًا آخر.',
+    });
+  });
+
+  it('explains when invoice patient search needs more detail', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: {
+              code: 'CLINIC_INVOICE_PATIENT_SEARCH_TOO_BROAD',
+              message: 'internal search details',
+            },
+          },
+          422,
+        ),
+      );
+
+    await api.login('staff@example.test', 'not-a-real-password');
+    await expect(
+      api.listClinicInvoiceEncounters('tenant-id', { search: 'CommonName' }),
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'CLINIC_INVOICE_PATIENT_SEARCH_TOO_BROAD',
+      message: 'تطابق البحث أكثر من 1,000 مريض نشط. أضف أحرفًا لتضييق البحث ثم حاول مرة أخرى.',
+    });
+  });
+
+  it('explains the visit requirement for branch-scoped invoices', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: {
+              code: 'CLINIC_INVOICE_BRANCH_VISIT_REQUIRED',
+              message: 'internal scope details',
+            },
+          },
+          400,
+        ),
+      );
+
+    await api.login('staff@example.test', 'not-a-real-password');
+    await expect(api.createClinicInvoice('tenant-id', {})).rejects.toMatchObject({
+      status: 400,
+      code: 'CLINIC_INVOICE_BRANCH_VISIT_REQUIRED',
+      message: 'اربط الفاتورة بزيارة مكتملة في فرع أو منشأة لديك صلاحية الوصول إليها.',
     });
   });
 

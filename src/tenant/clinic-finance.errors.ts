@@ -26,6 +26,33 @@ export class ClinicInvoiceNotFoundError extends NotFoundException {
   }
 }
 
+export class ClinicInvoiceBranchVisitRequiredError extends BadRequestException {
+  constructor() {
+    super({
+      code: 'CLINIC_INVOICE_BRANCH_VISIT_REQUIRED',
+      message: 'Branch-scoped staff must link invoices to a completed visit in an assigned location',
+    });
+  }
+}
+
+export class ClinicInvoicePatientSearchTooBroadError extends UnprocessableEntityException {
+  constructor(maxMatches: number) {
+    super({
+      code: 'CLINIC_INVOICE_PATIENT_SEARCH_TOO_BROAD',
+      message: `More than ${maxMatches} active patients match; add more characters to narrow the search`,
+    });
+  }
+}
+
+export class ClinicInvoicePatientSearchChangedError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_INVOICE_PATIENT_SEARCH_CHANGED',
+      message: 'Patient records changed while loading search results; search again',
+    });
+  }
+}
+
 export class ClinicInvoiceStateConflictError extends ConflictException {
   constructor() {
     super({

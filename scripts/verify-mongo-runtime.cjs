@@ -500,9 +500,12 @@ async function main() {
     assert.equal(replay.id, encounter.id);
     assert.ok(await db.collection('encounter_operations').findOne({ tenantId: tenant.id, resourceId: encounter.id, mutationState: 'CONFIRMED' }));
     const smartClinicRecords = await verifySmartClinicJourney({
+      db,
       request,
       prefix,
       tenantId: tenant.id,
+      password,
+      platformAuth: () => auth(),
       tenantAuth,
       secondTenantAuth: {
         tenantId: secondTenant.id,

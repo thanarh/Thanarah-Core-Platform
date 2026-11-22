@@ -317,8 +317,13 @@ describe('MongoTenantPatientStorage', () => {
     const expectedFilter = {
       _tenantId: tenantId,
       status: PatientStatus.ACTIVE,
-      $or: PATIENT_DIRECTORY_SEARCH_FIELDS.map((field) => ({
-        [field]: { $regex: 'Amina\\.\\* \\[H\\]', $options: 'i' },
+      $and: [
+        'Amina\\.\\*',
+        '\\[H\\]',
+      ].map((term) => ({
+        $or: PATIENT_DIRECTORY_SEARCH_FIELDS.map((field) => ({
+          [field]: { $regex: term, $options: 'i' },
+        })),
       })),
     };
     expect(setupState.getLastFindFilter()).toEqual(expectedFilter);

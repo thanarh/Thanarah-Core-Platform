@@ -53,6 +53,12 @@
     CLINIC_INVOICE_STATE_CONFLICT: 'تغيّرت حالة الفاتورة. حدّثها قبل المتابعة.',
     CLINIC_INVOICE_NUMBER_CONFLICT: 'رقم الفاتورة مستخدم بالفعل ضمن هذه العيادة.',
     CLINIC_INVOICE_IDEMPOTENCY_CONFLICT: 'استخدم مفتاح إعادة المحاولة لطلب واحد فقط.',
+    CLINIC_INVOICE_BRANCH_VISIT_REQUIRED:
+      'اربط الفاتورة بزيارة مكتملة في فرع أو منشأة لديك صلاحية الوصول إليها.',
+    CLINIC_INVOICE_PATIENT_SEARCH_TOO_BROAD:
+      'تطابق البحث أكثر من 1,000 مريض نشط. أضف أحرفًا لتضييق البحث ثم حاول مرة أخرى.',
+    CLINIC_INVOICE_PATIENT_SEARCH_CHANGED:
+      'تغيّرت بيانات المرضى أثناء تحميل النتائج. أعد البحث.',
     CLINIC_INVOICE_POLICY_UNAVAILABLE:
       'أكمل إعدادات العملة والضريبة والترقيم والحقول المطلوبة قبل المراجعة.',
     CLINIC_INVOICE_PAYMENT_UNAVAILABLE:

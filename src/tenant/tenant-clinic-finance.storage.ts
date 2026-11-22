@@ -45,6 +45,11 @@ export type ClinicFinanceSettingsSaveInput = UpdateClinicFinanceSettingsInput & 
   bankTransfer?: ClinicInvoiceSettings['bankTransfer'];
 };
 
+export interface ClinicInvoiceAccessScope {
+  facilityIds: ReadonlyArray<string>;
+  branchIds: ReadonlyArray<string>;
+}
+
 export interface ClinicFinanceStorage {
   getSettings(
     context: TrustedTenantContext,
@@ -70,6 +75,7 @@ export interface ClinicFinanceStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListClinicInvoicesQuery,
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceListResult>;
   listPatientInvoices(
     context: TrustedPatientPortalContext,
@@ -132,6 +138,7 @@ export interface ClinicFinanceStorage {
     context: TrustedTenantStorageContext,
     route: TenantStorageRoute,
     filters: { invoiceId?: string; status?: ClinicInvoiceTransferStatus },
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceTransfer[]>;
   findTransfer(
     context: TrustedTenantContext,
@@ -254,8 +261,10 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListClinicInvoicesQuery,
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceListResult> {
     this.assertScope(context, route);
+    if (accessScope) throw new TenantStorageUnavailableError();
     const search = query.search?.toLocaleLowerCase();
     const filtered = [...this.partition(context).values()]
       .filter((invoice) => !query.status || invoice.status === query.status)
@@ -518,8 +527,10 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
     context: TrustedTenantStorageContext,
     route: TenantStorageRoute,
     filters: { invoiceId?: string; status?: ClinicInvoiceTransferStatus },
+    accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceTransfer[]> {
     this.assertScope(context, route);
+    if (accessScope) throw new TenantStorageUnavailableError();
     return [...this.transferPartition(context).values()]
       .filter((transfer) => !filters.invoiceId || transfer.invoiceId === filters.invoiceId)
       .filter((transfer) => !filters.status || transfer.status === filters.status)
