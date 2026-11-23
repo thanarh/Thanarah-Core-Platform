@@ -122,6 +122,7 @@ async function verifySmartClinicJourney({
   secondPatient,
   appointment,
   encounter,
+  verifyClinicalWorkBrowser,
 }) {
   const expectedTabs = {
     DOCTOR: ['prescriptions', 'labs', 'imaging'],
@@ -287,6 +288,12 @@ async function verifySmartClinicJourney({
     201,
     preparer.auth(),
   );
+  const insuranceReviewedInUi = verifyClinicalWorkBrowser
+    ? await verifyClinicalWorkBrowser({
+        encounterId: encounter.id,
+        insuranceId: insurance.id,
+      })
+    : false;
   await request(
     'POST',
     `${clinicalBase}/insurance/${insurance.id}/review`,
@@ -298,13 +305,29 @@ async function verifySmartClinicJourney({
     uiAccess.rowActions('INSURANCE', 'SUBMITTED', workspaces.FINANCE_APPROVER.permissionCodes),
     ['review-insurance'],
   );
-  await request(
-    'POST',
-    `${clinicalBase}/insurance/${insurance.id}/review`,
-    { decision: 'APPROVED', reason: 'Approved for synthetic integration test only' },
-    201,
-    approver.auth(),
-  );
+  if (insuranceReviewedInUi) {
+    const reviewedInsurance = await request(
+      'GET',
+      `${clinicalBase}/insurance?encounterId=${encodeURIComponent(encounter.id)}&limit=100&offset=0`,
+      undefined,
+      200,
+      approver.auth(),
+    );
+    assert.ok(
+      itemsOf(reviewedInsurance.json()).some(
+        (item) => item.id === insurance.id && item.status === 'APPROVED',
+      ),
+      'Finance review submitted in the browser must be approved in the API',
+    );
+  } else {
+    await request(
+      'POST',
+      `${clinicalBase}/insurance/${insurance.id}/review`,
+      { decision: 'APPROVED', reason: 'Approved for synthetic integration test only' },
+      201,
+      approver.auth(),
+    );
+  }
 
   const currentEncounter = (
     await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, doctor.auth())

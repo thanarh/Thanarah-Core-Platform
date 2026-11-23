@@ -465,13 +465,6 @@ async function main() {
     assert.ok(appointment.id);
     await app.listen(0, '127.0.0.1');
     const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
-    await require('./verify-mongo-browser.cjs')({
-      origin,
-      email: ownerEmail,
-      password,
-      facilityId: facility.id,
-      doctorId: doctor.id,
-    });
     await authenticateSmartClinicActors({
       request,
       actors: smartClinicActors,
@@ -516,8 +509,29 @@ async function main() {
       secondPatient,
       appointment,
       encounter,
+      verifyClinicalWorkBrowser: async ({ encounterId, insuranceId }) => {
+        await require('./verify-mongo-browser.cjs')({
+          origin,
+          mode: 'clinical-roles',
+          clinicalWorkActors: smartClinicActors,
+          clinicalWorkPassword: password,
+          clinicalWorkRecords: {
+            encounterId,
+            pendingInsuranceId: insuranceId,
+          },
+        });
+        return true;
+      },
     });
     assert.equal(smartClinicRecords.encounterId, encounter.id);
+    await require('./verify-mongo-browser.cjs')({
+      origin,
+      mode: 'workspace',
+      email: ownerEmail,
+      password,
+      facilityId: facility.id,
+      doctorId: doctor.id,
+    });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
     await request('GET', `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`, undefined, 403, auth());
