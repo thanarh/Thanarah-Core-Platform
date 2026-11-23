@@ -123,6 +123,17 @@ async function main() {
       return response.result.value;
     }
 
+    const sessionCookieMarker = 'public-navigation-session-marker';
+    async function assertSessionCookiePreserved() {
+      const { cookies } = await send('Network.getCookies', { urls: [origin] });
+      const refreshCookie = cookies.find((cookie) => cookie.name === 'thanarah_refresh');
+      assert.equal(
+        refreshCookie?.value,
+        sessionCookieMarker,
+        'Same-origin navigation must not clear the refresh-session cookie',
+      );
+    }
+
     async function waitFor(expression, label) {
       for (let attempt = 0; attempt < 100; attempt += 1) {
         if (await evaluate(expression)) return;
@@ -150,6 +161,7 @@ async function main() {
           !!document.querySelector('.thanarah-shell-language') && !!document.querySelector('h1')`,
         `Page did not load: ${path}`,
       );
+      await assertSessionCookiePreserved();
     }
 
     async function clickAndWait(selector, path) {
@@ -157,17 +169,32 @@ async function main() {
         `(() => { const link = document.querySelector(${JSON.stringify(selector)});
           if (!link) return false; link.click(); return true; })()`,
       );
-      assert.equal(clicked, true, `Expected navigation link: ${selector}`);
+      assert.equal(
+        clicked,
+        true,
+        `Expected navigation link ${selector} on ${await evaluate('location.pathname')}`,
+      );
       await waitFor(
         `document.readyState === "complete" && location.pathname === ${JSON.stringify(path)} &&
           document.querySelector('nav a[aria-current="page"]')?.getAttribute('href') === ${JSON.stringify(path)}`,
         `Click did not open ${path}`,
       );
+      await assertSessionCookiePreserved();
     }
 
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
+    const cookieResult = await send('Network.setCookie', {
+      name: 'thanarah_refresh',
+      value: sessionCookieMarker,
+      url: origin,
+      path: '/',
+      httpOnly: true,
+      secure: false,
+      sameSite: 'Lax',
+    });
+    assert.equal(cookieResult.success, true, 'Synthetic refresh-session cookie must be set');
     await send('Emulation.setDeviceMetricsOverride', {
       width: 402,
       height: 874,
@@ -221,6 +248,33 @@ async function main() {
         document.querySelector('.services-cta-actions a[href="/packages/"]')?.textContent.trim() === "Explore packages"`,
       'English service actions did not render',
     );
+    const englishMobileActionsFit = await evaluate(`(() => {
+      document.querySelector('.services-cta-actions').scrollIntoView({ block: 'center' });
+      return Array.from(document.querySelectorAll('.services-cta-actions a')).every((link) => {
+        const rect = link.getBoundingClientRect();
+        return rect.width > 0 && rect.left >= 0 && rect.right <= window.innerWidth &&
+          rect.top >= 0 && rect.bottom <= window.innerHeight;
+      });
+    })()`);
+    assert.equal(englishMobileActionsFit, true, 'English service actions must fit the mobile viewport');
+
+    await clickAndWait('.services-cta-actions a[href="/packages/"]', '/packages/');
+    await navigate('/services/');
+    await clickAndWait('.services-cta-actions a[href="/contact/"]', '/contact/');
+    const englishMobileFormReady = await evaluate(`(() => {
+      const form = document.querySelector('#inquiry-form');
+      return document.documentElement.lang === 'en' && !!form &&
+        !!form.querySelector('[name="fullName"]:enabled') &&
+        !!form.querySelector('[name="email"]:enabled') &&
+        !!form.querySelector('[name="organization"]:enabled') &&
+        !!form.querySelector('[name="topic"]:enabled') && form.checkValidity() === false;
+    })()`);
+    assert.equal(
+      englishMobileFormReady,
+      true,
+      'English contact form fields must be usable on mobile without submission',
+    );
+
     await send('Emulation.setDeviceMetricsOverride', {
       width: 1280,
       height: 720,
@@ -228,6 +282,7 @@ async function main() {
       mobile: false,
     });
 
+    await navigate('/services/');
     await clickAndWait('.services-cta-actions a[href="/packages/"]', '/packages/');
     await navigate('/services/');
     await waitFor(
