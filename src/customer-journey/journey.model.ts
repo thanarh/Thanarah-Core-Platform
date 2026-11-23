@@ -246,6 +246,25 @@ export type Catalog = z.infer<typeof catalogSchema>;
 export type CatalogData = z.infer<typeof catalogDataSchema>;
 export type CustomerDocument = z.infer<typeof documentSchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
+const catalogDraftCopyPattern =
+  /مسودة|تجريبي|قبل النشر|راجع التفاصيل|غير معتمد|(?:مطلوب|بحاجة|يحتاج|تحتاج).{0,20}مراجع|\b(?:draft|demo|placeholder|unpublished|needs review|review required)\b|review before (?:publishing|publication)/iu;
+
+export function hasCatalogDraftCopy(text: string): boolean {
+  return catalogDraftCopyPattern.test(text);
+}
+
+export function isPublicCatalogService(
+  service: CatalogData['services'][number],
+): boolean {
+  return (
+    service.published &&
+    service.title.trim().length > 0 &&
+    service.description.trim().length > 0 &&
+    !hasCatalogDraftCopy(service.title) &&
+    !hasCatalogDraftCopy(service.description)
+  );
+}
+
 export const WHATSAPP = { available: false, status: 'NOT_CONFIGURED' } as const;
 export function defaultCatalog(): Catalog {
   return {
@@ -263,14 +282,14 @@ export function defaultCatalog(): Catalog {
           title: 'إدارة العيادة',
           description:
             'مسودة تجريبية لخدمة إدارة المرضى والمواعيد والزيارات ضمن مساحة عمل العيادة. عدّل الوصف والنطاق من إدارة الكتالوج قبل النشر.',
-          published: true,
+          published: false,
         },
         {
           key: 'team-access',
           title: 'إدارة أدوار الفريق',
           description:
             'مسودة تجريبية لتنظيم أدوار الفريق وصلاحيات الوصول. راجع التفاصيل وعدّلها من إدارة الكتالوج قبل النشر.',
-          published: true,
+          published: false,
         },
       ],
       documents: [

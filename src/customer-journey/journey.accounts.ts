@@ -16,6 +16,7 @@ import {
   registerSchema,
   WHATSAPP,
   defaultCatalog,
+  isPublicCatalogService,
 } from './journey.model';
 @Injectable()
 export class JourneyAccounts {
@@ -28,16 +29,24 @@ export class JourneyAccounts {
   async publicCatalog() {
     return this.store.run(async (tx) => {
       const catalog = await this.store.catalog(tx);
-      const demo = catalog.live === null;
-      const live = catalog.live ?? defaultCatalog().draft;
+      const hasApprovedLiveCatalog = Boolean(
+        catalog.live &&
+          catalog.liveVersion > 0 &&
+          catalog.publishedBy &&
+          catalog.publishedAt,
+      );
+      const demo = !hasApprovedLiveCatalog;
+      const live = hasApprovedLiveCatalog
+        ? catalog.live!
+        : defaultCatalog().draft;
       const packages = live.packages.filter((x) => x.published);
       return {
         version: catalog.liveVersion,
         demo,
         registrationOpen: live.registrationOpen,
         ordersOpen: demo ? false : live.ordersOpen,
-        termsText: catalog.live?.termsText ?? '',
-        services: demo ? [] : live.services.filter((x) => x.published),
+        termsText: demo ? '' : live.termsText,
+        services: demo ? [] : live.services.filter(isPublicCatalogService),
         packages,
         documents: demo ? [] : live.documents,
         whatsapp: WHATSAPP,

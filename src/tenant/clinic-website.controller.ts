@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
@@ -10,7 +11,12 @@ import {
   clinicWebsiteSlugParamSchema,
   clinicWebsiteVersionBodySchema,
   clinicWebsiteVersionParamSchema,
+  clinicWebsiteBookingRequestIdParamSchema,
+  clinicWebsiteBookingRequestInputSchema,
+  clinicWebsiteBookingRequestStatusSchema,
   saveClinicWebsiteDraftSchema,
+  type ClinicWebsiteBookingRequestInput,
+  type ClinicWebsiteBookingRequestStatusInput,
   type ClinicWebsiteVersionInput,
   type SaveClinicWebsiteDraftInput,
 } from './clinic-website.dto';
@@ -80,6 +86,27 @@ export class ClinicWebsiteController {
   ): ReturnType<ClinicWebsiteService['restore']> {
     return this.websites.restore(context, actor.userId, version, body.expectedVersion);
   }
+
+  @Get('booking-requests')
+  @RequireTenantPermissions('tenant.websites.manage')
+  async bookingRequests(
+    @CurrentTenantContext() context: TrustedTenantContext,
+  ): Promise<{ items: Awaited<ReturnType<ClinicWebsiteService['listBookingRequests']>> }> {
+    return { items: await this.websites.listBookingRequests(context) };
+  }
+
+  @Post('booking-requests/:requestId/status')
+  @RequireTenantPermissions('tenant.websites.manage')
+  updateBookingRequest(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('requestId', new ZodValidationPipe(clinicWebsiteBookingRequestIdParamSchema))
+    requestId: string,
+    @Body(new ZodValidationPipe(clinicWebsiteBookingRequestStatusSchema))
+    body: ClinicWebsiteBookingRequestStatusInput,
+  ): ReturnType<ClinicWebsiteService['updateBookingRequest']> {
+    return this.websites.updateBookingRequest(context, requestId, body.status, actor.userId);
+  }
 }
 
 @Controller(`${APP_CONSTANTS.apiVersion}/public/clinic-sites`)
@@ -92,5 +119,16 @@ export class PublicClinicWebsiteController {
     @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
   ): ReturnType<ClinicWebsiteService['publicSite']> {
     return this.websites.publicSite(slug);
+  }
+
+  @Post(':slug/booking-requests')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  createBookingRequest(
+    @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
+    @Body(new ZodValidationPipe(clinicWebsiteBookingRequestInputSchema))
+    body: ClinicWebsiteBookingRequestInput,
+  ): ReturnType<ClinicWebsiteService['createBookingRequest']> {
+    return this.websites.createBookingRequest(slug, body);
   }
 }

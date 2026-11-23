@@ -7,11 +7,21 @@ import {
 } from '../persistence/platform-persistence.ports';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import {
+  ClinicWebsiteBookingUnavailableError,
+  ClinicWebsiteInputError,
+} from './clinic-website.errors';
+import {
   ClinicWebsiteStore,
   type ClinicWebsiteState,
   type PublishedClinicWebsite,
 } from './clinic-website.store';
 import type { ClinicWebsiteVersion } from './clinic-website.model';
+import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
+import type {
+  ClinicWebsiteBookingRequestInput,
+  ClinicWebsiteBookingRequestStatus,
+} from './clinic-website.dto';
+import type { ClinicWebsiteBookingRequest } from './clinic-website-booking.store';
 
 export interface PublicClinicWebsite {
   publishedVersion: {
@@ -40,6 +50,7 @@ export class ClinicWebsiteService {
     @Inject(DOCTOR_PERSISTENCE) private readonly doctors: DoctorPersistencePort,
     @Inject(SERVICE_CATALOG_PERSISTENCE)
     private readonly services: ServiceCatalogPersistencePort,
+    private readonly bookingRequests: ClinicWebsiteBookingStore,
   ) {}
 
   get(context: TrustedTenantContext, actorId: string): Promise<ClinicWebsiteState> {
@@ -82,6 +93,58 @@ export class ClinicWebsiteService {
 
   async publicSite(slug: string): Promise<PublicClinicWebsite> {
     const site = await this.store.findPublishedBySlug(slug);
+    return this.toPublicSite(site);
+  }
+
+  async createBookingRequest(
+    slug: string,
+    input: ClinicWebsiteBookingRequestInput,
+  ): Promise<{ reference: string; receivedAt: Date }> {
+    const site = await this.store.findPublishedBySlug(slug);
+    const publicSite = await this.toPublicSite(site);
+    const bookingSections = publicSite.publishedVersion.draft.pages
+      .filter((page) => page.visible)
+      .flatMap((page) => page.sections)
+      .filter((section) => section.type === 'booking');
+    if (!bookingSections.length) throw new ClinicWebsiteBookingUnavailableError();
+    const selectedIds = new Set(bookingSections.flatMap((section) => section.sourceIds));
+    const doctor = input.doctorId
+      ? publicSite.catalog.doctors.find(
+          (item) => item.id === input.doctorId && selectedIds.has(item.id),
+        )
+      : undefined;
+    const service = input.serviceId
+      ? publicSite.catalog.services.find(
+          (item) => item.id === input.serviceId && selectedIds.has(item.id),
+        )
+      : undefined;
+    if ((input.doctorId && !doctor) || (input.serviceId && !service)) {
+      throw new ClinicWebsiteInputError();
+    }
+    return this.bookingRequests.create(site.tenantId, slug, {
+      fullName: input.fullName,
+      phone: input.phone,
+      doctorId: doctor?.id ?? null,
+      doctorName: doctor?.displayName ?? null,
+      serviceId: service?.id ?? null,
+      serviceName: service?.name ?? null,
+    });
+  }
+
+  listBookingRequests(context: TrustedTenantContext): Promise<ClinicWebsiteBookingRequest[]> {
+    return this.bookingRequests.list(context.tenantId);
+  }
+
+  updateBookingRequest(
+    context: TrustedTenantContext,
+    requestId: string,
+    status: ClinicWebsiteBookingRequestStatus,
+    actorId: string,
+  ): Promise<ClinicWebsiteBookingRequest> {
+    return this.bookingRequests.changeStatus(context.tenantId, requestId, status, actorId);
+  }
+
+  private async toPublicSite(site: PublishedClinicWebsite): Promise<PublicClinicWebsite> {
     const draft = {
       ...site.draft,
       pages: site.draft.pages.filter((page) => page.visible),
@@ -154,9 +217,14 @@ export class ClinicWebsiteService {
     for (const page of draft.pages) {
       if (!page.visible) continue;
       for (const section of page.sections) {
-        if (!['doctorList', 'serviceList'].includes(section.type)) continue;
+        if (!['doctorList', 'serviceList', 'booking'].includes(section.type)) continue;
         for (const id of section.sourceIds) {
-          (section.type === 'doctorList' ? doctors : services).add(id);
+          if (section.type === 'doctorList') doctors.add(id);
+          else if (section.type === 'serviceList') services.add(id);
+          else {
+            doctors.add(id);
+            services.add(id);
+          }
         }
       }
     }

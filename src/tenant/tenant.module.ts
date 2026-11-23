@@ -69,6 +69,7 @@ import {
 } from './clinic-website.controller';
 import { ClinicWebsiteService } from './clinic-website.service';
 import { ClinicWebsiteStore } from './clinic-website.store';
+import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
 import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
 import { ClinicalWorkflowService } from './clinical-workflow.service';
 
@@ -145,6 +146,7 @@ import { ClinicalWorkflowService } from './clinical-workflow.service';
     TrustedTenantContextFactoryService,
     PatientPortalService,
     ClinicWebsiteStore,
+    ClinicWebsiteBookingStore,
     ClinicWebsiteService,
   ],
   exports: [

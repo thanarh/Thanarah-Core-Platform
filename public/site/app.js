@@ -970,14 +970,16 @@
   });
   function renderServiceResult(data) {
     var found =
-      data.services &&
+      data &&
+      data.demo !== true &&
+      Array.isArray(data.services) &&
       data.services.find(function (s) {
-        return s.key === serviceKey;
+        return s.key === serviceKey && isPublicService(s);
       });
     var detail = document.getElementById('service-detail');
     var titleNode = document.querySelector('.page-intro h1');
     var intro = document.querySelector('.page-intro p');
-    if (found && found.published === true) {
+    if (found) {
       updateMetadata(
         found.title + ' | ' + t.brand,
         found.description || t.catalogIntro,
@@ -1122,9 +1124,10 @@
   }
   function renderServices(data) {
     var el = document.getElementById('services-list');
-    var published = data.services.filter(function (s) {
-      return s.published === true;
-    });
+    var published =
+      data && data.demo !== true && Array.isArray(data.services)
+        ? data.services.filter(isPublicService)
+        : [];
     if (!el) return;
     if (!published.length) {
       el.innerHTML = '<div class="catalog-status">' + esc(t.catalogEmpty) + '</div>';
@@ -1145,6 +1148,16 @@
         );
       })
       .join('');
+  }
+  function isPublicService(service) {
+    return !!(
+      service &&
+      service.published === true &&
+      typeof service.title === 'string' &&
+      service.title.trim() &&
+      typeof service.description === 'string' &&
+      service.description.trim()
+    );
   }
   function showCatalogError(which) {
     var targets =

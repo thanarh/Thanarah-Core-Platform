@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const { MongoClient } = require('mongodb');
 const { createApplication } = require('../dist/main');
 const { provisionPlatformMongoIndexes } = require('../dist/platform-mongo/platform-mongo.indexes');
@@ -11,9 +12,61 @@ const { MongoTenantStorageActivationService } = require('../dist/platform-mongo/
 const {
   authenticateSmartClinicActors,
   createSmartClinicActors,
+  verifyClinicWebsiteLifecycle,
   verifySmartClinicJourney,
   verifySmartClinicPersistence,
 } = require('./verify-smart-clinic-runtime.cjs');
+
+function verifySmartClinicPersistenceAfterProcessRestart({
+  prefix,
+  actors,
+  records,
+  ownerHeaders,
+}) {
+  const actorHeaders = Object.fromEntries(
+    ['DOCTOR', 'CLINICAL_SUPPORT', 'FINANCE_APPROVER'].map((role) => [
+      role,
+      actors[role].auth(),
+    ]),
+  );
+  if (ownerHeaders) actorHeaders.OWNER = ownerHeaders;
+  const environmentKeys = [
+    'PATH',
+    'HOME',
+    'TMPDIR',
+    'NODE_ENV',
+    'PLATFORM_MONGO_URI',
+    'PLATFORM_MONGO_DATABASE',
+    'TENANT_STORAGE_PROVIDER',
+    'TENANT_STORAGE_LAYOUT',
+    'TENANT_STORAGE_MONGO_URI',
+    'JWT_ACCESS_SECRET',
+    'AUTH_ACCESS_TOKEN_TTL_MINUTES',
+    'THROTTLE_TTL',
+    'THROTTLE_LIMIT',
+  ];
+  const environment = Object.fromEntries(
+    environmentKeys
+      .filter((key) => process.env[key] !== undefined)
+      .map((key) => [key, process.env[key]]),
+  );
+  const output = execFileSync(
+    process.execPath,
+    [require.resolve('./verify-mongo-restart-worker.cjs')],
+    {
+      input: JSON.stringify({ prefix, actorHeaders, records }),
+      env: environment,
+      encoding: 'utf8',
+      timeout: 90_000,
+      maxBuffer: 2_000_000,
+    },
+  );
+  assert.ok(
+    output.includes('MONGO_PROCESS_RESTART_PASSED'),
+    'A new application process must confirm persisted clinic records',
+  );
+  console.log('MONGO_PROCESS_RESTART_PASSED');
+}
 
 async function verifyPatientDuplicateControls({ app, db, prefix, tenantId, tenantAuth, secondTenantAuth }) {
   const collection = db.collection('patients');
@@ -322,7 +375,8 @@ async function main() {
     await request('POST', `/api/v1/platform/tenants/${tenant.id}/roles/bootstrap`, { platformUserId: ownerId }, 200, auth());
     const ownerLogin = await request('POST', '/api/v1/auth/login', { email: ownerEmail, password }, 200);
     tenantToken = ownerLogin.json().accessToken;
-    const ownerCookie = [].concat(ownerLogin.headers['set-cookie'] || [])[0]?.split(';')[0];
+    const ownerRefreshCookieHeader = [].concat(ownerLogin.headers['set-cookie'] || [])[0];
+    const ownerCookie = ownerRefreshCookieHeader?.split(';')[0];
     assert.ok(ownerCookie);
     clinicalName = `${dbName}_clinical`;
     const target = await app.get(MongoTenantStorageRegistryService).registerTarget(tenant.id, clinicalName);
@@ -514,7 +568,6 @@ async function main() {
           origin,
           mode: 'clinical-roles',
           clinicalWorkActors: smartClinicActors,
-          clinicalWorkPassword: password,
           clinicalWorkRecords: {
             encounterId,
             pendingInsuranceId: insuranceId,
@@ -524,13 +577,61 @@ async function main() {
       },
     });
     assert.equal(smartClinicRecords.encounterId, encounter.id);
+    Object.assign(
+      smartClinicRecords,
+      await verifyClinicWebsiteLifecycle({
+        request,
+        prefix,
+        tenantId: tenant.id,
+        tenantAuth,
+        secondTenantId: secondTenant.id,
+        secondTenantAuth,
+        verifyPublicBookingBrowser: async ({ slug }) => {
+          await require('./verify-mongo-browser.cjs')({
+            origin,
+            mode: 'public-booking',
+            clinicWebsiteSlug: slug,
+          });
+        },
+        verifyBookingQueueBrowser: async ({ slug, reference }) => {
+          await require('./verify-mongo-browser.cjs')({
+            origin,
+            mode: 'website-builder',
+            ownerRefreshCookieHeader,
+            clinicWebsiteSlug: slug,
+            clinicWebsiteBookingReference: reference,
+          });
+        },
+      }),
+    );
+    const financeWorkspaceLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email: ownerEmail, password },
+      200,
+    );
+    const financeRefreshCookieHeader = [].concat(
+      financeWorkspaceLogin.headers['set-cookie'] || [],
+    )[0];
+    assert.ok(financeRefreshCookieHeader, 'Synthetic finance workspace session must be available');
+    const finalOwnerLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email: ownerEmail, password },
+      200,
+    );
+    const finalOwnerRefreshCookieHeader = [].concat(
+      finalOwnerLogin.headers['set-cookie'] || [],
+    )[0];
+    assert.ok(finalOwnerRefreshCookieHeader, 'Fresh owner browser session must be available');
     await require('./verify-mongo-browser.cjs')({
       origin,
       mode: 'workspace',
       email: ownerEmail,
-      password,
       facilityId: facility.id,
       doctorId: doctor.id,
+      ownerRefreshCookieHeader: finalOwnerRefreshCookieHeader,
+      financeRefreshCookieHeader,
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
@@ -571,7 +672,7 @@ async function main() {
     await verifySmartClinicPersistence({
       request,
       prefix,
-      actors: smartClinicActors,
+      actors: { ...smartClinicActors, OWNER: { auth: tenantAuth } },
       records: smartClinicRecords,
     });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: refreshCookie });
@@ -580,6 +681,14 @@ async function main() {
     await request('POST', '/api/v1/auth/logout-all', {}, 204, tenantAuth());
     await request('GET', `${prefix}/patients/${patient.id}`, undefined, 401, tenantAuth());
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: ownerCookie });
+    await app.close();
+    app = undefined;
+    verifySmartClinicPersistenceAfterProcessRestart({
+      prefix,
+      actors: smartClinicActors,
+      records: smartClinicRecords,
+      ownerHeaders: tenantAuth(),
+    });
     console.log('SMART_CLINIC_MONGO_JOURNEY_PASSED');
     console.log('MONGO_ONLY_RUNTIME_PASSED');
   } finally {

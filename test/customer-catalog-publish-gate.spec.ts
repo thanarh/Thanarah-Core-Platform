@@ -11,6 +11,7 @@ function reviewableCatalog(): ReturnType<typeof defaultCatalog> {
   catalog.draft.services = catalog.draft.services.map((service) => ({
     ...service,
     description: 'Approved synthetic service description.',
+    published: true,
   }));
   catalog.draft.packages = catalog.draft.packages.map((item) => ({
     ...item,
@@ -30,7 +31,11 @@ function adminFor(catalog: ReturnType<typeof defaultCatalog>): JourneyAdmin {
       _permission: string,
       run: (work: unknown) => Promise<{ result: unknown; orderId: string }>,
     ): Promise<unknown> => {
-      const result = await run({ actor: { permissions: [] }, session: {} });
+      const result = await run({
+        actor: { permissions: [] },
+        session: {},
+        db: { collection: () => ({ replaceOne: async () => ({}) }) },
+      });
       return result.result;
     },
   };
@@ -38,12 +43,14 @@ function adminFor(catalog: ReturnType<typeof defaultCatalog>): JourneyAdmin {
 }
 
 describe('customer catalog publication gate', () => {
-  it.each(['terms', 'service', 'package', 'feature'])(
+  it.each(['terms', 'service title', 'service description', 'package', 'feature'])(
     'rejects a remaining demo marker in %s',
     async (location) => {
       const catalog = reviewableCatalog();
       if (location === 'terms') catalog.draft.termsText = 'مسودة تجريبية للشروط.';
-      if (location === 'service') catalog.draft.services[0].description = 'وصف خدمة تجريبي.';
+      if (location === 'service title') catalog.draft.services[0].title = 'مسودة تجريبية لخدمة.';
+      if (location === 'service description')
+        catalog.draft.services[0].description = 'وصف خدمة تجريبي.';
       if (location === 'package') catalog.draft.packages[0].description = 'وصف باقة تجريبي.';
       if (location === 'feature') catalog.draft.packages[0].features = ['ميزة تجريبية.'];
       const admin = adminFor(catalog);
@@ -57,4 +64,25 @@ describe('customer catalog publication gate', () => {
       ).rejects.toMatchObject({ code: 'CUSTOMER_CATALOG_DEMO_CONTENT' });
     },
   );
+
+  it('allows retained draft copy when that service is explicitly unpublished', async () => {
+    const catalog = reviewableCatalog();
+    catalog.draft.services[1] = {
+      ...catalog.draft.services[1],
+      title: 'مسودة تجريبية لخدمة مستقبلية.',
+      description: 'راجع التفاصيل قبل النشر.',
+      published: false,
+    };
+
+    const published = await adminFor(catalog).publish(randomUUID(), {
+      operationId: randomUUID(),
+      version: catalog.version,
+      reason: 'Independent synthetic review',
+    });
+
+    expect(published.live.services[1]).toMatchObject({
+      title: 'مسودة تجريبية لخدمة مستقبلية.',
+      published: false,
+    });
+  });
 });

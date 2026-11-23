@@ -27,6 +27,12 @@ describe('ClinicWebsiteService public catalog', () => {
         content: {},
         sourceIds: [serviceId],
       },
+      {
+        id: 'fa4e3147-8aa6-40fe-ae90-90f9b79a165f',
+        type: 'booking',
+        content: { title: 'طلب حجز' },
+        sourceIds: [doctorId, serviceId],
+      },
     ];
     draft.pages.push({
       id: 'af69cb99-13d1-451d-bb91-f10acb3f0f84',
@@ -105,10 +111,19 @@ describe('ClinicWebsiteService public catalog', () => {
         total: 3,
       })),
     };
+    const bookingRequests = {
+      create: vi.fn(async () => ({
+        reference: 'CBR-SYNTHETIC',
+        receivedAt: new Date('2026-01-01T00:00:00.000Z'),
+      })),
+      list: vi.fn(),
+      changeStatus: vi.fn(),
+    };
     const service = new ClinicWebsiteService(
       store as unknown as ClinicWebsiteStore,
       doctors as unknown as DoctorPersistencePort,
       services as unknown as ServiceCatalogPersistencePort,
+      bookingRequests as unknown as ConstructorParameters<typeof ClinicWebsiteService>[3],
     );
 
     const site = await service.publicSite('clinic-public');
@@ -129,5 +144,29 @@ describe('ClinicWebsiteService public catalog', () => {
     expect(JSON.stringify(site)).not.toContain('privatePhone');
     expect(JSON.stringify(site)).not.toContain('privateCost');
     expect(JSON.stringify(site)).not.toContain('private-user-id');
+
+    await service.createBookingRequest('clinic-public', {
+      fullName: 'مراجع تجريبي',
+      phone: '+966500000000',
+      doctorId,
+      serviceId,
+      consentAccepted: true,
+    });
+    expect(bookingRequests.create).toHaveBeenCalledWith(tenantId, 'clinic-public', {
+      fullName: 'مراجع تجريبي',
+      phone: '+966500000000',
+      doctorId,
+      doctorName: 'د. نورة',
+      serviceId,
+      serviceName: 'استشارة',
+    });
+    await expect(
+      service.createBookingRequest('clinic-public', {
+        fullName: 'مراجع تجريبي',
+        phone: '+966500000000',
+        serviceId: 'afec754a-5ca6-49f6-95a7-53586cbec9ba',
+        consentAccepted: true,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

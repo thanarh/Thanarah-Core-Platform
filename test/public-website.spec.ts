@@ -16,12 +16,15 @@ interface SiteRenderers {
   footer: Renderer;
   packageCard: (code: string, catalog: unknown, compact: boolean) => string;
   referencePackages: (catalog: unknown) => string;
+  renderServices: (catalog: unknown) => void;
+  serviceListMarkup: () => string;
 }
 function renderers(language: 'ar' | 'en', blockedStorage = false): SiteRenderers {
   const source = readFileSync('public/site/app.js', 'utf8');
   const boot = /\s+render\(\);\s*\}\)\(\);\s*$/u;
   if (!boot.test(source))
     throw new Error('Public website bootstrap changed; update renderer harness.');
+  const serviceList: { innerHTML?: string } = {};
   const context = {
     window: {
       addEventListener: (): void => {},
@@ -34,11 +37,12 @@ function renderers(language: 'ar' | 'en', blockedStorage = false): SiteRenderers
     },
     document: {
       title: 'Thanarah',
-      getElementById: (): object => ({}),
+      getElementById: (id: string): object => (id === 'services-list' ? serviceList : {}),
       documentElement: { classList: { add: (): void => {} } },
     },
     location: { pathname: '/', search: '' },
     URLSearchParams,
+    serviceList,
     siteRenderers: undefined as unknown as SiteRenderers,
   };
   runInNewContext(readFileSync('public/site/content.js', 'utf8'), context);
@@ -52,7 +56,8 @@ function renderers(language: 'ar' | 'en', blockedStorage = false): SiteRenderers
     globalThis.siteRenderers={
       home:reference.home,header:reference.header,footer:reference.footer,
       referencePackages:reference.packages,about,packagesPage,services,why,contact,packageCard,
-      servicePromo:servicePromoMarkup
+      servicePromo:servicePromoMarkup,renderServices,
+      serviceListMarkup:()=>serviceList.innerHTML || ''
     };
   })();`,
     ),
@@ -62,6 +67,55 @@ function renderers(language: 'ar' | 'en', blockedStorage = false): SiteRenderers
 }
 
 describe('Public website route and reusable component regressions', () => {
+  it.each(['ar', 'en'] as const)(
+    'shows a clear empty state instead of demo services in %s',
+    (language) => {
+      const site = renderers(language);
+      site.renderServices({
+        demo: true,
+        services: [
+          {
+            key: 'clinic-operations',
+            title: 'مسودة تجريبية',
+            description: 'راجع التفاصيل قبل النشر.',
+            published: true,
+          },
+        ],
+      });
+      const html = site.serviceListMarkup();
+      expect(html).toContain(
+        language === 'ar'
+          ? 'لا توجد خدمات منشورة للعرض حاليًا.'
+          : 'There are no published services to display at this time.',
+      );
+      expect(html).not.toContain('مسودة تجريبية');
+    },
+  );
+  it('shows only complete, explicitly published services', () => {
+    const site = renderers('en');
+    site.renderServices({
+      demo: false,
+      services: [
+        {
+          key: 'clinic-operations',
+          title: 'Clinic operations',
+          description: 'Approved clinic operations service.',
+          published: true,
+        },
+        {
+          key: 'team-access',
+          title: 'Team access draft',
+          description: 'Not approved yet.',
+          published: false,
+        },
+        { key: 'missing-description', title: 'Incomplete service', published: true },
+      ],
+    });
+    const html = site.serviceListMarkup();
+    expect(html).toContain('Clinic operations');
+    expect(html).not.toContain('Team access draft');
+    expect(html).not.toContain('Incomplete service');
+  });
   it.each(routes)(
     'serves an independent semantic entry with metadata and a no-JS fallback: %s',
     (route) => {

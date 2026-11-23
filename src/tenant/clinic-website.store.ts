@@ -128,10 +128,22 @@ export class ClinicWebsiteStore {
         ...current,
         version,
         draft: target.draft,
+        ...(target.isPublished
+          ? {
+              published: {
+                version,
+                slug: target.draft.slug,
+                draft: target.draft,
+                publishedAt: now,
+                publishedBy: actorId,
+              },
+            }
+          : {}),
         updatedAt: now,
         updatedBy: actorId,
       }),
       targetVersion,
+      target.isPublished,
     );
   }
 
@@ -175,6 +187,7 @@ export class ClinicWebsiteStore {
     action: ClinicWebsiteVersion['action'],
     update: (current: ClinicWebsiteRecord, nextVersion: number, now: Date) => ClinicWebsiteRecord,
     restoredFromVersion: number | null = null,
+    isPublished = action === 'PUBLISHED',
   ): Promise<ClinicWebsiteState> {
     const db = await this.mongo.getDatabase();
     const sites = db.collection<WebsiteRow>('clinic_website_sites');
@@ -206,6 +219,7 @@ export class ClinicWebsiteStore {
           draft: next.draft,
           actorId,
           createdAt: now,
+          isPublished,
           restoredFromVersion,
         };
         await db.collection<VersionRow>('clinic_website_versions').insertOne(versionRecord, {

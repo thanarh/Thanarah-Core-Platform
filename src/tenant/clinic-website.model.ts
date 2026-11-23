@@ -135,9 +135,14 @@ export const clinicWebsiteVersionSchema = z
     draft: clinicWebsiteDraftSchema,
     actorId: uuidSchema,
     createdAt: z.date(),
+    isPublished: z.boolean().optional(),
     restoredFromVersion: z.number().int().positive().nullable(),
   })
-  .strict();
+  .strict()
+  .transform((version) => ({
+    ...version,
+    isPublished: version.isPublished ?? version.action === 'PUBLISHED',
+  }));
 
 export type ClinicWebsiteSection = z.infer<typeof clinicWebsiteSectionSchema>;
 export type ClinicWebsitePage = z.infer<typeof clinicWebsitePageSchema>;

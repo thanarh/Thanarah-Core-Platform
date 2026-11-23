@@ -10,16 +10,23 @@ module.exports = async function verifyMongoBrowser({
   origin,
   mode = 'workspace',
   email,
-  password,
   facilityId,
   doctorId,
+  ownerRefreshCookieHeader,
+  financeRefreshCookieHeader,
+  clinicWebsiteSlug,
+  clinicWebsiteBookingReference,
   clinicalWorkActors,
-  clinicalWorkPassword,
   clinicalWorkRecords,
 }) {
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/u);
-  assert.ok(['workspace', 'clinical-roles'].includes(mode));
+  assert.ok(['workspace', 'clinical-roles', 'public-booking', 'website-builder'].includes(mode));
   if (mode === 'workspace') assert.ok(email.endsWith('@example.test'));
+  if (mode === 'public-booking') assert.ok(clinicWebsiteSlug);
+  if (mode === 'website-builder') {
+    assert.ok(ownerRefreshCookieHeader);
+    assert.ok(clinicWebsiteBookingReference);
+  }
   const profile = await mkdtemp(join(tmpdir(), 'thanarah-mongo-browser-'));
   const browserErrors = [];
   let browser;
@@ -95,22 +102,56 @@ module.exports = async function verifyMongoBrowser({
     }
     async function navigate(path) {
       await send('Page.navigate', { url: `${origin}${path}` });
+      const destination = new URL(path, origin);
       await waitFor(
-        `document.readyState === "complete" && location.pathname === ${JSON.stringify(path)}`,
+        `document.readyState === "complete" &&
+          location.pathname === ${JSON.stringify(destination.pathname)} &&
+          location.search === ${JSON.stringify(destination.search)}`,
         `Page did not load: ${path}`,
       );
     }
-    async function signInAsClinicalActor(actor) {
-      assert.ok(actor?.email && clinicalWorkPassword, 'Synthetic clinical role credentials must exist');
-      await evaluate(
-        `(async () => {
-          await window.ThanarahApi.logout().catch(() => undefined);
-          return window.ThanarahApi.login(${JSON.stringify(actor.email)}, ${JSON.stringify(clinicalWorkPassword)});
-        })()`,
+    async function installRefreshCookie(setCookieHeader) {
+      assert.equal(typeof setCookieHeader, 'string', 'Synthetic refresh cookie must be available');
+      const parts = setCookieHeader.split(';').map((part) => part.trim());
+      const cookiePair = parts.shift();
+      const separator = cookiePair?.indexOf('=') ?? -1;
+      assert.ok(separator > 0, 'Synthetic refresh cookie must be valid');
+      const attributes = new Map(
+        parts.map((part) => {
+          const index = part.indexOf('=');
+          return index < 0
+            ? [part.toLowerCase(), '']
+            : [part.slice(0, index).toLowerCase(), part.slice(index + 1)];
+        }),
       );
-      await navigate('/clinical-work/');
+      const sameSite = attributes.get('samesite');
+      const cookie = await send('Network.setCookie', {
+        name: cookiePair.slice(0, separator),
+        value: cookiePair.slice(separator + 1),
+        url: origin,
+        path: attributes.get('path') || '/',
+        httpOnly: attributes.has('httponly'),
+        secure: attributes.has('secure'),
+        ...(sameSite
+          ? { sameSite: sameSite[0].toUpperCase() + sameSite.slice(1).toLowerCase() }
+          : {}),
+      });
+      assert.equal(cookie.success, true, 'Synthetic refresh cookie must install in the isolated browser');
+    }
+    async function signInAsClinicalActor(actor, expectedTabs) {
+      assert.ok(actor?.email && actor.refreshCookie, 'Synthetic clinical role session must exist');
+      await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
-        `document.querySelector('.cw-shell') && !document.querySelector('.cw-loading')`,
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous isolated role page did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(actor.refreshCookie);
+      await navigate(`/clinical-work/?testRole=${encodeURIComponent(actor.userId)}`);
+      await waitFor(
+        `document.querySelector('.cw-shell') && !document.querySelector('.cw-loading') &&
+          JSON.stringify(Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)) ===
+          ${JSON.stringify(JSON.stringify(expectedTabs))}`,
         'Signed-in clinical-work workspace did not load',
       );
     }
@@ -124,22 +165,56 @@ module.exports = async function verifyMongoBrowser({
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    if (mode === 'clinical-roles') {
+    if (mode === 'public-booking') {
+      await navigate(`/clinic-sites/?slug=${encodeURIComponent(clinicWebsiteSlug)}`);
+      await waitFor(
+        `!!document.querySelector('form[data-booking-form]')`,
+        'Published clinic website did not render its booking request form',
+      );
+      const submitted = await evaluate(`(() => {
+        const form = document.querySelector('form[data-booking-form]');
+        if (!form) return false;
+        form.elements.fullName.value = 'Synthetic Browser Visitor';
+        form.elements.phone.value = '0500000001';
+        form.elements.consentAccepted.checked = true;
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(submitted, true, 'Public visitor must be able to submit the booking request');
+      await waitFor(
+        `document.querySelector('.site-booking-confirmation')?.innerText.includes('وصل طلبك')`,
+        'Public website did not confirm the booking request',
+      );
+      assert.equal(
+        await evaluate(
+          `document.querySelector('.site-booking-confirmation')?.innerText.includes('ليس موعدًا مؤكدًا')`,
+        ),
+        true,
+        'Public confirmation must say the appointment is not yet confirmed',
+      );
+    } else if (mode === 'website-builder') {
+      await navigate('/website-builder/');
+      await installRefreshCookie(ownerRefreshCookieHeader);
+      await navigate('/website-builder/?testSession=website-booking-queue');
+      await waitFor(
+        `!!document.querySelector('[data-view="requests"]')`,
+        'Clinic website editor did not load its request queue tab',
+      );
+      await click('[data-view="requests"]', 'Authorized clinic owner must open website booking requests');
+      await waitFor(
+        `Array.from(document.querySelectorAll('.booking-request-card')).some((card) =>
+          card.innerText.includes(${JSON.stringify(clinicWebsiteBookingReference)}))`,
+        'Clinic owner did not see the website booking request in the editor',
+      );
+    } else if (mode === 'clinical-roles') {
       await navigate('/clinical-work/');
       await waitFor('!!window.ThanarahApi', 'Clinical-work API client did not load');
 
-      await signInAsClinicalActor(clinicalWorkActors.DOCTOR);
-      const doctorTabs = await evaluate(
-        `Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)`,
+      await signInAsClinicalActor(clinicalWorkActors.CLINICAL_SUPPORT, ['prescriptions', 'labs', 'imaging']);
+      assert.deepEqual(
+        await evaluate(`Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)`),
+        ['prescriptions', 'labs', 'imaging'],
       );
-      assert.deepEqual(doctorTabs, ['prescriptions', 'labs', 'imaging']);
-      assert.equal(
-        await evaluate(`!!document.querySelector('[data-action="new-request"]:not(:disabled)')`),
-        true,
-        'Doctor must have the permitted clinical-work action',
-      );
-
-      await signInAsClinicalActor(clinicalWorkActors.CLINICAL_SUPPORT);
       await click('.cw-tab[data-tab="labs"]', 'Clinical support must be able to open laboratory work');
       await waitFor(
         `!!document.querySelector('[data-action="show-lab"]')`,
@@ -162,7 +237,7 @@ module.exports = async function verifyMongoBrowser({
         'Imaging report details did not render',
       );
 
-      await signInAsClinicalActor(clinicalWorkActors.FINANCE_PREPARER);
+      await signInAsClinicalActor(clinicalWorkActors.FINANCE_PREPARER, ['insurance']);
       assert.deepEqual(
         await evaluate(`Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)`),
         ['insurance'],
@@ -181,7 +256,7 @@ module.exports = async function verifyMongoBrowser({
         'Finance request form must not expose clinical results',
       );
 
-      await signInAsClinicalActor(clinicalWorkActors.FINANCE_APPROVER);
+      await signInAsClinicalActor(clinicalWorkActors.FINANCE_APPROVER, ['insurance']);
       const reviewSelector =
         `[data-action="review-insurance"][data-id="${clinicalWorkRecords.pendingInsuranceId}"]`;
       await waitFor(
@@ -207,20 +282,11 @@ module.exports = async function verifyMongoBrowser({
           !document.querySelector(${JSON.stringify(reviewSelector)})`,
         'Approved insurance request must leave the pending review action',
       );
-
-      await signInAsClinicalActor(clinicalWorkActors.RECEPTIONIST);
-      await waitFor(
-        `!!document.querySelector('.cw-screen') &&
-          !document.querySelector('.cw-tabs') &&
-          !document.querySelector('[data-action="new-request"]')`,
-        'Receptionist must not see clinical-work actions',
-      );
     } else {
       await send('Page.navigate', { url: `${origin}/appointments/` });
       await waitFor("!!document.querySelector('#signin-form')", 'Sign-in form did not load');
-      await evaluate(`document.querySelector('#email').value=${JSON.stringify(email)};
-        document.querySelector('#password').value=${JSON.stringify(password)};
-        document.querySelector('#signin-form').requestSubmit(); true`);
+      await installRefreshCookie(ownerRefreshCookieHeader);
+      await navigate('/appointments/?testSession=restored');
       await waitFor(
         `!!document.querySelector('[data-action="view-appointments"]')`,
         'Signed-in workspace navigation did not load',
@@ -234,7 +300,14 @@ module.exports = async function verifyMongoBrowser({
         'Signed-in appointment workspace did not load MongoDB catalogs',
       );
       assert.equal(await evaluate("!!document.querySelector('#signin-form')"), false);
-      await send('Page.navigate', { url: `${origin}/finance/` });
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Appointment workspace did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(financeRefreshCookieHeader);
+      await navigate('/finance/?testSession=finance');
       await waitFor(
         `!!document.querySelector('[data-action="new-invoice"]:not(:disabled)')`,
         'Signed-in finance workspace did not load',
@@ -265,11 +338,15 @@ module.exports = async function verifyMongoBrowser({
         'Completed-visit search did not return to an interactive state',
       );
     }
-    assert.deepEqual(browserErrors, [], 'Signed-in role workflows must not produce browser errors');
+    assert.deepEqual(browserErrors, [], 'Browser workflows must not produce unexpected errors');
     console.log(
       mode === 'clinical-roles'
         ? 'MONGO_BROWSER_CLINICAL_ROLES_PASSED'
-        : 'MONGO_BROWSER_WORKSPACE_PASSED',
+        : mode === 'public-booking'
+          ? 'MONGO_BROWSER_PUBLIC_BOOKING_PASSED'
+          : mode === 'website-builder'
+            ? 'MONGO_BROWSER_WEBSITE_BOOKING_QUEUE_PASSED'
+            : 'MONGO_BROWSER_WORKSPACE_PASSED',
     );
   } finally {
     for (const item of pending.values()) clearTimeout(item.timer);

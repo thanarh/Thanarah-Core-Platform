@@ -375,6 +375,20 @@
       return request(tenantPath(tenantId, '/clinic-website/versions'));
     },
 
+    listClinicWebsiteBookingRequests(tenantId) {
+      return request(tenantPath(tenantId, '/clinic-website/booking-requests'));
+    },
+
+    updateClinicWebsiteBookingRequest(tenantId, requestId, status) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinic-website/booking-requests/${encodeURIComponent(requestId)}/status`,
+        ),
+        { method: 'POST', body: { status } },
+      );
+    },
+
     restoreClinicWebsiteVersion(tenantId, version, expectedVersion) {
       return request(
         tenantPath(

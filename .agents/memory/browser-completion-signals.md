@@ -20,3 +20,9 @@ In multi-step Chromium journeys, handle confirmation dialogs through the shared 
 **Why:** The doctor-service removal confirmation and a later doctor lifecycle confirmation share one browser page and one dialog listener.
 
 **How to apply:** Keep native dialogs enabled across the journey and explicitly accept each expected prompt through CDP.
+
+When a headless browser test switches between synthetic user accounts, unload the prior page and clear its cookies before installing the next account's refresh cookie. Wait for that role's expected permission-specific UI, not only a generic shell.
+
+**Why:** Reusing the same page and cookie jar caused the next role check to observe the previous role's tabs even though the backend role fixtures were correct.
+
+**How to apply:** In authenticated multi-role browser journeys, navigate to a neutral document, clear cookies, install the next test session, then wait for the exact role-specific navigation or action before continuing.

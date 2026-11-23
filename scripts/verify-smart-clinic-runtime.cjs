@@ -104,7 +104,9 @@ async function authenticateSmartClinicActors({ request, actors, password }) {
       200,
     );
     actor.token = login.json().accessToken;
+    actor.refreshCookie = [].concat(login.headers['set-cookie'] || [])[0];
     assert.ok(actor.token, `${actor.roleCodes.join(',')} must be able to sign in`);
+    assert.ok(actor.refreshCookie, `${actor.roleCodes.join(',')} must receive a refresh session`);
   }
 }
 
@@ -962,7 +964,223 @@ async function verifySmartClinicJourney({
   };
 }
 
+async function verifyClinicWebsiteLifecycle({
+  request,
+  prefix,
+  tenantId,
+  tenantAuth,
+  secondTenantId,
+  secondTenantAuth,
+  verifyPublicBookingBrowser,
+  verifyBookingQueueBrowser,
+}) {
+  const websiteBase = `${prefix}/clinic-website`;
+  const slug = `website-${tenantId.replace(/-/gu, '')}`;
+  const initial = (
+    await request('GET', websiteBase, undefined, 200, tenantAuth())
+  ).json();
+  assert.equal(initial.currentVersion, 0);
+
+  const firstDraft = structuredClone(initial.draft);
+  firstDraft.slug = slug;
+  firstDraft.brand.name = 'Synthetic Clinic Website First';
+  firstDraft.pages[0].sections.push({
+    id: randomUUID(),
+    type: 'booking',
+    content: { title: 'طلب حجز', text: 'تتواصل العيادة لتأكيد الموعد.' },
+    sourceIds: [],
+  });
+  const savedFirst = (
+    await request(
+      'POST',
+      `${websiteBase}/draft`,
+      { expectedVersion: 0, draft: firstDraft },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  assert.equal(savedFirst.currentVersion, 1);
+  await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 404);
+
+  const firstPublished = (
+    await request(
+      'POST',
+      `${websiteBase}/publish`,
+      { expectedVersion: savedFirst.currentVersion },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  assert.equal(firstPublished.publishedVersion, 2);
+  const firstPublic = (
+    await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
+  ).json();
+  assert.equal(firstPublic.publishedVersion.draft.brand.name, firstDraft.brand.name);
+
+  const secondDraft = structuredClone(firstDraft);
+  secondDraft.brand.name = 'Synthetic Clinic Website Second';
+  const savedSecond = (
+    await request(
+      'POST',
+      `${websiteBase}/draft`,
+      { expectedVersion: firstPublished.currentVersion, draft: secondDraft },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  const stillFirstPublic = (
+    await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
+  ).json();
+  assert.equal(
+    stillFirstPublic.publishedVersion.draft.brand.name,
+    firstDraft.brand.name,
+    'Saving a draft must not alter the public website',
+  );
+
+  const secondPublished = (
+    await request(
+      'POST',
+      `${websiteBase}/publish`,
+      { expectedVersion: savedSecond.currentVersion },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  const secondPublic = (
+    await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
+  ).json();
+  assert.equal(secondPublic.publishedVersion.draft.brand.name, secondDraft.brand.name);
+
+  const restored = (
+    await request(
+      'POST',
+      `${websiteBase}/versions/${firstPublished.publishedVersion}/restore`,
+      { expectedVersion: secondPublished.currentVersion },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  assert.equal(restored.publishedVersion, restored.currentVersion);
+  const restoredPublic = (
+    await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
+  ).json();
+  assert.equal(restoredPublic.publishedVersion.draft.brand.name, firstDraft.brand.name);
+  assert.equal(restoredPublic.publishedVersion.version, restored.currentVersion);
+
+  const versions = itemsOf(
+    (await request('GET', `${websiteBase}/versions`, undefined, 200, tenantAuth())).json(),
+  );
+  const restoreRecord = versions.find((version) => version.version === restored.currentVersion);
+  assert.deepEqual(
+    {
+      action: restoreRecord?.action,
+      isPublished: restoreRecord?.isPublished,
+      restoredFromVersion: restoreRecord?.restoredFromVersion,
+    },
+    {
+      action: 'RESTORED',
+      isPublished: true,
+      restoredFromVersion: firstPublished.publishedVersion,
+    },
+  );
+  const bookingRequest = (
+    await request(
+      'POST',
+      `/api/v1/public/clinic-sites/${slug}/booking-requests`,
+      {
+        fullName: 'Synthetic Website Visitor',
+        phone: '0500000000',
+        consentAccepted: true,
+      },
+      201,
+    )
+  ).json();
+  assert.match(bookingRequest.reference, /^CBR-[0-9A-F-]{36}$/u);
+  const requestQueue = itemsOf(
+    (
+      await request(
+        'GET',
+        `${websiteBase}/booking-requests`,
+        undefined,
+        200,
+        tenantAuth(),
+      )
+    ).json(),
+  );
+  assert.ok(
+    requestQueue.some(
+      (item) =>
+        item.reference === bookingRequest.reference &&
+        item.fullName === 'Synthetic Website Visitor' &&
+        item.phone === '0500000000' &&
+        item.status === 'NEW',
+    ),
+  );
+  if (secondTenantId && secondTenantAuth) {
+    await request(
+      'POST',
+      `/api/v1/tenants/${secondTenantId}/clinic-website/booking-requests/${requestQueue[0]._id}/status`,
+      { status: 'CLOSED' },
+      404,
+      secondTenantAuth(),
+    );
+  }
+  const contacted = (
+    await request(
+      'POST',
+      `${websiteBase}/booking-requests/${requestQueue[0]._id}/status`,
+      { status: 'CONTACTED' },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  assert.equal(contacted.status, 'CONTACTED');
+  if (verifyPublicBookingBrowser) await verifyPublicBookingBrowser({ slug });
+  if (verifyBookingQueueBrowser) {
+    await verifyBookingQueueBrowser({ slug, reference: bookingRequest.reference });
+  }
+  return {
+    clinicWebsiteSlug: slug,
+    clinicWebsiteBookingReference: bookingRequest.reference,
+  };
+}
+
 async function verifySmartClinicPersistence({ request, prefix, actors, records }) {
+  if (records.clinicWebsiteSlug) {
+    const website = await request(
+      'GET',
+      `/api/v1/public/clinic-sites/${encodeURIComponent(records.clinicWebsiteSlug)}`,
+      undefined,
+      200,
+    );
+    assert.equal(
+      website.json().publishedVersion.draft.brand.name,
+      'Synthetic Clinic Website First',
+      'The restored published website must remain visible after a fresh process starts',
+    );
+  }
+  if (records.clinicWebsiteBookingReference && actors.OWNER?.auth) {
+    const bookingRequests = itemsOf(
+      (
+        await request(
+          'GET',
+          `${prefix}/clinic-website/booking-requests`,
+          undefined,
+          200,
+          actors.OWNER.auth(),
+        )
+      ).json(),
+    );
+    assert.ok(
+      bookingRequests.some(
+        (item) =>
+          item.reference === records.clinicWebsiteBookingReference &&
+          item.status === 'CONTACTED',
+      ),
+      'The contacted website request must remain in the tenant queue after a process restart',
+    );
+  }
+
   const persisted = [
     {
       path: `${prefix}/clinical-work/prescriptions?encounterId=${records.encounterId}`,
@@ -1028,6 +1246,7 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
 module.exports = {
   authenticateSmartClinicActors,
   createSmartClinicActors,
+  verifyClinicWebsiteLifecycle,
   verifySmartClinicJourney,
   verifySmartClinicPersistence,
 };

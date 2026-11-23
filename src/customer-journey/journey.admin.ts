@@ -13,6 +13,7 @@ import {
   orderStatus,
   reason,
   version,
+  hasCatalogDraftCopy,
   type Order,
 } from './journey.model';
 import { JourneyStore, collection, expectVersion, parse, stored } from './journey.store';
@@ -149,9 +150,11 @@ export class JourneyAdmin {
           fail('CUSTOMER_TERMS_UNCONFIGURED', 'أدخل شروط التسجيل والمراجعة قبل النشر.');
         const hasDemoText = [
           current.draft.termsText,
-          ...current.draft.services.map((service) => service.description),
+          ...current.draft.services
+            .filter((service) => service.published)
+            .flatMap((service) => [service.title, service.description]),
           ...current.draft.packages.flatMap((item) => [item.description, ...item.features]),
-        ].some((text) => /مسودة تجريبية|تجريبي(?:ة)?/u.test(text));
+        ].some(hasCatalogDraftCopy);
         if (hasDemoText)
           fail(
             'CUSTOMER_CATALOG_DEMO_CONTENT',

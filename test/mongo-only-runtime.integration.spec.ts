@@ -19,7 +19,7 @@ integration('compiled MongoDB-only application', () => {
       process.execPath,
       ['scripts/verify-mongo-runtime.cjs'],
       {
-        timeout: 150_000,
+        timeout: 240_000,
         maxBuffer: 2_000_000,
         env: {
           PATH: process.env.PATH,
@@ -34,5 +34,6 @@ integration('compiled MongoDB-only application', () => {
       },
     );
     expect(result.stdout).toContain('MONGO_ONLY_RUNTIME_PASSED');
-  }, 165_000);
+    expect(result.stdout).toContain('MONGO_PROCESS_RESTART_PASSED');
+  }, 255_000);
 });

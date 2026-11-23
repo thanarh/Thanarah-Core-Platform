@@ -103,6 +103,17 @@ export const PLATFORM_MONGO_INDEXES: Readonly<Record<string, readonly IndexDescr
   clinic_website_versions: [
     { key: { tenantId: 1, version: -1 }, name: 'ux_clinic_website_version', unique: true },
   ],
+  clinic_website_booking_requests: [
+    {
+      key: { tenantId: 1, expiresAt: 1, createdAt: -1 },
+      name: 'ix_clinic_website_booking_requests_tenant_expiry_created',
+    },
+    {
+      key: { expiresAt: 1 },
+      name: 'ttl_clinic_website_booking_requests',
+      expireAfterSeconds: 0,
+    },
+  ],
   subscriptions: [
     {
       key: { tenantId: 1, status: 1, startsAt: -1, _id: -1 },

@@ -16,6 +16,15 @@ function accountsFor(catalog: ReturnType<typeof defaultCatalog>) {
   return new JourneyAccounts(store, {} as never, {} as never, {} as never);
 }
 
+function publishLiveCatalog(catalog: ReturnType<typeof defaultCatalog>) {
+  const live = structuredClone(catalog.draft);
+  catalog.live = live;
+  catalog.liveVersion = 1;
+  catalog.publishedBy = '00000000-0000-4000-8000-000000000001';
+  catalog.publishedAt = new Date();
+  return live;
+}
+
 describe('customer catalog defaults', () => {
   it('keeps owner-provided package details in draft and blocks orders by default', () => {
     const catalog = defaultCatalog();
@@ -27,7 +36,7 @@ describe('customer catalog defaults', () => {
       'clinic-operations',
       'team-access',
     ]);
-    expect(catalog.draft.services.every((item) => item.published)).toBe(true);
+    expect(catalog.draft.services.every((item) => item.published)).toBe(false);
     expect(catalog.draft.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
     expect(catalog.draft.packages.map((item) => item.published)).toEqual([true, true, true]);
     expect(catalog.draft.packages[0].features).toEqual([
@@ -90,10 +99,10 @@ describe('customer catalog defaults', () => {
 
   it('shows explicitly published services when a live catalog exists', async () => {
     const catalog = defaultCatalog();
-    catalog.live = structuredClone(catalog.draft);
-    catalog.live.services[0].description = 'Approved clinic operations service.';
-    catalog.live.services[1].published = false;
-    catalog.liveVersion = 1;
+    const live = publishLiveCatalog(catalog);
+    live.services[0].description = 'Approved clinic operations service.';
+    live.services[0].published = true;
+    live.services[1].published = false;
 
     const published = await accountsFor(catalog).publicCatalog();
 
@@ -102,15 +111,71 @@ describe('customer catalog defaults', () => {
     expect(published.services[0].description).toBe('Approved clinic operations service.');
   });
 
+  it('hides legacy live services without explicit publication metadata', async () => {
+    const catalog = defaultCatalog();
+    const live = publishLiveCatalog(catalog);
+    catalog.publishedBy = null;
+    catalog.publishedAt = null;
+    live.services = live.services.map((service) => ({
+      ...service,
+      description: 'Approved service description.',
+      published: true,
+    }));
+
+    const published = await accountsFor(catalog).publicCatalog();
+
+    expect(published.demo).toBe(true);
+    expect(published.services).toEqual([]);
+    expect(published.termsText).toBe('');
+  });
+
+  it('filters draft-marked services from legacy live data and keeps approved services', async () => {
+    const catalog = defaultCatalog();
+    const live = publishLiveCatalog(catalog);
+    live.termsText = 'Approved test terms for this synthetic catalog.';
+    live.services = [
+      {
+        key: 'clinic-operations',
+        title: 'Clinic operations',
+        description: 'Approved clinic operations description.',
+        published: true,
+      },
+      {
+        key: 'team-access',
+        title: 'مسودة تجريبية لإدارة الفريق',
+        description: 'راجع التفاصيل قبل النشر.',
+        published: true,
+      },
+    ];
+
+    const published = await accountsFor(catalog).publicCatalog();
+
+    expect(published.demo).toBe(false);
+    expect(published.services.map((item) => item.key)).toEqual(['clinic-operations']);
+  });
+
+  it('returns no services when an approved catalog has none approved for public display', async () => {
+    const catalog = defaultCatalog();
+    const live = publishLiveCatalog(catalog);
+    live.services = live.services.map((service) => ({
+      ...service,
+      description: 'Unpublished but retained service copy.',
+      published: false,
+    }));
+
+    const published = await accountsFor(catalog).publicCatalog();
+
+    expect(published.demo).toBe(false);
+    expect(published.services).toEqual([]);
+  });
+
   it('exposes only independently published package content', async () => {
     const catalog = defaultCatalog();
-    const live = structuredClone(catalog.draft);
+    const live = publishLiveCatalog(catalog);
     live.termsText = 'Approved test terms for this synthetic catalog.';
     live.packages[0].published = true;
     live.packages[2].published = true;
     live.packages[1].published = false;
-    catalog.live = live;
-    catalog.liveVersion = 1;
     const published = await accountsFor(catalog).publicCatalog();
     expect(published.demo).toBe(false);
     expect(published.termsText).toBe('Approved test terms for this synthetic catalog.');

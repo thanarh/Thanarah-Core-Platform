@@ -18,11 +18,13 @@
     ['setup', 'الهوية والقالب', '01'],
     ['pages', 'الصفحات والأقسام', '02'],
     ['preview', 'معاينة المسودة', '03'],
-    ['history', 'الإصدارات', '04']
+    ['history', 'الإصدارات', '04'],
+    ['requests', 'طلبات الحجز', '05']
   ];
   const state = {
     screen: 'boot', workspaces: [], workspace: null, data: null, catalog: null,
-    versions: [], versionsLoaded: false, activeView: 'setup', activePageId: null,
+    versions: [], versionsLoaded: false, bookingRequests: [], bookingRequestsLoaded: false,
+    bookingRequestsError: null, activeView: 'setup', activePageId: null,
     draft: null, baseDraft: null, dirty: false, busy: false, error: null,
     conflict: false, previewDevice: 'desktop', historyError: null, workspaceEpoch: 0,
     draggedSectionId: null, undoStack: [], redoStack: []
@@ -38,7 +40,7 @@
     ? state.data.currentVersion : state.draft && state.draft.currentVersion || 0);
   const statusLabel = value => ({
     DRAFT: 'مسودة', PUBLISHED: 'منشور', UNPUBLISHED: 'غير منشور',
-    ACTIVE: 'نشط', ARCHIVED: 'مؤرشف'
+    ACTIVE: 'نشط', ARCHIVED: 'مؤرشف', NEW: 'جديد', CONTACTED: 'تم التواصل', CLOSED: 'مغلق'
   }[String(value || '').toUpperCase()] || String(value || ''));
   const apiReady = names => !!api && names.every(name => typeof api[name] === 'function');
 
@@ -95,7 +97,7 @@
           <div class="rail-group"><p class="rail-heading">موقع العيادة</p><nav class="rail-nav">
             ${nav.map(([id, title, number]) => `<button type="button" class="rail-tab ${state.activeView === id ? 'active' : ''}" data-view="${id}" aria-current="${state.activeView === id ? 'page' : 'false'}"><span class="rail-index">${number}</span><span>${title}</span></button>`).join('')}
           </nav></div>
-          <div class="rail-note"><strong>مصدر المحتوى</strong>الأطباء والخدمات مرتبطة بسجلات Smart Clinic وتُعرض من الكتالوج الحي.</div>
+          <div class="rail-note"><strong>مصدر المحتوى</strong>الأطباء والخدمات مرتبطة بسجلات Smart Clinic. طلبات الموقع لا تحجز موعدًا حتى تؤكدها العيادة.</div>
         </aside>
         <section class="main">
           <div class="page-head"><div><span class="kicker">إعداد حضور العيادة</span><h1>${esc(nav.find(item => item[0] === state.activeView)[1])}</h1>
@@ -110,11 +112,12 @@
               <button class="btn btn-primary" type="button" data-action="publish" ${state.busy ? 'disabled' : ''}>مراجعة النشر</button>
             </div>
           </div>
-          <div class="workbench ${state.activeView === 'history' ? 'history-mode' : ''}">
+          <div class="workbench ${['history', 'requests'].includes(state.activeView) ? 'history-mode' : ''}">
             <div class="editor-column">
               ${renderSetup()}
               ${renderPages(page)}
               ${renderHistory()}
+              ${renderBookingRequests()}
             </div>
             ${renderPreview()}
           </div>
@@ -202,6 +205,19 @@
         textArea('معلومات التواصل المتاحة', 'text', data.text || data.body) +
         textField('رقم التواصل', 'phone', data.phone) +
         textField('البريد الإلكتروني', 'email', data.email);
+    } else if (type === 'booking') {
+      const records = state.catalog || { doctors: [], services: [] };
+      const selected = new Set((section.sourceIds || []).map(String));
+      const sourceChoices = (items, label) => `<fieldset class="field"><legend>${label}</legend>
+        ${items.length ? items.map(record => {
+          const id = String(record.id);
+          return `<label class="toggle-line"><input type="checkbox" data-source-id="${esc(id)}" ${selected.has(id) ? 'checked' : ''}>
+            ${esc(record.displayName || record.name || '')}</label>`;
+        }).join('') : '<span class="form-note">لا توجد سجلات منشورة للاختيار.</span>'}</fieldset>`;
+      fields = textField('عنوان القسم', 'title', data.title) +
+        textArea('رسالة توضيحية', 'text', data.text || data.body) +
+        sourceChoices(records.services || [], 'الخدمات التي يقبل الموقع طلبها') +
+        sourceChoices(records.doctors || [], 'الأطباء الذين يقبل الموقع طلبهم');
     } else {
       fields = textField('عنوان القسم', 'title', data.title) + textArea('ملاحظة الحجز', 'text', data.text || data.body);
     }
@@ -228,9 +244,35 @@
       ${error ? `<div class="section-empty">${esc(error)}<br><button class="btn btn-light btn-sm" data-action="history" type="button">إعادة المحاولة</button></div>` : ''}
       ${!error && state.versionsLoaded && !list.length ? '<div class="section-empty">لا توجد إصدارات محفوظة حتى الآن. بعد النشر ستظهر النسخ هنا.</div>' : ''}
       <div class="history-list">${list.map(row => `<article class="history-item">
-        <div><strong>الإصدار ${esc(row.version)} <span class="status-badge ${row.action === 'DRAFT_SAVED' ? 'draft' : ''}">${esc(historyAction(row.action))}</span></strong>
+        <div><strong>الإصدار ${esc(row.version)} <span class="status-badge ${row.action === 'DRAFT_SAVED' ? 'draft' : ''}">${esc(historyAction(row.action, row.isPublished))}</span></strong>
           <small>${esc(row.actorId || '—')} · ${esc(formatDate(row.createdAt))}</small><div class="history-summary">${esc(row.restoredFromVersion ? `استعادة الإصدار ${row.restoredFromVersion}` : '')}</div></div>
-        <button class="btn btn-subtle btn-sm" type="button" data-restore-version="${esc(row.version)}" ${state.busy ? 'disabled' : ''}>استعادة هذه النسخة</button>
+         <button class="btn btn-subtle btn-sm" type="button" data-restore-version="${esc(row.version)}" data-published="${row.isPublished === true}" ${state.busy ? 'disabled' : ''}>${row.isPublished === true ? 'استعادة ونشر' : 'استعادة كمسودة'}</button>
+      </article>`).join('')}</div>
+    </section>`;
+  }
+  function renderBookingRequests() {
+    const error = state.bookingRequestsError;
+    const rows = state.bookingRequests;
+    return `<section class="panel booking-requests-panel" ${state.activeView !== 'requests' ? 'hidden' : ''}>
+      <div class="panel-head"><h2>طلبات الحجز من الموقع</h2>
+        <button class="btn btn-light btn-sm" type="button" data-action="booking-requests">تحديث</button></div>
+      <div class="editor-body">
+        <div class="notice">هذه طلبات تواصل وليست مواعيد محجوزة. بعد التواصل مع المراجع، أنشئ الموعد المؤكد من صفحة <a href="/appointments/">المواعيد</a>.</div>
+      </div>
+      ${error ? `<div class="section-empty" role="alert">${esc(error)}</div>` : ''}
+      ${!error && state.bookingRequestsLoaded && !rows.length ? '<div class="section-empty">لا توجد طلبات حجز نشطة من الموقع.</div>' : ''}
+      ${!error && !state.bookingRequestsLoaded ? '<div class="section-empty" role="status">جارٍ تحميل الطلبات…</div>' : ''}
+      <div class="booking-request-list">${rows.map(row => `<article class="booking-request-card">
+        <h3>${esc(row.fullName)} <span class="status-badge">${esc(statusLabel(row.status))}</span></h3>
+        <p><bdi dir="ltr">${esc(row.phone)}</bdi></p>
+        ${row.serviceName ? `<p>الخدمة: ${esc(row.serviceName)}</p>` : ''}
+        ${row.doctorName ? `<p>الطبيب: ${esc(row.doctorName)}</p>` : ''}
+        <p>الموقع: <bdi dir="ltr">${esc(row.websiteSlug)}</bdi> · ${esc(formatDate(row.createdAt))}</p>
+        <small>رقم الطلب: <bdi dir="ltr">${esc(row.reference)}</bdi></small>
+        ${row.status !== 'CLOSED' ? `<div class="booking-request-actions">
+          ${row.status === 'NEW' ? `<button class="btn btn-light btn-sm" type="button" data-request-id="${esc(row._id)}" data-request-status="CONTACTED">تم التواصل</button>` : ''}
+          <button class="btn btn-subtle btn-sm" type="button" data-request-id="${esc(row._id)}" data-request-status="CLOSED">إغلاق الطلب</button>
+        </div>` : ''}
       </article>`).join('')}</div>
     </section>`;
   }
@@ -239,17 +281,17 @@
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   }
-  function historyAction(action) {
+  function historyAction(action, isPublished) {
+    if (action === 'RESTORED') return isPublished ? 'استعادة ونشر' : 'استعادة إلى المسودة';
     return ({
       DRAFT_SAVED: 'حفظ مسودة',
-      PUBLISHED: 'نشر',
-      RESTORED: 'استعادة إلى المسودة'
+      PUBLISHED: 'نشر'
     }[action] || 'إصدار محفوظ');
   }
   function renderPreview() {
     const page = currentPage();
     const slug = state.draft.slug || '';
-    return `<section class="panel preview-panel" ${state.activeView === 'history' ? 'hidden' : ''}>
+    return `<section class="panel preview-panel" ${['history', 'requests'].includes(state.activeView) ? 'hidden' : ''}>
       <div class="panel-head"><h2>معاينة خاصة للمسودة</h2><small>لا تمثل النسخة المنشورة</small></div>
       <div class="preview-toolbar"><small>المعرّف التجريبي: <span class="public-path">/clinic-sites/?slug=${esc(encodeURIComponent(slug))}</span></small>
         <div class="device-switch" role="group" aria-label="حجم المعاينة">
@@ -530,6 +572,39 @@
       renderEditor();
     }
   }
+  async function loadBookingRequests() {
+    state.activeView = 'requests';
+    state.bookingRequestsError = null;
+    state.bookingRequestsLoaded = false;
+    renderEditor();
+    try {
+      requireApi(['listClinicWebsiteBookingRequests']);
+      const response = await api.listClinicWebsiteBookingRequests(state.workspace.tenantId);
+      state.bookingRequests = itemsOf(response);
+      state.bookingRequestsLoaded = true;
+      renderEditor();
+    } catch (error) {
+      state.bookingRequestsError = error.message || 'تعذّر تحميل طلبات الموقع.';
+      state.bookingRequestsLoaded = true;
+      renderEditor();
+    }
+  }
+  async function changeBookingRequestStatus(requestId, status) {
+    try {
+      state.busy = true;
+      renderEditor();
+      requireApi(['updateClinicWebsiteBookingRequest']);
+      await api.updateClinicWebsiteBookingRequest(state.workspace.tenantId, requestId, status);
+      state.busy = false;
+      notify(status === 'CONTACTED' ? 'سُجل التواصل مع صاحب الطلب.' : 'أُغلق الطلب.');
+      await loadBookingRequests();
+    } catch (error) {
+      state.busy = false;
+      state.bookingRequestsError = error.message || 'تعذّر تحديث الطلب.';
+      state.bookingRequestsLoaded = true;
+      renderEditor();
+    }
+  }
   function ask(title, message, confirmLabel) {
     return new Promise(resolve => {
       const overlay = document.createElement('div');
@@ -572,8 +647,12 @@
       }
     }
   }
-  async function restoreVersion(version) {
-    const accepted = await ask('استعادة إصدار؟', `سيُنشأ محتوى المسودة من الإصدار ${version}. لا تتغير النسخة العامة قبل نشرها صراحة.`, 'استعادة الإصدار');
+  async function restoreVersion(version, isPublished) {
+    const warning = state.dirty ? 'ستُستبدل أيضًا تعديلاتك غير المحفوظة. ' : '';
+    const message = isPublished
+      ? `${warning}سيُستعاد الإصدار ${version} إلى الموقع العام مباشرة، وسيُسجّل ذلك كإصدار جديد.`
+      : `${warning}سيُنشأ محتوى المسودة من الإصدار ${version}. لا تتغير النسخة العامة.`;
+    const accepted = await ask('استعادة إصدار؟', message, isPublished ? 'استعادة ونشر' : 'استعادة كمسودة');
     if (!accepted) return;
     try {
       requireApi(['restoreClinicWebsiteVersion']);
@@ -594,7 +673,7 @@
       state.busy = false;
       ensurePageActive();
       renderEditor();
-      notify('تمت استعادة الإصدار إلى المسودة.');
+       notify(isPublished ? 'تمت استعادة الإصدار ونشره.' : 'تمت استعادة الإصدار إلى المسودة.');
       await loadHistory();
     } catch (error) {
       state.busy = false;
@@ -699,7 +778,12 @@
     if (target.dataset.view) {
       state.activeView = target.dataset.view;
       if (state.activeView === 'history') await loadHistory();
+      else if (state.activeView === 'requests') await loadBookingRequests();
       else renderEditor();
+      return;
+    }
+    if (target.dataset.requestId && target.dataset.requestStatus) {
+      await changeBookingRequestStatus(target.dataset.requestId, target.dataset.requestStatus);
       return;
     }
     if (target.dataset.page) {
@@ -743,11 +827,15 @@
       }
       return;
     }
-    if (target.dataset.restoreVersion) { await restoreVersion(target.dataset.restoreVersion); return; }
+    if (target.dataset.restoreVersion) {
+      await restoreVersion(target.dataset.restoreVersion, target.dataset.published === 'true');
+      return;
+    }
     switch (target.dataset.action) {
       case 'save': await saveDraft(); break;
       case 'publish': await publish(); break;
       case 'history': await loadHistory(); break;
+      case 'booking-requests': await loadBookingRequests(); break;
       case 'retry': await boot(); break;
       case 'workspace-list': state.screen = 'workspace-select'; workspaceView(); break;
       case 'undo': travelHistory(state.undoStack, state.redoStack); break;
@@ -759,7 +847,8 @@
         if (!page || !labels[type]) break;
         const content = type === 'hero' ? { heading: '', body: '', buttonText: '' } :
           type === 'richText' ? { title: '', text: '' } :
-            ['doctorList', 'serviceList'].includes(type) ? { title: '' } : { title: '', text: '' };
+            ['doctorList', 'serviceList'].includes(type) ? { title: '' } :
+              type === 'booking' ? { title: 'طلب حجز', text: '' } : { title: '', text: '' };
         checkpoint();
         page.sections.push({ id: newId(), type, content, sourceIds: [] });
         setDirty();

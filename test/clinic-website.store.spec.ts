@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ClinicWebsiteStore } from '../src/tenant/clinic-website.store';
-import { defaultClinicWebsiteDraft } from '../src/tenant/clinic-website.model';
+import {
+  clinicWebsiteVersionSchema,
+  defaultClinicWebsiteDraft,
+} from '../src/tenant/clinic-website.model';
 
 const tenantId = 'c1e91c17-1213-41fb-a84f-3ff4a8bed1e2';
 const actorId = '6ee88479-8a21-4dd7-b92a-b2d750941a52';
@@ -80,6 +83,21 @@ function makeStore() {
 }
 
 describe('ClinicWebsiteStore', () => {
+  it('recognizes old published history entries when reading the new visibility marker', () => {
+    const legacyVersion = clinicWebsiteVersionSchema.parse({
+      _id: `${tenantId}:v2`,
+      tenantId,
+      version: 2,
+      action: 'PUBLISHED',
+      draft: defaultClinicWebsiteDraft('legacy-clinic'),
+      actorId,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      restoredFromVersion: null,
+    });
+
+    expect(legacyVersion.isPublished).toBe(true);
+  });
+
   it('keeps draft edits and restoration separate from the published snapshot', async () => {
     const { store } = makeStore();
     const initial = await store.get(tenantId, actorId);
@@ -111,6 +129,49 @@ describe('ClinicWebsiteStore', () => {
     expect((await store.findPublishedBySlug('clinic-first')).draft.brand.name).toBe(
       'عيادة تجريبية',
     );
+  });
+
+  it('restores a published version directly to the public site as a new version', async () => {
+    const { store } = makeStore();
+    await store.get(tenantId, actorId);
+
+    const firstDraft = defaultClinicWebsiteDraft('clinic-first');
+    firstDraft.brand.name = 'النسخة الأولى';
+    await store.saveDraft(tenantId, actorId, 0, firstDraft);
+    await store.publish(tenantId, actorId, 1);
+
+    const secondDraft = {
+      ...firstDraft,
+      slug: 'clinic-second',
+      brand: { ...firstDraft.brand, name: 'النسخة الثانية' },
+    };
+    await store.saveDraft(tenantId, actorId, 2, secondDraft);
+    await store.publish(tenantId, actorId, 3);
+
+    const restored = await store.restore(tenantId, actorId, 2, 4);
+    expect(restored).toMatchObject({
+      currentVersion: 5,
+      publishedVersion: 5,
+      status: 'PUBLISHED',
+      draft: { slug: 'clinic-first', brand: { name: 'النسخة الأولى' } },
+    });
+    expect(await store.findPublishedBySlug('clinic-first')).toMatchObject({
+      version: 5,
+      draft: { brand: { name: 'النسخة الأولى' } },
+    });
+    await expect(store.findPublishedBySlug('clinic-second')).rejects.toMatchObject({
+      status: 404,
+    });
+
+    const restoredVersion = (await store.listVersions(tenantId)).find(
+      (version) => version.version === 5,
+    );
+    expect(restoredVersion).toMatchObject({
+      action: 'RESTORED',
+      isPublished: true,
+      restoredFromVersion: 2,
+      actorId,
+    });
   });
 
   it('rejects saves based on a stale version', async () => {

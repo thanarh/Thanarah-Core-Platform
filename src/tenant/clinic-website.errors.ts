@@ -44,3 +44,30 @@ export class ClinicWebsiteNotPublishedError extends NotFoundException {
     });
   }
 }
+
+export class ClinicWebsiteBookingUnavailableError extends NotFoundException {
+  constructor() {
+    super({
+      code: 'CLINIC_WEBSITE_BOOKING_UNAVAILABLE',
+      message: 'Appointment requests are unavailable for this clinic website',
+    });
+  }
+}
+
+export class ClinicWebsiteBookingRequestNotFoundError extends NotFoundException {
+  constructor() {
+    super({
+      code: 'CLINIC_WEBSITE_BOOKING_REQUEST_NOT_FOUND',
+      message: 'The appointment request is unavailable',
+    });
+  }
+}
+
+export class ClinicWebsiteBookingRequestConflictError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_WEBSITE_BOOKING_REQUEST_CONFLICT',
+      message: 'The appointment request has already changed',
+    });
+  }
+}
