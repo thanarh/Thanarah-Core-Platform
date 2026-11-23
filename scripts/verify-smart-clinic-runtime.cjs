@@ -25,6 +25,7 @@ async function createSmartClinicActors({
   const roleByCode = new Map(roles.map((role) => [role.code, role]));
   const passwordHash = await new PasswordHasherService().hash(password);
   const roleAssignments = requestedRoleAssignments ?? {
+    WEBSITE_OWNER: ['OWNER'],
     DOCTOR: ['DOCTOR'],
     CLINICAL_SUPPORT: ['PHARMACIST', 'LAB_TECH', 'IMAGING_TECH'],
     FINANCE_PREPARER: ['FINANCE_PREPARER'],
@@ -127,6 +128,7 @@ async function verifySmartClinicJourney({
   verifyClinicalWorkBrowser,
 }) {
   const expectedTabs = {
+    WEBSITE_OWNER: ['prescriptions', 'labs', 'imaging', 'insurance'],
     DOCTOR: ['prescriptions', 'labs', 'imaging'],
     CLINICAL_SUPPORT: ['prescriptions', 'labs', 'imaging'],
     FINANCE_PREPARER: ['insurance'],
@@ -1159,7 +1161,7 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
       'The restored published website must remain visible after a fresh process starts',
     );
   }
-  if (records.clinicWebsiteBookingReference && actors.OWNER?.auth) {
+  if (records.clinicWebsiteBookingReference && actors.WEBSITE_OWNER?.auth) {
     const bookingRequests = itemsOf(
       (
         await request(
@@ -1167,7 +1169,7 @@ async function verifySmartClinicPersistence({ request, prefix, actors, records }
           `${prefix}/clinic-website/booking-requests`,
           undefined,
           200,
-          actors.OWNER.auth(),
+          actors.WEBSITE_OWNER.auth(),
         )
       ).json(),
     );

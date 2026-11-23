@@ -21,15 +21,13 @@ function verifySmartClinicPersistenceAfterProcessRestart({
   prefix,
   actors,
   records,
-  ownerHeaders,
 }) {
   const actorHeaders = Object.fromEntries(
-    ['DOCTOR', 'CLINICAL_SUPPORT', 'FINANCE_APPROVER'].map((role) => [
+    ['WEBSITE_OWNER', 'DOCTOR', 'CLINICAL_SUPPORT', 'FINANCE_APPROVER'].map((role) => [
       role,
       actors[role].auth(),
     ]),
   );
-  if (ownerHeaders) actorHeaders.OWNER = ownerHeaders;
   const environmentKeys = [
     'PATH',
     'HOME',
@@ -672,7 +670,7 @@ async function main() {
     await verifySmartClinicPersistence({
       request,
       prefix,
-      actors: { ...smartClinicActors, OWNER: { auth: tenantAuth } },
+      actors: smartClinicActors,
       records: smartClinicRecords,
     });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: refreshCookie });
@@ -687,7 +685,6 @@ async function main() {
       prefix,
       actors: smartClinicActors,
       records: smartClinicRecords,
-      ownerHeaders: tenantAuth(),
     });
     console.log('SMART_CLINIC_MONGO_JOURNEY_PASSED');
     console.log('MONGO_ONLY_RUNTIME_PASSED');
