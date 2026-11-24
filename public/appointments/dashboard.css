@@ -1,0 +1,64 @@
+/* The clinic navigation already lives in its role-aware sidebar.
+   Keep the shared shell as a compact language control instead of a second header. */
+body.clinic-workspace > .thanarah-shell-header {
+  position: relative;
+  border: 0;
+  border-bottom: 1px solid #e0ded5;
+  background: #f6f3ec;
+  box-shadow: none;
+}
+
+body.clinic-workspace > .thanarah-shell-header .thanarah-shell-inner {
+  width: min(calc(100% - 36px), 1360px);
+  min-height: 44px;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0;
+  padding-block: 2px;
+}
+
+body.clinic-workspace > .thanarah-shell-header :is(
+  .thanarah-shell-brand,
+  .thanarah-shell-nav,
+  .thanarah-shell-menu,
+  .thanarah-shell-auth-actions
+) {
+  display: none !important;
+}
+
+body.clinic-workspace > .thanarah-shell-header .thanarah-shell-actions {
+  display: flex !important;
+  margin-inline-start: auto;
+}
+
+body.clinic-workspace > .thanarah-shell-header .thanarah-shell-language {
+  min-height: 38px;
+  border-color: #e0ded5;
+  background: #fffefa;
+}
+
+body.clinic-workspace #app > .app-frame {
+  min-height: calc(100dvh - 44px);
+}
+
+body.clinic-workspace #app > .app-frame > .sidebar {
+  min-height: calc(100dvh - 44px);
+  height: calc(100dvh - 44px);
+}
+
+@media (max-width: 760px) {
+  body.clinic-workspace > .thanarah-shell-header .thanarah-shell-inner {
+    width: calc(100% - 28px);
+    min-height: 44px;
+    padding-block: 2px;
+  }
+
+  body.clinic-workspace #app > .app-frame {
+    min-height: auto;
+  }
+
+  body.clinic-workspace #app > .app-frame > .sidebar {
+    min-height: 0;
+    height: auto;
+  }
+}

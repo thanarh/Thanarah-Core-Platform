@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#28584d" />
+    <title>مساحة العميل · ثنارة</title>
+    <link rel="icon" href="/__mockup/assets/logo-mark.svg" />
+    <link rel="stylesheet" href="/__mockup/brand/journey-ui.css" />
+    <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css" />
+    <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css" />
+    <link rel="stylesheet" href="/__mockup/previews/refined.css" />
+    <style>
+      @font-face {
+        font-family: 'Noto Sans Arabic';
+        font-style: normal;
+        font-weight: 100 500;
+        font-display: swap;
+        src: url('/__mockup/assets/tajawal-regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Noto Sans Arabic';
+        font-style: normal;
+        font-weight: 600 900;
+        font-display: swap;
+        src: url('/__mockup/assets/tajawal-bold.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Tajawal';
+        font-style: normal;
+        font-weight: 100 500;
+        font-display: swap;
+        src: url('/__mockup/assets/tajawal-regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Tajawal';
+        font-style: normal;
+        font-weight: 600 900;
+        font-display: swap;
+        src: url('/__mockup/assets/tajawal-bold.ttf') format('truetype');
+      }
+    </style>
+  </head>
+  <body class="customer-refined">
+    <div id="app">
+      <main class="loading wrap"><span class="skeleton"></span></main>
+    </div>
+    <!-- Synthetic demonstration fixture only; no live account or customer data. -->
+    <script>
+      (() => {
+        const initialProfile = {
+          legalName: 'عيادات توازن للرعاية',
+          displayName: 'عيادات توازن',
+          registrationNumber: '1010987654',
+          taxNumber: '310000000000003',
+          city: 'الرياض',
+          address: 'حي النخيل، طريق الملك عبدالعزيز',
+          contactName: 'سارة الحربي',
+          phoneE164: '+966550000012'
+        };
+        const initialOrder = {
+          _id: 'preview-order-001',
+          packageCode: 'باقة الانطلاقة',
+          status: 'SUBMITTED',
+          purpose: 'NEW',
+          open: true,
+          managerId: null,
+          createdAt: '2026-11-10T09:00:00.000Z',
+          updatedAt: '2026-11-12T11:30:00.000Z'
+        };
+        let profile = { ...initialProfile };
+        let orders = [{ ...initialOrder }];
+        window.JourneyApi = {
+          restoreSession: async () => true,
+          me: async () => ({
+            account: {
+              fullName: 'سارة الحربي',
+              version: 3,
+              phoneVerification: { status: 'PENDING' },
+              profile: { ...profile }
+            },
+            orders: orders.map(order => ({ ...order }))
+          }),
+          catalog: async () => ({
+            ordersOpen: true,
+            termsText: 'هذه شروط تجريبية محفوظة لمسودة الطلب في المعاينة.',
+            packages: [{
+              code: 'باقة الانطلاقة',
+              published: true,
+              description: 'باقة تأسيس العيادة',
+              features: ['إعداد مساحة العيادة']
+            }]
+          }),
+          logout: async () => true,
+          login: async () => true,
+          register: async () => true,
+          profile: async ({ profile: nextProfile }) => {
+            profile = { ...nextProfile };
+            return { profile: { ...profile } };
+          },
+          sendWhatsApp: async () => {
+            const error = new Error('لا يمكن إجراء التحقق عبر واتساب حاليًا.');
+            error.code = 'CUSTOMER_WHATSAPP_UNAVAILABLE';
+            throw error;
+          },
+          order: async id => {
+            const order = orders.find(item => item._id === id);
+            if (!order) throw new Error('لم يتم العثور على الطلب.');
+            return {
+              order: {
+                ...order,
+                requirements: [],
+                termsText: order.termsText || ''
+              },
+              accountManager: null,
+              documents: [],
+              events: [
+                { at: '2026-11-10T09:00:00.000Z', action: 'customer.order.create' },
+                { at: '2026-11-12T11:30:00.000Z', action: 'customer.order.submit' }
+              ],
+              invoices: []
+            };
+          },
+          createOrder: async ({ packageCode }) => {
+            const order = {
+              _id: `preview-order-${orders.length + 1}`,
+              packageCode,
+              status: 'DRAFT',
+              purpose: 'NEW',
+              open: true,
+              managerId: null,
+              requirements: [],
+              termsText: 'هذه شروط تجريبية محفوظة لمسودة الطلب في المعاينة.',
+              version: 1,
+              termsVersion: 1,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString()
+            };
+            orders = [order, ...orders];
+            return { ...order };
+          }
+        };
+      })();
+    </script>
+    <script src="/__mockup/source/thanarah-currency.js"></script>
+    <script src="/__mockup/source/presentation.js"></script>
+    <script src="/__mockup/source/customer-app.js"></script>
+  </body>
+</html>

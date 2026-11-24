@@ -23,6 +23,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         routes = {
             "preview/customer-workspace/Current": "previews/current.html",
             "preview/customer-workspace/Redesign": "previews/redesign.html",
+            "preview/customer-workspace/Refined": "previews/refined.html",
         }
         relative = routes.get(relative.rstrip("/"), relative)
         target = (PUBLIC / relative).resolve()
