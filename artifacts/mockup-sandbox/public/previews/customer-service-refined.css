@@ -32,6 +32,19 @@ body.customer-service-refined {
 .customer-service-refined .thanarah-shell-inner { width: min(1380px, calc(100% - 72px)); }
 .customer-service-refined .thanarah-shell-brand small { font-family: var(--font); letter-spacing: 0; font-size: 11px; }
 .customer-service-refined .thanarah-shell-language { border-radius: 7px; }
+body.customer-service-refined:has(#app .auth) > .thanarah-shell-header .thanarah-shell-brand,
+body.customer-service-refined:has(#app .auth) > .thanarah-shell-header .thanarah-shell-auth-actions,
+body.customer-service-refined:has(#app .auth) > .thanarah-shell-footer {
+  display: none !important;
+}
+body.customer-service-refined:has(#app .auth) > .thanarah-shell-header .thanarah-shell-inner {
+  display: flex;
+  justify-content: flex-end;
+}
+body.customer-service-refined:has(#app .auth) > .thanarah-shell-header .thanarah-shell-actions {
+  display: flex !important;
+  margin-inline-start: auto;
+}
 
 /* Keep the account action while avoiding a second logo in the internal bar. */
 .customer-service-refined #app > .appbar {
