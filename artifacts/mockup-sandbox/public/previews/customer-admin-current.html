@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#123f3c"><title>مكتب خدمة العيادات · معاينة تجريبية</title>
+  <link rel="icon" href="/__mockup/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
+  <link rel="stylesheet" href="/__mockup/previews/customer-admin-current.css">
+  
+  <style>
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
+    .mock-preview-note{padding:5px 12px;border-bottom:1px solid #d8d0c4;background:#f8f5ee;color:#6b6a60;font:11px/1.5 Tajawal,sans-serif;text-align:center}
+  </style>
+</head>
+<body class="customer-admin-workspace ">
+  <div class="mock-preview-note" role="note">معاينة ببيانات وصلاحيات اصطناعية؛ لا تُحفظ إجراءات المراجعة أو النشر.</div>
+  <div id="app"><main class="loading wrap"><span class="skeleton"></span></main></div>
+  <script>
+    const sampleOrders = [
+      { _id: 'demo-order-review', packageCode: 'Pro', status: 'SUBMITTED', purpose: 'NEW', managerId: 'demo-manager', version: 2, updatedAt: '2026-11-23T09:15:00.000Z', profile: { displayName: 'عيادات الندى التجريبية', legalName: 'عيادات الندى الطبية — بيانات تجريبية', city: 'الرياض', registrationNumber: 'DEMO-100', taxNumber: 'DEMO-VAT', phoneE164: '+966500000011' } },
+      { _id: 'demo-order-changes', packageCode: 'Lite', status: 'CHANGES_REQUESTED', purpose: 'NEW', managerId: '', version: 3, updatedAt: '2026-11-22T13:30:00.000Z', profile: { displayName: 'مركز تجريبي للرعاية', legalName: 'مركز تجريبي للرعاية الصحية', city: 'جدة', registrationNumber: 'DEMO-200', taxNumber: 'DEMO-VAT-2', phoneE164: '+966500000022' } },
+      { _id: 'demo-order-renewal', packageCode: 'Pro', status: 'ACTIVE', purpose: 'RENEWAL', managerId: 'demo-manager', version: 4, updatedAt: '2026-11-20T08:00:00.000Z', profile: { displayName: 'عيادات تجريبية للتجديد', legalName: 'عيادات تجريبية للتجديد', city: 'الدمام', registrationNumber: 'DEMO-300', taxNumber: 'DEMO-VAT-3', phoneE164: '+966500000033' } }
+    ];
+    const sampleSession = {
+      employee: { _id: 'demo-staff', name: 'موظف مراجعة تجريبي' },
+      permissions: ['customers.read', 'customers.review', 'customers.manage_all', 'customers.activate', 'customers.catalog', 'finance.read', 'finance.manage', 'finance.post'],
+      employees: [{ _id: 'demo-manager', data: { name: 'مسؤول حساب تجريبي', status: 'ACTIVE' } }],
+      tenants: [{ _id: 'demo-tenant', displayName: 'عيادات تجريبية', legalName: 'عيادات تجريبية', status: 'READY' }],
+      subscriptions: [{ _id: 'demo-subscription', status: 'ACTIVE' }],
+      plans: [{ _id: 'demo-plan', name: 'خطة تجريبية', key: 'demo', status: 'ACTIVE' }]
+    };
+    const copy = value => JSON.parse(JSON.stringify(value));
+    const previewOnly = () => { const error = new Error('هذه معاينة تجريبية؛ لم يُحفظ أي تغيير.'); error.status = 409; throw error; };
+    window.JourneyApi = {
+      restoreSession: async () => true,
+      adminSession: async () => copy(sampleSession),
+      logout: async () => true,
+      login: async () => true,
+      adminOrders: async ({ page, status } = {}) => { const items = sampleOrders.filter(order => !status || order.status === status); return { items: items.slice(((page || 1) - 1) * 30, (page || 1) * 30).map(copy), total: items.length }; },
+      adminOrder: async id => { const order = copy(sampleOrders.find(item => item._id === id) || sampleOrders[0]); return { order, account: { email: 'clinic@example.test', profile: copy(order.profile) }, documents: [{ _id: 'demo-document', key: 'commercial-registration', fileName: 'سجل-تجاري-تجريبي.pdf', status: 'PENDING', reason: '', version: 1 }], invoices: [], events: [{ at: order.updatedAt, action: 'customer.order.submit', reason: 'حدث تجريبي للمراجعة.' }] }; },
+      adminAction: async () => previewOnly(),
+      adminDownloadDocument: async () => previewOnly(),
+      reviewDocument: async () => previewOnly(),
+      createInvoice: async () => previewOnly(),
+      invoiceAction: async () => previewOnly(),
+      adminCatalog: async () => ({ version: 2, liveVersion: 0, publishedAt: null, draft: { registrationOpen: false, ordersOpen: false, termsText: 'مسودة تجريبية فقط — أضف الشروط المعتمدة قبل النشر.', services: [{ key: 'demo-service', title: 'خدمة تجريبية', description: 'وصف تجريبي غير منشور.', published: false }], packages: [{ code: 'Lite', description: 'مسودة تجريبية', features: [], planId: null, priceMinor: null, published: false }, { code: 'Pro', description: '', features: [], planId: null, priceMinor: null, published: false }, { code: 'Customize', description: '', features: [], planId: null, priceMinor: null, published: false }], documents: [{ key: 'commercial-registration', label: 'السجل التجاري', required: true }], seller: null } }),
+      saveCatalog: async () => previewOnly(),
+      publishCatalog: async () => previewOnly(),
+      adminEvents: async ({ page } = {}) => ({ items: page === 1 ? [{ at: '2026-11-23T09:15:00.000Z', orderId: 'demo-order-review', action: 'customer.order.submit', reason: 'حدث تجريبي.' }, { at: '2026-11-22T13:30:00.000Z', orderId: 'demo-order-changes', action: 'customer.order.request_changes', reason: 'حدث تجريبي.' }] : [], total: 2 })
+    };
+  </script>
+  <script src="/__mockup/source/thanarah-currency.js"></script>
+  <script src="/__mockup/source/presentation.js"></script>
+  <script src="/__mockup/source/customer-admin-app.js"></script>
+  <script>const previewPath = location.pathname; history.replaceState(null, '', '/customer-admin/');</script>
+  <script src="/__mockup/source/thanarah-shell.js"></script>
+  <script>
+    history.replaceState(null, '', previewPath);
+    window.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience: 'staff' } }));
+    const selectDemoOrder = setInterval(() => { const open = document.querySelector('#workspace [data-id]'); if (open) { clearInterval(selectDemoOrder); open.click(); } }, 60);
+    setTimeout(() => clearInterval(selectDemoOrder), 2400);
+  </script>
+</body>
+</html>
