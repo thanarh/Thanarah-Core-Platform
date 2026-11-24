@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#28584d"><title>مكتب خدمة العيادات · ثنارة</title>
+  <link rel="icon" href="/__mockup/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
+  <link rel="stylesheet" href="/__mockup/previews/customer-service-refined.css" id="design-styles" disabled>
+  <style>
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
+  </style>
+</head>
+<body class="customer-service-current">
+  <header class="thanarah-shell thanarah-shell-header" data-thanarah-shell data-shell-audience="staff">
+    <div class="thanarah-shell-inner">
+      <a class="thanarah-shell-brand" href="#" aria-label="ثنارة"><img src="/__mockup/assets/logo-mark.svg" width="39" height="39" alt=""><span>ثنارة<small>مكتب خدمة العيادات</small></span></a>
+      <div class="thanarah-shell-actions"><div class="thanarah-shell-language-wrap"><button class="thanarah-shell-language" type="button" aria-label="اختيار اللغة" lang="ar"><span class="thanarah-shell-language-label">العربية</span></button></div></div>
+    </div>
+  </header>
+  <div id="app"><main class="loading wrap"><span class="skeleton"></span></main></div>
+  <script>
+    const profile = { legalName: 'عيادات الاختبار للرعاية', displayName: 'عيادات الاختبار', registrationNumber: 'TEST-101', taxNumber: 'TEST-VAT', city: 'الرياض · بيانات تجريبية', address: 'عنوان تجريبي', contactName: 'جهة اتصال تجريبية', phoneE164: '+966500000000' };
+    const orders = [
+      { _id: 'preview-order-01', status: 'SUBMITTED', packageCode: 'Lite', purpose: 'NEW', open: true, managerId: 'preview-employee', updatedAt: '2026-11-23T10:30:00.000Z', profile: { ...profile } },
+      { _id: 'preview-order-02', status: 'CHANGES_REQUESTED', packageCode: 'Pro', purpose: 'RENEWAL', open: true, managerId: null, updatedAt: '2026-11-22T08:15:00.000Z', profile: { ...profile, displayName: 'مركز تجريبي' } }
+    ];
+    const permissions = ['customers.read','customers.manage','customers.manage_all','customers.review','customers.activate','customers.catalog','finance.read','finance.manage','finance.post'];
+    window.JourneyApi = {
+      restoreSession: async () => true,
+      adminSession: async () => ({ employee: { name: 'موظف تجريبي' }, permissions, employees: [{ _id: 'preview-employee', data: { name: 'مسؤول حساب تجريبي', status: 'ACTIVE' } }], tenants: [{ _id: 'preview-tenant', displayName: 'عيادات الاختبار', legalName: profile.legalName, status: 'ACTIVE' }], subscriptions: [{ _id: 'preview-subscription', status: 'ACTIVE' }] }),
+      adminOrders: async ({ page = 1, status } = {}) => { const filtered = status ? orders.filter(order => order.status === status) : orders; return { items: filtered.slice((page - 1) * 30, page * 30), total: filtered.length }; },
+      adminOrder: async id => ({ order: { ...orders.find(order => order._id === id), profile: { ...profile }, reason: 'بيانات افتراضية للمعاينة فقط', version: 2, requirements: [{ key: 'registration', label: 'السجل التجاري', required: true }], termsText: 'نص تجريبي لا يستخدم كشرط تجاري أو قانوني.', termsVersion: 1 }, account: { email: 'demo@example.test', profile: { ...profile } }, documents: [{ _id: 'preview-document', key: 'registration', fileName: 'مستند-تجريبي.pdf', status: 'PENDING', version: 1 }], invoices: [{ _id: 'preview-invoice', number: null, status: 'DRAFT', description: 'فاتورة تجريبية', totalMinor: '1500000', version: 1 }], events: [{ at: '2026-11-23T10:30:00.000Z', action: 'customer.order.submit', reason: '' }] }),
+      adminEvents: async () => ({ items: [], total: 0 }),
+      adminCatalog: async () => ({ version: 3, liveVersion: 2, publishedAt: '2026-11-20T10:00:00.000Z', draft: { registrationOpen: true, ordersOpen: true, termsText: 'شروط تجريبية غير معتمدة للمعاينة.', services: [], packages: ['Lite','Pro','Customize'].map(code => ({ code, description: 'وصف تجريبي', features: ['ميزة تجريبية'], planId: null, priceMinor: null, published: false })), documents: [], seller: { name: '', address: '', taxNumber: '', prefix: '' } } }),
+      login: async () => true, logout: async () => true,
+      adminAction: async () => ({}), adminDownloadDocument: async () => ({}), reviewDocument: async () => ({}),
+      createInvoice: async () => ({}), invoiceAction: async () => ({}), saveCatalog: async () => ({}), publishCatalog: async () => ({})
+    };
+  </script>
+  <script src="/__mockup/source/thanarah-currency.js"></script>
+  <script src="/__mockup/source/presentation.js"></script>
+  <script src="/__mockup/source/customer-admin-app.js"></script>
+  <script>if (location.pathname.endsWith('/Refined')) document.getElementById('design-styles').disabled = false;</script>
+</body>
+</html>
