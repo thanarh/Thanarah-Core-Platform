@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#123f3c"><title>بوابة العميل · التحسين</title>
+  <link rel="icon" href="/__mockup/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
+  <link rel="stylesheet" href="/__mockup/previews/customer-portal-current.css">
+  <link rel="stylesheet" href="/__mockup/previews/customer-portal-refined.css">
+  <style>
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
+  </style>
+</head>
+<body class="customer-portal customer-portal-refined">
+  <div id="app"><main class="loading wrap"><span class="skeleton"></span></main></div>
+  <script>
+    const demoProfile = { legalName: 'عيادات النخيل للرعاية — بيانات تجريبية', displayName: 'عيادات النخيل التجريبية', registrationNumber: 'DEMO-100', taxNumber: 'DEMO-VAT', city: 'الرياض', address: 'عنوان تجريبي للمعاينة', contactName: 'سارة تجريبية', phoneE164: '+966500000012' };
+    const demoOrders = [
+      { _id: 'demo-order-changes', packageCode: 'Pro', status: 'CHANGES_REQUESTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-19T09:00:00.000Z', updatedAt: '2026-11-23T10:30:00.000Z' },
+      { _id: 'demo-order-review', packageCode: 'Lite', status: 'SUBMITTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-15T09:00:00.000Z', updatedAt: '2026-11-22T08:15:00.000Z' },
+      { _id: 'demo-order-delivered', packageCode: 'Pro', status: 'DELIVERED', purpose: 'NEW', open: false, managerId: 'demo-manager', createdAt: '2026-10-10T09:00:00.000Z', updatedAt: '2026-11-10T08:15:00.000Z', deliveredAt: '2026-11-10T08:15:00.000Z' }
+    ];
+    const demoAccount = { _id: 'demo-account', fullName: 'سارة تجريبية', email: 'customer@example.test', version: 3, profile: demoProfile, phoneVerification: { status: 'PENDING' }, accountManager: { name: 'مدير حساب تجريبي' } };
+    const copy = value => JSON.parse(JSON.stringify(value));
+    window.JourneyApi = {
+      restoreSession: async () => true,
+      me: async () => ({ account: copy(demoAccount), orders: copy(demoOrders), accountManager: { name: 'مدير حساب تجريبي' } }),
+      catalog: async () => ({ registrationOpen: true, ordersOpen: true, termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', packages: [{ code: 'Lite', published: true, description: 'تفاصيل تجريبية', features: [] }, { code: 'Pro', published: true, description: 'تفاصيل تجريبية', features: [] }] }),
+      logout: async () => true,
+      login: async () => true,
+      register: async () => true,
+      profile: async input => { demoAccount.profile = copy(input.profile); demoAccount.version += 1; return {}; },
+      order: async id => {
+        const item = demoOrders.find(order => order._id === id) || demoOrders[0];
+        return { order: { ...copy(item), version: 2, reason: item.status === 'CHANGES_REQUESTED' ? 'يرجى مراجعة المستند التجريبي.' : '', requirements: [{ key: 'registration', label: 'السجل التجاري', required: true }, { key: 'tax', label: 'الرقم الضريبي', required: true }], termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', termsVersion: 1 }, accountManager: { name: 'مدير حساب تجريبي' }, documents: [{ _id: 'demo-document', key: 'registration', fileName: 'مستند تجريبي.pdf', status: item.status === 'CHANGES_REQUESTED' ? 'REJECTED' : 'PENDING', reason: 'ملاحظة تجريبية للمعاينة فقط.' }], invoices: [], events: [{ at: item.updatedAt, action: 'customer.order.submit', reason: '' }] };
+      },
+      createOrder: async input => ({ _id: 'demo-new-order', packageCode: input.packageCode, status: 'DRAFT', purpose: 'NEW', open: true, updatedAt: new Date().toISOString() }),
+      customerAction: async () => ({}),
+      downloadDocument: async () => ({}),
+      upload: async () => ({}),
+      sendWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
+      verifyWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
+      aiBootstrap: async () => { throw new Error('المساعد غير متاح في المعاينة التجريبية.'); },
+      subscription: async () => ({ subscription: null, transfers: [], bankTransfer: { enabled: false } }),
+      uploadTransfer: async () => ({}),
+      review: async () => ({})
+    };
+  </script>
+  <script src="/__mockup/source/thanarah-currency.js"></script>
+  <script src="/__mockup/source/presentation.js"></script>
+  <script src="/__mockup/source/customer-app.js"></script>
+</body>
+</html>
