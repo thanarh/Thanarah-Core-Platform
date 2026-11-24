@@ -21,3 +21,113 @@
 .saas-actions .btn { min-height:32px; padding:5px 9px; font-size:12px; }
 .saas-period { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 @media(max-width:800px) { .saas-grid { grid-template-columns:1fr; } .saas-top { align-items:flex-start; } }
+
+.saas-overview {
+  display: grid;
+  grid-template-columns: minmax(170px, .48fr) minmax(0, 1.52fr);
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.saas-overview-count,
+.saas-permissions {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #d9d8cb;
+  border-radius: 9px;
+  background: #e9eee4;
+}
+.saas-overview-count {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+}
+.saas-overview-count span,
+.saas-overview-count small,
+.saas-permissions small {
+  color: #687469;
+  font-size: 12px;
+}
+.saas-overview-count strong {
+  color: #234a3c;
+  font-size: 31px;
+  line-height: 1.15;
+}
+.saas-permissions > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.saas-permissions > div:first-child strong {
+  color: #304a3a;
+  font-size: 13px;
+}
+.permission-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.permission-codes code {
+  color: #34513f;
+  font: 11px/1.5 'IBM Plex Mono', monospace;
+  unicode-bidi: isolate;
+}
+.permission-entry {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #d3d9cf;
+  border-radius: 6px;
+  background: #f7f6ef;
+}
+.permission-entry strong {
+  color: #34513f;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.subscriptions-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px 0 8px;
+}
+.subscriptions-heading h2 { margin: 0; }
+.subscriptions-heading span {
+  color: #687469;
+  font-size: 12px;
+}
+.subscription-search {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 10px;
+  color: #687469;
+  font-size: 12px;
+  font-weight: 700;
+}
+.subscription-search input {
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #d9d9ce;
+  border-radius: 7px;
+  color: #33483a;
+  background: #f8f7f1;
+  font: inherit;
+}
+.subscription-entry[hidden] { display: none; }
+.subscription-entry-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.subscription-entry-head strong { overflow-wrap: anywhere; }
+.saas-subscriptions { scroll-margin-top: 80px; }
+@media(max-width:800px) {
+  .saas-overview { grid-template-columns: 1fr; }
+  .saas-overview-count { min-height: 112px; }
+  .saas-permissions > div:first-child { align-items: flex-start; flex-direction: column; gap: 2px; }
+}

@@ -22,6 +22,7 @@ import {
   JourneyCustomerController,
   JourneyPublicController,
 } from './journey.controller';
+import { JourneyPlatformCatalogController } from './journey.platform-catalog.controller';
 @Module({
   imports: [AuthModule, PlatformMongoModule, OperationsModule, TenantStorageModule, ConfigModule],
   providers: [
@@ -39,6 +40,7 @@ import {
     JourneyPublicController,
     JourneyCustomerController,
     JourneyAdminController,
+    JourneyPlatformCatalogController,
     JourneyPublicInquiryController,
     JourneyAdminInquiryController,
   ],

@@ -34,3 +34,11 @@ The development platform administrator may become the first clinic owner only th
 **Why:** The user explicitly approved the platform administrator as owner of the empty development clinic, without approving broader self-assignment.
 
 **How to apply:** Keep the one-time empty-tenant condition, development database guard, and audit record together; do not turn this into a general tenant role-management bypass.
+
+## منصة العيادات والاشتراكات
+
+طلب المستخدم أن يرى مسؤول المنصة دليل العيادات والاشتراكات الفعالة وصلاحيات حسابه الممنوحة بوضوح. بيانات طلبات العملاء والمستندات تبقى نطاقًا منفصلًا حتى يحدد المستخدم ما الذي يجب عرضه.
+
+**Why:** غياب هذه الروابط جعل دخول مسؤول المنصة لا يقوده إلى واجهته ومعلوماته الإدارية بوضوح.
+
+**How to apply:** اربط دليل العيادات بـ `platform.read` والاشتراكات الفعلية بـ `subscriptions.read`، واعرض الصلاحيات التي يثبتها الخادم فقط. لا تمنح جميع صلاحيات المنصة أو تفتح بيانات الطلبات والمستندات تلقائيًا.

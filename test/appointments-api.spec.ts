@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface ThanarahApi {
   clearSession(): void;
+  getPlatformCustomerCatalog(): Promise<unknown>;
+  savePlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
+  publishPlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
   login(email: string, password: string): Promise<boolean>;
   listWorkspaces(): Promise<{ items: unknown[] }>;
   listTenantMemberships(
@@ -721,5 +724,27 @@ describe('Thanarah browser API client', () => {
     expect(options.method).toBeUndefined();
     expect(options.credentials).toBe('include');
     expect(new Headers(options.headers).get('authorization')).toBe('Bearer memory-token');
+  });
+
+  it('routes platform customer catalog reads, saves, and publishes through the protected API', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValueOnce(jsonResponse({ version: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ version: 1 }))
+      .mockResolvedValueOnce(jsonResponse({ version: 2 }));
+
+    await api.login('staff@example.test', 'not-a-real-password');
+    await api.getPlatformCustomerCatalog();
+    await api.savePlatformCustomerCatalog({ operationId: 'save-operation' });
+    await api.publishPlatformCustomerCatalog({ operationId: 'publish-operation' });
+
+    const requests = fetchMock.mock.calls.slice(1) as [string, RequestInit][];
+    expect(requests.map(([url]) => url)).toEqual([
+      '/api/v1/platform/customer-catalog',
+      '/api/v1/platform/customer-catalog',
+      '/api/v1/platform/customer-catalog/publish',
+    ]);
+    expect(requests.map(([, options]) => options.method)).toEqual([undefined, 'PUT', 'POST']);
+    expect(requests.every(([, options]) => options.credentials === 'include')).toBe(true);
   });
 });

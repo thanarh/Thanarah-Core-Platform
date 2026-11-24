@@ -425,6 +425,18 @@
       return request(platformTenantPath(tenantId, '/storage'), { method: 'POST' });
     },
 
+    getPlatformCustomerCatalog() {
+      return request('/platform/customer-catalog');
+    },
+
+    savePlatformCustomerCatalog(input) {
+      return request('/platform/customer-catalog', { method: 'PUT', body: input });
+    },
+
+    publishPlatformCustomerCatalog(input) {
+      return request('/platform/customer-catalog/publish', { method: 'POST', body: input });
+    },
+
     listPlatformTenantMemberships(tenantId, options = {}) {
       return request(
         withQuery(platformTenantPath(tenantId, '/memberships'), listOptions(options)),

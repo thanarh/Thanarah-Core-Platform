@@ -180,6 +180,114 @@ export class JourneyAdmin {
       },
     );
   }
+  async platformCatalog(userId: string) {
+    return this.store.run(async (tx) => {
+      await this.store.identity(tx, userId);
+      return this.store.catalog(tx);
+    });
+  }
+  async platformSaveCatalog(userId: string, input: unknown) {
+    const data = parse(z.object({ ...command, version, data: catalogDataSchema }).strict(), input);
+    return this.store.command(
+      userId,
+      data.operationId,
+      'platform.customer.catalog.save',
+      data,
+      async (tx) => {
+        const current = await this.store.catalog(tx);
+        expectVersion(current.version, data.version);
+        if (canonical(current.draft.seller) !== canonical(data.data.seller))
+          fail(
+            'CUSTOMER_CATALOG_FINANCE_REVIEW_REQUIRED',
+            'تعديل بيانات البائع يتطلب صلاحية مالية من مكتب الخدمة.',
+            403,
+          );
+        const currentPlans = new Map(
+          current.draft.packages.map((item) => [item.code, item.planId]),
+        );
+        if (data.data.packages.some((item) => currentPlans.get(item.code) !== item.planId))
+          fail(
+            'CUSTOMER_CATALOG_PLAN_MAPPING_LOCKED',
+            'تغيير ربط الباقة بخطة المنصة يبقى ضمن إدارة مكتب الخدمة.',
+            403,
+          );
+        const result = catalogSchema.parse({
+          ...current,
+          draft: data.data,
+          version: current.version + 1,
+          updatedBy: userId,
+          updatedAt: new Date(),
+        });
+        await collection(tx, 'customer_settings').replaceOne({ _id: 'catalog' }, result, {
+          session: tx.session,
+          upsert: true,
+        });
+        return {
+          result,
+          orderId: 'catalog',
+          reason: 'حفظ مسودة كتالوج استقبال طلبات العملاء من إدارة المنصة',
+          fromVersion: current.version,
+          toVersion: result.version,
+        };
+      },
+    );
+  }
+  async platformPublishCatalog(userId: string, input: unknown) {
+    const data = parse(z.object({ ...command, version, reason }).strict(), input);
+    return this.store.command(
+      userId,
+      data.operationId,
+      'platform.customer.catalog.publish',
+      data,
+      async (tx) => {
+        const current = await this.store.catalog(tx);
+        expectVersion(current.version, data.version);
+        if (canonical(current.live?.seller ?? null) !== canonical(current.draft.seller))
+          fail(
+            'CUSTOMER_CATALOG_FINANCE_REVIEW_REQUIRED',
+            'بيانات البائع تحتاج مراجعة مالية من مكتب الخدمة قبل النشر.',
+            403,
+          );
+        if (!current.updatedBy || current.updatedBy === userId)
+          fail(
+            'CUSTOMER_INDEPENDENT_REVIEW_REQUIRED',
+            'نشر الشروط والباقات يحتاج مراجعًا مختلفًا عن آخر محرر.',
+          );
+        if (current.draft.termsText.length < 20)
+          fail('CUSTOMER_TERMS_UNCONFIGURED', 'أدخل شروط التسجيل والمراجعة قبل النشر.');
+        const hasDemoText = [
+          current.draft.termsText,
+          ...current.draft.services
+            .filter((service) => service.published)
+            .flatMap((service) => [service.title, service.description]),
+          ...current.draft.packages.flatMap((item) => [item.description, ...item.features]),
+        ].some(hasCatalogDraftCopy);
+        if (hasDemoText)
+          fail(
+            'CUSTOMER_CATALOG_DEMO_CONTENT',
+            'استبدل النص التجريبي في الشروط والخدمات والباقات قبل النشر.',
+          );
+        const result = catalogSchema.parse({
+          ...current,
+          live: current.draft,
+          liveVersion: current.version + 1,
+          version: current.version + 1,
+          publishedBy: userId,
+          publishedAt: new Date(),
+        });
+        await collection(tx, 'customer_settings').replaceOne({ _id: 'catalog' }, result, {
+          session: tx.session,
+        });
+        return {
+          result,
+          orderId: 'catalog',
+          reason: data.reason,
+          fromVersion: current.version,
+          toVersion: result.version,
+        };
+      },
+    );
+  }
   async list(userId: string, input: unknown) {
     const data = parse(
       z

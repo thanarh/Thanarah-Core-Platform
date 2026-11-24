@@ -1,0 +1,115 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
+
+const clinic = {
+  id: 'clinic-01',
+  legalName: 'عيادات النخيل',
+  displayName: 'عيادات النخيل',
+  slug: 'nakheel',
+  status: 'ACTIVE',
+};
+
+function runPage(file: string, permissionCodes: string[]) {
+  const app = {
+    innerHTML: '',
+    querySelector(selector: string) {
+      if (selector === '.side-nav') {
+        return {
+          insertAdjacentHTML: (_position: string, html: string) => {
+            app.innerHTML += html;
+          },
+        };
+      }
+      return null;
+    },
+    querySelectorAll: () => [],
+  };
+  const api = {
+    restoreSession: vi.fn().mockResolvedValue(true),
+    getCurrentPlatformPermissions: vi.fn().mockResolvedValue({ permissionCodes }),
+    listPlatformTenants: vi.fn().mockResolvedValue({ items: [clinic] }),
+    listPlatformTenantMemberships: vi.fn().mockResolvedValue({ items: [] }),
+    getPlatformTenantStorage: vi.fn().mockResolvedValue({ status: 'READY', canManage: false }),
+    listPlatformSubscriptions: vi.fn().mockResolvedValue({
+      items: [
+        {
+          id: 'sub-01',
+          tenantId: clinic.id,
+          planId: 'plan-01',
+          status: 'ACTIVE',
+          effectiveStatus: 'ACTIVE',
+          startsAt: '2025-01-01T00:00:00.000Z',
+          endsAt: null,
+        },
+      ],
+    }),
+    listPlatformPlans: vi.fn().mockResolvedValue({
+      items: [{ id: 'plan-01', name: 'خطة العيادة', key: 'CLINIC', status: 'ACTIVE' }],
+    }),
+    listPlatformFeatures: vi.fn().mockResolvedValue({ items: [] }),
+    getPlatformSubscriptionPaymentSettings: vi.fn().mockResolvedValue(null),
+    listPlatformSubscriptionTransfers: vi.fn().mockResolvedValue({ items: [] }),
+    logout: vi.fn(),
+  };
+  const context = {
+    document: {
+      getElementById: () => app,
+      addEventListener: () => {},
+    },
+    window: { ThanarahApi: api, addEventListener: () => {}, ThanarahLocale: null },
+    HTMLFormElement: class {},
+  };
+  runInNewContext(readFileSync(file, 'utf8'), context);
+  return { app, api };
+}
+
+describe('platform admin navigation and overview', () => {
+  it('maps platform permission codes to readable Arabic labels', () => {
+    const window: { PlatformPermissionLabels?: Record<string, string> } = {};
+    runInNewContext(readFileSync('public/platform-setup/permission-labels.js', 'utf8'), {
+      window,
+    });
+
+    expect(window.PlatformPermissionLabels?.['subscriptions.read']).toBe('عرض الاشتراكات الفعلية');
+    expect(window.PlatformPermissionLabels?.['platform.manage']).toBe('إدارة العيادات والتهيئة');
+  });
+
+  it('shows clinics, active effective subscription, and actual permissions without exposing plan UUIDs', async () => {
+    const { app, api } = runPage('public/platform-setup/app.js', [
+      'platform.read',
+      'subscriptions.read',
+    ]);
+    await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+    expect(api.listPlatformSubscriptions).toHaveBeenCalledOnce();
+    expect(app.innerHTML).toContain('href="/platform-saas/#subscriptions">الاشتراكات النشطة');
+    expect(app.innerHTML).toContain('عيادات النخيل');
+    expect(app.innerHTML).toContain('نشط فعليًا');
+    expect(app.innerHTML).not.toContain('plan-01');
+    expect(app.innerHTML).toContain('subscriptions.read');
+  });
+
+  it('hides the active-subscriptions navigation link without subscriptions.read', async () => {
+    const { app, api } = runPage('public/platform-setup/app.js', ['platform.read']);
+    await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+    expect(api.listPlatformSubscriptions).not.toHaveBeenCalled();
+    expect(app.innerHTML).not.toContain('الاشتراكات النشطة');
+  });
+
+  it('shows the reciprocal clinic link only when platform.read is returned', async () => {
+    const allowed = runPage('public/platform-saas/app.js', [
+      'platform.read',
+      'plans.read',
+      'subscriptions.read',
+    ]);
+    await vi.waitFor(() => expect(allowed.app.innerHTML).toContain('العيادات والعملاء'));
+    expect(allowed.app.innerHTML).toContain('href="/platform-setup/">العيادات والعملاء');
+    expect(allowed.app.innerHTML).toContain('اشتراكات فعالة الآن');
+    expect(allowed.app.innerHTML).toContain('خطة العيادة');
+    expect(allowed.app.innerHTML).toContain('plans.read');
+
+    const denied = runPage('public/platform-saas/app.js', ['plans.read', 'subscriptions.read']);
+    await vi.waitFor(() => expect(denied.app.innerHTML).toContain('الخطط والاشتراكات'));
+    expect(denied.app.innerHTML).not.toContain('href="/platform-setup/"');
+  });
+});

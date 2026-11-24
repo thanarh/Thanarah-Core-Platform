@@ -10,6 +10,7 @@
   const state = {
     screen: 'boot',
     tenants: [],
+    subscriptions: [],
     selectedId: '',
     memberships: [],
     permissions: [],
@@ -21,6 +22,12 @@
     saving: false,
     error: '',
     success: '',
+    catalogRecord: null,
+    catalogLoading: false,
+    catalogSaving: false,
+    catalogError: '',
+    catalogSuccess: '',
+    catalogOperation: null,
   };
   const esc = (value) =>
     String(value ?? '').replace(
@@ -36,15 +43,22 @@
     );
   const selectedTenant = () => state.tenants.find((tenant) => tenant.id === state.selectedId);
   const hasPermission = (permission) => state.permissions.includes(permission);
+  const permissionLabel = (permission) =>
+    window.PlatformPermissionLabels?.[permission] || permission;
   const tenantStatus = (status) =>
     ({ ACTIVE: 'نشطة', SUSPENDED: 'موقوفة مؤقتًا', DEACTIVATED: 'غير نشطة' })[status] || status;
   const membershipStatus = (status) =>
     ({ INVITED: 'بانتظار التفعيل', ACTIVE: 'نشطة', SUSPENDED: 'موقوفة', REMOVED: 'أزيلت' })[
       status
     ] || status;
+  const subscriptionStatus = (status) =>
+    ({ ACTIVE: 'نشط فعليًا', SUSPENDED: 'موقوفة', CANCELLED: 'ملغاة', EXPIRED: 'منتهية' })[
+      status
+    ] || status || 'غير متاح';
 
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
+  document.addEventListener('input', onInput);
   void bootstrap();
 
   async function bootstrap() {
@@ -64,6 +78,15 @@
     return error?.message || 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   }
 
+  function newCatalogOperationId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    const bytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = bytes.map((value) => value.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
   function renderSignIn(error = '') {
     state.screen = 'signin';
     app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" required></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
@@ -74,14 +97,22 @@
     state.error = '';
     state.screen = 'workspace';
     state.permissions = [];
+    state.catalogRecord = null;
+    state.catalogError = '';
     render();
     try {
-      const [access, result] = await Promise.all([
-        api.getCurrentPlatformPermissions(),
-        api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 }),
-      ]);
+      const access = await api.getCurrentPlatformPermissions();
       state.permissions = Array.isArray(access.permissionCodes) ? access.permissionCodes : [];
+      const [result, subscriptionResult] = await Promise.all([
+        hasPermission('platform.read')
+          ? api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 })
+          : Promise.resolve({ items: [] }),
+        hasPermission('subscriptions.read') && typeof api.listPlatformSubscriptions === 'function'
+          ? api.listPlatformSubscriptions({ limit: PAGE_SIZE, offset: 0 })
+          : Promise.resolve({ items: [] }),
+      ]);
       state.tenants = result.items || [];
+      state.subscriptions = subscriptionResult.items || [];
       if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
         state.selectedId = state.tenants[0]?.id || '';
       }
@@ -91,6 +122,7 @@
         state.memberships = [];
         state.storage = null;
       }
+      if (hasPermission('platform.manage')) await loadCustomerCatalog();
     } catch (error) {
       state.tenants = [];
       state.memberships = [];
@@ -136,6 +168,20 @@
     }
   }
 
+  async function loadCustomerCatalog() {
+    if (!hasPermission('platform.manage')) return;
+    state.catalogLoading = true;
+    state.catalogError = '';
+    try {
+      state.catalogRecord = await api.getPlatformCustomerCatalog();
+    } catch (error) {
+      state.catalogRecord = null;
+      state.catalogError = message(error);
+    } finally {
+      state.catalogLoading = false;
+    }
+  }
+
   function render() {
     if (state.screen === 'signin') return;
     if (state.screen === 'error') {
@@ -147,8 +193,56 @@
       return;
     }
     const tenant = selectedTenant();
-    app.innerHTML = `<div class="app-frame"><aside class="sidebar"><a class="brand" href="/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة المنصة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">المؤسسات والعضويات</div><a class="nav-item" href="/platform-saas/">الخطط والاشتراكات</a></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>إدارة مركزية<span class="workspace-name">المؤسسات</span></div><div class="side-actions"><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>المؤسسات والعضويات</strong></div><button class="platform-signout" type="button" data-action="logout">خروج</button></header><div class="page-content"><div class="platform-page"><div class="platform-head"><div><span class="eyebrow">إدارة مركزية</span><h1>المؤسسات والعضويات</h1><p>إدارة المؤسسات وحسابات المنصة المرتبطة بها.</p></div></div>${state.error ? `<div class="platform-alert error" role="alert">${esc(state.error)}</div>` : ''}${state.success ? `<div class="platform-success" role="status">${esc(state.success)}</div>` : ''}<div class="platform-grid"><section class="platform-card"><div class="platform-card-head"><div><h2>إنشاء مؤسسة</h2><p class="platform-muted">ستبدأ المؤسسة بحالة نشطة.</p></div></div><form class="platform-form" data-form="tenant"><label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label><label class="field"><span>الاسم القانوني *</span><input name="legalName" maxlength="191" required></label><label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label><button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'إنشاء المؤسسة'}</button></form></section><section class="platform-card"><div class="platform-card-head"><div><h2>المؤسسات</h2><p class="platform-muted">${state.tenants.length} مؤسسة محمّلة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>${state.loading ? '<div class="platform-empty">جارٍ تحميل المؤسسات…</div>' : state.tenants.length ? `<div class="platform-list">${state.tenants.map(renderTenant).join('')}</div>` : '<div class="platform-empty">لا توجد مؤسسات لعرضها.</div>'}</section></div>${tenant ? renderMemberships(tenant) : ''}<p class="platform-muted">تُطبق صلاحيات المنصة والتحقق من كل تغيير على الخادم. إضافة العضوية تتطلب معرّف حساب منصة موجودًا؛ لا تنشئ هذه الصفحة حسابات أو ترسل دعوات بريدية.</p></div></div></section></div>`;
+     app.innerHTML = `<div class="app-frame"><aside class="sidebar"><a class="brand" href="/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة المنصة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">العيادات والعملاء</div>${hasPermission('subscriptions.read') ? '<a class="nav-item" href="/platform-saas/#subscriptions">الاشتراكات النشطة</a>' : ''}</nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>إدارة مركزية<span class="workspace-name">العيادات</span></div><div class="side-actions"><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>العيادات والعملاء</strong></div><button class="platform-signout" type="button" data-action="logout">خروج</button></header><div class="page-content"><div class="platform-page"><div class="platform-head"><div><span class="eyebrow">إدارة مركزية</span><h1>العيادات والعملاء</h1><p>دليل العيادات، حالة الاشتراك الفعلية، والصلاحيات الممنوحة لهذا الحساب.</p></div></div>${state.error ? `<div class="platform-alert error" role="alert">${esc(state.error)}</div>` : ''}${state.success ? `<div class="platform-success" role="status">${esc(state.success)}</div>` : ''}<section class="operator-overview">${hasPermission('platform.read') ? `<div class="overview-stat"><span>العيادات المحمّلة</span><strong>${state.tenants.length}</strong><small>حتى ١٠٠ سجل في هذه الصفحة</small></div>` : ''}${hasPermission('subscriptions.read') ? `<div class="overview-stat"><span>اشتراكات فعالة</span><strong>${state.subscriptions.filter((item) => item.effectiveStatus === 'ACTIVE').length}</strong><small>حسب الحالة الفعلية للخادم</small></div>` : ''}<div class="overview-permissions"><div><span class="overview-label">صلاحيات هذا الحساب</span><strong>${state.permissions.length} رمزًا ممنوحًا</strong></div>${state.permissions.length ? `<div class="permission-codes">${state.permissions.map((permission) => `<code dir="ltr">${esc(permission)}</code>`).join('')}</div>` : '<p class="platform-muted">لا توجد صلاحيات منصة ممنوحة.</p>'}</div></section><div class="platform-grid"><section class="platform-card"><div class="platform-card-head"><div><h2>إنشاء مؤسسة</h2><p class="platform-muted">ستبدأ المؤسسة بحالة نشطة.</p></div></div><form class="platform-form" data-form="tenant"><label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label><label class="field"><span>الاسم القانوني *</span><input name="legalName" maxlength="191" required></label><label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label><button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'إنشاء المؤسسة'}</button></form></section><section class="platform-card"><div class="platform-card-head"><div><h2>دليل العيادات</h2><p class="platform-muted">${state.tenants.length} عيادة محمّلة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div><label class="tenant-search"><span>بحث باسم العيادة أو الاسم القانوني</span><input type="search" data-tenant-search placeholder="اكتب اسم العيادة" autocomplete="off"></label>${state.loading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العيادات…</div>' : state.tenants.length ? `<div class="platform-list">${state.tenants.map(renderTenant).join('')}</div><div class="platform-empty search-empty" hidden>لا توجد عيادة مطابقة لعبارة البحث.</div>` : '<div class="platform-empty">لا توجد عيادات لعرضها.</div>'}</section></div>${hasPermission('subscriptions.read') ? renderSubscriptionSnapshot() : ''}${tenant ? renderMemberships(tenant) : ''}<p class="platform-muted">تُطبق صلاحيات المنصة والتحقق من كل تغيير على الخادم. إضافة العضوية تتطلب معرّف حساب منصة موجودًا؛ لا تنشئ هذه الصفحة حسابات أو ترسل دعوات بريدية.</p></div></div></section></div>`;
+    if (hasPermission('platform.manage') && typeof app.querySelector === 'function') {
+      app
+        .querySelector('.side-nav')
+        ?.insertAdjacentHTML('beforeend', '<a class="nav-item" href="#customer-catalog">استقبال الطلبات</a>');
+      app
+        .querySelector('.page-content .platform-page')
+        ?.insertAdjacentHTML(
+          'beforeend',
+          window.PlatformCustomerCatalog.render(state.catalogRecord, {
+            loading: state.catalogLoading,
+            error: state.catalogError,
+            success: state.catalogSuccess,
+            saving: state.catalogSaving,
+            operation: state.catalogOperation,
+          }),
+        );
+    }
+    if (typeof app.querySelectorAll === 'function') {
+      app.querySelectorAll('.permission-codes code').forEach((codeElement) => {
+        const code = codeElement.textContent.trim();
+        const label = permissionLabel(code);
+        const parent = codeElement.parentElement;
+        if (label === code || !parent) return;
+        const entry = document.createElement('span');
+        const labelElement = document.createElement('strong');
+        entry.className = 'permission-entry';
+        labelElement.textContent = label;
+        parent.insertBefore(entry, codeElement);
+        entry.append(labelElement, codeElement);
+      });
+    }
     applyPermissionVisibility();
+  }
+
+  function renderSubscriptionSnapshot() {
+    const rows = state.subscriptions.filter((item) => item.effectiveStatus === 'ACTIVE');
+    if (state.loading) return '<section class="platform-card overview-subscriptions"><h2>الاشتراكات الفعالة</h2><div class="platform-empty" aria-busy="true">جارٍ تحميل حالة الاشتراكات…</div></section>';
+    return `<section class="platform-card overview-subscriptions"><div class="platform-card-head"><div><h2>الاشتراكات الفعالة</h2><p class="platform-muted">الحالة الفعلية كما أعادها الخادم، لا الحالة المسجلة فقط.</p></div><span class="platform-status">${rows.length} فعالة</span></div>${rows.length ? `<div class="active-subscription-list">${rows.map((item) => { const clinic = state.tenants.find((tenantItem) => tenantItem.id === item.tenantId); return `<article class="active-subscription"><div><strong>${esc(clinic?.displayName || clinic?.legalName || 'عيادة غير مدرجة في الصفحة')}</strong></div><span class="platform-status">${esc(subscriptionStatus(item.effectiveStatus))}</span><a class="subscription-details-link" href="/platform-saas/#subscriptions">تفاصيل الاشتراك</a></article>`; }).join('')}</div>` : '<div class="platform-empty">لا توجد اشتراكات فعالة حاليًا.</div>'}</section>`;
+  }
+
+  function onInput(event) {
+    const input = event.target;
+    if (input?.matches?.('[data-tenant-search]')) {
+      const query = input.value.trim().toLocaleLowerCase();
+      const items = Array.from(app.querySelectorAll('.platform-item'));
+      items.forEach((item) => { item.hidden = !item.textContent.toLocaleLowerCase().includes(query); });
+      const empty = app.querySelector('.search-empty');
+      if (empty) empty.hidden = !query || items.some((item) => !item.hidden);
+    }
   }
 
   function applyPermissionVisibility() {
@@ -180,7 +274,7 @@
           ? 'activate'
           : '';
     const label = action === 'suspend' ? 'إيقاف مؤقت' : 'تفعيل';
-    return `<article class="platform-item ${tenant.id === state.selectedId ? 'selected' : ''}" data-id="${esc(tenant.id)}"><div class="platform-item-main"><button class="platform-item-select" type="button" data-action="select-tenant" data-id="${esc(tenant.id)}"><strong>${esc(tenant.displayName || tenant.legalName)}</strong><small>${esc(tenant.slug)}</small></button><span class="platform-status ${tenant.status === 'SUSPENDED' ? 'suspended' : tenant.status === 'DEACTIVATED' ? 'deactivated' : ''}">${tenantStatus(tenant.status)}</span></div>${tenant.status !== 'DEACTIVATED' ? `<div class="platform-actions"><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="${action === 'suspend' ? 'SUSPENDED' : 'ACTIVE'}">${label}</button><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="DEACTIVATED">تعطيل نهائي</button></div>` : ''}</article>`;
+    return `<article class="platform-item ${tenant.id === state.selectedId ? 'selected' : ''}" data-id="${esc(tenant.id)}"><div class="platform-item-main"><button class="platform-item-select" type="button" data-action="select-tenant" data-id="${esc(tenant.id)}"><strong>${esc(tenant.displayName || tenant.legalName)}</strong><small>${esc(tenant.legalName)}${tenant.displayName && tenant.displayName !== tenant.legalName ? ` · ${esc(tenant.slug)}` : ` · ${esc(tenant.slug)}`}</small></button><span class="platform-status ${tenant.status === 'SUSPENDED' ? 'suspended' : tenant.status === 'DEACTIVATED' ? 'deactivated' : ''}">${tenantStatus(tenant.status)}</span></div>${tenant.status !== 'DEACTIVATED' ? `<div class="platform-actions"><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="${action === 'suspend' ? 'SUSPENDED' : 'ACTIVE'}">${label}</button><button class="btn btn-quiet" type="button" data-action="tenant-status" data-id="${esc(tenant.id)}" data-status="DEACTIVATED">تعطيل نهائي</button></div>` : ''}</article>`;
   }
 
   function renderTenantStorage(tenant) {
@@ -237,6 +331,10 @@
       }
       return;
     }
+    if (form.dataset.form === 'platform-catalog') {
+      await submitPlatformCatalog(form, event.submitter);
+      return;
+    }
     state.saving = true;
     state.error = '';
     state.success = '';
@@ -270,6 +368,38 @@
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    if (action === 'catalog-refresh') {
+      await loadCustomerCatalog();
+      return render();
+    }
+    if (action === 'catalog-add-service') {
+      const container = document.getElementById('platform-catalog-services');
+      if (container) {
+        if (container.querySelectorAll('[data-catalog-service]').length >= 30) {
+          state.catalogError = 'الحد الأقصى 30 خدمة.';
+          return render();
+        }
+        if (!container.querySelector('[data-catalog-service]')) container.innerHTML = '';
+        container.insertAdjacentHTML('beforeend', window.PlatformCustomerCatalog.serviceEditor());
+      }
+      return;
+    }
+    if (action === 'catalog-add-document') {
+      const container = document.getElementById('platform-catalog-documents');
+      if (container) {
+        if (container.querySelectorAll('[data-catalog-document]').length >= 10) {
+          state.catalogError = 'الحد الأقصى 10 وثائق.';
+          return render();
+        }
+        if (!container.querySelector('[data-catalog-document]')) container.innerHTML = '';
+        container.insertAdjacentHTML('beforeend', window.PlatformCustomerCatalog.documentEditor());
+      }
+      return;
+    }
+    if (action === 'catalog-remove-row') {
+      button.closest('.platform-catalog-row')?.remove();
+      return;
+    }
     if (action === 'retry' || action === 'refresh') return loadTenants();
     if (action === 'logout') {
       await api.logout();
@@ -355,6 +485,74 @@
         state.error = message(error);
         render();
       }
+    }
+  }
+
+  async function submitPlatformCatalog(form, submitter) {
+    const action = submitter?.dataset.catalogAction || 'save';
+    if (!state.catalogRecord || !['save', 'publish'].includes(action)) return;
+    let operation = state.catalogOperation;
+    if (operation && operation.action !== action) {
+      state.catalogError = 'أعد محاولة العملية السابقة بالبيانات نفسها قبل بدء إجراء آخر.';
+      return render();
+    }
+    if (!operation) {
+      const data = window.PlatformCustomerCatalog.readForm(form, state.catalogRecord);
+      let reason = '';
+      if (action === 'publish') {
+        reason =
+          typeof window.prompt === 'function'
+            ? window.prompt('سبب النشر المستقل:') || ''
+            : '';
+        if (reason.trim().length < 3) {
+          state.catalogError = 'اكتب سبب النشر المستقل قبل المتابعة.';
+          return render();
+        }
+      }
+      operation = {
+        action,
+        operationId: newCatalogOperationId(),
+        version: state.catalogRecord.version,
+        data,
+        reason,
+      };
+      state.catalogOperation = operation;
+    }
+    state.catalogSaving = true;
+    state.catalogError = '';
+    state.catalogSuccess = '';
+    render();
+    try {
+      if (operation.action === 'publish') {
+        await api.publishPlatformCustomerCatalog({
+          operationId: operation.operationId,
+          version: operation.version,
+          reason: operation.reason,
+        });
+        state.catalogSuccess = 'تم نشر الكتالوج بعد المراجعة.';
+      } else {
+        await api.savePlatformCustomerCatalog({
+          operationId: operation.operationId,
+          version: operation.version,
+          data: operation.data,
+        });
+        state.catalogSuccess = 'تم حفظ مسودة الكتالوج.';
+      }
+      state.catalogOperation = null;
+      await loadCustomerCatalog();
+    } catch (error) {
+      if (error.status && error.status < 500) {
+        state.catalogOperation = null;
+        if (error.code === 'CUSTOMER_VERSION_CONFLICT') {
+          await loadCustomerCatalog();
+        } else if (operation.action === 'save') {
+          state.catalogRecord.draft = operation.data;
+        }
+      }
+      state.catalogError = message(error);
+    } finally {
+      state.catalogSaving = false;
+      render();
     }
   }
 })();

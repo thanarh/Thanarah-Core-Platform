@@ -1,0 +1,230 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it, vi } from 'vitest';
+
+const record = {
+  version: 0,
+  liveVersion: 0,
+  live: null,
+  draft: {
+    registrationOpen: true,
+    ordersOpen: false,
+    termsText: '',
+    services: [],
+    packages: [
+      {
+        code: 'Lite',
+        description: '',
+        features: [],
+        planId: null,
+        priceMinor: null,
+        published: false,
+      },
+      {
+        code: 'Pro',
+        description: '',
+        features: [],
+        planId: null,
+        priceMinor: null,
+        published: false,
+      },
+      {
+        code: 'Customize',
+        description: '',
+        features: [],
+        planId: null,
+        priceMinor: null,
+        published: false,
+      },
+    ],
+    documents: [],
+    seller: null,
+  },
+};
+
+async function renderWithPermissions(permissionCodes: string[]) {
+  const listeners = new Map<string, (event: unknown) => unknown>();
+  const app = {
+    innerHTML: '',
+    querySelector: () => ({
+      insertAdjacentHTML: (_position: string, html: string) => {
+        app.innerHTML += html;
+      },
+    }),
+  };
+  const api = {
+    restoreSession: vi.fn().mockResolvedValue(true),
+    getCurrentPlatformPermissions: vi.fn().mockResolvedValue({ permissionCodes }),
+    listPlatformTenants: vi.fn().mockResolvedValue({ items: [] }),
+    getPlatformCustomerCatalog: vi.fn().mockResolvedValue(record),
+    savePlatformCustomerCatalog: vi.fn().mockResolvedValue({ version: 1 }),
+    logout: vi.fn(),
+  };
+  class FakeForm {
+    dataset = { form: 'platform-catalog' };
+
+    querySelector(selector: string) {
+      if (selector === '[name="registrationOpen"]') return { checked: true };
+      if (selector === '[name="ordersOpen"]') return { checked: true };
+      if (selector === '[name="termsText"]') return { value: 'Approved commercial terms.' };
+      return {
+        querySelector: (field: string) => {
+          const values: Record<string, { value: string; checked: boolean }> = {
+            '[data-field="description"]': { value: 'Real package', checked: false },
+            '[data-field="features"]': { value: 'Feature one\nFeature two', checked: false },
+            '[data-field="priceMinor"]': { value: '19900', checked: false },
+            '[data-field="published"]': { value: '', checked: true },
+          };
+          return values[field];
+        },
+      };
+    }
+
+    querySelectorAll() {
+      return [];
+    }
+  }
+  const context = {
+    document: {
+      getElementById: () => app,
+      addEventListener: (name: string, listener: (event: unknown) => unknown) => {
+        listeners.set(name, listener);
+      },
+    },
+    window: { ThanarahApi: api, addEventListener: () => {} },
+    HTMLFormElement: FakeForm,
+    FormData: class {
+      constructor(_form: unknown) {}
+    },
+  };
+  runInNewContext(readFileSync('public/platform-setup/catalog.js', 'utf8'), context);
+  runInNewContext(readFileSync('public/platform-setup/app.js', 'utf8'), context);
+  await vi.waitFor(() => expect(api.getCurrentPlatformPermissions).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+  return {
+    app,
+    api,
+    submitCatalog: async () => {
+      const listener = listeners.get('submit');
+      if (!listener) throw new Error('Catalog submit listener was not registered.');
+      await listener({
+        target: new FakeForm(),
+        submitter: { dataset: { catalogAction: 'save' } },
+        preventDefault: () => {},
+      });
+    },
+  };
+}
+
+describe('Platform customer catalog navigation', () => {
+  it('shows the catalog controls only to platform managers', async () => {
+    const manager = await renderWithPermissions(['platform.read', 'platform.manage']);
+    expect(manager.api.getPlatformCustomerCatalog).toHaveBeenCalledOnce();
+    expect(manager.app.innerHTML).toContain('استقبال الطلبات');
+    expect(manager.app.innerHTML).toContain('استقبال طلبات العيادات');
+    expect(manager.app.innerHTML).toContain('name="ordersOpen"');
+    expect(manager.app.innerHTML).toContain('data-catalog-action="publish"');
+
+    const managerWithoutTenantRead = await renderWithPermissions(['platform.manage']);
+    expect(managerWithoutTenantRead.api.listPlatformTenants).not.toHaveBeenCalled();
+    expect(managerWithoutTenantRead.api.getPlatformCustomerCatalog).toHaveBeenCalledOnce();
+    expect(managerWithoutTenantRead.app.innerHTML).toContain('استقبال طلبات العيادات');
+
+    const reader = await renderWithPermissions(['platform.read']);
+    expect(reader.api.getPlatformCustomerCatalog).not.toHaveBeenCalled();
+    expect(reader.app.innerHTML).not.toContain('customer-catalog');
+    expect(reader.app.innerHTML).not.toContain('href="#customer-catalog"');
+  });
+
+  it('preserves finance-owned seller and plan links while reading catalog changes', () => {
+    const window = { ThanarahApi: {} };
+    runInNewContext(readFileSync('public/platform-setup/catalog.js', 'utf8'), { window });
+    const customerCatalog = (
+      window as unknown as {
+        PlatformCustomerCatalog: {
+          readForm: (form: unknown, value: typeof record) => typeof record.draft;
+        };
+      }
+    ).PlatformCustomerCatalog;
+    const packageRow = {
+      querySelector: (selector: string) => {
+        const values: Record<string, { value: string; checked: boolean }> = {
+          '[data-field="description"]': { value: 'Real package', checked: false },
+          '[data-field="features"]': { value: 'Feature one\nFeature two', checked: false },
+          '[data-field="priceMinor"]': { value: '19900', checked: false },
+          '[data-field="published"]': { value: '', checked: true },
+        };
+        return values[selector];
+      },
+    };
+    const form = {
+      querySelector: (selector: string) => {
+        if (selector === '[name="registrationOpen"]') return { checked: true };
+        if (selector === '[name="ordersOpen"]') return { checked: true };
+        if (selector === '[name="termsText"]') return { value: 'Approved commercial terms.' };
+        return packageRow;
+      },
+      querySelectorAll: () => [],
+    };
+    const current = {
+      ...record,
+      draft: {
+        ...record.draft,
+        packages: [
+          {
+            code: 'Lite',
+            description: '',
+            features: [],
+            planId: 'plan-lite',
+            priceMinor: null,
+            published: false,
+          },
+          {
+            code: 'Pro',
+            description: '',
+            features: [],
+            planId: 'plan-pro',
+            priceMinor: null,
+            published: false,
+          },
+          {
+            code: 'Customize',
+            description: '',
+            features: [],
+            planId: null,
+            priceMinor: null,
+            published: false,
+          },
+        ],
+        seller: {
+          name: 'Seller',
+          address: 'Finance-managed address',
+          taxNumber: '123',
+          prefix: 'THN',
+        },
+      },
+    };
+    const data = customerCatalog.readForm(form, current);
+
+    expect(data.seller).toEqual(current.draft.seller);
+    expect(data.packages.map((item: { planId: string | null }) => item.planId)).toEqual([
+      'plan-lite',
+      'plan-pro',
+      null,
+    ]);
+    expect(data.packages[0].priceMinor).toBe('19900');
+    expect(data.ordersOpen).toBe(true);
+  });
+
+  it('submits the catalog draft through the platform API with an idempotent UUID', async () => {
+    const manager = await renderWithPermissions(['platform.manage']);
+    await manager.submitCatalog();
+
+    expect(manager.api.savePlatformCustomerCatalog).toHaveBeenCalledOnce();
+    const payload = manager.api.savePlatformCustomerCatalog.mock.calls[0][0];
+    expect(payload.operationId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(payload.data.ordersOpen).toBe(true);
+  });
+});

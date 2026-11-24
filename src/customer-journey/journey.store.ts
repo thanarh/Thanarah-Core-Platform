@@ -66,7 +66,13 @@ export class JourneyStore {
     operationId: string,
     action: string,
     input: unknown,
-    fn: (tx: JourneyTx) => Promise<{ result: T; orderId?: string; reason?: string }>,
+    fn: (tx: JourneyTx) => Promise<{
+      result: T;
+      orderId?: string;
+      reason?: string;
+      fromVersion?: number;
+      toVersion?: number;
+    }>,
   ): Promise<T> {
     await this.ready(await this.manager.getDatabase());
     const fingerprint = createHash('sha256')
@@ -85,7 +91,15 @@ export class JourneyStore {
         return prior.result as T;
       }
       const completed = await fn(tx);
-      await this.event(tx, completed.orderId ?? null, action, userId, completed.reason);
+      await this.event(
+        tx,
+        completed.orderId ?? null,
+        action,
+        userId,
+        completed.reason,
+        completed.fromVersion,
+        completed.toVersion,
+      );
       await collection(tx, 'customer_commands').insertOne(
         {
           _id: operationId,

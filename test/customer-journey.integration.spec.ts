@@ -270,6 +270,35 @@ suite('Customer journey isolated business acceptance', () => {
     await expect(orders.create(account.userId, { ...op(), packageCode: 'Lite' }))
       .rejects.toMatchObject({ code: 'CUSTOMER_ORDERS_CLOSED' });
   });
+  it('keeps platform catalog edits in draft until a different reviewer publishes them', async () => {
+    const data = reviewedCatalog();
+    data.ordersOpen = true;
+    const current = await admin.platformCatalog(root);
+    const saved = await admin.platformSaveCatalog(root, {
+      ...op(),
+      version: current.version,
+      data,
+    });
+
+    expect(saved.draft.ordersOpen).toBe(true);
+    expect((await accounts.publicCatalog()).ordersOpen).toBe(false);
+    await expect(
+      admin.platformPublishCatalog(root, {
+        ...op(),
+        version: saved.version,
+        reason: 'Synthetic platform publication',
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_INDEPENDENT_REVIEW_REQUIRED' });
+
+    await admin.platformPublishCatalog(reviewer, {
+      ...op(),
+      version: saved.version,
+      reason: 'Synthetic independent platform review',
+    });
+    const published = await accounts.publicCatalog();
+    expect(published.demo).toBe(false);
+    expect(published.ordersOpen).toBe(true);
+  });
   it('keeps demo terms private and refuses to publish demo catalog copy', async () => {
     const data = defaultCatalog().draft;
     data.termsText = 'مسودة تجريبية للشروط؛ استبدلها قبل النشر.';
