@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 export class ClinicWebsiteInputError extends BadRequestException {
   constructor() {
@@ -68,6 +73,24 @@ export class ClinicWebsiteBookingRequestConflictError extends ConflictException 
     super({
       code: 'CLINIC_WEBSITE_BOOKING_REQUEST_CONFLICT',
       message: 'The appointment request has already changed',
+    });
+  }
+}
+
+export class ClinicWebsiteAvailabilityUnavailableError extends ServiceUnavailableException {
+  constructor() {
+    super({
+      code: 'CLINIC_WEBSITE_AVAILABILITY_UNAVAILABLE',
+      message: 'Online appointment availability is not configured for this clinic',
+    });
+  }
+}
+
+export class ClinicWebsiteRequestedSlotUnavailableError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_WEBSITE_SLOT_UNAVAILABLE',
+      message: 'The requested time is no longer available; select another time',
     });
   }
 }

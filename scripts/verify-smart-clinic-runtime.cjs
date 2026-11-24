@@ -960,6 +960,7 @@ async function verifySmartClinicJourney({
     invoiceNumber: issuedInvoice.invoiceNumber,
     encounterId: encounter.id,
     appointmentId: appointment.id,
+    branchAId: branchA.id,
     actorIds: Object.fromEntries(
       Object.entries(actors).map(([role, actor]) => [role, actor.membershipId]),
     ),
@@ -973,6 +974,12 @@ async function verifyClinicWebsiteLifecycle({
   tenantAuth,
   secondTenantId,
   secondTenantAuth,
+  facilityId,
+  branchId,
+  doctorId,
+  serviceId,
+  patientId,
+  occupiedAppointment,
   verifyPublicBookingBrowser,
   verifyBookingQueueBrowser,
 }) {
@@ -986,11 +993,17 @@ async function verifyClinicWebsiteLifecycle({
   const firstDraft = structuredClone(initial.draft);
   firstDraft.slug = slug;
   firstDraft.brand.name = 'Synthetic Clinic Website First';
+  const bookingSectionId = randomUUID();
   firstDraft.pages[0].sections.push({
-    id: randomUUID(),
+    id: bookingSectionId,
     type: 'booking',
-    content: { title: 'طلب حجز', text: 'تتواصل العيادة لتأكيد الموعد.' },
-    sourceIds: [],
+    content: {
+      title: 'طلب حجز',
+      text: 'تتواصل العيادة لتأكيد الموعد.',
+      facilityId,
+      branchId,
+    },
+    sourceIds: [doctorId, serviceId],
   });
   const savedFirst = (
     await request(
@@ -1018,6 +1031,14 @@ async function verifyClinicWebsiteLifecycle({
     await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
   ).json();
   assert.equal(firstPublic.publishedVersion.draft.brand.name, firstDraft.brand.name);
+  assert.ok(
+    firstPublic.catalog.doctors.some((doctor) => doctor.id === doctorId),
+    'The selected doctor must be public before availability is queried',
+  );
+  assert.ok(
+    firstPublic.catalog.services.some((service) => service.id === serviceId),
+    'The selected service must be public before availability is queried',
+  );
 
   const secondDraft = structuredClone(firstDraft);
   secondDraft.brand.name = 'Synthetic Clinic Website Second';
@@ -1069,6 +1090,44 @@ async function verifyClinicWebsiteLifecycle({
   assert.equal(restoredPublic.publishedVersion.draft.brand.name, firstDraft.brand.name);
   assert.equal(restoredPublic.publishedVersion.version, restored.currentVersion);
 
+  const localDateParts = new Map(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Riyadh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date(occupiedAppointment.startsAt))
+      .map(({ type, value }) => [type, value]),
+  );
+  const requestedDate = `${localDateParts.get('year')}-${localDateParts.get('month')}-${localDateParts.get('day')}`;
+  const availabilityQuery = new URLSearchParams({
+    date: requestedDate,
+    sectionId: bookingSectionId,
+    doctorId,
+    serviceId,
+    branchId,
+  });
+  const availability = (
+    await request(
+      'GET',
+      `/api/v1/public/clinic-sites/${slug}/availability?${availabilityQuery.toString()}`,
+      undefined,
+      200,
+    )
+  ).json();
+  assert.equal(availability.timeZone, 'Asia/Riyadh');
+  assert.ok(availability.slots.length > 0, 'Configured clinic policy must provide public time choices');
+  assert.ok(
+    availability.slots.every(
+      (slot) =>
+        new Date(slot.startsAt) >= new Date(occupiedAppointment.endsAt) ||
+        new Date(slot.endsAt) <= new Date(occupiedAppointment.startsAt),
+    ),
+    'Publicly offered times must not overlap an existing scheduled appointment',
+  );
+  const requestedSlot = availability.slots[0];
+
   const versions = itemsOf(
     (await request('GET', `${websiteBase}/versions`, undefined, 200, tenantAuth())).json(),
   );
@@ -1092,6 +1151,13 @@ async function verifyClinicWebsiteLifecycle({
       {
         fullName: 'Synthetic Website Visitor',
         phone: '0500000000',
+        sectionId: bookingSectionId,
+        doctorId,
+        serviceId,
+        branchId,
+        requestedDate,
+        requestedStartsAt: requestedSlot.startsAt,
+        requestedEndsAt: requestedSlot.endsAt,
         consentAccepted: true,
       },
       201,
@@ -1115,6 +1181,10 @@ async function verifyClinicWebsiteLifecycle({
         item.reference === bookingRequest.reference &&
         item.fullName === 'Synthetic Website Visitor' &&
         item.phone === '0500000000' &&
+        item.branchId === branchId &&
+        item.requestedDate === requestedDate &&
+        item.requestedStartsAt &&
+        item.requestedTimeZone === 'Asia/Riyadh' &&
         item.status === 'NEW',
     ),
   );
@@ -1137,17 +1207,87 @@ async function verifyClinicWebsiteLifecycle({
     )
   ).json();
   assert.equal(contacted.status, 'CONTACTED');
-  if (verifyPublicBookingBrowser) await verifyPublicBookingBrowser({ slug });
+  if (verifyPublicBookingBrowser) {
+    await verifyPublicBookingBrowser({
+      slug,
+      date: requestedDate,
+      doctorId,
+      serviceId,
+      branchId,
+      sectionId: bookingSectionId,
+      startsAt: requestedSlot.startsAt,
+    });
+  }
   if (verifyBookingQueueBrowser) {
     await verifyBookingQueueBrowser({ slug, reference: bookingRequest.reference });
   }
+  const clinicConfirmedAppointment = (
+    await request(
+      'POST',
+      `${prefix}/appointments`,
+      {
+        patientId,
+        doctorId,
+        serviceId,
+        facilityId,
+        branchId,
+        startsAt: requestedSlot.startsAt,
+        endsAt: requestedSlot.endsAt,
+      },
+      201,
+      tenantAuth(),
+    )
+  ).json();
+  const staleRequest = await request(
+    'POST',
+    `/api/v1/public/clinic-sites/${slug}/booking-requests`,
+    {
+      fullName: 'Synthetic Stale Slot Request',
+      phone: '0500000002',
+      sectionId: bookingSectionId,
+      doctorId,
+      serviceId,
+      branchId,
+      requestedDate,
+      requestedStartsAt: requestedSlot.startsAt,
+      requestedEndsAt: requestedSlot.endsAt,
+      consentAccepted: true,
+    },
+    409,
+  );
+  assert.equal(staleRequest.json().code, 'CLINIC_WEBSITE_SLOT_UNAVAILABLE');
+  const refreshedAvailability = (
+    await request(
+      'GET',
+      `/api/v1/public/clinic-sites/${slug}/availability?${availabilityQuery.toString()}`,
+      undefined,
+      200,
+    )
+  ).json();
+  assert.ok(
+    !refreshedAvailability.slots.some((slot) => slot.startsAt === requestedSlot.startsAt),
+    'A clinic-confirmed appointment must disappear from public availability',
+  );
   return {
     clinicWebsiteSlug: slug,
     clinicWebsiteBookingReference: bookingRequest.reference,
+    clinicWebsiteAppointmentId: clinicConfirmedAppointment.id,
   };
 }
 
-async function verifySmartClinicPersistence({ request, prefix, actors, records }) {
+async function verifySmartClinicPersistence({ request, prefix, actors, records, tenantAuth }) {
+  if (records.clinicWebsiteAppointmentId) {
+    const confirmedAppointment = await request(
+      'GET',
+      `${prefix}/appointments/${encodeURIComponent(records.clinicWebsiteAppointmentId)}`,
+      undefined,
+      200,
+      typeof tenantAuth === 'function'
+        ? tenantAuth()
+        : actors.WEBSITE_OWNER?.auth?.() ?? actors.DOCTOR?.auth?.(),
+    );
+    assert.equal(confirmedAppointment.json().id, records.clinicWebsiteAppointmentId);
+  }
   if (records.clinicWebsiteSlug) {
     const website = await request(
       'GET',

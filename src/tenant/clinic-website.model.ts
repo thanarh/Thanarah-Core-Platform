@@ -24,8 +24,19 @@ export const clinicWebsiteSectionSchema = z
         buttonText: z.string().trim().max(60).optional(),
         phone: z.string().trim().max(40).optional(),
         email: z.string().trim().email().max(254).or(z.literal('')).optional(),
+        facilityId: uuidSchema.optional(),
+        branchId: uuidSchema.optional(),
       })
-      .strict(),
+      .strict()
+      .superRefine((content, context) => {
+        if (content.branchId && !content.facilityId) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['facilityId'],
+            message: 'A booking branch requires a facility',
+          });
+        }
+      }),
     sourceIds: z.array(uuidSchema).max(100).default([]),
   })
   .strict();

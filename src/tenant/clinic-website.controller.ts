@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -14,9 +14,11 @@ import {
   clinicWebsiteBookingRequestIdParamSchema,
   clinicWebsiteBookingRequestInputSchema,
   clinicWebsiteBookingRequestStatusSchema,
+  clinicWebsiteAvailabilityQuerySchema,
   saveClinicWebsiteDraftSchema,
   type ClinicWebsiteBookingRequestInput,
   type ClinicWebsiteBookingRequestStatusInput,
+  type ClinicWebsiteAvailabilityQuery,
   type ClinicWebsiteVersionInput,
   type SaveClinicWebsiteDraftInput,
 } from './clinic-website.dto';
@@ -119,6 +121,17 @@ export class PublicClinicWebsiteController {
     @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
   ): ReturnType<ClinicWebsiteService['publicSite']> {
     return this.websites.publicSite(slug);
+  }
+
+  @Get(':slug/availability')
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  availability(
+    @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
+    @Query(new ZodValidationPipe(clinicWebsiteAvailabilityQuerySchema))
+    query: ClinicWebsiteAvailabilityQuery,
+  ): ReturnType<ClinicWebsiteService['publicAvailability']> {
+    return this.websites.publicAvailability(slug, query);
   }
 
   @Post(':slug/booking-requests')

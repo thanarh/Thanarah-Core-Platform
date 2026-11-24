@@ -15,6 +15,7 @@ module.exports = async function verifyMongoBrowser({
   ownerRefreshCookieHeader,
   financeRefreshCookieHeader,
   clinicWebsiteSlug,
+  clinicWebsiteSelection,
   clinicWebsiteBookingReference,
   clinicalWorkActors,
   clinicalWorkRecords,
@@ -22,7 +23,10 @@ module.exports = async function verifyMongoBrowser({
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/u);
   assert.ok(['workspace', 'clinical-roles', 'public-booking', 'website-builder'].includes(mode));
   if (mode === 'workspace') assert.ok(email.endsWith('@example.test'));
-  if (mode === 'public-booking') assert.ok(clinicWebsiteSlug);
+  if (mode === 'public-booking') {
+    assert.ok(clinicWebsiteSlug);
+    assert.ok(clinicWebsiteSelection?.date && clinicWebsiteSelection?.startsAt);
+  }
   if (mode === 'website-builder') {
     assert.ok(ownerRefreshCookieHeader);
     assert.ok(clinicWebsiteBookingReference);
@@ -171,9 +175,35 @@ module.exports = async function verifyMongoBrowser({
         `!!document.querySelector('form[data-booking-form]')`,
         'Published clinic website did not render its booking request form',
       );
+      const selected = JSON.stringify(clinicWebsiteSelection);
+      await evaluate(`(() => {
+        const selection = ${selected};
+        const form = document.querySelector('form[data-booking-form]');
+        if (!form || form.dataset.sectionId !== selection.sectionId) return false;
+        for (const [name, value] of Object.entries({
+          doctorId: selection.doctorId,
+          serviceId: selection.serviceId,
+          requestedDate: selection.date
+        })) {
+          const control = form.elements.namedItem(name);
+          if (!control) return false;
+          control.value = value;
+          control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const load = form.querySelector('[data-load-availability]');
+        if (!load) return false;
+        load.click();
+        return true;
+      })()`);
+      await waitFor(
+        `Array.from(document.querySelector('form[data-booking-form]')?.elements.namedItem('requestedSlot')?.options || [])
+          .some(option => option.value === ${JSON.stringify(clinicWebsiteSelection.startsAt)})`,
+        'Public booking UI did not show the server-validated preferred time',
+      );
       const submitted = await evaluate(`(() => {
         const form = document.querySelector('form[data-booking-form]');
         if (!form) return false;
+        form.elements.requestedSlot.value = ${JSON.stringify(clinicWebsiteSelection.startsAt)};
         form.elements.fullName.value = 'Synthetic Browser Visitor';
         form.elements.phone.value = '0500000001';
         form.elements.consentAccepted.checked = true;
@@ -187,10 +217,11 @@ module.exports = async function verifyMongoBrowser({
       );
       assert.equal(
         await evaluate(
-          `document.querySelector('.site-booking-confirmation')?.innerText.includes('ليس موعدًا مؤكدًا')`,
+          `document.querySelector('.site-booking-confirmation')?.innerText.includes('غير مؤكد') &&
+            document.querySelector('.site-booking-confirmation')?.innerText.includes('لا يحجز الوقت')`,
         ),
         true,
-        'Public confirmation must say the appointment is not yet confirmed',
+        'Public confirmation must say the preference is unconfirmed and does not reserve the time',
       );
     } else if (mode === 'website-builder') {
       await navigate('/website-builder/');
@@ -203,8 +234,10 @@ module.exports = async function verifyMongoBrowser({
       await click('[data-view="requests"]', 'Authorized clinic owner must open website booking requests');
       await waitFor(
         `Array.from(document.querySelectorAll('.booking-request-card')).some((card) =>
-          card.innerText.includes(${JSON.stringify(clinicWebsiteBookingReference)}))`,
-        'Clinic owner did not see the website booking request in the editor',
+          card.innerText.includes(${JSON.stringify(clinicWebsiteBookingReference)}) &&
+          card.innerText.includes('الوقت المفضل غير المؤكد') &&
+          card.innerText.includes('Asia/Riyadh'))`,
+        'Clinic owner did not see the preferred local time in the request queue',
       );
     } else if (mode === 'clinical-roles') {
       await navigate('/clinical-work/');

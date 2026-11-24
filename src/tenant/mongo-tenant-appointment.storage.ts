@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   AppointmentListFilter,
   AppointmentListResult,
+  AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
@@ -13,9 +14,14 @@ import type {
 } from './tenant-appointment.storage';
 import {
   TenantContextInvalidError,
+  isWellFormedTrustedPublicClinicWebsiteContext,
   isWellFormedTrustedTenantContext,
 } from './tenant-context.contract';
-import type { TrustedTenantContext } from './tenant-context.contract';
+import type {
+  TrustedPublicClinicWebsiteContext,
+  TrustedTenantContext,
+  TrustedTenantStorageContext,
+} from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
@@ -277,6 +283,43 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
     }
   }
 
+  async listPublicBusyIntervals(
+    context: TrustedPublicClinicWebsiteContext,
+    route: TenantStorageRoute,
+    input: { doctorIds: readonly string[]; from: Date; to: Date },
+  ): Promise<AppointmentBusyInterval[]> {
+    if (!isWellFormedTrustedPublicClinicWebsiteContext(context)) {
+      throw new TenantContextInvalidError();
+    }
+    const database = await this.getDatabase(context, route);
+    const collection = database.collection<AppointmentMongoDocument>(APPOINTMENT_COLLECTION_NAME);
+    await this.assertRequiredIndexes(collection);
+    try {
+      const rows = await collection
+        .find(
+          {
+            _tenantId: context.tenantId,
+            doctorId: { $in: [...input.doctorIds] },
+            status: 'SCHEDULED',
+            startsAt: { $lt: input.to },
+            endsAt: { $gt: input.from },
+          },
+          { projection: { doctorId: 1, startsAt: 1, endsAt: 1 } },
+        )
+        .limit(5001)
+        .toArray();
+      if (rows.length > 5000) throw new TenantStorageUnavailableError();
+      return rows.map((row) => ({
+        doctorId: row.doctorId,
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+      }));
+    } catch (error) {
+      if (error instanceof TenantStorageUnavailableError) throw error;
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
   async update(
     context: TrustedTenantContext,
     route: TenantStorageRoute,
@@ -531,10 +574,14 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
   }
 
   private async getDatabase(
-    context: TrustedTenantContext,
+    context: TrustedTenantStorageContext,
     route: TenantStorageRoute,
   ): Promise<NonNullable<Awaited<ReturnType<TenantMongoClientManager['getDatabase']>>>> {
-    if (!context || !isWellFormedTrustedTenantContext(context)) {
+    if (
+      !context ||
+      (!isWellFormedTrustedTenantContext(context) &&
+        !isWellFormedTrustedPublicClinicWebsiteContext(context))
+    ) {
       throw new TenantContextInvalidError();
     }
     if (!route || !Array.isArray(route.placements) || route.placements.length === 0) {

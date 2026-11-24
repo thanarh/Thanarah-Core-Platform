@@ -6,6 +6,9 @@ declare const tenantMembershipIdBrand: unique symbol;
 declare const validatedTenantMembershipBrand: unique symbol;
 declare const trustedTenantContextBrand: unique symbol;
 declare const trustedPatientPortalContextBrand: unique symbol;
+const trustedPublicClinicWebsiteContextBrand: unique symbol = Symbol(
+  'trustedPublicClinicWebsiteContext',
+);
 
 export type TenantId = string & { readonly [tenantIdBrand]: true };
 export type TenantMembershipId = string & { readonly [tenantMembershipIdBrand]: true };
@@ -54,7 +57,20 @@ export interface TrustedPatientPortalContext {
   readonly [trustedPatientPortalContextBrand]: true;
 }
 
-export type TrustedTenantStorageContext = TrustedTenantContext | TrustedPatientPortalContext;
+/**
+ * Read-only tenant scope established by resolving an actually published clinic
+ * website. Appointment storage exposes only busy intervals for this scope.
+ */
+export interface TrustedPublicClinicWebsiteContext {
+  readonly tenantId: TenantId;
+  readonly websiteSlug: string;
+  readonly [trustedPublicClinicWebsiteContextBrand]: true;
+}
+
+export type TrustedTenantStorageContext =
+  | TrustedTenantContext
+  | TrustedPatientPortalContext
+  | TrustedPublicClinicWebsiteContext;
 
 const tenantContextUuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -85,11 +101,46 @@ export function isWellFormedTrustedPatientPortalContext(
   );
 }
 
+export function createTrustedPublicClinicWebsiteContext(
+  tenantId: string,
+  websiteSlug: string,
+): TrustedPublicClinicWebsiteContext {
+  if (
+    typeof tenantId !== 'string' ||
+    !tenantContextUuidPattern.test(tenantId) ||
+    typeof websiteSlug !== 'string' ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/u.test(websiteSlug)
+  ) {
+    throw new TenantContextInvalidError();
+  }
+  return {
+    tenantId: tenantId as TenantId,
+    websiteSlug,
+    [trustedPublicClinicWebsiteContextBrand]: true,
+  };
+}
+
+export function isWellFormedTrustedPublicClinicWebsiteContext(
+  value: unknown,
+): value is TrustedPublicClinicWebsiteContext {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const context = value as Record<PropertyKey, unknown>;
+  return (
+    typeof context.tenantId === 'string' &&
+    tenantContextUuidPattern.test(context.tenantId) &&
+    typeof context.websiteSlug === 'string' &&
+    /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/u.test(context.websiteSlug) &&
+    context[trustedPublicClinicWebsiteContextBrand] === true
+  );
+}
+
 export function isWellFormedTrustedTenantStorageContext(
   value: unknown,
 ): value is TrustedTenantStorageContext {
   return (
-    isWellFormedTrustedTenantContext(value) || isWellFormedTrustedPatientPortalContext(value)
+    isWellFormedTrustedTenantContext(value) ||
+    isWellFormedTrustedPatientPortalContext(value) ||
+    isWellFormedTrustedPublicClinicWebsiteContext(value)
   );
 }
 

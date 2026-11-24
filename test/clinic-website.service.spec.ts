@@ -119,11 +119,19 @@ describe('ClinicWebsiteService public catalog', () => {
       list: vi.fn(),
       changeStatus: vi.fn(),
     };
+    const availability = {
+      editorLocations: vi.fn(async () => ({ facilities: [], branches: [] })),
+      publicLocations: vi.fn(async () => ({ facilities: [], branches: [] })),
+      assertDraftLocations: vi.fn(async () => undefined),
+      slots: vi.fn(),
+      assertSlotAvailable: vi.fn(),
+    };
     const service = new ClinicWebsiteService(
       store as unknown as ClinicWebsiteStore,
       doctors as unknown as DoctorPersistencePort,
       services as unknown as ServiceCatalogPersistencePort,
       bookingRequests as unknown as ConstructorParameters<typeof ClinicWebsiteService>[3],
+      availability as unknown as ConstructorParameters<typeof ClinicWebsiteService>[4],
     );
 
     const site = await service.publicSite('clinic-public');
@@ -159,6 +167,14 @@ describe('ClinicWebsiteService public catalog', () => {
       doctorName: 'د. نورة',
       serviceId,
       serviceName: 'استشارة',
+      branchId: null,
+      branchName: null,
+      requestedDate: null,
+      requestedStartsAt: null,
+      requestedEndsAt: null,
+      requestedTimeZone: null,
+      requestedLocalStart: null,
+      requestedLocalEnd: null,
     });
     await expect(
       service.createBookingRequest('clinic-public', {

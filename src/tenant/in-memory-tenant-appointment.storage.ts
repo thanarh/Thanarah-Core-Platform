@@ -1,13 +1,18 @@
 import { Injectable } from '@nestjs/common';
-import type { TrustedTenantContext } from './tenant-context.contract';
 import {
   TenantContextInvalidError,
+  isWellFormedTrustedPublicClinicWebsiteContext,
   isWellFormedTrustedTenantContext,
+} from './tenant-context.contract';
+import type {
+  TrustedPublicClinicWebsiteContext,
+  TrustedTenantContext,
 } from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
 import type {
   AppointmentListFilter,
   AppointmentListResult,
+  AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
@@ -84,6 +89,26 @@ export class InMemoryTenantAppointmentStorage implements AppointmentStorage {
         record.startsAt < input.endsAt &&
         record.endsAt > input.startsAt,
     );
+  }
+
+  async listPublicBusyIntervals(
+    context: TrustedPublicClinicWebsiteContext,
+    route: TenantStorageRoute,
+    input: { doctorIds: readonly string[]; from: Date; to: Date },
+  ): Promise<AppointmentBusyInterval[]> {
+    if (!isWellFormedTrustedPublicClinicWebsiteContext(context) || !route?.placements.length) {
+      throw new TenantContextInvalidError();
+    }
+    const doctors = new Set(input.doctorIds);
+    return [...this.tenantRecords(context.tenantId).values()]
+      .filter(
+        (record) =>
+          doctors.has(record.doctorId) &&
+          record.status === 'SCHEDULED' &&
+          record.startsAt < input.to &&
+          record.endsAt > input.from,
+      )
+      .map(({ doctorId, startsAt, endsAt }) => ({ doctorId, startsAt, endsAt }));
   }
 
   async update(

@@ -4,14 +4,35 @@
   const params = new URLSearchParams(location.search);
   const slug = params.get('slug');
   const pageSlug = params.get('page');
+  host.addEventListener('change', event => {
+    const form = event.target.closest('form[data-booking-form]');
+    if (!form || !host.contains(form)) return;
+    if (event.target.matches('[name="doctorId"], [name="serviceId"], [name="branchId"], [name="requestedDate"]')) {
+      clearAvailableSlots(form);
+    }
+  });
+  host.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-load-availability]');
+    if (!button || !host.contains(button)) return;
+    const form = button.closest('form[data-booking-form]');
+    if (form) await loadAvailableSlots(form, button);
+  });
   host.addEventListener('submit', async event => {
     const form = event.target.closest('form[data-booking-form]');
     if (!form || !host.contains(form)) return;
     event.preventDefault();
     if (!form.reportValidity()) return;
     const submit = form.querySelector('[type="submit"]');
-    const status = form.querySelector('.site-booking-status');
+    const status = form.querySelector('.site-booking-status:not([data-availability-status])');
     const selectedValue = name => form.elements.namedItem(name)?.value || null;
+    const slotSelect = form.elements.namedItem('requestedSlot');
+    const selectedSlot = slotSelect && slotSelect.selectedOptions
+      ? slotSelect.selectedOptions[0] : null;
+    const requestedDate = form.elements.namedItem('requestedDate')?.value || '';
+    if (requestedDate && (!selectedSlot || !selectedSlot.value)) {
+      status.textContent = 'اختر وقتًا متاحًا أو امسح اليوم لإرسال طلب تواصل فقط.';
+      return;
+    }
     submit.disabled = true;
     status.textContent = 'جارٍ إرسال طلبك…';
     try {
@@ -26,6 +47,13 @@
             phone: form.elements.namedItem('phone').value,
             doctorId: selectedValue('doctorId'),
             serviceId: selectedValue('serviceId'),
+            branchId: selectedValue('branchId') || form.dataset.fixedBranchId || null,
+            sectionId: form.dataset.sectionId || null,
+            ...(selectedSlot && selectedSlot.value ? {
+              requestedDate,
+              requestedStartsAt: selectedSlot.value,
+              requestedEndsAt: selectedSlot.dataset.endsAt
+            } : {}),
             consentAccepted: form.elements.namedItem('consentAccepted').checked
           })
         }
@@ -33,7 +61,10 @@
       if (!response.ok) {
         status.textContent = response.status === 429
           ? 'أرسلت طلبات كثيرة خلال وقت قصير. انتظر قليلًا ثم أعد المحاولة.'
-          : 'تعذّر إرسال الطلب الآن. تحقق من البيانات وحاول مرة أخرى.';
+          : response.status === 409
+            ? 'اختير هذا الوقت للتو. حدّث الأوقات واختر وقتًا آخر.'
+            : 'تعذّر إرسال الطلب الآن. تحقق من البيانات وحاول مرة أخرى.';
+        if (response.status === 409) clearAvailableSlots(form);
         submit.disabled = false;
         return;
       }
@@ -44,7 +75,9 @@
       const heading = document.createElement('strong');
       heading.textContent = 'وصل طلبك للعيادة';
       const copy = document.createElement('p');
-      copy.textContent = 'هذا طلب تواصل وليس موعدًا مؤكدًا. ستتواصل العيادة معك لتأكيد الموعد.';
+      copy.textContent = selectedSlot && selectedSlot.value
+        ? `سجلنا الوقت المفضل ${selectedSlot.textContent}. هذا طلب غير مؤكد ولا يحجز الوقت؛ ستتواصل العيادة لتأكيد الموعد.`
+        : 'هذا طلب تواصل وليس موعدًا مؤكدًا. ستتواصل العيادة معك لتحديد الموعد.';
       const reference = document.createElement('small');
       reference.textContent = 'رقم الطلب: ' + String(result.reference || '');
       confirmation.append(heading, copy, reference);
@@ -54,6 +87,78 @@
       submit.disabled = false;
     }
   });
+  function clearAvailableSlots(form) {
+    const select = form.elements.namedItem('requestedSlot');
+    const status = form.querySelector('[data-availability-status]');
+    if (select) {
+      select.replaceChildren();
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = 'اختر الطبيب واليوم أولًا';
+      select.append(option);
+      select.disabled = true;
+    }
+    if (status) status.textContent = '';
+  }
+  async function loadAvailableSlots(form, button) {
+    const status = form.querySelector('[data-availability-status]');
+    const select = form.elements.namedItem('requestedSlot');
+    const date = form.elements.namedItem('requestedDate')?.value || '';
+    const doctorId = form.elements.namedItem('doctorId')?.value || '';
+    const serviceId = form.elements.namedItem('serviceId')?.value || '';
+    const branchId = form.elements.namedItem('branchId')?.value || form.dataset.fixedBranchId || '';
+    if (!date || !doctorId) {
+      status.textContent = 'اختر اليوم والطبيب أولًا لعرض الأوقات المتاحة.';
+      return;
+    }
+    const branch = form.elements.namedItem('branchId');
+    if (branch && branch.required && !branchId) {
+      status.textContent = 'اختر الفرع أولًا.';
+      return;
+    }
+    clearAvailableSlots(form);
+    button.disabled = true;
+    status.textContent = 'جارٍ التحقق من الأوقات…';
+    try {
+      const query = new URLSearchParams({ date, doctorId });
+      if (form.dataset.sectionId) query.set('sectionId', form.dataset.sectionId);
+      if (serviceId) query.set('serviceId', serviceId);
+      if (branchId) query.set('branchId', branchId);
+      const response = await fetch(
+        `/api/v1/public/clinic-sites/${encodeURIComponent(form.dataset.siteSlug || slug)}/availability?${query.toString()}`,
+        { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } }
+      );
+      if (!response.ok) {
+        status.textContent = response.status === 503
+          ? 'لم تُضبط سياسة المواعيد لهذه المنشأة بعد.'
+          : 'تعذّر التحقق من الأوقات. راجع الاختيارات وحاول مرة أخرى.';
+        return;
+      }
+      const result = await response.json();
+      const options = Array.isArray(result.slots) ? result.slots : [];
+      select.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = options.length ? 'اختر الوقت المفضل' : 'لا توجد أوقات متاحة';
+      select.append(placeholder);
+      options.forEach(slot => {
+        const option = document.createElement('option');
+        option.value = slot.startsAt;
+        option.dataset.endsAt = slot.endsAt;
+        option.textContent = `${slot.localStart} – ${slot.localEnd}`;
+        select.append(option);
+      });
+      select.disabled = options.length === 0;
+      const zone = result.timeZone ? ` · التوقيت ${result.timeZone}` : '';
+      status.textContent = options.length
+        ? `هذه الأوقات متاحة الآن كخيارات مفضلة وليست حجزًا مؤكدًا${zone}.`
+        : 'لا توجد أوقات متاحة في هذا اليوم وفق سياسة المنشأة.';
+    } catch (_) {
+      status.textContent = 'تعذّر الاتصال بخدمة المواعيد. حاول مرة أخرى.';
+    } finally {
+      button.disabled = false;
+    }
+  }
   function show(title, message, retry) {
     const card = document.createElement('section');
     card.className = 'state-card';

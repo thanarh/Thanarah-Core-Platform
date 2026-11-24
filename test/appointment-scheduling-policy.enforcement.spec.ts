@@ -12,6 +12,8 @@ import { AppointmentPolicyViolationError } from '../src/tenant/appointment.error
 import type { SchedulingPolicyRules } from '../src/tenant/appointment-scheduling-policy.dto';
 import { FacilitySchedulingPolicyService } from '../src/tenant/appointment-scheduling-policy.service';
 import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
+import { buildPublicClinicWebsiteSlots } from '../src/tenant/clinic-website-availability';
+import { localDateTimeToUtc } from '../src/tenant/appointment-timezone';
 
 const doctorId = '11111111-1111-4111-8111-111111111111';
 const serviceId = '22222222-2222-4222-8222-222222222222';
@@ -244,5 +246,52 @@ describe('facility scheduling policy validation and enforcement', () => {
         now,
       ),
     ).not.toThrow();
+  });
+
+  it('offers only policy-valid, unoccupied local slots and rejects ambiguous wall times', () => {
+    const rules = schedulingPolicyRulesSchema.parse({
+      operatingHours: { thursday: [{ start: '09:00', end: '10:00' }] },
+      providerAvailability: [
+        {
+          doctorId,
+          weeklyAvailability: { thursday: [{ start: '09:00', end: '10:00' }] },
+          exceptions: [],
+        },
+      ],
+      allowedDurationsMinutes: [30, 60],
+      serviceDurationRules: [{ serviceId, allowedDurationsMinutes: [30] }],
+    });
+    const slots = buildPublicClinicWebsiteSlots({
+      date: '2026-10-15',
+      doctorId,
+      serviceId,
+      policy: { timeZone: 'Asia/Riyadh', rules },
+      now: new Date('2026-10-15T00:00:00.000Z'),
+      busyIntervals: [
+        {
+          doctorId,
+          startsAt: new Date('2026-10-15T06:00:00.000Z'),
+          endsAt: new Date('2026-10-15T06:30:00.000Z'),
+        },
+      ],
+    });
+
+    expect(slots).toEqual([
+      {
+        startsAt: new Date('2026-10-15T06:30:00.000Z'),
+        endsAt: new Date('2026-10-15T07:00:00.000Z'),
+        localStart: '09:30',
+        localEnd: '10:00',
+      },
+    ]);
+    expect(() => localDateTimeToUtc('2026-11-01', '01:30', 'America/New_York')).toThrow(
+      /nonexistent or ambiguous/u,
+    );
+    expect(() => localDateTimeToUtc('2026-03-08', '02:30', 'America/New_York')).toThrow(
+      /nonexistent or ambiguous/u,
+    );
+    expect(localDateTimeToUtc('2026-03-08', '03:30', 'America/New_York')).toEqual(
+      new Date('2026-03-08T07:30:00.000Z'),
+    );
   });
 });

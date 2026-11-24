@@ -1,8 +1,12 @@
-import type { TrustedTenantContext } from './tenant-context.contract';
+import type {
+  TrustedPublicClinicWebsiteContext,
+  TrustedTenantContext,
+} from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
 import type {
   AppointmentListFilter,
   AppointmentListResult,
+  AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
 
@@ -32,6 +36,11 @@ export interface AppointmentStorage {
       excludeId?: string;
     },
   ): Promise<boolean>;
+  listPublicBusyIntervals(
+    context: TrustedPublicClinicWebsiteContext,
+    route: TenantStorageRoute,
+    input: { doctorIds: readonly string[]; from: Date; to: Date },
+  ): Promise<AppointmentBusyInterval[]>;
   update(
     context: TrustedTenantContext,
     route: TenantStorageRoute,

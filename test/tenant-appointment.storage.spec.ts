@@ -3,7 +3,10 @@ import type { AppointmentRecord } from '../src/tenant/appointment.model';
 import { InMemoryTenantAppointmentStorage } from '../src/tenant/in-memory-tenant-appointment.storage';
 import { AppointmentScheduleConflictError } from '../src/tenant/appointment.errors';
 import { UnconfiguredTenantAppointmentStorage } from '../src/tenant/unconfigured-tenant-appointment.storage';
-import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
+import {
+  createTrustedPublicClinicWebsiteContext,
+  type TrustedTenantContext,
+} from '../src/tenant/tenant-context.contract';
 import type {
   TenantStoragePlacementId,
   TenantStorageRoute,
@@ -138,6 +141,48 @@ describe('tenant appointment storage adapters', () => {
         endsAt: appointment.endsAt,
       }),
     ).resolves.toBe(false);
+  });
+
+  it('exposes only busy intervals to a published clinic website within its tenant', async () => {
+    const storage = new InMemoryTenantAppointmentStorage();
+    const appointment = record();
+    await storage.create(context(tenantA), route, appointment);
+    await storage.create(
+      context(tenantA),
+      route,
+      record({
+        id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        status: 'CANCELLED',
+        startsAt: new Date('2026-10-15T11:00:00.000Z'),
+        endsAt: new Date('2026-10-15T11:30:00.000Z'),
+      }),
+    );
+    const publicContext = createTrustedPublicClinicWebsiteContext(tenantA, 'clinic-a');
+
+    await expect(
+      storage.listPublicBusyIntervals(publicContext, route, {
+        doctorIds: [doctorId],
+        from: new Date('2026-10-15T00:00:00.000Z'),
+        to: new Date('2026-10-16T00:00:00.000Z'),
+      }),
+    ).resolves.toEqual([
+      {
+        doctorId,
+        startsAt: appointment.startsAt,
+        endsAt: appointment.endsAt,
+      },
+    ]);
+    await expect(
+      storage.listPublicBusyIntervals(
+        createTrustedPublicClinicWebsiteContext(tenantB, 'clinic-b'),
+        route,
+        {
+          doctorIds: [doctorId],
+          from: new Date('2026-10-15T00:00:00.000Z'),
+          to: new Date('2026-10-16T00:00:00.000Z'),
+        },
+      ),
+    ).resolves.toEqual([]);
   });
 
   it('uses optimistic version checks to avoid overwriting a concurrent appointment mutation', async () => {

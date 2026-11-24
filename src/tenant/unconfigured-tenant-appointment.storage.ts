@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
+import type { TrustedPublicClinicWebsiteContext } from './tenant-context.contract';
 import type {
   AppointmentListFilter,
   AppointmentListResult,
+  AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
@@ -44,6 +46,14 @@ export class UnconfiguredTenantAppointmentStorage implements AppointmentStorage 
     _route: TenantStorageRoute,
     _input: { doctorId: string; startsAt: Date; endsAt: Date; excludeId?: string },
   ): Promise<boolean> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async listPublicBusyIntervals(
+    _context: TrustedPublicClinicWebsiteContext,
+    _route: TenantStorageRoute,
+    _input: { doctorIds: readonly string[]; from: Date; to: Date },
+  ): Promise<AppointmentBusyInterval[]> {
     throw new TenantStorageNotConfiguredError();
   }
 

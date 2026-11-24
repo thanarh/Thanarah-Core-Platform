@@ -39,6 +39,27 @@ export function startOfLocalDate(value: string, timeZone: string): Date {
   throw new RangeError('The local calendar date has no resolvable start in this time zone.');
 }
 
+/** Resolves a local clock time only when it maps to exactly one instant. */
+export function localDateTimeToUtc(value: string, time: string, timeZone: string): Date {
+  const date = parseLocalDate(value);
+  const match = /^(?:([01]\d|2[0-3]):([0-5]\d)|24:00)$/u.exec(time);
+  if (!match) throw new RangeError('A valid local clock time is required.');
+  const desired =
+    time === '24:00'
+      ? { ...parseLocalDate(addLocalDateDays(value, 1)), hour: 0, minute: 0, second: 0 }
+      : {
+          ...date,
+          hour: Number(match[1]),
+          minute: Number(match[2]),
+          second: 0,
+        };
+  const matches = possibleInstants(desired, timeZone);
+  if (matches.length !== 1) {
+    throw new RangeError('The local clock time is nonexistent or ambiguous in this time zone.');
+  }
+  return new Date(matches[0]);
+}
+
 function parseLocalDate(value: string): Omit<LocalDateParts, 'hour' | 'minute' | 'second'> {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
   if (!match) throw new RangeError('A valid YYYY-MM-DD calendar date is required.');

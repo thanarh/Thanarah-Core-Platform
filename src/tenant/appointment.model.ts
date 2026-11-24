@@ -26,6 +26,12 @@ export interface AppointmentRecord {
   version: number;
 }
 
+export interface AppointmentBusyInterval {
+  doctorId: string;
+  startsAt: Date;
+  endsAt: Date;
+}
+
 export type AppointmentResponse = Omit<
   AppointmentRecord,
   'createdBy' | 'updatedBy' | 'cancelledBy' | 'version'

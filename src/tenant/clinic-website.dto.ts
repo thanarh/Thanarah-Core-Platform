@@ -16,6 +16,19 @@ export const clinicWebsiteVersionBodySchema = z
   .object({ expectedVersion: clinicWebsiteExpectedVersionSchema })
   .strict();
 
+const clinicWebsiteLocalDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u)
+  .refine((value) => {
+    const [year, month, day] = value.split('-').map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return (
+      parsed.getUTCFullYear() === year &&
+      parsed.getUTCMonth() === month - 1 &&
+      parsed.getUTCDate() === day
+    );
+  });
+
 export const clinicWebsiteBookingRequestInputSchema = z
   .object({
     fullName: z.string().trim().min(2).max(100),
@@ -29,7 +42,42 @@ export const clinicWebsiteBookingRequestInputSchema = z
       .refine((value) => /^(?:\+?[1-9][0-9]{7,14}|0[0-9]{8,14})$/u.test(value)),
     doctorId: z.string().uuid().optional().nullable(),
     serviceId: z.string().uuid().optional().nullable(),
+    sectionId: z.string().uuid().optional().nullable(),
+    branchId: z.string().uuid().optional().nullable(),
+    requestedDate: clinicWebsiteLocalDateSchema.optional(),
+    requestedStartsAt: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+    requestedEndsAt: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
     consentAccepted: z.literal(true),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const hasRequestedSlot =
+      value.requestedDate !== undefined ||
+      value.requestedStartsAt !== undefined ||
+      value.requestedEndsAt !== undefined;
+    if (
+      hasRequestedSlot &&
+      (value.requestedDate === undefined ||
+        value.requestedStartsAt === undefined ||
+        value.requestedEndsAt === undefined ||
+        value.requestedEndsAt <= value.requestedStartsAt ||
+        value.doctorId == null)
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['requestedStartsAt'],
+        message: 'A requested time must include a date, doctor, and valid start/end range',
+      });
+    }
+  });
+
+export const clinicWebsiteAvailabilityQuerySchema = z
+  .object({
+    date: clinicWebsiteLocalDateSchema,
+    sectionId: z.string().uuid().optional(),
+    doctorId: z.string().uuid(),
+    serviceId: z.string().uuid().optional(),
+    branchId: z.string().uuid().optional(),
   })
   .strict();
 
@@ -46,5 +94,8 @@ export type ClinicWebsiteBookingRequestInput = z.infer<
 >;
 export type ClinicWebsiteBookingRequestStatusInput = z.infer<
   typeof clinicWebsiteBookingRequestStatusSchema
+>;
+export type ClinicWebsiteAvailabilityQuery = z.infer<
+  typeof clinicWebsiteAvailabilityQuerySchema
 >;
 export type ClinicWebsiteBookingRequestStatus = ClinicWebsiteBookingRequestStatusInput['status'];

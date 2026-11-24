@@ -455,7 +455,10 @@ async function main() {
       displayName: 'Synthetic doctor',
     }, 201, tenantAuth())).json();
     await request('POST', `${prefix}/staff/${staff.id}/facilities`, { facilityId: facility.id }, 201, tenantAuth());
-    const doctor = (await request('POST', `${prefix}/doctors`, { staffId: staff.id }, 201, tenantAuth())).json();
+    const doctor = (await request('POST', `${prefix}/doctors`, {
+      staffId: staff.id,
+      professionalDisplayName: 'Synthetic doctor',
+    }, 201, tenantAuth())).json();
     const service = (await request('POST', `${prefix}/services`, { name: 'Synthetic consultation' }, 201, tenantAuth())).json();
     await request('POST', `${prefix}/doctors/${doctor.id}/services`, { serviceId: service.id, facilityId: facility.id }, 201, tenantAuth());
     const policyUrl = `${prefix}/facilities/${facility.id}/scheduling-policy`;
@@ -584,11 +587,18 @@ async function main() {
         tenantAuth,
         secondTenantId: secondTenant.id,
         secondTenantAuth,
-        verifyPublicBookingBrowser: async ({ slug }) => {
+        facilityId: appointment.facilityId,
+        branchId: smartClinicRecords.branchAId,
+        doctorId: appointment.doctorId,
+        serviceId: appointment.serviceId,
+        patientId: patient.id,
+        occupiedAppointment: appointment,
+        verifyPublicBookingBrowser: async (bookingSelection) => {
           await require('./verify-mongo-browser.cjs')({
             origin,
             mode: 'public-booking',
-            clinicWebsiteSlug: slug,
+            clinicWebsiteSlug: bookingSelection.slug,
+            clinicWebsiteSelection: bookingSelection,
           });
         },
         verifyBookingQueueBrowser: async ({ slug, reference }) => {
@@ -672,6 +682,7 @@ async function main() {
       prefix,
       actors: smartClinicActors,
       records: smartClinicRecords,
+      tenantAuth,
     });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: refreshCookie });
     await request('POST', '/api/v1/auth/refresh', {}, 401, { cookie: rotatedCookie });

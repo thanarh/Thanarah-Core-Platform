@@ -21,6 +21,14 @@ const bookingRequestSchema = z
     doctorName: z.string().max(120).nullable(),
     serviceId: z.string().uuid().nullable(),
     serviceName: z.string().max(120).nullable(),
+    branchId: z.string().uuid().nullable().optional(),
+    branchName: z.string().max(191).nullable().optional(),
+    requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).nullable().optional(),
+    requestedStartsAt: z.date().nullable().optional(),
+    requestedEndsAt: z.date().nullable().optional(),
+    requestedTimeZone: z.string().max(64).nullable().optional(),
+    requestedLocalStart: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional(),
+    requestedLocalEnd: z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u).nullable().optional(),
     status: z.enum(['NEW', 'CONTACTED', 'CLOSED']),
     consentAt: z.date(),
     createdAt: z.date(),
@@ -52,6 +60,14 @@ export class ClinicWebsiteBookingStore {
       doctorName: string | null;
       serviceId: string | null;
       serviceName: string | null;
+      branchId: string | null;
+      branchName: string | null;
+      requestedDate: string | null;
+      requestedStartsAt: Date | null;
+      requestedEndsAt: Date | null;
+      requestedTimeZone: string | null;
+      requestedLocalStart: string | null;
+      requestedLocalEnd: string | null;
     },
   ): Promise<{ reference: string; receivedAt: Date }> {
     const now = new Date();
@@ -61,6 +77,14 @@ export class ClinicWebsiteBookingStore {
       websiteSlug,
       reference: `CBR-${randomUUID().toUpperCase()}`,
       ...input,
+      branchId: input.branchId,
+      branchName: input.branchName,
+      requestedDate: input.requestedDate,
+      requestedStartsAt: input.requestedStartsAt,
+      requestedEndsAt: input.requestedEndsAt,
+      requestedTimeZone: input.requestedTimeZone,
+      requestedLocalStart: input.requestedLocalStart,
+      requestedLocalEnd: input.requestedLocalEnd,
       status: 'NEW',
       consentAt: now,
       createdAt: now,

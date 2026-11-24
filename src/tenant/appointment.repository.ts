@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { TrustedTenantContext } from './tenant-context.contract';
+import {
+  isWellFormedTrustedPublicClinicWebsiteContext,
+  type TrustedPublicClinicWebsiteContext,
+} from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantContextInvalidError,
@@ -8,6 +12,7 @@ import {
 import type {
   AppointmentListFilter,
   AppointmentListResult,
+  AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
@@ -22,6 +27,9 @@ import {
   TenantStorageUnavailableError,
 } from './tenant-storage.errors';
 import { AppointmentScheduleConflictError } from './appointment.errors';
+
+const PUBLIC_AVAILABILITY_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 @Injectable()
 export class TenantAppointmentRepository {
@@ -73,6 +81,40 @@ export class TenantAppointmentRepository {
     return this.withRoute(context, (route) =>
       this.storage.hasProviderOverlap(context, route, input),
     );
+  }
+
+  async listPublicBusyIntervals(
+    context: TrustedPublicClinicWebsiteContext,
+    input: { doctorIds: readonly string[]; from: Date; to: Date },
+  ): Promise<AppointmentBusyInterval[]> {
+    if (!isWellFormedTrustedPublicClinicWebsiteContext(context)) {
+      throw new TenantContextInvalidError();
+    }
+    if (
+      input.doctorIds.length === 0 ||
+      input.doctorIds.length > 50 ||
+      input.doctorIds.some((id) => !PUBLIC_AVAILABILITY_UUID_PATTERN.test(id)) ||
+      !Number.isFinite(input.from.getTime()) ||
+      !Number.isFinite(input.to.getTime()) ||
+      input.from >= input.to
+    ) {
+      throw new TenantContextInvalidError();
+    }
+    // Public website scopes intentionally do not satisfy the authenticated
+    // membership contract; they are accepted only by this read-only method.
+    const route = await this.resolver.resolve(context);
+    try {
+      return await this.storage.listPublicBusyIntervals(context, route, input);
+    } catch (error) {
+      if (
+        error instanceof TenantStorageUnavailableError ||
+        error instanceof TenantStorageNotConfiguredError ||
+        error instanceof TenantContextInvalidError
+      ) {
+        throw error;
+      }
+      throw new TenantStorageUnavailableError();
+    }
   }
 
   async update(

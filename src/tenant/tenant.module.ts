@@ -70,6 +70,7 @@ import {
 import { ClinicWebsiteService } from './clinic-website.service';
 import { ClinicWebsiteStore } from './clinic-website.store';
 import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
+import { ClinicWebsiteAvailabilityService } from './clinic-website-availability.service';
 import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
 import { ClinicalWorkflowService } from './clinical-workflow.service';
 
@@ -147,6 +148,7 @@ import { ClinicalWorkflowService } from './clinical-workflow.service';
     PatientPortalService,
     ClinicWebsiteStore,
     ClinicWebsiteBookingStore,
+    ClinicWebsiteAvailabilityService,
     ClinicWebsiteService,
   ],
   exports: [

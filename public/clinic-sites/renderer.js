@@ -64,8 +64,9 @@
     const form = el('form', 'site-booking-form');
     form.dataset.bookingForm = 'true';
     form.dataset.siteSlug = options && options.slug ? options.slug : '';
+    form.dataset.sectionId = section && section.id ? String(section.id) : '';
     const help = el('p', 'site-booking-note',
-      note || 'أرسل طلبك وستتواصل العيادة معك لتحديد الموعد. إرسال الطلب لا يعني تأكيد موعد.');
+      note || 'اختر وقتًا مفضلًا إن رغبت. الطلب لا يحجز الوقت؛ ستتواصل العيادة لتأكيد الموعد.');
     form.append(help);
     const nameField = el('label', 'site-booking-field');
     nameField.append(el('span', '', 'الاسم'));
@@ -96,6 +97,72 @@
     const doctor = bookingSelect('الطبيب', 'doctorId', catalog && catalog.doctors, ids, 'displayName');
     if (service) form.append(service);
     if (doctor) form.append(doctor);
+
+    const facilityId = clean(contentOf(section).facilityId);
+    const facility = (catalog && catalog.facilities || []).find(item => String(item.id) === facilityId);
+    const branchId = clean(contentOf(section).branchId);
+    form.dataset.facilityId = facility ? facilityId : '';
+    form.dataset.fixedBranchId = branchId;
+    if (facility) {
+      const location = el('p', 'site-booking-location', `المنشأة: ${facility.name}`);
+      form.append(location);
+      const branches = (catalog && catalog.branches || []).filter(item =>
+        String(item.facilityId) === facilityId &&
+        (!branchId || String(item.id) === branchId));
+      if (branchId) {
+        const fixedBranch = branches.find(item => String(item.id) === branchId);
+        if (fixedBranch) location.textContent += ` · الفرع: ${fixedBranch.name}`;
+      } else if (branches.length) {
+        const branchField = el('label', 'site-booking-field');
+        branchField.append(el('span', '', 'الفرع'));
+        const select = el('select', 'site-booking-control');
+        select.name = 'branchId';
+        select.required = true;
+        const placeholder = el('option', '', 'اختر الفرع');
+        placeholder.value = '';
+        select.append(placeholder);
+        branches.forEach(item => {
+          const option = el('option', '', item.name);
+          option.value = String(item.id);
+          select.append(option);
+        });
+        branchField.append(select);
+        form.append(branchField);
+      }
+      const availability = el('div', 'site-booking-availability');
+      const dateField = el('label', 'site-booking-field');
+      dateField.append(el('span', '', 'اليوم المفضل'));
+      const date = el('input', 'site-booking-control');
+      date.type = 'date';
+      date.name = 'requestedDate';
+      dateField.append(date);
+      availability.append(dateField);
+      const loadSlots = el('button', 'site-booking-submit', 'عرض الأوقات المتاحة');
+      loadSlots.type = 'button';
+      loadSlots.dataset.loadAvailability = 'true';
+      availability.append(loadSlots);
+      const slotField = el('label', 'site-booking-field');
+      slotField.append(el('span', '', 'الوقت المفضل'));
+      const slotSelect = el('select', 'site-booking-control');
+      slotSelect.name = 'requestedSlot';
+      slotSelect.disabled = true;
+      const emptySlot = el('option', '', 'اختر الطبيب واليوم أولًا');
+      emptySlot.value = '';
+      slotSelect.append(emptySlot);
+      slotField.append(slotSelect);
+      availability.append(slotField);
+      const availabilityStatus = el('p', 'site-booking-status');
+      availabilityStatus.dataset.availabilityStatus = 'true';
+      availabilityStatus.setAttribute('role', 'status');
+      availabilityStatus.setAttribute('aria-live', 'polite');
+      availability.append(availabilityStatus);
+      form.append(availability);
+      form.dataset.hasAvailability = 'true';
+    } else {
+      form.dataset.hasAvailability = 'false';
+      form.append(el('p', 'site-booking-note',
+        'يمكن إرسال طلب تواصل فقط إلى أن تختار العيادة منشأة لهذا القسم.'));
+    }
 
     const consent = el('label', 'site-booking-consent');
     const checkbox = el('input');

@@ -214,8 +214,22 @@
           return `<label class="toggle-line"><input type="checkbox" data-source-id="${esc(id)}" ${selected.has(id) ? 'checked' : ''}>
             ${esc(record.displayName || record.name || '')}</label>`;
         }).join('') : '<span class="form-note">لا توجد سجلات منشورة للاختيار.</span>'}</fieldset>`;
+      const facilities = Array.isArray(records.facilities) ? records.facilities : [];
+      const branches = Array.isArray(records.branches) ? records.branches : [];
+      const facilityId = String(data.facilityId || '');
+      const facilityBranches = branches.filter(item => String(item.facilityId) === facilityId);
+      const locationFields = `<label class="field"><span>المنشأة التي تستقبل طلبات الموقع</span>
+        <select class="select" data-content="facilityId">
+          <option value="">اختر منشأة</option>
+          ${facilities.map(item => `<option value="${esc(item.id)}" ${String(item.id) === facilityId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+        </select></label>
+        <label class="field"><span>الفرع</span><select class="select" data-content="branchId" ${facilityId ? '' : 'disabled'}>
+          <option value="">اختيار الفرع عند طلب الموعد</option>
+          ${facilityBranches.map(item => `<option value="${esc(item.id)}" ${String(item.id) === String(data.branchId || '') ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}
+        </select><small class="form-note">اتركه دون اختيار لعرض الفروع النشطة للزائر.</small></label>`;
       fields = textField('عنوان القسم', 'title', data.title) +
         textArea('رسالة توضيحية', 'text', data.text || data.body) +
+        locationFields +
         sourceChoices(records.services || [], 'الخدمات التي يقبل الموقع طلبها') +
         sourceChoices(records.doctors || [], 'الأطباء الذين يقبل الموقع طلبهم');
     } else {
@@ -267,6 +281,10 @@
         <p><bdi dir="ltr">${esc(row.phone)}</bdi></p>
         ${row.serviceName ? `<p>الخدمة: ${esc(row.serviceName)}</p>` : ''}
         ${row.doctorName ? `<p>الطبيب: ${esc(row.doctorName)}</p>` : ''}
+        ${row.branchName ? `<p>الفرع المفضل: ${esc(row.branchName)}</p>` : ''}
+        ${row.requestedDate && row.requestedLocalStart && row.requestedLocalEnd
+          ? `<p>الوقت المفضل غير المؤكد: ${esc(row.requestedDate)} · ${esc(row.requestedLocalStart)}–${esc(row.requestedLocalEnd)} ${esc(row.requestedTimeZone || '')}</p>`
+          : ''}
         <p>الموقع: <bdi dir="ltr">${esc(row.websiteSlug)}</bdi> · ${esc(formatDate(row.createdAt))}</p>
         <small>رقم الطلب: <bdi dir="ltr">${esc(row.reference)}</bdi></small>
         ${row.status !== 'CLOSED' ? `<div class="booking-request-actions">
@@ -885,6 +903,23 @@
   });
   app.addEventListener('change', event => {
     const target = event.target;
+    if (target.matches('[data-content="facilityId"], [data-content="branchId"]')) {
+      const card = target.closest('[data-section-id]');
+      const page = currentPage();
+      const section = page && card && page.sections.find(item => item.id === card.dataset.sectionId);
+      if (section) {
+        checkpoint();
+        if (!section.content || typeof section.content !== 'object') section.content = {};
+        if (target.dataset.content === 'facilityId') {
+          section.content.facilityId = target.value || undefined;
+          section.content.branchId = undefined;
+        } else {
+          section.content.branchId = target.value || undefined;
+        }
+        setDirty();
+        renderEditor();
+      }
+    }
     if (target.matches('[data-edit="page.visible"]')) {
       checkpoint();
       const page = currentPage();
