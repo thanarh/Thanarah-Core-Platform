@@ -1255,7 +1255,7 @@ async function verifyClinicWebsiteLifecycle({
     },
     409,
   );
-  assert.equal(staleRequest.json().code, 'CLINIC_WEBSITE_SLOT_UNAVAILABLE');
+  assert.equal(staleRequest.json().error.code, 'CLINIC_WEBSITE_SLOT_UNAVAILABLE');
   const refreshedAvailability = (
     await request(
       'GET',
