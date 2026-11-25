@@ -163,9 +163,38 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     const window: {
       ThanarahWorkspaceNavigation?: { setPermissions: (codes: string[]) => void };
     } = {};
-    const document = { querySelectorAll: () => links, body: null };
+    const allLinks = [...links];
+    const nav = {
+      querySelectorAll: (selector: string) => selector === 'a[href]' ? allLinks : [],
+      insertAdjacentHTML: () => undefined,
+      appendChild: (link: { href?: string }) => {
+        allLinks.push(link);
+      },
+    };
+    const document = {
+      querySelectorAll: (selector: string) =>
+        selector === '.sidebar .side-nav' ? [nav] : links,
+      createElement: () => {
+        const attributes: Record<string, string> = {};
+        const link = {
+          hidden: false,
+          href: '',
+          className: '',
+          textContent: '',
+          getAttribute: (name: string) => name === 'href' ? link.href : attributes[name] ?? null,
+          setAttribute: (name: string, value: string) => {
+            attributes[name] = value;
+          },
+          removeAttribute: (name: string) => {
+            delete attributes[name];
+          },
+        };
+        return link;
+      },
+      body: {},
+    };
     runInNewContext(
-      `(function (root, document) { ${shell.slice(start, end)} })(window, document);`,
+      `(function (root, document) { var language = 'ar'; ${shell.slice(start, end)} })(window, document);`,
       { window, document },
     );
     window.ThanarahWorkspaceNavigation?.setPermissions([

@@ -1,26 +1,36 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f3f3ec"><title>إدارة المنصة · معاينة تجريبية</title>
-<link rel="icon" href="/__mockup/assets/logo-mark.svg">
-<link rel="stylesheet" href="/__mockup/brand/platform-setup-patients.css">
-<link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
-<link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
-<link rel="stylesheet" href="/__mockup/previews/platform-setup-current.css">
-<style>
-@font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
-@font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
-.platform-preview-warning{padding:5px 12px;border-bottom:1px solid #d8d0c4;background:#f8f5ee;color:#6b6a60;font:11px/1.5 Tajawal,sans-serif;text-align:center}
-</style>
-<script>var platformSetupPreviewPath = location.pathname; history.replaceState(null, '', '/platform-setup/');</script>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f2f1e9"><title>إدارة المنصة · الحالي / Current</title>
+  <link rel="icon" href="/__mockup/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/__mockup/previews/platform-setup-current.css">
 </head>
-<body class="platform-setup-workspace platform-setup-current">
-<div class="platform-preview-warning" role="note">معاينة ببيانات وصلاحيات تجريبية؛ كل إجراءات التغيير موقوفة.</div>
-<main id="app" aria-live="polite"><section class="workspace-screen"><div class="workspace-card"><div class="loading-state"><p>جارٍ تحميل المعاينة…</p></div></div></section></main>
-<script src="/__mockup/source/platform-setup-translations.js"></script>
-<script src="/__mockup/source/platform-setup-i18n.js"></script>
-<script src="/__mockup/source/platform-setup-preview-fixture.js"></script>
-<script src="/__mockup/source/platform-setup-app.js"></script>
-<script src="/__mockup/source/platform-setup-shell.js"></script>
-<script>history.replaceState(null, '', platformSetupPreviewPath); window.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { authenticated: true, audience: 'platform' } }));</script>
-</body></html>
+<body class="pm-body">
+  <div class="pm-capture-label"><strong>الحالي</strong><span lang="en" dir="ltr">Current · Static illustration</span></div>
+  <div class="pm-frame">
+    <aside class="pm-sidebar">
+      <a class="pm-brand" href="#platform-main"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a>
+      <span class="pm-kicker">إدارة المنصة</span>
+      <nav class="pm-nav" aria-label="التنقل الجانبي"><a class="active" href="#clinic-directory"><i>01</i>العيادات والعملاء</a><span class="conditional"><i>02</i>الاشتراكات النشطة<small>حسب الصلاحية</small></span></nav>
+      <div class="pm-sidebar-bottom"><span>إدارة مركزية</span><strong>العيادات</strong><span class="pm-logout">خروج</span></div>
+    </aside>
+    <main class="pm-main" id="platform-main">
+      <header class="pm-topbar"><div class="pm-crumbs"><span>إدارة المنصة</span><b>/</b><strong>العيادات والعملاء</strong></div><span class="pm-logout-top">خروج</span></header>
+      <div class="pm-content">
+        <div class="pm-heading"><span class="pm-overline">إدارة مركزية</span><h1>العيادات والعملاء</h1><span class="pm-en-title" lang="en" dir="ltr">Platform administration</span><p>دليل العيادات وحالة الاشتراك الفعلية. تظهر الروابط وفق الصلاحيات الممنوحة.</p></div>
+        <div class="pm-summary"><article><span>العيادات المحمّلة</span><strong>بيانات الدليل</strong><small>تُعرض من سجل المنصة</small></article><article><span>الاشتراكات الفعالة</span><strong>الحالة الفعلية</strong><small>حسب الحالة المعادة من الخادم</small></article></div>
+        <section class="pm-card" id="clinic-directory">
+          <header class="pm-card-head"><div><h2>دليل العيادات</h2><p>قائمة المؤسسات ضمن نطاق الوصول الحالي</p></div><span class="pm-tag">دليل المنصة</span></header>
+          <div class="pm-search"><i></i>بحث باسم العيادة أو الاسم القانوني</div>
+          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span></article>
+          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span></article>
+        </section>
+        <section class="pm-card pm-subscriptions"><header class="pm-card-head"><div><h2>الاشتراكات الفعالة</h2><p>الحالة الفعلية كما أعادها الخادم</p></div><span class="pm-tag">حالة الاشتراك</span></header>
+          <article class="pm-effective"><div><strong>اسم العيادة</strong><small>الاشتراك المرتبط بالمؤسسة</small></div><span class="pm-status">الحالة الفعلية</span><span class="pm-link">تفاصيل الاشتراك ←</span></article>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

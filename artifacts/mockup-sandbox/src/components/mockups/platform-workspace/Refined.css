@@ -1,0 +1,48 @@
+.pm-refined .pm-content { padding-top: 36px; }
+.pm-refined .pm-heading { margin-bottom: 22px; }
+.pm-refined .pm-heading h1 { margin-block: 5px 3px; }
+.pm-refined .pm-heading p { max-width: 55ch; line-height: 1.8; }
+.pm-refined .pm-en-title { direction: ltr; unicode-bidi: isolate; text-align: right; }
+.pm-refined .pm-sidebar { background: #f7f6ef; }
+.pm-refined .pm-brand { padding-bottom: 30px; }
+.pm-refined .pm-nav .active { position: relative; background: #e7eee5; }
+.pm-refined .pm-nav .active::before { content: ""; position: absolute; inset-block: 9px; inset-inline-start: 0; width: 2px; border-radius: 2px; background: #59806b; }
+.pm-refined .pm-nav .conditional { flex-wrap: wrap; }
+.pm-refined .pm-nav .conditional small { margin-inline-start: 31px; color: #918a78; font-size: 8px; }
+.pm-refined .pm-sidebar-bottom { display: grid; gap: 8px; }
+.pm-refined-signout { display: block; min-height: 35px; padding: 6px 9px; border: 1px solid #e0e2d8; border-radius: 7px; background: #fbfaf4; color: #6c786e; font-size: 10px; text-decoration: none; }
+.pm-refined .pm-card { padding: 19px; }
+.pm-refined .pm-card-head { margin-bottom: 14px; }
+.pm-refined .pm-card-head h2 { font-size: 15px; }
+.pm-refined .pm-clinic-row { padding-block: 14px; }
+.pm-refined .pm-clinic-icon { width: 36px; height: 36px; }
+.pm-refined .pm-clinic-icon img { width: 23px; height: 23px; }
+.pm-refined .pm-effective { padding-block: 15px; }
+.pm-refined .pm-refined-subscriptions { margin-top: 16px; }
+.pm-refined .pm-subscription-link { display: inline-block; margin-top: 6px; color: #526c5d; font-size: 10px; }
+.pm-refined .pm-permission-note { margin-top: 15px; padding: 11px 13px; border: 1px solid #e2e3d9; border-radius: 8px; background: #fbfaf5; color: #7d887f; font-size: 9px; line-height: 1.7; }
+.pm-refined .pm-permission-note strong { display: block; color: #516a5b; font-size: 10px; }
+
+@media (max-width: 760px) {
+  .pm-refined .pm-content { padding: 22px 18px 28px; }
+  .pm-refined .pm-sidebar { order: 0; flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-bottom: 1px solid #e1e2d8; }
+  .pm-refined .pm-brand,.pm-refined .pm-kicker { display: none; }
+  .pm-refined .pm-nav { flex: 1; min-width: 0; }
+  .pm-refined .pm-sidebar-bottom { display: flex; align-items: center; flex: 0 0 auto; margin: 0; padding: 0; border: 0; }
+  .pm-refined .pm-main { order: 1; }
+  .pm-refined .pm-scope { display: none; }
+  .pm-refined-signout { min-height: 34px; white-space: nowrap; }
+}
+
+@media (max-width: 520px) {
+  .pm-refined .pm-content { padding: 20px 13px 24px; }
+  .pm-refined .pm-card { padding: 13px; }
+  .pm-refined .pm-card-head { align-items: flex-start; }
+  .pm-refined .pm-clinic-row { grid-template-columns: minmax(0,1fr); }
+  .pm-refined .pm-clinic-row > .pm-status { justify-self: start; margin-inline-start: 41px; }
+  .pm-refined .pm-effective { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .pm-refined .pm-effective > .pm-status { justify-self: start; }
+  .pm-refined .pm-sidebar { padding-inline: 9px; }
+  .pm-refined .pm-nav { gap: 2px; }
+  .pm-refined .pm-nav a { padding-inline: 7px; font-size: 10px; }
+}

@@ -521,3 +521,8 @@ body.customer-portal .customer-ai-dialog iframe { background: #f8f7f1; }
     transition-duration: .01ms !important;
   }
 }
+
+/* The shared Thanarah header owns language and session controls on this route. */
+body.customer-portal #app > header.appbar {
+  display: none !important;
+}

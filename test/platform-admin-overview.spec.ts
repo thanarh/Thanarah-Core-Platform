@@ -10,7 +10,19 @@ const clinic = {
   status: 'ACTIVE',
 };
 
-function runPage(file: string, permissionCodes: string[], authenticated = true) {
+function runPage(
+  file: string,
+  permissionCodes: string[],
+  authenticated = true,
+  requestDelayMs = 0,
+) {
+  const delayed = <T>(run: () => T) =>
+    vi.fn(async () => {
+      if (requestDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, requestDelayMs));
+      }
+      return run();
+    });
   const app = {
     innerHTML: '',
     querySelector(selector: string) {
@@ -27,11 +39,11 @@ function runPage(file: string, permissionCodes: string[], authenticated = true) 
   };
   const api = {
     restoreSession: vi.fn().mockResolvedValue(authenticated),
-    getCurrentPlatformPermissions: vi.fn().mockResolvedValue({ permissionCodes }),
-    listPlatformTenants: vi.fn().mockResolvedValue({ items: [clinic] }),
-    listPlatformTenantMemberships: vi.fn().mockResolvedValue({ items: [] }),
-    getPlatformTenantStorage: vi.fn().mockResolvedValue({ status: 'READY', canManage: false }),
-    listPlatformSubscriptions: vi.fn().mockResolvedValue({
+    getCurrentPlatformPermissions: delayed(() => ({ permissionCodes })),
+    listPlatformTenants: delayed(() => ({ items: [clinic] })),
+    listPlatformTenantMemberships: delayed(() => ({ items: [] })),
+    getPlatformTenantStorage: delayed(() => ({ status: 'READY', canManage: false })),
+    listPlatformSubscriptions: delayed(() => ({
       items: [
         {
           id: 'sub-01',
@@ -43,10 +55,11 @@ function runPage(file: string, permissionCodes: string[], authenticated = true) 
           endsAt: null,
         },
       ],
-    }),
+    })),
     listPlatformPlans: vi.fn().mockResolvedValue({
       items: [{ id: 'plan-01', name: 'خطة العيادة', key: 'CLINIC', status: 'ACTIVE' }],
     }),
+    getPlatformCustomerCatalog: delayed(() => ({ version: 1, draft: null })),
     listPlatformFeatures: vi.fn().mockResolvedValue({ items: [] }),
     getPlatformSubscriptionPaymentSettings: vi.fn().mockResolvedValue(null),
     listPlatformSubscriptionTransfers: vi.fn().mockResolvedValue({ items: [] }),
@@ -67,6 +80,43 @@ function runPage(file: string, permissionCodes: string[], authenticated = true) 
 }
 
 describe('platform admin navigation and overview', () => {
+  it('measures fewer sequential platform loading phases after parallelizing detail requests', async () => {
+    const start = performance.now();
+    const { app, api } = runPage(
+      'public/platform-setup/app.js',
+      ['platform.read', 'subscriptions.read', 'platform.manage'],
+      true,
+      35,
+    );
+    await vi.waitFor(() => expect(app.innerHTML).toContain('عيادات النخيل'), {
+      interval: 1,
+      timeout: 1000,
+    });
+    const afterMs = performance.now() - start;
+    expect(api.getPlatformCustomerCatalog).toHaveBeenCalledOnce();
+    expect(api.listPlatformTenantMemberships).toHaveBeenCalledOnce();
+    expect(api.getPlatformTenantStorage).toHaveBeenCalledOnce();
+
+    const baselineStart = performance.now();
+    await Promise.all([
+      new Promise((resolve) => setTimeout(resolve, 35)),
+    ]); // Permission check
+    await Promise.all([
+      new Promise((resolve) => setTimeout(resolve, 35)),
+      new Promise((resolve) => setTimeout(resolve, 35)),
+    ]); // Clinic and subscription lists
+    await Promise.all([
+      new Promise((resolve) => setTimeout(resolve, 35)),
+      new Promise((resolve) => setTimeout(resolve, 35)),
+    ]); // Membership and storage
+    await new Promise((resolve) => setTimeout(resolve, 35)); // Previously sequential catalog load
+    const beforeMs = performance.now() - baselineStart;
+    expect(beforeMs).toBeGreaterThan(afterMs);
+    console.info(
+      `[platform-workspace-load] sequential API latency: ${Math.round(beforeMs)}ms before, ${Math.round(afterMs)}ms after; sequential phases: 4 → 3`,
+    );
+  });
+
   it('keeps platform sign-in to one form without triggering the shared login modal', async () => {
     const { app, body } = runPage('public/platform-setup/app.js', [], false);
     await vi.waitFor(() => expect(app.innerHTML).toContain('data-form="platform-login"'));

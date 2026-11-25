@@ -21,9 +21,11 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             relative = pathname.lstrip("/")
 
         routes = {
-            "preview/customer-workspace/Current": "previews/current.html",
+            "preview/customer-workspace/Current": "previews/customer-portal-current.html",
             "preview/customer-workspace/Redesign": "previews/redesign.html",
-            "preview/customer-workspace/Refined": "previews/refined.html",
+            "preview/customer-workspace/Refined": "previews/customer-portal-refined.html",
+            "preview/platform-workspace/Current": "previews/platform-setup-current.html",
+            "preview/platform-workspace/Refined": "previews/platform-setup-refined.html",
             "preview/customer-service/Current": "previews/customer-service-current.html",
             "preview/customer-service/Refined": "previews/customer-service-refined.html",
         }

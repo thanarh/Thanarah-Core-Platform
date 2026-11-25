@@ -651,6 +651,11 @@ body.platform-setup-refined .platform-catalog-section {
   margin-top: 18px;
   scroll-margin-top: 88px;
 }
+
+/* Keep the sidebar as the only session exit; the shell header stays brand/language-only. */
+body.platform-setup-refined .platform-signout {
+  display: none !important;
+}
 body.platform-setup-refined .platform-catalog-section h3 {
   margin: 0;
   color: var(--deep);

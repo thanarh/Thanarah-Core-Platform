@@ -122,7 +122,8 @@
     }
   }
   async function resolveCustomerDestination(api) {
-    if (await probeWorkspace(api, '/platform/tenants?limit=1&offset=0')) {
+    const platformAccess = await probeWorkspace(api, '/auth/permissions');
+    if (Array.isArray(platformAccess?.permissionCodes) && platformAccess.permissionCodes.length) {
       return '/platform-setup/';
     }
     if (await probeWorkspace(api, '/internal/session')) return '/company/';
@@ -486,7 +487,7 @@
       if (observedForm) document.body.classList.remove('thanarah-needs-auth');
       observedForm = null;
       const mount = document.getElementById('app') || document.getElementById('encounter-app') || document.getElementById('inbox');
-      if (!sessionReported && protectedPage && mount?.querySelector('.app-frame, .app-shell, .appbar, .encounter-header, .platform-page, .saas-page')) {
+      if (!sessionReported && protectedPage && mount?.querySelector('.app-frame, .app-shell, .appbar, .customer-workspace, .encounter-header, .platform-page, .saas-page')) {
         sessionReported = true;
         root.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience: isStaff() ? 'staff' : 'customer' } }));
       }

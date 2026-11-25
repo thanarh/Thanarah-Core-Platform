@@ -2,54 +2,29 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#123f3c"><title>بوابة العميل · الحالة الحالية</title>
+  <meta name="theme-color" content="#f2f1e9"><title>مساحة العميل · الحالي / Current</title>
   <link rel="icon" href="/__mockup/assets/logo-mark.svg">
-  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
-  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
-  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
   <link rel="stylesheet" href="/__mockup/previews/customer-portal-current.css">
-  <style>
-    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
-    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
-  </style>
 </head>
-<body class="customer-portal">
-  <div id="app"><main class="loading wrap"><span class="skeleton"></span></main></div>
-  <script>
-    const demoProfile = { legalName: 'عيادات النخيل للرعاية — بيانات تجريبية', displayName: 'عيادات النخيل التجريبية', registrationNumber: 'DEMO-100', taxNumber: 'DEMO-VAT', city: 'الرياض', address: 'عنوان تجريبي للمعاينة', contactName: 'سارة تجريبية', phoneE164: '+966500000012' };
-    const demoOrders = [
-      { _id: 'demo-order-changes', packageCode: 'Pro', status: 'CHANGES_REQUESTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-19T09:00:00.000Z', updatedAt: '2026-11-23T10:30:00.000Z' },
-      { _id: 'demo-order-review', packageCode: 'Lite', status: 'SUBMITTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-15T09:00:00.000Z', updatedAt: '2026-11-22T08:15:00.000Z' },
-      { _id: 'demo-order-delivered', packageCode: 'Pro', status: 'DELIVERED', purpose: 'NEW', open: false, managerId: 'demo-manager', createdAt: '2026-10-10T09:00:00.000Z', updatedAt: '2026-11-10T08:15:00.000Z', deliveredAt: '2026-11-10T08:15:00.000Z' }
-    ];
-    const demoAccount = { _id: 'demo-account', fullName: 'سارة تجريبية', email: 'customer@example.test', version: 3, profile: demoProfile, phoneVerification: { status: 'PENDING' }, accountManager: { name: 'مدير حساب تجريبي' } };
-    const copy = value => JSON.parse(JSON.stringify(value));
-    window.JourneyApi = {
-      restoreSession: async () => true,
-      me: async () => ({ account: copy(demoAccount), orders: copy(demoOrders), accountManager: { name: 'مدير حساب تجريبي' } }),
-      catalog: async () => ({ registrationOpen: true, ordersOpen: true, termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', packages: [{ code: 'Lite', published: true, description: 'تفاصيل تجريبية', features: [] }, { code: 'Pro', published: true, description: 'تفاصيل تجريبية', features: [] }] }),
-      logout: async () => true,
-      login: async () => true,
-      register: async () => true,
-      profile: async input => { demoAccount.profile = copy(input.profile); demoAccount.version += 1; return {}; },
-      order: async id => {
-        const item = demoOrders.find(order => order._id === id) || demoOrders[0];
-        return { order: { ...copy(item), version: 2, reason: item.status === 'CHANGES_REQUESTED' ? 'يرجى مراجعة المستند التجريبي.' : '', requirements: [{ key: 'registration', label: 'السجل التجاري', required: true }, { key: 'tax', label: 'الرقم الضريبي', required: true }], termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', termsVersion: 1 }, accountManager: { name: 'مدير حساب تجريبي' }, documents: [{ _id: 'demo-document', key: 'registration', fileName: 'مستند تجريبي.pdf', status: item.status === 'CHANGES_REQUESTED' ? 'REJECTED' : 'PENDING', reason: 'ملاحظة تجريبية للمعاينة فقط.' }], invoices: [], events: [{ at: item.updatedAt, action: 'customer.order.submit', reason: '' }] };
-      },
-      createOrder: async input => ({ _id: 'demo-new-order', packageCode: input.packageCode, status: 'DRAFT', purpose: 'NEW', open: true, updatedAt: new Date().toISOString() }),
-      customerAction: async () => ({}),
-      downloadDocument: async () => ({}),
-      upload: async () => ({}),
-      sendWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
-      verifyWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
-      aiBootstrap: async () => { throw new Error('المساعد غير متاح في المعاينة التجريبية.'); },
-      subscription: async () => ({ subscription: null, transfers: [], bankTransfer: { enabled: false } }),
-      uploadTransfer: async () => ({}),
-      review: async () => ({})
-    };
-  </script>
-  <script src="/__mockup/source/thanarah-currency.js"></script>
-  <script src="/__mockup/source/presentation.js"></script>
-  <script src="/__mockup/source/customer-app.js"></script>
+<body class="cp-current">
+  <div class="cp-capture-label"><strong>الحالي</strong><span lang="en" dir="ltr">Current · Static illustration</span></div>
+  <header class="cp-bar"><a href="#main" class="cp-brand"><img src="/__mockup/assets/logo-mark.svg" alt=""><span>ثنارة<small>حساب العيادة</small></span></a><div><a href="#main">العودة للخدمات</a><span class="cp-static">خروج</span></div></header>
+  <main class="cp-wrap" id="main">
+    <section class="cp-title"><div><span class="cp-eyebrow">مساحة العميل</span><h1>مرحبًا بك</h1><span class="cp-en-title" lang="en" dir="ltr">Clinic owner workspace</span><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><span class="cp-button">طلب جديد</span></section>
+    <section class="cp-metrics" aria-label="ملخص حساب العميل">
+      <article><span>إجمالي الطلبات</span><strong>—</strong><small>بيانات الحساب</small></article><article><span>تحتاج إلى إجراء</span><strong>—</strong><small>بيانات الحساب</small></article><article><span>قيد المتابعة</span><strong>—</strong><small>بيانات الحساب</small></article><article><span>عيادات مفعّلة</span><strong>—</strong><small>بيانات الحساب</small></article>
+    </section>
+    <section class="cp-journey"><div><span class="cp-eyebrow">مسار العميل</span><h2>من إنشاء الحساب إلى استلام العيادة</h2><p>تظهر الخطوة التالية وفق حالة المنشأة والطلب.</p><a class="cp-button" href="#order-detail">تابع طلبك</a></div><ol><li><b>٠١</b><span>إنشاء الحساب</span><small>حسب الحالة</small></li><li><b>٠٢</b><span>ملف المنشأة</span><small>حسب الحالة</small></li><li><b>٠٣</b><span>إرسال الطلب</span><small>حسب الحالة</small></li><li><b>٠٤</b><span>مراجعة الفريق</span><small>حسب الحالة</small></li><li><b>٠٥</b><span>استلام العيادة</span><small>حسب الحالة</small></li></ol></section>
+    <div class="cp-grid">
+      <div class="cp-stack">
+        <section class="cp-card"><header><h2>طلباتك</h2><span class="cp-tag">— طلب</span></header><div class="cp-request"><div><strong>طلب المنشأة</strong><span class="cp-tag">حالة الطلب</span><small>نوع الطلب · تاريخ التحديث</small></div><a href="#order-detail">التفاصيل</a></div></section>
+        <section class="cp-card" id="order-detail"><header><h2>تفاصيل الطلب · الباقة</h2><span class="cp-tag">سياق الطلب</span></header><div class="cp-body"><div class="cp-alert">تظهر حالة الطلب الفعلية هنا.</div><p class="cp-muted">مسؤول الحساب: عند التعيين</p><h3>المستندات</h3><p class="cp-muted">تظهر متطلبات الطلب وحالة كل مستند هنا.</p><h3>سجل الإجراءات</h3><div class="cp-event"><time>التاريخ</time><span>إجراء الطلب</span></div></div></section>
+      </div>
+      <aside class="cp-stack">
+        <section class="cp-card"><header><h2>ملف المنشأة</h2></header><div class="cp-body cp-profile"><div><span>الاسم القانوني للمنشأة</span><b>يُعرض من الملف</b></div><div><span>الاسم التجاري</span><b>يُعرض من الملف</b></div><div><span>رقم السجل التجاري</span><b>يُعرض من الملف</b></div><div><span>الرقم الضريبي</span><b>يُعرض من الملف</b></div><div><span>المدينة</span><b>يُعرض من الملف</b></div><div><span>العنوان</span><b>يُعرض من الملف</b></div><div><span>اسم جهة التواصل</span><b>يُعرض من الملف</b></div><div><span>رقم الجوال</span><b>يُعرض من الملف</b></div><span class="cp-outline">حفظ بيانات المنشأة</span></div></section>
+        <section class="cp-card"><header><h2>حالة التحقق</h2></header><div class="cp-body"><span class="cp-tag">حالة الرقم</span><p class="cp-muted">تظهر حالة التحقق الفعلية هنا.</p><span class="cp-outline">إرسال رمز التحقق</span></div></section>
+      </aside>
+    </div>
+  </main>
 </body>
 </html>

@@ -3,17 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>معاينة مساحة العميل · ثنارة</title>
+    <meta name="theme-color" content="#f2f1e9" />
+    <title>مساحات ثنارة · Thanarah workspaces</title>
     <style>
-      body { margin: 0; padding: 32px; background: #f2f5ef; color: #19343b; font: 16px/1.7 sans-serif; }
-      a { color: #123f3c; }
+      @font-face{font-family:Tajawal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
+      @font-face{font-family:Tajawal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
+      *{box-sizing:border-box}body{margin:0;min-height:100dvh;background:#f2f1e9;color:#263d36;font:15px/1.7 Tajawal,sans-serif}
+      main{width:min(820px,calc(100% - 32px));margin:clamp(35px,9vh,90px) auto}
+      header{display:flex;align-items:center;gap:14px;margin-bottom:38px}header img{width:48px;height:48px}header div{display:grid}header strong{font-size:22px;color:#28584d}header span{font-size:11px;color:#7b887e}
+      h1{margin:0 0 8px;font-size:32px;color:#294c40}p{margin:0;color:#718078}
+      .roles{display:grid;gap:16px;margin-top:30px}.role{padding:21px;border:1px solid #dfe2d7;border-radius:12px;background:#fffef9}
+      .role h2{margin:0 0 5px;font-size:17px}.links{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+      a{padding:8px 13px;border:1px solid #dbe1d7;border-radius:7px;color:#315c4d;background:#f8f8f1;text-decoration:none;font-size:12px}
+      a:hover{background:#e9efe5}small{color:#8a938a;font-size:10px}
     </style>
   </head>
   <body>
     <main>
-      <h1>معاينة مساحة العميل</h1>
-      <p><a href="/__mockup/preview/customer-workspace/Current">الحالة الحالية</a></p>
-      <p><a href="/__mockup/preview/customer-workspace/Redesign">التصميم المقترح</a></p>
+      <header><img src="/__mockup/assets/logo-mark.svg" alt="" /><div><strong>ثنارة · Thanarah</strong><span>مساحات العمل · Workspace mockups</span></div></header>
+      <h1>مساحات متصلة بهوية ثنارة</h1>
+      <p>معاينات ثابتة توضّح واجهة العميل ومساحة إدارة المنصة، مع إبقاء البيانات والصلاحيات الفعلية خارج النموذج.</p>
+      <div class="roles">
+        <section class="role"><h2>مساحة العميل · Clinic owner</h2><small>الحالي / Current وواجهة محسّنة / Refined</small><div class="links"><a href="/__mockup/previews/customer-portal-current.html">الحالي / Current</a><a href="/__mockup/previews/customer-portal-refined.html">المحسّن / Refined</a><a href="/__mockup/preview/customer-workspace/Current">عرض المكوّن الحالي</a><a href="/__mockup/preview/customer-workspace/Refined">عرض المكوّن المحسّن</a></div></section>
+        <section class="role"><h2>إدارة المنصة · Platform administrator</h2><small>الدليل وحالة الاشتراك الفعلية فقط</small><div class="links"><a href="/__mockup/previews/platform-setup-current.html">الحالي / Current</a><a href="/__mockup/previews/platform-setup-refined.html">المحسّن / Refined</a><a href="/__mockup/preview/platform-workspace/Current">عرض المكوّن الحالي</a><a href="/__mockup/preview/platform-workspace/Refined">عرض المكوّن المحسّن</a></div></section>
+      </div>
     </main>
   </body>
 </html>

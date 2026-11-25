@@ -145,7 +145,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.register).toHaveBeenCalledWith({ ...h.data, operationId: 'synthetic-operation' });
     expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
     expect(h.me).toHaveBeenCalledOnce();
-    expect(h.request).toHaveBeenNthCalledWith(1, '/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenNthCalledWith(1, '/auth/permissions');
     expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
     expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
     expect(h.location.assign).toHaveBeenCalledWith('/customer/');
@@ -192,10 +192,10 @@ describe('Shared sign-in and customer registration dialog', () => {
   });
   it('redirects a platform administrator who signs in from the customer form', async () => {
     const h = harness('login');
-    h.request.mockResolvedValueOnce({ items: [] });
+    h.request.mockResolvedValueOnce({ permissionCodes: ['subscriptions.read'] });
     await h.auth.submit(h.event);
     expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
-    expect(h.request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenCalledWith('/auth/permissions');
     expect(h.location.assign).toHaveBeenCalledWith('/platform-setup/');
     expect(h.me).not.toHaveBeenCalled();
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
     h.request.mockResolvedValueOnce({ permissions: ['dashboard.director'] });
     await h.auth.submit(h.event);
-    expect(h.request).toHaveBeenNthCalledWith(1, '/platform/tenants?limit=1&offset=0');
+    expect(h.request).toHaveBeenNthCalledWith(1, '/auth/permissions');
     expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
     expect(h.location.assign).toHaveBeenCalledWith('/company/');
     expect(h.me).not.toHaveBeenCalled();
@@ -257,7 +257,7 @@ describe('Shared sign-in and customer registration dialog', () => {
       code: 'CUSTOMER_REGISTRATION_CONFLICT',
       message: 'Account already exists',
     });
-    h.request.mockResolvedValueOnce({ items: [] });
+    h.request.mockResolvedValueOnce({ permissionCodes: ['platform.read'] });
     await h.auth.submit(h.event);
     expect(h.register).toHaveBeenCalledOnce();
     expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
@@ -303,8 +303,13 @@ describe('Shared sign-in and customer registration dialog', () => {
   });
   it('does not add a second shared header or footer to the customer workspace', () => {
     const shell = readFileSync('public/assets/thanarah-shell.js', 'utf8');
-    expect(shell).toMatch(/if \(!customerPage\) \{\s*var headerHost/u);
+    expect(shell).toContain('var showGlobalNavigation = !isStaffRoute && !customerPage;');
+    expect(shell).not.toMatch(/if \(!customerPage\) \{\s*var headerHost/u);
     expect(shell).toMatch(/if \(!customerPage\) \{\s*var footerHost/u);
+    const customerStyles = readFileSync('public/customer/dashboard-refined.css', 'utf8');
+    expect(customerStyles).toContain('body.customer-portal #app > header.appbar');
+    expect(customerStyles).toContain('display: none !important');
+    expect(source).toContain('.customer-workspace');
   });
   it('keeps the shared dialog trigger visible and mobile actions on one row', () => {
     const css = readFileSync('public/assets/thanarah-shell.css', 'utf8');

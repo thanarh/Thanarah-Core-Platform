@@ -1,192 +1,98 @@
 import './_group.css';
+import './Refined.css';
 
-const steps = [
-  ['01', 'إنشاء الحساب', 'مكتمل', true],
-  ['02', 'ملف المنشأة', 'مكتمل', true],
-  ['03', 'إرسال الطلب', 'مكتمل', true],
-  ['04', 'مراجعة الفريق', 'الخطوة الحالية', false],
-  ['05', 'استلام العيادة', 'لاحقًا', false],
-] as const;
+const progress = [
+  ['01', 'إنشاء الحساب'],
+  ['02', 'ملف المنشأة'],
+  ['03', 'إرسال الطلب'],
+  ['04', 'مراجعة الفريق'],
+  ['05', 'استلام العيادة'],
+];
 
-function SharedSiteHeader() {
-  return (
-    <header className="thanarah-shell thanarah-shell-header" data-thanarah-shell>
-      <a className="thanarah-shell-skip" href="#customer-main">
-        تجاوز إلى المحتوى
-      </a>
-      <div className="thanarah-shell-inner">
-        <a className="thanarah-shell-brand" href="#" aria-label="ثنارة | الرئيسية">
-          <img src="/__mockup/assets/logo-mark.svg" width="39" height="39" alt="" />
-          <span>
-            ثنارة
-            <small>مساحة العميل</small>
-          </span>
-        </a>
-        <nav className="thanarah-shell-nav" aria-label="التنقل الرئيسي">
-          <a href="#" aria-current="page">طلباتي</a>
-          <a href="#">الباقات</a>
-          <a href="#">الدعم والتواصل</a>
-          <a href="#">الرئيسية</a>
-        </nav>
-        <div className="thanarah-shell-actions">
-          <button className="thanarah-shell-language" type="button" lang="ar">
-            <span className="thanarah-shell-language-label">العربية</span>
-            <span aria-hidden="true">⌄</span>
-          </button>
-          <span className="thanarah-shell-auth-actions">
-            <button className="thanarah-shell-action current-nav-login" type="button">دخول</button>
-            <button className="thanarah-shell-action thanarah-shell-action-primary" type="button">
-              إنشاء حساب
-            </button>
-          </span>
-          <button className="thanarah-shell-menu" type="button" aria-label="فتح القائمة">
-            <span className="thanarah-shell-menu-glyph" aria-hidden="true">
-              <i />
-              <i />
-            </span>
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function JourneyCard() {
-  return (
-    <section className="customer-journey-card current-journey" aria-label="مسار العميل في ثنارة">
-      <div className="customer-journey-intro">
-        <span className="eyebrow">مسار العميل</span>
-        <h2>من إنشاء الحساب إلى استلام العيادة</h2>
-        <p>طلبك لدى الفريق للمراجعة؛ يمكنك متابعة حالته من التفاصيل.</p>
-        <button className="btn primary" type="button">تابع طلبك</button>
-      </div>
-      <ol className="customer-journey-steps">
-        {steps.map(([number, label, status, complete], index) => (
-          <li
-            className={complete ? 'is-complete' : ''}
-            aria-current={index === 3 ? 'step' : undefined}
-            key={number}
-          >
-            <span className="customer-journey-number">{number}</span>
-            <span>{label}</span>
-            <small>{status}</small>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function CurrentProfile() {
-  const fields = [
-    ['الاسم القانوني للمنشأة', 'عيادات توازن للرعاية'],
-    ['الاسم التجاري', 'عيادات توازن'],
-    ['رقم السجل', '1010987654'],
-    ['المدينة', 'الرياض'],
-    ['العنوان', 'حي النخيل، طريق الملك عبدالعزيز'],
-    ['اسم جهة التواصل', 'سارة الحربي'],
-    ['رقم الجوال بصيغة دولية (+966…)', '+966 55 000 0012'],
-  ];
-
-  return (
-    <section className="panel">
-      <div className="panel-head"><h2>ملف المنشأة</h2></div>
-      <div className="panel-body">
-        <form className="form-grid">
-          {fields.map(([label, value], index) => (
-            <div className={`field ${index === 4 ? 'span2' : ''}`} key={label}>
-              <label>{label}</label>
-              <input className="input" readOnly value={value} />
-            </div>
-          ))}
-          <div className="span2 actions">
-            <button className="btn primary" type="button">حفظ بيانات المنشأة</button>
-          </div>
-        </form>
-      </div>
-    </section>
-  );
+function CaptureLabel() {
+  return <div className="capture-label"><span>الحالي</span><span lang="en" dir="ltr">Current · Static illustration</span></div>;
 }
 
 export function Current() {
   return (
-    <div className="customer-current" dir="rtl" lang="ar">
-      <SharedSiteHeader />
+    <div className="customer-current customer-capture" dir="rtl" lang="ar">
+      <CaptureLabel />
       <header className="appbar">
         <div className="wrap appbar-inner">
-          <a className="brand" href="#">
+          <a className="brand" href="#customer-capture-main" aria-label="ثنارة، مساحة العميل">
             <img src="/__mockup/assets/logo-mark.svg" alt="" />
             <span>ثنارة<small>حساب العيادة</small></span>
           </a>
-          <div>
-            <a className="btn outline small" href="#">العودة للخدمات</a>{' '}
-            <button className="btn outline small" type="button">خروج</button>
+          <div className="capture-header-actions">
+            <a className="btn outline small" href="#customer-capture-main">العودة للخدمات</a>
+            <span className="capture-placeholder-action">خروج</span>
           </div>
         </div>
       </header>
-      <main className="wrap app-main current-main" id="customer-main">
+      <main className="wrap app-main current-main" id="customer-capture-main">
         <div className="page-title">
           <div>
             <span className="eyebrow">مساحة العميل</span>
-            <h1>مرحبًا، سارة الحربي</h1>
-            <p>تابعي بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p>
+            <h1>مرحبًا بك</h1>
+            <span className="capture-en" lang="en" dir="ltr">Clinic owner workspace</span>
+            <p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p>
           </div>
-          <button className="btn primary" type="button">طلب جديد</button>
+          <span className="btn primary capture-static-button">طلب جديد</span>
         </div>
-        <JourneyCard />
+        <section className="customer-dashboard-summary" aria-label="ملخص حساب العميل">
+          {['إجمالي الطلبات', 'تحتاج إلى إجراء', 'قيد المتابعة', 'عيادات مفعّلة'].map((label) => (
+            <article className="customer-summary-card" key={label}>
+              <span>{label}</span><strong>—</strong><small>تُعرض بيانات الحساب هنا</small>
+            </article>
+          ))}
+        </section>
+        <section className="customer-journey-card current-journey" aria-label="مسار العميل">
+          <div className="customer-journey-intro">
+            <span className="eyebrow">مسار العميل</span>
+            <h2>من إنشاء الحساب إلى استلام العيادة</h2>
+            <p>تظهر الخطوة التالية وفق حالة المنشأة والطلب.</p>
+            <span className="btn primary capture-static-button">تابع طلبك</span>
+          </div>
+          <ol className="customer-journey-steps">
+            {progress.map(([number, label]) => (
+              <li key={number}><span className="customer-journey-number">{number}</span><span>{label}</span><small>حسب الحالة</small></li>
+            ))}
+          </ol>
+        </section>
         <div className="grid-main">
           <div className="stack">
             <section className="panel">
-              <div className="panel-head">
-                <h2>طلباتك</h2>
-                <span className="tag">طلب واحد</span>
-              </div>
+              <div className="panel-head"><h2>طلباتك</h2><span className="tag">— طلب</span></div>
               <div className="panel-body">
                 <div className="row">
-                  <div>
-                    <div className="row-title">
-                      باقة الانطلاقة <span className="tag current-order-state">قيد المراجعة</span>
-                    </div>
-                    <div className="text-muted">طلب جديد · ١٢ نوفمبر ٢٠٢٦</div>
-                  </div>
-                  <button className="btn outline small" type="button">التفاصيل</button>
+                  <div><div className="row-title">طلب المنشأة <span className="tag">حالة الطلب</span></div><div className="text-muted">نوع الطلب · تاريخ التحديث</div></div>
+                  <span className="btn outline small capture-static-button">التفاصيل</span>
                 </div>
               </div>
             </section>
             <section className="panel">
-              <div className="panel-head"><h2>تفاصيل الطلب · باقة الانطلاقة</h2></div>
+              <div className="panel-head"><h2>تفاصيل الطلب · الباقة</h2><span className="tag">سياق الطلب</span></div>
               <div className="panel-body stack">
-                <div className="statusline">طلبك لدى الفريق للمراجعة.</div>
-                <div className="text-muted">مسؤول الحساب: يظهر عند التعيين</div>
-                <section>
-                  <h3>المستندات</h3>
-                  <p className="text-muted">لا توجد مستندات مطلوبة في هذه المرحلة.</p>
-                </section>
-                <section>
-                  <h3>سجل الإجراءات</h3>
-                  <div className="event">
-                    <time>١٢ نوفمبر ٢٠٢٦</time>
-                    <span>إرسال الطلب للمراجعة</span>
-                  </div>
-                  <div className="event">
-                    <time>١٠ نوفمبر ٢٠٢٦</time>
-                    <span>إنشاء مسودة الطلب</span>
-                  </div>
-                </section>
+                <div className="statusline">تظهر حالة الطلب الفعلية هنا.</div>
+                <div className="text-muted">مسؤول الحساب: عند التعيين</div>
+                <section><h3>المستندات</h3><p className="text-muted">تظهر متطلبات الطلب وحالة كل مستند هنا.</p></section>
+                <section><h3>سجل الإجراءات</h3><div className="event"><time>التاريخ</time><span>إجراء الطلب</span></div></section>
               </div>
             </section>
           </div>
           <aside className="stack">
-            <CurrentProfile />
+            <section className="panel">
+              <div className="panel-head"><h2>ملف المنشأة</h2></div>
+              <div className="panel-body capture-profile-list">
+                {['الاسم القانوني للمنشأة', 'الاسم التجاري', 'رقم السجل التجاري', 'الرقم الضريبي', 'المدينة', 'العنوان', 'اسم جهة التواصل', 'رقم الجوال'].map((label) => (
+                  <div className="capture-profile-field" key={label}><span>{label}</span><strong>يُعرض من الملف</strong></div>
+                ))}
+                <span className="btn outline small capture-static-button">حفظ بيانات المنشأة</span>
+              </div>
+            </section>
             <section className="panel">
               <div className="panel-head"><h2>حالة التحقق</h2></div>
-              <div className="panel-body">
-                <span className="tag warn">غير متحقق</span>
-                <p className="text-muted">
-                  لا يمكن إجراء التحقق عبر واتساب حاليًا. لن نعرض تحققًا غير مؤكد.
-                </p>
-                <button className="btn outline small" type="button">طلب التحقق عبر واتساب</button>
-              </div>
+              <div className="panel-body"><span className="tag warn">حالة الرقم</span><p className="text-muted">تظهر حالة التحقق الفعلية هنا.</p><span className="btn outline small capture-static-button">إرسال رمز التحقق</span></div>
             </section>
           </aside>
         </div>

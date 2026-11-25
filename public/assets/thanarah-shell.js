@@ -139,6 +139,7 @@
   }
 
   function authControlsMarkup(ar) {
+    if (customerPage && !authenticatedAudience && authStatus === 'guest') return '';
     if (authStatus === 'checking') {
       return '<span class="thanarah-shell-auth-status" role="status" aria-live="polite">' +
         (ar ? 'جارٍ التحقق من الجلسة…' : 'Checking your session…') + '</span>';
@@ -150,9 +151,10 @@
         (ar ? 'إعادة المحاولة' : 'Try again') + '</button>';
     }
     if (authenticatedAudience) {
-      return '<a class="thanarah-shell-action thanarah-shell-action-primary" data-authenticated-workspace href="' +
+      return (customerPage && authenticatedAudience === 'customer' ? '' :
+        '<a class="thanarah-shell-action thanarah-shell-action-primary" data-authenticated-workspace href="' +
         workspaceDestination(authenticatedAudience) + '">' +
-        workspaceLabel(authenticatedAudience, ar) + '</a>' +
+        workspaceLabel(authenticatedAudience, ar) + '</a>') +
         '<button class="thanarah-shell-action" type="button" data-session-logout>' +
         (ar ? 'خروج' : 'Sign out') + '</button>';
     }
@@ -203,7 +205,7 @@
 
   function header(ar) {
     var mainAudience = isStaffRoute ? 'staff' : 'customer';
-    var showGlobalNavigation = !isStaffRoute;
+    var showGlobalNavigation = !isStaffRoute && !customerPage;
     var links = navItems(ar).map(function (item) {
       return '<a href="' + item[0] + '"' + (activeNav(item) ? ' aria-current="page"' : '') +
         '>' + item[1] + '</a>';
@@ -324,7 +326,7 @@
   var activeWorkspacePermissions = null;
 
   function renderTenantSidebars() {
-    if (!activeWorkspacePermissions) return;
+    if (!activeWorkspacePermissions || !document.body) return;
     var granted = new Set(activeWorkspacePermissions);
     document.querySelectorAll('.sidebar .side-nav').forEach(function (nav) {
       tenantNavigation.forEach(function (item) {
@@ -479,8 +481,14 @@
   }
 
   async function resolveSessionAudience(api) {
+    try {
+      var platformAccess = await api.request('/auth/permissions');
+      if (Array.isArray(platformAccess && platformAccess.permissionCodes) &&
+          platformAccess.permissionCodes.length) return 'platform';
+    } catch (error) {
+      if (![401, 403, 404].includes(error && error.status)) throw error;
+    }
     var probes = [
-      ['/platform/tenants?limit=1&offset=0', 'platform'],
       ['/internal/session', 'staff']
     ];
     for (var i = 0; i < probes.length; i += 1) {
@@ -577,7 +585,7 @@
   language = readLanguage();
   var existingApp = document.getElementById('app') || document.getElementById('encounter-app');
   var shellHeader = null;
-  if (!customerPage) {
+  {
     var headerHost = document.createElement('div');
     headerHost.innerHTML = header(language === 'ar');
     shellHeader = headerHost.firstElementChild;

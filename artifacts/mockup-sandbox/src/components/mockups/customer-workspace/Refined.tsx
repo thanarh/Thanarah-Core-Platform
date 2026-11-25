@@ -2,182 +2,115 @@ import { useState } from 'react';
 import './_group.css';
 import './Refined.css';
 
-const steps = [
-  ['01', 'إنشاء الحساب', 'مكتمل', true],
-  ['02', 'ملف المنشأة', 'مكتمل', true],
-  ['03', 'إرسال الطلب', 'مكتمل', true],
-  ['04', 'مراجعة الفريق', 'الخطوة الحالية', false],
-  ['05', 'استلام العيادة', 'لاحقًا', false],
-] as const;
-
 const profileFields = [
-  ['الاسم القانوني للمنشأة', 'عيادات توازن للرعاية'],
-  ['الاسم التجاري', 'عيادات توازن'],
-  ['رقم السجل', '1010987654'],
-  ['المدينة', 'الرياض'],
-  ['العنوان', 'حي النخيل، طريق الملك عبدالعزيز'],
-  ['اسم جهة التواصل', 'سارة الحربي'],
-  ['رقم الجوال بصيغة دولية (+966…)', '+966 55 000 0012'],
+  ['الاسم القانوني للمنشأة', 'بيانات المنشأة المسجلة'],
+  ['الاسم التجاري', 'يظهر بعد تحميل الملف'],
+  ['رقم السجل التجاري', '••••••••'],
+  ['الرقم الضريبي', '••••••••'],
+  ['المدينة', '—'],
+  ['العنوان', '—'],
 ];
 
 export function Refined() {
-  const [orderOpen, setOrderOpen] = useState(false);
-  const [orderForm, setOrderForm] = useState(false);
-  const [notice, setNotice] = useState('');
-
-  const showOrder = () => {
-    setOrderOpen(true);
-    document.getElementById('order-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [navigationOpen, setNavigationOpen] = useState(false);
   return (
     <div className="customer-refined" dir="rtl" lang="ar">
-      <header className="appbar refined-appbar">
-        <div className="wrap appbar-inner">
-          <a className="brand" href="#customer-main" aria-label="ثنارة، حساب العيادة">
+      <header className="thanarah-shell thanarah-shell-header refined-shell">
+        <a className="thanarah-shell-skip" href="#customer-main">تجاوز إلى المحتوى</a>
+        <div className="thanarah-shell-inner">
+          <a className="thanarah-shell-brand" href="#customer-main" aria-label="ثنارة، حساب العيادة">
             <img src="/__mockup/assets/logo-mark.svg" alt="" />
             <span>ثنارة<small>حساب العيادة</small></span>
           </a>
-          <div className="refined-header-actions">
-            <a className="btn outline small" href="#customer-main">العودة للخدمات</a>
-            <button className="btn outline small" type="button" onClick={() => setNotice('تم تسجيل الخروج من مساحة العميل.')}>خروج</button>
+          <nav className={`thanarah-shell-nav${navigationOpen ? ' is-open' : ''}`} aria-label="التنقل الرئيسي">
+            <a href="#requests" onClick={() => setNavigationOpen(false)}>طلباتي</a>
+            <a href="#clinic-profile" onClick={() => setNavigationOpen(false)}>ملف المنشأة</a>
+          </nav>
+          <div className="thanarah-shell-actions">
+            <span className="thanarah-shell-auth-status" lang="en" dir="ltr">Clinic owner</span>
+            <button className="thanarah-shell-menu" type="button" aria-label={navigationOpen ? 'إغلاق القائمة' : 'فتح القائمة'} aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
+              <span className="thanarah-shell-menu-glyph" aria-hidden="true"><i /><i /></span>
+            </button>
           </div>
         </div>
       </header>
-
       <main className="wrap app-main refined-main" id="customer-main">
-        <div className="page-title refined-title">
-          <div>
-            <span className="eyebrow">مساحة العميل <i aria-hidden="true" /></span>
-            <h1>مرحبًا، سارة الحربي</h1>
-            <p>بيانات العيادة وطلبك الحالي في مكان واحد.</p>
+        <div className="refined-title-row">
+          <div className="page-title refined-title">
+            <div><span className="eyebrow"><i aria-hidden="true" /> مساحة العميل</span><h1>مساحة عيادتك</h1><span className="refined-en-title" lang="en" dir="ltr">Clinic owner workspace</span><p>بيانات المنشأة والطلب الحالي، بوضوح ومن دون تكرار.</p></div>
           </div>
-          <button className="btn primary refined-new-order" type="button" onClick={() => { setOrderForm(true); setOrderOpen(true); }}>
-            <span aria-hidden="true">＋</span> طلب جديد
-          </button>
+          <span className="refined-view-note"><span className="refined-live-dot" /> عرض مساحة العميل</span>
         </div>
-
-        <section className="customer-journey-card refined-journey" aria-label="مسار العميل في ثنارة">
-          <div className="customer-journey-intro">
-            <span className="eyebrow">مسار تأسيس العيادة</span>
-            <h2>طلبك قيد المراجعة</h2>
-            <p>استلم فريق ثنارة طلب باقة الانطلاقة. سنعرض هنا أي تحديث أو خطوة مطلوبة منك.</p>
-            <button className="btn primary" type="button" onClick={showOrder}>عرض تفاصيل الطلب</button>
+        <section className="refined-next-step">
+          <div className="refined-next-copy">
+            <span className="refined-section-kicker">الخطوة التالية</span>
+            <h2>تابع طلب المنشأة</h2>
+            <p>تظهر الخطوة التالية عند توفر تحديث في ملف المنشأة أو سجل الطلب.</p>
+            <a className="btn primary" href="#order-detail">الانتقال إلى تفاصيل الطلب</a>
           </div>
-          <ol className="customer-journey-steps">
-            {steps.map(([number, label, status, complete], index) => (
-              <li className={complete ? 'is-complete' : ''} aria-current={index === 3 ? 'step' : undefined} key={number}>
-                <span className="customer-journey-number">{number}</span>
-                <span>{label}</span>
-                <small>{status}</small>
-              </li>
-            ))}
-          </ol>
+          <div className="refined-stage-rail" aria-label="مراحل رحلة العميل">
+            <div className="refined-stage"><span>١</span><b>الحساب</b></div><i />
+            <div className="refined-stage"><span>٢</span><b>المنشأة</b></div><i />
+            <div className="refined-stage"><span>٣</span><b>الطلب</b></div><i />
+            <div className="refined-stage"><span>٤</span><b>المراجعة</b></div><i />
+            <div className="refined-stage"><span>٥</span><b>الاستلام</b></div>
+          </div>
+          <div className="refined-next-foot"><span>حالة الطلب</span><strong>تُحمّل من النظام</strong></div>
         </section>
-
-        {notice && <div className="refined-notice" role="status">{notice}<button type="button" onClick={() => setNotice('')} aria-label="إغلاق التنبيه">×</button></div>}
-
-        <div className="grid-main refined-grid">
+        <div className="refined-grid">
           <div className="stack">
-            <section className="panel refined-panel">
-              <div className="panel-head">
-                <div><span className="refined-section-kicker">متابعة</span><h2>طلباتك</h2></div>
-                <span className="tag">طلب واحد</span>
+            <section className="panel refined-panel" id="requests">
+              <div className="panel-head refined-heading">
+                <div><span className="refined-section-kicker">مساحة العمل</span><h2>طلبات المنشأة</h2></div>
+                <span className="refined-count">قائمة الطلبات</span>
               </div>
-              <div className="panel-body">
-                <div className="refined-order-row">
-                  <div className="refined-order-copy">
-                    <span className="refined-order-mark" aria-hidden="true">ط</span>
-                    <div>
-                      <div className="row-title">باقة الانطلاقة</div>
-                      <div className="text-muted">طلب جديد <span className="refined-dot">·</span> ١٢ نوفمبر ٢٠٢٦</div>
-                    </div>
-                  </div>
-                  <div className="refined-order-actions">
-                    <span className="tag refined-review-tag">قيد المراجعة</span>
-                    <button className="btn outline small" type="button" onClick={showOrder}>التفاصيل</button>
-                  </div>
-                </div>
+              <div className="refined-request">
+                <span className="refined-request-index" aria-hidden="true">01</span>
+                <div className="refined-request-copy"><strong>طلب المنشأة</strong><span>الباقة والحالة حسب سجل الطلب</span></div>
+                <span className="refined-status-pill"><i /> الحالة الحالية</span>
+                <button className="refined-open-button" type="button" aria-expanded={detailsOpen} aria-controls="order-detail" onClick={() => setDetailsOpen(!detailsOpen)}>{detailsOpen ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}</button>
               </div>
             </section>
-
-            <section className="panel refined-panel refined-detail" id="order-detail">
-              <div className="panel-head refined-detail-head">
-                <div><span className="refined-section-kicker">الطلب الحالي</span><h2>تفاصيل الطلب · باقة الانطلاقة</h2></div>
-                <span className="tag refined-review-tag">قيد المراجعة</span>
+            {detailsOpen && <section className="panel refined-panel refined-detail" id="order-detail">
+              <div className="panel-head refined-heading">
+                <div><span className="refined-section-kicker">سياق الطلب</span><h2>تفاصيل الطلب</h2></div>
+                <span className="refined-status-pill"><i /> الحالة من النظام</span>
               </div>
-              {orderOpen && (
-                <div className="panel-body refined-detail-body">
-                  {orderForm ? (
-                    <div className="refined-new-panel">
-                      <div><h3>بدء طلب جديد</h3><p className="text-muted">اختر الباقة لبدء مسودة طلبك.</p></div>
-                      <label className="field">
-                        <span>الباقة</span>
-                        <select className="select" defaultValue="باقة الانطلاقة" aria-label="اختر الباقة">
-                          <option>باقة الانطلاقة</option>
-                        </select>
-                      </label>
-                      <div className="refined-new-actions">
-                        <button className="btn primary small" type="button" onClick={() => { setOrderForm(false); setNotice('تم فتح مسودة طلب باقة الانطلاقة للمعاينة.'); }}>إنشاء الطلب</button>
-                        <button className="btn outline small" type="button" onClick={() => { setOrderForm(false); setOrderOpen(false); }}>إلغاء</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="refined-status-message"><span className="refined-status-icon" aria-hidden="true">✓</span><span>طلبك لدى الفريق للمراجعة.</span></div>
-                      <div className="refined-manager"><span>مسؤول الحساب</span><strong>يظهر عند التعيين</strong></div>
-                      <section className="refined-detail-section">
-                        <div className="refined-subhead"><h3>المستندات</h3><span>٠ مستندات</span></div>
-                        <p className="text-muted">لا توجد مستندات مطلوبة في هذه المرحلة.</p>
-                      </section>
-                      <section className="refined-detail-section">
-                        <div className="refined-subhead"><h3>سجل الإجراءات</h3><span>آخر تحديث ١٢ نوفمبر</span></div>
-                        <div className="event"><time>١٢ نوفمبر ٢٠٢٦</time><span>إرسال الطلب للمراجعة</span></div>
-                        <div className="event"><time>١٠ نوفمبر ٢٠٢٦</time><span>إنشاء مسودة الطلب</span></div>
-                      </section>
-                    </>
-                  )}
-                </div>
-              )}
-              {!orderOpen && <div className="refined-detail-closed"><span>تفاصيل الحالة وسجل المراجعة</span><button type="button" className="refined-text-button" onClick={() => setOrderOpen(true)}>فتح التفاصيل ←</button></div>}
-            </section>
+              <div className="refined-detail-content">
+                <div className="refined-state-banner"><span className="refined-state-symbol">·</span><div><strong>حالة المراجعة</strong><p>تُعرض هنا الحالة الفعلية وأي تحديث مسجل للطلب.</p></div></div>
+                <div className="refined-detail-meta"><span>الباقة</span><strong>تفاصيل الباقة المرتبطة بالطلب</strong></div>
+                <section className="refined-history">
+                  <div className="refined-heading"><div><span className="refined-section-kicker">سجل الطلب</span><h3>آخر الإجراءات</h3></div><span className="refined-count">من سجل النظام</span></div>
+                  <div className="refined-timeline-row"><span className="refined-timeline-mark" /><div><strong>تحديثات الطلب</strong><p>تظهر التواريخ والإجراءات المسجلة هنا.</p></div><time>—</time></div>
+                </section>
+                <p className="refined-disclosure">لا توجد مستندات أو تعليمات مطلوبة معروضة في هذه المعاينة.</p>
+              </div>
+            </section>}
           </div>
-
           <aside className="stack">
-            <section className="panel refined-panel">
-              <div className="panel-head">
+            <section className="panel refined-panel refined-clinic-card" id="clinic-profile">
+              <div className="panel-head refined-heading">
                 <div><span className="refined-section-kicker">بيانات الحساب</span><h2>ملف المنشأة</h2></div>
-                <span className="refined-lock" aria-label="بيانات محفوظة">محفوظ</span>
+                <span className="refined-saved-mark">ملف المنشأة</span>
               </div>
-              <div className="panel-body">
-                <form className="form-grid refined-profile" onSubmit={(event) => { event.preventDefault(); setNotice('تم حفظ بيانات المنشأة.'); }}>
-                  {profileFields.map(([label, value], index) => (
-                    <div className={`field ${index === 4 ? 'span2' : ''}`} key={label}>
-                      <label>{label}</label>
-                      <input className="input" readOnly value={value} />
-                    </div>
-                  ))}
-                  <div className="span2 actions refined-profile-actions">
-                    <button className="btn outline small" type="submit">حفظ بيانات المنشأة</button>
-                  </div>
-                </form>
+              <div className="refined-clinic-profile">
+                <div className="refined-clinic-sign" aria-hidden="true"><img src="/__mockup/assets/logo-mark.svg" alt="" /></div>
+                <div><strong>اسم المنشأة</strong><span>البيانات المسجلة في الملف</span></div>
               </div>
+              <dl className="refined-profile-grid">
+                {profileFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+              <div className="refined-profile-foot"><span>يُدار الملف من مساحة العميل</span><span className="refined-lock-mark">بيانات الحساب</span></div>
             </section>
-
-            <section className="panel refined-panel refined-verification">
-              <div className="panel-head">
-                <div><span className="refined-section-kicker">أمان الحساب</span><h2>حالة التحقق</h2></div>
-                <span className="tag warn">غير متحقق</span>
-              </div>
-              <div className="panel-body">
-                <p>رقم الجوال المسجل</p>
-                <strong className="refined-phone" dir="ltr">+966 55 000 0012</strong>
-                <div className="refined-verification-note">لا يمكن إجراء التحقق عبر واتساب حاليًا. لن نعرض تحققًا غير مؤكد.</div>
-                <button className="btn outline small" type="button" onClick={() => setNotice('طلب التحقق عبر واتساب غير متاح حاليًا.')}>طلب التحقق عبر واتساب</button>
-              </div>
+            <section className="refined-help-strip">
+              <span className="refined-help-rule" />
+              <div><strong>تحتاج إلى مراجعة؟</strong><p>ارجع إلى تفاصيل الطلب للاطلاع على حالته وسجله.</p></div>
+              <a href="#order-detail" aria-label="الانتقال إلى تفاصيل الطلب">←</a>
             </section>
           </aside>
         </div>
+        <footer className="refined-footer"><img src="/__mockup/assets/logo-mark.svg" alt="" /><span>ثنارة</span><span>مساحة العميل</span></footer>
       </main>
     </div>
   );

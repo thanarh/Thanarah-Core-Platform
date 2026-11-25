@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
-function ui() {
+import { describe, expect, it, vi } from 'vitest';
+function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   const source = readFileSync('public/customer/app.js', 'utf8');
   const ending = /\n init\(\);\s*\}\)\(\);?\s*$/u;
   if (!ending.test(source)) throw new Error('Customer UI boot changed; update the isolated renderer harness.');
@@ -9,7 +9,7 @@ function ui() {
   const retryButton = { addEventListener: () => undefined };
   const context = {
     window: {
-      JourneyApi: {},
+      JourneyApi: api,
       JourneyFormat: {
         orderStatus: (value: string) => value,
         documentStatus: (value: string) => value,
@@ -32,9 +32,10 @@ function ui() {
       input: { type: string; focus: ReturnType<typeof vi.fn> },
       button: { textContent: string; setAttribute: ReturnType<typeof vi.fn> },
     ) => void,
+    testLoadPortalData: undefined as unknown as () => Promise<void>,
   };
   runInNewContext(source.replace(ending,
-     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;\n})();'), context);
+     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;\n})();'), context);
   return context;
 }
 function detail(status: string, available = false) {
@@ -47,6 +48,28 @@ function detail(status: string, available = false) {
   };
 }
 describe('Customer portal state and uncertain-operation regression', () => {
+  it('measures one fewer sequential request on the customer workspace landing path', async () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
+    const api = {
+      me: vi.fn(async () => { await pause(); return { account: {}, orders: [] }; }),
+      catalog: vi.fn(async () => { await pause(); return { packages: [] }; }),
+    };
+    const h = ui(api);
+    const currentStart = performance.now();
+    await h.testLoadPortalData();
+    const currentMs = performance.now() - currentStart;
+    expect(api.me).toHaveBeenCalledOnce();
+    expect(api.catalog).not.toHaveBeenCalled();
+
+    const previousStart = performance.now();
+    await api.me();
+    await api.catalog();
+    const previousMs = performance.now() - previousStart;
+    expect(previousMs).toBeGreaterThan(currentMs);
+    console.info(
+      `[customer-workspace-load] sequential API latency: ${Math.round(previousMs)}ms before, ${Math.round(currentMs)}ms after; requests: 2 → 1`,
+    );
+  });
   it('guides new customers to finish their clinic profile before starting a request', () => {
     const html = ui().testJourney({ account: { profile: {} }, orders: [] });
     expect(html).toContain('data-journey-action="profile"');

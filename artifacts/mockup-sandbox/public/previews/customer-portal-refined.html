@@ -2,55 +2,52 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#123f3c"><title>بوابة العميل · التحسين</title>
+  <meta name="theme-color" content="#f2f1e9"><title>مساحة العميل · الواجهة المحسّنة / Refined</title>
   <link rel="icon" href="/__mockup/assets/logo-mark.svg">
-  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
-  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
-  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
   <link rel="stylesheet" href="/__mockup/previews/customer-portal-current.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
   <link rel="stylesheet" href="/__mockup/previews/customer-portal-refined.css">
-  <style>
-    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
-    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
-  </style>
 </head>
-<body class="customer-portal customer-portal-refined">
-  <div id="app"><main class="loading wrap"><span class="skeleton"></span></main></div>
+<body class="cp-current cp-refined">
+  <header class="thanarah-shell thanarah-shell-header cp-shell">
+    <a class="thanarah-shell-skip" href="#main">تجاوز إلى المحتوى</a>
+    <div class="thanarah-shell-inner">
+      <a class="thanarah-shell-brand" href="#main" aria-label="ثنارة، حساب العيادة"><img src="/__mockup/assets/logo-mark.svg" alt=""><span>ثنارة<small>حساب العيادة</small></span></a>
+      <nav class="thanarah-shell-nav" id="customer-navigation" aria-label="التنقل الرئيسي"><a href="#requests" aria-current="page">طلباتي</a><a href="#clinic-profile">ملف المنشأة</a></nav>
+      <div class="thanarah-shell-actions"><span class="thanarah-shell-auth-status" lang="en" dir="ltr">Clinic owner</span><button class="thanarah-shell-menu" id="customer-menu" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="customer-navigation"><span class="thanarah-shell-menu-glyph" aria-hidden="true"><i></i><i></i></span></button></div>
+    </div>
+  </header>
+  <main class="cp-wrap" id="main">
+    <section class="cp-title"><div><span class="cp-eyebrow">مساحة العميل</span><h1>مساحة عيادتك</h1><span class="cp-en-title" lang="en" dir="ltr">Clinic owner workspace</span><p>بيانات المنشأة والطلب الحالي، بوضوح ومن دون تكرار.</p></div><span class="cp-live">عرض مساحة العميل</span></section>
+    <section class="cp-next"><div><span class="cp-eyebrow">الخطوة التالية</span><h2>تابع طلب المنشأة</h2><p>تظهر الخطوة التالية عند توفر تحديث في ملف المنشأة أو سجل الطلب.</p><a class="cp-button" href="#order-detail">الانتقال إلى تفاصيل الطلب</a></div><div class="cp-rail"><span><b>١</b>الحساب</span><i></i><span><b>٢</b>المنشأة</span><i></i><span><b>٣</b>الطلب</span><i></i><span><b>٤</b>المراجعة</span><i></i><span><b>٥</b>الاستلام</span></div><footer><span>حالة الطلب</span><strong>تُحمّل من النظام</strong></footer></section>
+    <div class="cp-grid">
+      <div class="cp-stack">
+        <section class="cp-card" id="requests"><header><div><small>مساحة العمل</small><h2>طلبات المنشأة</h2></div><span class="cp-tag">قائمة الطلبات</span></header><div class="cp-refined-request"><b class="cp-index">01</b><div><strong>طلب المنشأة</strong><small>الباقة والحالة حسب سجل الطلب</small></div><span class="cp-tag">الحالة الحالية</span><a href="#order-detail">عرض التفاصيل</a></div></section>
+        <section class="cp-card" id="order-detail"><header><div><small>سياق الطلب</small><h2>تفاصيل الطلب</h2></div><span class="cp-tag">الحالة من النظام</span></header><div class="cp-body"><div class="cp-alert"><strong>حالة المراجعة</strong><p>تُعرض هنا الحالة الفعلية وأي تحديث مسجل للطلب.</p></div><div class="cp-detail-meta"><span>الباقة</span><strong>تفاصيل الباقة المرتبطة بالطلب</strong></div><div class="cp-history"><div><small>سجل الطلب</small><h3>آخر الإجراءات</h3></div><span class="cp-tag">من سجل النظام</span></div><div class="cp-event"><i></i><div><strong>تحديثات الطلب</strong><p>تظهر التواريخ والإجراءات المسجلة هنا.</p></div><time>—</time></div><p class="cp-disclosure">لا توجد مستندات أو تعليمات مطلوبة معروضة في هذه المعاينة.</p></div></section>
+      </div>
+      <aside class="cp-stack">
+        <section class="cp-card" id="clinic-profile"><header><div><small>بيانات الحساب</small><h2>ملف المنشأة</h2></div><span class="cp-lock">ملف المنشأة</span></header><div class="cp-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><div><strong>اسم المنشأة</strong><small>البيانات المسجلة في الملف</small></div></div><dl class="cp-profile refined-profile"><div><dt>الاسم القانوني للمنشأة</dt><dd>بيانات المنشأة المسجلة</dd></div><div><dt>الاسم التجاري</dt><dd>يظهر بعد تحميل الملف</dd></div><div><dt>رقم السجل التجاري</dt><dd>••••••••</dd></div><div><dt>الرقم الضريبي</dt><dd>••••••••</dd></div><div><dt>المدينة</dt><dd>—</dd></div><div><dt>العنوان</dt><dd>—</dd></div></dl><div class="cp-profile-footer"><span>يُدار الملف من مساحة العميل</span><span>بيانات الحساب</span></div></section>
+        <section class="cp-help"><b></b><div><strong>تحتاج إلى مراجعة؟</strong><p>ارجع إلى تفاصيل الطلب للاطلاع على حالته وسجله.</p></div><a href="#order-detail">←</a></section>
+      </aside>
+    </div>
+    <footer class="cp-footer"><img src="/__mockup/assets/logo-mark.svg" alt=""><strong>ثنارة</strong><span>مساحة العميل</span></footer>
+  </main>
   <script>
-    const demoProfile = { legalName: 'عيادات النخيل للرعاية — بيانات تجريبية', displayName: 'عيادات النخيل التجريبية', registrationNumber: 'DEMO-100', taxNumber: 'DEMO-VAT', city: 'الرياض', address: 'عنوان تجريبي للمعاينة', contactName: 'سارة تجريبية', phoneE164: '+966500000012' };
-    const demoOrders = [
-      { _id: 'demo-order-changes', packageCode: 'Pro', status: 'CHANGES_REQUESTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-19T09:00:00.000Z', updatedAt: '2026-11-23T10:30:00.000Z' },
-      { _id: 'demo-order-review', packageCode: 'Lite', status: 'SUBMITTED', purpose: 'NEW', open: true, managerId: 'demo-manager', createdAt: '2026-11-15T09:00:00.000Z', updatedAt: '2026-11-22T08:15:00.000Z' },
-      { _id: 'demo-order-delivered', packageCode: 'Pro', status: 'DELIVERED', purpose: 'NEW', open: false, managerId: 'demo-manager', createdAt: '2026-10-10T09:00:00.000Z', updatedAt: '2026-11-10T08:15:00.000Z', deliveredAt: '2026-11-10T08:15:00.000Z' }
-    ];
-    const demoAccount = { _id: 'demo-account', fullName: 'سارة تجريبية', email: 'customer@example.test', version: 3, profile: demoProfile, phoneVerification: { status: 'PENDING' }, accountManager: { name: 'مدير حساب تجريبي' } };
-    const copy = value => JSON.parse(JSON.stringify(value));
-    window.JourneyApi = {
-      restoreSession: async () => true,
-      me: async () => ({ account: copy(demoAccount), orders: copy(demoOrders), accountManager: { name: 'مدير حساب تجريبي' } }),
-      catalog: async () => ({ registrationOpen: true, ordersOpen: true, termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', packages: [{ code: 'Lite', published: true, description: 'تفاصيل تجريبية', features: [] }, { code: 'Pro', published: true, description: 'تفاصيل تجريبية', features: [] }] }),
-      logout: async () => true,
-      login: async () => true,
-      register: async () => true,
-      profile: async input => { demoAccount.profile = copy(input.profile); demoAccount.version += 1; return {}; },
-      order: async id => {
-        const item = demoOrders.find(order => order._id === id) || demoOrders[0];
-        return { order: { ...copy(item), version: 2, reason: item.status === 'CHANGES_REQUESTED' ? 'يرجى مراجعة المستند التجريبي.' : '', requirements: [{ key: 'registration', label: 'السجل التجاري', required: true }, { key: 'tax', label: 'الرقم الضريبي', required: true }], termsText: 'نص تجريبي للمعاينة فقط، وليس شروطًا معتمدة.', termsVersion: 1 }, accountManager: { name: 'مدير حساب تجريبي' }, documents: [{ _id: 'demo-document', key: 'registration', fileName: 'مستند تجريبي.pdf', status: item.status === 'CHANGES_REQUESTED' ? 'REJECTED' : 'PENDING', reason: 'ملاحظة تجريبية للمعاينة فقط.' }], invoices: [], events: [{ at: item.updatedAt, action: 'customer.order.submit', reason: '' }] };
-      },
-      createOrder: async input => ({ _id: 'demo-new-order', packageCode: input.packageCode, status: 'DRAFT', purpose: 'NEW', open: true, updatedAt: new Date().toISOString() }),
-      customerAction: async () => ({}),
-      downloadDocument: async () => ({}),
-      upload: async () => ({}),
-      sendWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
-      verifyWhatsApp: async () => { throw new Error('التكامل غير متاح في المعاينة التجريبية.'); },
-      aiBootstrap: async () => { throw new Error('المساعد غير متاح في المعاينة التجريبية.'); },
-      subscription: async () => ({ subscription: null, transfers: [], bankTransfer: { enabled: false } }),
-      uploadTransfer: async () => ({}),
-      review: async () => ({})
-    };
+    const menu = document.getElementById('customer-menu');
+    const navigation = document.getElementById('customer-navigation');
+    menu.addEventListener('click', () => {
+      const open = menu.getAttribute('aria-expanded') !== 'true';
+      menu.setAttribute('aria-expanded', String(open));
+      menu.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
+      navigation.classList.toggle('is-open', open);
+    });
+    navigation.addEventListener('click', (event) => {
+      if (event.target.closest('a')) {
+        menu.setAttribute('aria-expanded', 'false');
+        menu.setAttribute('aria-label', 'فتح القائمة');
+        navigation.classList.remove('is-open');
+      }
+    });
   </script>
-  <script src="/__mockup/source/thanarah-currency.js"></script>
-  <script src="/__mockup/source/presentation.js"></script>
-  <script src="/__mockup/source/customer-app.js"></script>
 </body>
 </html>

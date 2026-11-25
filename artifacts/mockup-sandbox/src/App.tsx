@@ -1,6 +1,10 @@
 import { useEffect, useState, type ComponentType } from 'react';
 
 import { modules as discoveredModules } from './.generated/mockup-components';
+import { Current as CustomerCurrent } from './components/mockups/customer-workspace/Current';
+import { Refined as CustomerRefined } from './components/mockups/customer-workspace/Refined';
+import { Current as PlatformCurrent } from './components/mockups/platform-workspace/Current';
+import { Refined as PlatformRefined } from './components/mockups/platform-workspace/Refined';
 
 type ModuleMap = Record<string, () => Promise<Record<string, unknown>>>;
 
@@ -132,6 +136,10 @@ function App() {
   const previewPath = getPreviewPath();
 
   if (previewPath) {
+    if (previewPath === 'customer-workspace/Current') return <CustomerCurrent />;
+    if (previewPath === 'customer-workspace/Refined') return <CustomerRefined />;
+    if (previewPath === 'platform-workspace/Current') return <PlatformCurrent />;
+    if (previewPath === 'platform-workspace/Refined') return <PlatformRefined />;
     return (
       <PreviewRenderer
         componentPath={previewPath}

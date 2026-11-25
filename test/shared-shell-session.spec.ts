@@ -28,18 +28,32 @@ function renderAuthenticatedControls(audience: string) {
       var authenticatedAudience = ${JSON.stringify(audience)};
       var authStatus = 'authenticated';
       var isStaffRoute = false;
+      var customerPage = false;
       ${workspaceControlsSource}
       return authControlsMarkup(true);
     })()`,
   ) as string;
 }
 
+function renderGuestControls(customerPage: boolean) {
+  return runInNewContext(
+    `(function () {
+      var authenticatedAudience = '';
+      var authStatus = 'guest';
+      var isStaffRoute = false;
+      ${workspaceControlsSource}
+      return authControlsMarkup(true);
+    })()`,
+    { customerPage },
+  ) as string;
+}
+
 describe('public shell session routing', () => {
   it('uses platform access resolved by the server', async () => {
-    const request = vi.fn().mockResolvedValue({ items: [] });
+    const request = vi.fn().mockResolvedValue({ permissionCodes: ['subscriptions.read'] });
     await expect(resolveSessionAudience(request)).resolves.toBe('platform');
     expect(request).toHaveBeenCalledOnce();
-    expect(request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
+    expect(request).toHaveBeenCalledWith('/auth/permissions');
   });
 
   it('replaces public sign-in and registration buttons with the platform dashboard link', () => {
@@ -50,12 +64,18 @@ describe('public shell session routing', () => {
     expect(controls).not.toContain('data-thanarah-auth');
   });
 
+  it('avoids duplicating customer login actions above the inline customer form', () => {
+    expect(renderGuestControls(true)).toBe('');
+    expect(renderGuestControls(false)).toContain('data-thanarah-auth="login"');
+  });
+
   it('routes internal staff only after the platform permission check denies access', async () => {
     const request = vi
       .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockResolvedValueOnce({ permissions: ['dashboard.director'] });
     await expect(resolveSessionAudience(request)).resolves.toBe('staff');
+    expect(request).toHaveBeenNthCalledWith(1, '/auth/permissions');
     expect(request).toHaveBeenNthCalledWith(2, '/internal/session');
   });
 

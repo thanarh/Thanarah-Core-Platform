@@ -126,6 +126,7 @@
 }
 .subscription-entry-head strong { overflow-wrap: anywhere; }
 .saas-subscriptions { scroll-margin-top: 80px; }
+body .platform-signout { display: none !important; }
 @media(max-width:800px) {
   .saas-overview { grid-template-columns: 1fr; }
   .saas-overview-count { min-height: 112px; }
