@@ -31,10 +31,7 @@ export class JourneyAccounts {
     return this.store.run(async (tx) => {
       const catalog = await this.store.catalog(tx);
       const hasApprovedLiveCatalog = Boolean(
-        catalog.live &&
-          catalog.liveVersion > 0 &&
-          catalog.publishedBy &&
-          catalog.publishedAt,
+        catalog.live && catalog.liveVersion > 0 && catalog.publishedBy && catalog.publishedAt,
       );
       const demo = !hasApprovedLiveCatalog;
       const live = hasApprovedLiveCatalog ? catalog.live! : defaultCatalog().draft;

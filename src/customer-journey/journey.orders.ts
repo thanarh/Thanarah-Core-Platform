@@ -50,9 +50,7 @@ export class JourneyOrders {
         if (!hasApprovedLiveCatalog && data.parentOrderId)
           fail('CUSTOMER_CATALOG_UNPUBLISHED', 'التجديد يتطلب كتالوجًا معتمدًا ومنشورًا.');
         const intake = hasApprovedLiveCatalog ? catalog.live! : defaultCatalog().draft;
-        const selected = intake.packages.find(
-          (x) => x.code === data.packageCode && x.published,
-        );
+        const selected = intake.packages.find((x) => x.code === data.packageCode && x.published);
         if (
           !(hasApprovedLiveCatalog ? intake.ordersOpen : catalog.draft.ordersOpen) &&
           !data.parentOrderId
@@ -84,6 +82,7 @@ export class JourneyOrders {
           _id: randomUUID(),
           customerId: account._id,
           version: 1,
+          preliminary: !hasApprovedLiveCatalog,
           purpose: parent ? 'RENEWAL' : 'NEW',
           packageCode: selected.code,
           packageSnapshot: selected,

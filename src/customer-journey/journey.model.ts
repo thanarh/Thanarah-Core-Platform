@@ -124,6 +124,7 @@ export const orderSchema = z
     _id: id,
     customerId: id,
     version: version.min(1),
+    preliminary: z.boolean().default(false),
     purpose: z.enum(['NEW', 'RENEWAL']),
     packageCode,
     packageSnapshot: packageSchema,
@@ -253,9 +254,7 @@ export function hasCatalogDraftCopy(text: string): boolean {
   return catalogDraftCopyPattern.test(text);
 }
 
-export function isPublicCatalogService(
-  service: CatalogData['services'][number],
-): boolean {
+export function isPublicCatalogService(service: CatalogData['services'][number]): boolean {
   return (
     service.published &&
     service.title.trim().length > 0 &&
@@ -277,7 +276,7 @@ export function defaultCatalog(): Catalog {
     draft: {
       registrationOpen: true,
       ordersOpen: true,
-      termsText: 'مسودة تجريبية للشروط؛ استبدلها بنص معتمد قبل النشر واستقبال الطلبات.',
+      termsText: 'مسودة تجريبية للشروط؛ استبدلها بشروط معتمدة قبل نشر الكتالوج أو تفعيل أي اشتراك.',
       services: [
         {
           key: 'clinic-operations',

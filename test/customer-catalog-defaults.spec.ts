@@ -93,6 +93,17 @@ describe('customer catalog defaults', () => {
     expect(published.packages.every((item) => item.published)).toBe(true);
   });
 
+  it('lets the platform close preliminary intake before a catalog is published', async () => {
+    const catalog = defaultCatalog();
+    catalog.draft.ordersOpen = false;
+
+    const published = await accountsFor(catalog).publicCatalog();
+
+    expect(published.requestOnly).toBe(true);
+    expect(published.ordersOpen).toBe(false);
+    expect(published.documents).toEqual([]);
+  });
+
   it('does not expose a saved but unpublished draft as the public demo catalog', async () => {
     const catalog = defaultCatalog();
     catalog.draft.services[0].description = 'Unreviewed private draft details';

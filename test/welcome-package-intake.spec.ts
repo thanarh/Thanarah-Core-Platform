@@ -36,7 +36,7 @@ describe('Welcome package request actions', () => {
     priceMinor: '19900',
   };
 
-  it('routes customers to a real inquiry when order intake is not published', async () => {
+  it('shows a disabled state when the platform closes order intake', async () => {
     const html = await renderPackages({
       demo: true,
       registrationOpen: true,
@@ -45,10 +45,9 @@ describe('Welcome package request actions', () => {
       packages: [packageItem],
     });
 
-    expect(html).toContain('href="/contact/?topic=clinic&amp;package=Lite"');
-    expect(html).toContain('أرسل استفسارًا عن الباقة');
-    expect(html).toContain('لا ينشئ طلبًا رسميًا');
-    expect(html).not.toContain('aria-disabled="true"');
+    expect(html).toContain('استقبال الطلبات متوقف مؤقتًا');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain('/contact/');
   });
 
   it('keeps the official order path when intake is enabled', async () => {
@@ -62,7 +61,7 @@ describe('Welcome package request actions', () => {
 
     expect(html).toContain('href="/customer/?package=Lite"');
     expect(html).toContain('ابدأ بهذا الاختيار');
-    expect(html).not.toContain('/contact/?topic=clinic');
+    expect(html).not.toContain('/contact/');
   });
 
   it('routes preliminary intake to the customer order workflow, not the contact form', async () => {
@@ -78,7 +77,7 @@ describe('Welcome package request actions', () => {
     expect(html).toContain('href="/customer/?package=Lite"');
     expect(html).toContain('قدّم طلبك الأولي');
     expect(html).toContain('لا ينشئ التزامًا ماليًا');
-    expect(html).not.toContain('/contact/?topic=clinic');
+    expect(html).not.toContain('/contact/');
   });
 
   it('does not expose an inquiry action for an unpublished package', async () => {

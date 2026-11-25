@@ -101,6 +101,12 @@ async function renderWithPermissions(permissionCodes: string[]) {
   runInNewContext(readFileSync('public/platform-setup/app.js', 'utf8'), context);
   await vi.waitFor(() => expect(api.getCurrentPlatformPermissions).toHaveBeenCalledOnce());
   await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+  if (permissionCodes.includes('platform.manage')) {
+    const click = listeners.get('click');
+    const button = { dataset: { action: 'catalog-load' } };
+    await click?.({ target: { closest: () => button } });
+    await vi.waitFor(() => expect(api.getPlatformCustomerCatalog).toHaveBeenCalledOnce());
+  }
   return {
     app,
     api,

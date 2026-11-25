@@ -411,6 +411,11 @@ export class JourneyAdmin {
             fail('CUSTOMER_PROFILE_CHANGED', 'تغير ملف المنشأة؛ اطلب التعديل وإعادة الإرسال.');
           changes = { ...changes, status: 'APPROVED', approvedBy: userId };
         } else {
+          if (order.preliminary)
+            fail(
+              'CUSTOMER_FINAL_TERMS_REQUIRED',
+              'هذا طلب أولي للمراجعة؛ أرسل الشروط النهائية للعميل وخذ موافقته قبل التفعيل.',
+            );
           if (order.status !== 'APPROVED' || !order.approvedBy)
             fail('CUSTOMER_REVIEW_NOT_READY', 'يلزم اعتماد الطلب أولًا.');
           if (
