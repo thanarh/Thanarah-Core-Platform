@@ -4,6 +4,8 @@ import type { MongoClientOptions } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import { MongoTenantPatientStorage } from '../src/tenant/mongo-tenant-patient.storage';
+import { MongoTenantClinicalWorkflowStorage } from '../src/tenant/mongo-tenant-clinical-workflow.storage';
+import type { ClinicalWorkOrder } from '../src/tenant/clinical-workflow.model';
 import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
 import {
   OfficialTenantMongoClientFactory,
@@ -23,7 +25,9 @@ import type {
 const mongoUri = process.env.PHASE64_MONGO_URI;
 const databaseName = `phase64_app_${process.pid}`;
 const tenantId = '11111111-1111-4111-8111-111111111111';
+const otherTenantId = '55555555-5555-4555-8555-555555555555';
 const targetId = '44444444-4444-4444-8444-444444444444';
+const otherTargetId = '66666666-6666-4666-8666-666666666666';
 const target: TenantStorageTargetRecord = {
   id: targetId,
   tenantId,
@@ -40,6 +44,16 @@ const context = {
   membershipId: '22222222-2222-4222-8222-222222222222',
   platformUserId: '33333333-3333-4333-8333-333333333333',
 } as TrustedTenantContext;
+const otherContext = {
+  ...context,
+  tenantId: otherTenantId,
+  membershipId: '77777777-7777-4777-8777-777777777777',
+} as TrustedTenantContext;
+const otherTarget: TenantStorageTargetRecord = {
+  ...target,
+  id: otherTargetId,
+  tenantId: otherTenantId,
+};
 const route: TenantStorageRoute = {
   placements: [
     { placementId: targetId as TenantStorageRoute['placements'][number]['placementId'] },
@@ -65,7 +79,11 @@ integration('Phase 64 actual Thanarah MongoDB application integration', () => {
   const factory = new CapturingMongoClientFactory();
   const resolver: TenantStorageTargetResolver = {
     findActivePrimaryTarget: async (receivedContext, placementId) =>
-      receivedContext.tenantId === tenantId && placementId === targetId ? target : null,
+      receivedContext.tenantId === tenantId && placementId === targetId
+        ? target
+        : receivedContext.tenantId === otherTenantId && placementId === otherTargetId
+          ? otherTarget
+          : null,
   };
   const manager = new TenantMongoClientManager(
     { tenantStorageMongoUri: mongoUri ?? '' } as ConfigService,
@@ -422,4 +440,146 @@ integration('Phase 64 actual Thanarah MongoDB application integration', () => {
 
     expect((await collection.indexes()).some((index) => index.name === indexName)).toBe(true);
   }, 20_000);
+
+  it('keeps clinical work tenant-isolated and available after rebuilding the Mongo storage client', async () => {
+    const firstFactory = new CapturingMongoClientFactory();
+    const firstManager = new TenantMongoClientManager(
+      { tenantStorageMongoUri: mongoUri ?? '' } as ConfigService,
+      firstFactory,
+    );
+    const firstStorage = new MongoTenantClinicalWorkflowStorage(resolver, firstManager);
+    const secondRoute: TenantStorageRoute = {
+      placements: [
+        { placementId: otherTargetId as TenantStorageRoute['placements'][number]['placementId'] },
+      ],
+    };
+    const orderId = '88888888-8888-4888-8888-888888888888';
+    const otherOrderId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const now = new Date('2026-11-25T09:00:00.000Z');
+    const record: ClinicalWorkOrder = {
+      id: orderId,
+      kind: 'LAB',
+      patientId: '99999999-9999-4999-8999-999999999999',
+      patientNumber: 'P64-SYNTHETIC-CLINICAL',
+      encounterId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      doctorId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      facilityId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      branchId: null,
+      status: 'ORDERED',
+      details: {
+        tests: [{ name: 'Synthetic test', specimen: 'Synthetic sample' }],
+        priority: 'ROUTINE',
+      },
+      labResult: null,
+      imagingReport: null,
+      insuranceDecision: null,
+      signedAt: null,
+      signedBy: null,
+      dispensedAt: null,
+      dispensedBy: null,
+      submittedAt: null,
+      submittedBy: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      cancellationReason: null,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: context.platformUserId,
+      updatedBy: context.platformUserId,
+      history: [],
+    };
+
+    try {
+      await firstStorage.ensureIndexesForTarget(target);
+      await firstStorage.create(context, route, record);
+      await firstStorage.create(otherContext, secondRoute, {
+        ...record,
+        id: otherOrderId,
+        patientNumber: 'P64-OTHER-TENANT',
+      });
+      await firstStorage.update(
+        context,
+        route,
+        orderId,
+        1,
+        'ORDERED',
+        {
+          status: 'RESULTED',
+          labResult: {
+            results: [
+              {
+                testName: 'Synthetic test',
+                value: 'Synthetic result',
+                unit: null,
+                referenceRange: null,
+              },
+            ],
+            recordedAt: now,
+            recordedBy: context.platformUserId,
+          },
+          updatedAt: now,
+          updatedBy: context.platformUserId,
+        },
+        {
+          id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+          action: 'RESULT_RECORDED',
+          actorUserId: context.platformUserId,
+          occurredAt: now,
+          fromVersion: 1,
+          toVersion: 2,
+          changedFields: ['labResult', 'status'],
+        },
+      );
+      await expect(
+        firstStorage.list(context, route, {
+          kind: 'LAB',
+          accessScope: { unrestricted: true, facilityIds: [], branchIds: [] },
+          limit: 25,
+          offset: 0,
+        }),
+      ).resolves.toMatchObject({
+        total: 1,
+        items: [expect.objectContaining({ patientNumber: 'P64-SYNTHETIC-CLINICAL' })],
+      });
+      await expect(
+        firstStorage.list(otherContext, secondRoute, {
+          kind: 'LAB',
+          accessScope: { unrestricted: true, facilityIds: [], branchIds: [] },
+          limit: 25,
+          offset: 0,
+        }),
+      ).resolves.toMatchObject({
+        total: 1,
+        items: [expect.objectContaining({ patientNumber: 'P64-OTHER-TENANT' })],
+      });
+    } finally {
+      await firstManager.onApplicationShutdown();
+    }
+
+    const restartedManager = new TenantMongoClientManager(
+      { tenantStorageMongoUri: mongoUri ?? '' } as ConfigService,
+      new CapturingMongoClientFactory(),
+    );
+    try {
+      const restartedStorage = new MongoTenantClinicalWorkflowStorage(resolver, restartedManager);
+      await expect(restartedStorage.findById(context, route, orderId)).resolves.toMatchObject({
+        id: orderId,
+        patientNumber: 'P64-SYNTHETIC-CLINICAL',
+        status: 'RESULTED',
+        details: { tests: [{ name: 'Synthetic test' }] },
+        labResult: {
+          results: [{ testName: 'Synthetic test', value: 'Synthetic result' }],
+        },
+      });
+      await expect(
+        restartedStorage.findById(otherContext, secondRoute, orderId),
+      ).resolves.toBeNull();
+      await expect(
+        restartedStorage.findById(otherContext, secondRoute, otherOrderId),
+      ).resolves.toMatchObject({ patientNumber: 'P64-OTHER-TENANT' });
+    } finally {
+      await restartedManager.onApplicationShutdown();
+    }
+  }, 30_000);
 });

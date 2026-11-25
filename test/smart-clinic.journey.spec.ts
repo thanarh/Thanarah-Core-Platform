@@ -5,6 +5,13 @@ import type { AppointmentRecord } from '../src/tenant/appointment.model';
 import { AppointmentService } from '../src/tenant/appointment.service';
 import type { ClinicalWorkOrder } from '../src/tenant/clinical-workflow.model';
 import { ClinicalWorkflowService } from '../src/tenant/clinical-workflow.service';
+import { ClinicFinanceRepository } from '../src/tenant/clinic-finance.repository';
+import { ClinicFinanceService } from '../src/tenant/clinic-finance.service';
+import { InMemoryClinicFinanceStorage } from '../src/tenant/tenant-clinic-finance.storage';
+import {
+  DevelopmentTenantDatabaseRegistry,
+  TenantStorageResolverService,
+} from '../src/tenant/tenant-storage.resolver';
 import type { EncounterRecord } from '../src/tenant/encounter.model';
 import { EncounterService } from '../src/tenant/encounter.service';
 import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
@@ -281,6 +288,17 @@ describe('Smart Clinic synthetic patient journey', () => {
       authorization as never,
       staffScopes as never,
     );
+    const financeStorage = new InMemoryClinicFinanceStorage();
+    const financeRepository = new ClinicFinanceRepository(
+      financeStorage,
+      new TenantStorageResolverService(new DevelopmentTenantDatabaseRegistry()),
+    );
+    const finance = new ClinicFinanceService(
+      financeRepository,
+      patients as never,
+      encounterRepository as never,
+      staffScopes as never,
+    );
 
     const appointment = await appointments.create(
       contextFor('reception'),
@@ -411,10 +429,54 @@ describe('Smart Clinic synthetic patient journey', () => {
       { expectedVersion: encounter.version },
       actorFor('doctor'),
     );
+    const taxPolicyId = 'f1111111-1111-4111-8111-111111111111';
+    await finance.updateSettings(
+      contextFor('financePreparer'),
+      {
+        expectedVersion: 0,
+        currencyCode: 'SAR',
+        lineRounding: 'HALF_UP',
+        customFields: [],
+        taxPolicies: [{ id: taxPolicyId, name: 'Synthetic no-tax policy', type: 'NO_TAX' }],
+        numberingPolicy: {
+          mode: 'SEQUENTIAL',
+          prefix: 'SYN-',
+          minimumDigits: 3,
+          startingNumber: 1,
+        },
+      },
+      actorFor('financePreparer'),
+    );
+    const invoice = await finance.createInvoice(
+      contextFor('financePreparer'),
+      {
+        encounterId: encounter.id,
+        recipientName: 'Synthetic patient',
+        invoiceDate: '2030-01-10',
+        customFieldValues: {},
+        taxPolicyId,
+        lines: [
+          {
+            id: 'f2222222-2222-4222-8222-222222222222',
+            description: 'Synthetic consultation',
+            quantityMilli: 1_000,
+            unitPriceMinor: 12_500,
+          },
+        ],
+      },
+      actorFor('financePreparer'),
+    );
 
     expect(appointmentStore.has(appointment.id)).toBe(true);
     expect(encounterStore.get(encounter.id)?.status).toBe('COMPLETED');
     expect(completed.status).toBe('COMPLETED');
+    expect(invoice).toMatchObject({
+      patientId,
+      encounterId: encounter.id,
+      status: 'DRAFT',
+      currencyCode: 'SAR',
+      totals: null,
+    });
     expect([...clinicalWorkStore.values()]).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: prescription.id, status: 'DISPENSED' }),
