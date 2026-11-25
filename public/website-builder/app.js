@@ -4,6 +4,7 @@
   const app = document.getElementById('app');
   const toastRegion = document.getElementById('toast-region');
   const renderer = window.ThanarahClinicRenderer;
+  const draftCache = window.ThanarahClinicWebsiteDraftCache;
   const permissionCode = 'tenant.websites.manage';
   const labels = renderer ? renderer.labels : {
     hero: 'واجهة الموقع', richText: 'نبذة', doctorList: 'الأطباء',
@@ -27,7 +28,8 @@
     bookingRequestsError: null, activeView: 'setup', activePageId: null,
     draft: null, baseDraft: null, dirty: false, busy: false, error: null,
     conflict: false, previewDevice: 'desktop', historyError: null, workspaceEpoch: 0,
-    draggedSectionId: null, undoStack: [], redoStack: []
+    draggedSectionId: null, undoStack: [], redoStack: [],
+    recoveredLocalDraft: false, draftCacheUnavailable: false
   };
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,12 +81,13 @@
   }
   function statusText() {
     if (state.busy) return 'جارٍ الحفظ…';
+    if (state.draftCacheUnavailable && state.dirty) return 'تعديلات غير محفوظة · تعذّر حفظ نسخة استرداد محلية';
     return state.dirty ? 'تعديلات غير محفوظة' : 'كل التعديلات محفوظة';
   }
   function renderShell() {
     const workspace = state.workspace;
     const page = currentPage();
-    app.innerHTML = `<div class="app-shell">
+    app.innerHTML = `<div class="app-shell" aria-busy="${state.busy}">
       <header class="topbar">
         <a class="brand" href="/"><img src="/assets/logo-mark.svg" alt=""><span><b>ثناره</b><small>SMART CLINIC · WEBSITE</small></span></a>
         <div class="topbar-right"><span class="save-state" aria-live="polite">${statusText()}</span>
@@ -124,6 +127,7 @@
         </section>
       </div>
     </div>`;
+    app.inert = state.busy;
     bindDragHandles();
   }
   function renderSetup() {
@@ -166,7 +170,7 @@
       <div class="panel-head"><h2>صفحات الموقع</h2><button class="btn btn-primary btn-sm" data-action="add-page" type="button">إضافة صفحة</button></div>
       <div class="page-list">${pages.map(item => `<div class="page-row ${item.id === page.id ? 'active' : ''}">
         <button class="page-select" type="button" data-page="${esc(item.id)}"><strong>${esc(item.title || 'صفحة بلا عنوان')}</strong><small>/${esc(item.slug || '')}</small></button>
-        <button class="icon-btn" type="button" aria-label="حذف الصفحة" title="حذف الصفحة" data-delete-page="${esc(item.id)}">×</button>
+        <button class="icon-btn" type="button" aria-label="${item.slug === 'home' ? 'الصفحة الرئيسية مطلوبة' : 'حذف الصفحة'}" title="${item.slug === 'home' ? 'الصفحة الرئيسية مطلوبة' : 'حذف الصفحة'}" data-delete-page="${esc(item.id)}" ${item.slug === 'home' ? 'disabled' : ''}>×</button>
       </div>`).join('')}</div>
       <div class="editor-body page-editor">
         <div class="page-meta">
@@ -333,6 +337,13 @@
   }
   function setDirty() {
     state.dirty = JSON.stringify(state.draft) !== JSON.stringify(state.baseDraft);
+    if (state.dirty) {
+      state.draftCacheUnavailable = !draftCache ||
+        !draftCache.write(state.workspace && state.workspace.tenantId, currentVersion(), state.draft);
+    } else {
+      state.draftCacheUnavailable = false;
+      if (draftCache && state.workspace) draftCache.clear(state.workspace.tenantId);
+    }
     const status = document.querySelector('.save-state');
     if (status) status.textContent = statusText();
     const save = document.querySelector('[data-action="save"]');
@@ -387,13 +398,28 @@
   }
   function applyWebsiteData(data) {
     state.data = data && typeof data === 'object' ? data : {};
-    state.draft = ensureDraft(state.data.draft);
-    state.baseDraft = clone(state.draft);
+    const savedDraft = ensureDraft(state.data.draft);
+    state.baseDraft = clone(savedDraft);
+    state.draft = clone(savedDraft);
     state.dirty = false;
+    state.recoveredLocalDraft = false;
+    state.draftCacheUnavailable = false;
     state.undoStack = [];
     state.redoStack = [];
     ensurePageActive();
     state.conflict = false;
+    const cached = draftCache && state.workspace
+      ? draftCache.read(state.workspace.tenantId)
+      : null;
+    if (cached && JSON.stringify(ensureDraft(cached.draft)) !== JSON.stringify(savedDraft)) {
+      state.draft = ensureDraft(cached.draft);
+      state.dirty = true;
+      state.recoveredLocalDraft = true;
+      state.conflict = cached.expectedVersion !== currentVersion();
+      ensurePageActive();
+    } else if (cached && draftCache && state.workspace) {
+      draftCache.clear(state.workspace.tenantId);
+    }
   }
   function requireApi(methods) {
     if (!apiReady(methods)) throw new Error('موصل مواقع العيادات غير متاح بعد. أعد تحميل الصفحة بعد تحديث خدمة ثناره.');
@@ -466,7 +492,13 @@
       applyWebsiteData(website);
       state.screen = 'editor';
       state.activeView = 'setup';
-      renderEditor();
+      if (state.conflict) renderConflict();
+      else renderEditor();
+      if (state.recoveredLocalDraft) {
+        notify(state.conflict
+          ? 'استُعيدت مسودتك المحلية. تغيّر إصدار الخادم؛ راجع التعارض قبل الحفظ.'
+          : 'استُعيدت تعديلات المسودة المحلية غير المحفوظة.');
+      }
     } catch (error) {
       if (epoch !== state.workspaceEpoch) return;
       if (error.status === 401) {
@@ -487,20 +519,28 @@
   async function saveDraft(options) {
     const opts = options || {};
     if (!state.dirty && !opts.force) return true;
+    const draftSnapshot = clone(state.draft);
+    const expectedVersion = opts.expectedVersion != null ? opts.expectedVersion : currentVersion();
     try {
       requireApi(['saveClinicWebsiteDraft']);
       state.busy = true;
       renderEditor();
       const result = await api.saveClinicWebsiteDraft(state.workspace.tenantId, {
-        expectedVersion: opts.expectedVersion != null ? opts.expectedVersion : currentVersion(),
-        draft: clone(state.draft)
+        expectedVersion,
+        draft: draftSnapshot
       });
       state.data = result && typeof result === 'object' ? Object.assign({}, state.data, result) : state.data;
-      state.baseDraft = clone(state.draft);
-      if (result && result.draft) state.draft = ensureDraft(result.draft);
-      state.dirty = false;
+      state.baseDraft = clone(result && result.draft ? ensureDraft(result.draft) : draftSnapshot);
+      state.dirty = JSON.stringify(state.draft) !== JSON.stringify(state.baseDraft);
       state.conflict = false;
       state.busy = false;
+      if (state.dirty) {
+        state.draftCacheUnavailable = !draftCache ||
+          !draftCache.write(state.workspace.tenantId, currentVersion(), state.draft);
+      } else {
+        state.draftCacheUnavailable = false;
+        if (draftCache) draftCache.clear(state.workspace.tenantId);
+      }
       renderEditor();
       notify('حُفظت المسودة.');
       return true;
@@ -545,6 +585,7 @@
       const latest = await fetchWebsite();
       state.data = latest || {};
       const newVersion = Number(state.data.currentVersion != null ? state.data.currentVersion : 0);
+      state.baseDraft = ensureDraft(state.data.draft);
       state.draft = unsaved;
       state.busy = false;
       await saveDraft({ force: true, expectedVersion: newVersion });
@@ -561,6 +602,7 @@
       const [website, catalog] = await Promise.all([
         fetchWebsite(), api.getClinicWebsiteCatalog(state.workspace.tenantId)
       ]);
+      if (draftCache) draftCache.clear(state.workspace.tenantId);
       state.catalog = catalog;
       applyWebsiteData(website);
       state.busy = false;
@@ -688,6 +730,10 @@
       }
       state.baseDraft = clone(state.draft);
       state.dirty = false;
+      state.conflict = false;
+      state.recoveredLocalDraft = false;
+      state.draftCacheUnavailable = false;
+      if (draftCache) draftCache.clear(state.workspace.tenantId);
       state.busy = false;
       ensurePageActive();
       renderEditor();
@@ -836,6 +882,11 @@
       return;
     }
     if (target.dataset.deletePage) {
+      const pageToDelete = (state.draft.pages || []).find(page => page.id === target.dataset.deletePage);
+      if (!pageToDelete || pageToDelete.slug === 'home' || state.draft.pages.length <= 1) {
+        notify('يجب الاحتفاظ بالصفحة الرئيسية.');
+        return;
+      }
       if (await ask('حذف الصفحة؟', 'سيُحذف محتوى الصفحة من المسودة. لا يمكن التراجع بعد حفظ التغيير.', 'حذف الصفحة')) {
         checkpoint();
         state.draft.pages = state.draft.pages.filter(page => page.id !== target.dataset.deletePage);

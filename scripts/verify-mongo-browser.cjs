@@ -15,16 +15,34 @@ module.exports = async function verifyMongoBrowser({
   ownerRefreshCookieHeader,
   financeRefreshCookieHeader,
   clinicWebsiteSlug,
+  expectedSiteName,
   clinicWebsiteSelection,
   clinicWebsiteBookingReference,
   clinicalWorkActors,
   clinicalWorkRecords,
 }) {
-  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/u);
-  assert.ok(['workspace', 'clinical-roles', 'public-booking', 'website-builder'].includes(mode));
+  const parsedOrigin = new URL(origin);
+  const isLoopbackOrigin =
+    parsedOrigin.protocol === 'http:' &&
+    parsedOrigin.hostname === '127.0.0.1' &&
+    /^\d+$/u.test(parsedOrigin.port);
+  const isReplitDevelopmentOrigin =
+    parsedOrigin.protocol === 'https:' &&
+    parsedOrigin.hostname.endsWith('.replit.dev') &&
+    !parsedOrigin.port;
+  assert.ok(
+    isLoopbackOrigin || isReplitDevelopmentOrigin,
+    'Browser checks may only use loopback or an HTTPS Replit development URL',
+  );
+  assert.ok(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder'].includes(
+      mode,
+    ),
+  );
   if (mode === 'workspace') assert.ok(email.endsWith('@example.test'));
+  if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
+  if (mode === 'public-site') assert.ok(expectedSiteName);
   if (mode === 'public-booking') {
-    assert.ok(clinicWebsiteSlug);
     assert.ok(clinicWebsiteSelection?.date && clinicWebsiteSelection?.startsAt);
   }
   if (mode === 'website-builder') {
@@ -169,8 +187,20 @@ module.exports = async function verifyMongoBrowser({
     await send('Page.enable');
     await send('Runtime.enable');
     await send('Network.enable');
-    if (mode === 'public-booking') {
+    if (mode === 'public-site') {
       await navigate(`/clinic-sites/?slug=${encodeURIComponent(clinicWebsiteSlug)}`);
+      await waitFor(
+        `document.body.innerText.includes(${JSON.stringify(expectedSiteName)})`,
+        'Independent visitor did not see the expected published clinic website',
+      );
+    } else if (mode === 'public-booking') {
+      await navigate(`/clinic-sites/?slug=${encodeURIComponent(clinicWebsiteSlug)}`);
+      if (expectedSiteName) {
+        await waitFor(
+          `document.body.innerText.includes(${JSON.stringify(expectedSiteName)})`,
+          'Independent visitor did not see the expected published clinic identity',
+        );
+      }
       await waitFor(
         `!!document.querySelector('form[data-booking-form]')`,
         'Published clinic website did not render its booking request form',
@@ -377,6 +407,8 @@ module.exports = async function verifyMongoBrowser({
         ? 'MONGO_BROWSER_CLINICAL_ROLES_PASSED'
         : mode === 'public-booking'
           ? 'MONGO_BROWSER_PUBLIC_BOOKING_PASSED'
+          : mode === 'public-site'
+            ? 'MONGO_BROWSER_PUBLIC_SITE_PASSED'
           : mode === 'website-builder'
             ? 'MONGO_BROWSER_WEBSITE_BOOKING_QUEUE_PASSED'
             : 'MONGO_BROWSER_WORKSPACE_PASSED',
