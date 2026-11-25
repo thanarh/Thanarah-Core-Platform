@@ -124,7 +124,7 @@
 
   function workspaceLabel(audience, ar) {
     var labels = {
-      platform: ar ? 'إدارة المنصة' : 'Platform administration',
+      platform: ar ? 'لوحة المنصة' : 'Platform dashboard',
       staff: ar ? 'لوحة الشركة' : 'Company dashboard',
       tenant: ar ? 'لوحة العيادة' : 'Clinic workspace',
       customer: ar ? 'مساحة العميل' : 'Customer workspace'

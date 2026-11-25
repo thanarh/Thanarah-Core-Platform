@@ -6,12 +6,32 @@ const source = readFileSync('public/assets/thanarah-shell.js', 'utf8');
 const start = source.indexOf('  async function resolveSessionAudience(api) {');
 const end = source.indexOf('\n  async function restorePublicSession()', start);
 const resolverSource = source.slice(start, end);
+const destinationStart = source.indexOf('  function workspaceDestination(audience) {');
+const protectedStart = source.indexOf(
+  '  function isProtectedWorkspaceAudience() {',
+  destinationStart,
+);
+const controlsStart = source.indexOf('  function authControlsMarkup(ar) {', protectedStart);
+const controlsEnd = source.indexOf('\n  function activeNav(item) {', controlsStart);
+const workspaceControlsSource = source.slice(destinationStart, controlsEnd);
 
 function resolveSessionAudience(request: ReturnType<typeof vi.fn>) {
   const run = runInNewContext(
     `(async function (api) { ${resolverSource}; return resolveSessionAudience(api); })`,
   ) as (api: { request: typeof request }) => Promise<string>;
   return run({ request });
+}
+
+function renderAuthenticatedControls(audience: string) {
+  return runInNewContext(
+    `(function () {
+      var authenticatedAudience = ${JSON.stringify(audience)};
+      var authStatus = 'authenticated';
+      var isStaffRoute = false;
+      ${workspaceControlsSource}
+      return authControlsMarkup(true);
+    })()`,
+  ) as string;
 }
 
 describe('public shell session routing', () => {
@@ -22,8 +42,17 @@ describe('public shell session routing', () => {
     expect(request).toHaveBeenCalledWith('/platform/tenants?limit=1&offset=0');
   });
 
+  it('replaces public sign-in and registration buttons with the platform dashboard link', () => {
+    const controls = renderAuthenticatedControls('platform');
+    expect(controls).toContain('href="/platform-setup/"');
+    expect(controls).toContain('لوحة المنصة');
+    expect(controls).not.toContain('إنشاء حساب');
+    expect(controls).not.toContain('data-thanarah-auth');
+  });
+
   it('routes internal staff only after the platform permission check denies access', async () => {
-    const request = vi.fn()
+    const request = vi
+      .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockResolvedValueOnce({ permissions: ['dashboard.director'] });
     await expect(resolveSessionAudience(request)).resolves.toBe('staff');
@@ -31,7 +60,8 @@ describe('public shell session routing', () => {
   });
 
   it('routes a clinic member only when the server returns an active workspace', async () => {
-    const request = vi.fn()
+    const request = vi
+      .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce({ status: 403 })
       .mockResolvedValueOnce({
@@ -42,7 +72,8 @@ describe('public shell session routing', () => {
   });
 
   it('recognizes a customer after higher-privilege workspace probes deny access', async () => {
-    const request = vi.fn()
+    const request = vi
+      .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce({ status: 403 })
