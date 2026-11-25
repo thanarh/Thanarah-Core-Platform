@@ -22,7 +22,6 @@ body.customer-portal *,
 body.customer-portal *::before,
 body.customer-portal *::after { box-sizing: border-box; }
 
-body.customer-portal > header[data-thanarah-shell] { display: none !important; }
 body.customer-portal #app { min-height: 100dvh; }
 body.customer-portal .appbar {
   position: sticky;

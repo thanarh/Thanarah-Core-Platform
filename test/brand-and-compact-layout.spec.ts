@@ -105,6 +105,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     expect(shellCss).toMatch(/\.thanarah-shell-header\s*\{[^}]*background: var\(--thanarah-frame-cream\)/u);
     expect(shellCss).not.toContain('background: #2d2f27');
     expect(shellCss).not.toContain('--thanarah-frame-graphite: #121c1a');
+    expect(shellCss).toContain('button, input, select, textarea, .btn, .nav-item, .nav-link');
     expect(homeCss).toContain('.reference-home-header { position: relative; z-index: 20; color: #292c25;');
     expect(homeCss).toContain('.reference-home-footer { padding: 20px max(6vw,38px) 12px; color: #292c25;');
     expect(homeCss).not.toContain('background: #2d2f27');
@@ -194,7 +195,11 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
       body: {},
     };
     runInNewContext(
-      `(function (root, document) { var language = 'ar'; ${shell.slice(start, end)} })(window, document);`,
+      `(function (root, document) {
+        var language = 'ar';
+        var isTenantWorkspaceRoute = true;
+        ${shell.slice(start, end)}
+      })(window, document);`,
       { window, document },
     );
     window.ThanarahWorkspaceNavigation?.setPermissions([

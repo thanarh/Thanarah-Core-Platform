@@ -80,7 +80,7 @@ function runPage(
 }
 
 describe('platform admin navigation and overview', () => {
-  it('measures fewer sequential platform loading phases after parallelizing detail requests', async () => {
+  it('renders the clinic directory before details and defers the catalog request', async () => {
     const start = performance.now();
     const { app, api } = runPage(
       'public/platform-setup/app.js',
@@ -93,9 +93,14 @@ describe('platform admin navigation and overview', () => {
       timeout: 1000,
     });
     const afterMs = performance.now() - start;
-    expect(api.getPlatformCustomerCatalog).toHaveBeenCalledOnce();
     expect(api.listPlatformTenantMemberships).toHaveBeenCalledOnce();
     expect(api.getPlatformTenantStorage).toHaveBeenCalledOnce();
+    expect(api.getPlatformCustomerCatalog).not.toHaveBeenCalled();
+    expect(app.innerHTML).toContain('جارٍ تحميل العضويات');
+    expect(app.innerHTML).toContain('جارٍ الفحص');
+    expect(readFileSync('public/platform-setup/app.js', 'utf8')).toContain(
+      'data-action="catalog-load"',
+    );
 
     const baselineStart = performance.now();
     await Promise.all([
@@ -109,11 +114,10 @@ describe('platform admin navigation and overview', () => {
       new Promise((resolve) => setTimeout(resolve, 35)),
       new Promise((resolve) => setTimeout(resolve, 35)),
     ]); // Membership and storage
-    await new Promise((resolve) => setTimeout(resolve, 35)); // Previously sequential catalog load
     const beforeMs = performance.now() - baselineStart;
     expect(beforeMs).toBeGreaterThan(afterMs);
     console.info(
-      `[platform-workspace-load] sequential API latency: ${Math.round(beforeMs)}ms before, ${Math.round(afterMs)}ms after; sequential phases: 4 → 3`,
+      `[platform-workspace-load] directory rendered in ${Math.round(afterMs)}ms vs ${Math.round(beforeMs)}ms for the previous blocking flow`,
     );
   });
 

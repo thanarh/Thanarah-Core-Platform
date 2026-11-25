@@ -522,7 +522,77 @@ body.customer-portal .customer-ai-dialog iframe { background: #f8f7f1; }
   }
 }
 
-/* The shared Thanarah header owns language and session controls on this route. */
-body.customer-portal #app > header.appbar {
-  display: none !important;
+/* The customer appbar owns the brand and session controls; the shared shell
+   injects only the language selector into that existing row. */
+body.customer-portal .thanarah-customer-language {
+  display: inline-flex;
+  align-items: center;
+}
+body.customer-portal .thanarah-customer-language .thanarah-shell-language {
+  min-height: 38px;
+  padding: 5px 9px;
+  border: 1px solid #d9dfd7;
+  border-radius: 7px;
+  background: #fbfaf5;
+  color: #344b3d;
+  font-size: 12px;
+}
+body.customer-portal .auth-main > .thanarah-customer-language {
+  justify-self: end;
+  margin: 0 0 12px;
+}
+body.customer-portal .customer-dashboard-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+body.customer-portal .customer-summary-card {
+  min-height: 88px;
+}
+body.customer-portal .customer-summary-card > span { font-size: 13px; }
+body.customer-portal .customer-summary-card strong { font-size: 24px; }
+body.customer-portal .customer-summary-card small { font-size: 12px; }
+body.customer-portal .customer-journey-card { padding: 17px 19px; }
+body.customer-portal .customer-journey-intro h2 { font-size: 20px; }
+body.customer-portal .customer-journey-intro p { font-size: 14px; }
+body.customer-portal .customer-journey-steps li { min-height: 66px; font-size: 12px; }
+body.customer-portal .customer-journey-steps li small { font-size: 11px; }
+body.customer-portal .panel-head h2 { font-size: 16px; }
+body.customer-portal .panel-body { padding: 15px; }
+body.customer-portal .row-title { font-size: 14px; }
+body.customer-portal .text-muted { font-size: 13px; }
+body.customer-portal .field label { font-size: 13px; }
+body.customer-portal .input,
+body.customer-portal .select,
+body.customer-portal .textarea { font-size: 14px; }
+body.customer-portal .tag { font-size: 12px; }
+body.customer-portal .appbar-inner > div { gap: 8px; }
+body.customer-portal .appbar-inner .btn { min-height: 38px; font-size: 12px; }
+@media (max-width: 760px) {
+  body.customer-portal .customer-dashboard-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.customer-portal .customer-summary-card:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  body.customer-portal .appbar-inner { gap: 8px; }
+  body.customer-portal .appbar-inner > div { gap: 5px; }
+  body.customer-portal .appbar-inner .btn { min-height: 36px; padding-inline: 7px; font-size: 11px; }
+  body.customer-portal .customer-journey-steps li { min-height: 64px; font-size: 12px; }
+  body.customer-portal .customer-summary-card { min-height: 82px; padding: 10px; }
+  body.customer-portal .customer-journey-steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  body.customer-portal .customer-journey-steps li {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 2px;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  body.customer-portal .customer-journey-steps li small { font-size: 9px; }
+  body.customer-portal .customer-journey-steps li:last-child { grid-column: auto; }
 }

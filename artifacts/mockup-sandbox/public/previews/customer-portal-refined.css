@@ -32,3 +32,60 @@
 .cp-footer{display:flex;align-items:center;gap:7px;margin-top:28px;padding-top:13px;border-top:1px solid #e0e2d8;color:#859087;font-size:9px}.cp-footer img{width:19px;height:19px}.cp-footer strong{color:#3d584d}.cp-footer span{margin-inline-start:auto}
 @media(max-width:780px){.cp-next{grid-template-columns:1fr}.cp-next>footer{grid-column:auto}.cp-refined .cp-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.cp-shell .thanarah-shell-inner{width:calc(100% - 20px)}.cp-shell .thanarah-shell-auth-status{display:none}.cp-refined .cp-wrap{padding-top:21px}.cp-refined .cp-title{align-items:flex-start}.cp-refined .cp-live{font-size:8px}.cp-next{gap:14px;padding:16px}.cp-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cp-rail>i{display:none}.cp-rail>span{min-width:0;font-size:8px}.cp-rail b{width:24px;height:24px}.cp-refined-request{grid-template-columns:32px minmax(0,1fr);padding:13px}.cp-refined-request>.cp-tag{grid-column:2;justify-self:start}.cp-refined-request>a{grid-column:2}.cp-refined .cp-card>header,.cp-refined .cp-body{padding-inline:12px}.cp-refined .refined-profile{padding-inline:12px}}
+
+/* Increase the text scale and make the owner area read like a simple work
+   page instead of a collection of tiny decorative panels. */
+.cp-refined .cp-wrap{width:min(1400px,calc(100% - 48px));padding-top:26px}
+.cp-refined .cp-title h1{font-size:30px;line-height:1.35}
+.cp-refined .cp-title p{font-size:15px;line-height:1.7}
+.cp-refined .cp-en-title,.cp-refined .cp-live{display:none}
+.cp-refined .cp-eyebrow{font-size:12px}
+.cp-refined .cp-next{grid-template-columns:minmax(260px,.8fr) minmax(0,1.4fr);gap:16px 24px;margin-bottom:16px;padding:18px 20px 12px;border-radius:9px;box-shadow:none}
+.cp-refined .cp-next h2{font-size:20px}
+.cp-refined .cp-next p{font-size:14px;line-height:1.65}
+.cp-refined .cp-rail>span{font-size:12px}
+.cp-refined .cp-rail b{width:30px;height:30px;font-size:12px}
+.cp-refined .cp-next>footer{font-size:12px}
+.cp-refined .cp-grid{grid-template-columns:minmax(0,1.35fr) minmax(300px,.8fr);gap:14px}
+.cp-refined .cp-card{border-radius:9px;box-shadow:none}
+.cp-refined .cp-card>header{min-height:58px;padding:12px 16px}
+.cp-refined .cp-card>header small,.cp-refined .cp-history small{font-size:12px}
+.cp-refined .cp-card h2{font-size:17px}
+.cp-refined .cp-refined-request{grid-template-columns:38px minmax(0,1fr) auto;gap:12px;padding:15px}
+.cp-refined .cp-refined-request>div strong{font-size:14px}
+.cp-refined .cp-refined-request>div small{font-size:12px}
+.cp-refined .cp-index{width:36px;height:36px;font-size:12px}
+.cp-refined .cp-tag,.cp-refined .cp-lock{font-size:12px}
+.cp-refined .cp-refined-request>a,.cp-refined .cp-detail-meta{font-size:13px}
+.cp-refined .cp-body{gap:14px;padding:16px}
+.cp-refined .cp-detail-meta strong,.cp-refined .cp-event strong{font-size:13px}
+.cp-refined .cp-event p,.cp-refined .cp-event time,.cp-refined .cp-disclosure{font-size:12px;line-height:1.7}
+.cp-refined .cp-clinic{padding:14px 16px}
+.cp-refined .cp-clinic img{width:42px;height:42px}
+.cp-refined .cp-clinic strong{font-size:14px}
+.cp-refined .cp-clinic small,.cp-refined .refined-profile dt,.cp-refined .refined-profile dd{font-size:12px;line-height:1.6}
+.cp-refined .refined-profile{padding:0 16px 12px}
+.cp-refined .cp-profile-footer{font-size:11px}
+.cp-refined .cp-help{padding:14px}
+.cp-refined .cp-help strong{font-size:13px}
+.cp-refined .cp-help p{font-size:12px}
+.cp-refined .cp-footer{display:none}
+@media(max-width:780px){
+  .cp-refined .cp-wrap{width:min(100% - 32px,700px)}
+  .cp-refined .cp-grid{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .cp-refined .cp-wrap{width:calc(100% - 24px);padding-top:18px}
+  .cp-refined .cp-title h1{font-size:25px}
+  .cp-refined .cp-title p{font-size:14px}
+  .cp-refined .cp-next{grid-template-columns:1fr;gap:14px;padding:15px}
+  .cp-refined .cp-rail{display:flex;gap:4px}
+  .cp-refined .cp-rail>i{display:none}
+  .cp-refined .cp-rail>span{flex:1 1 0;min-width:0;font-size:10px;text-align:center}
+  .cp-refined .cp-rail b{width:25px;height:25px}
+  .cp-refined .cp-refined-request{grid-template-columns:34px minmax(0,1fr);padding:13px}
+  .cp-refined .cp-refined-request>.cp-tag,.cp-refined .cp-refined-request>a{grid-column:2;justify-self:start}
+  .cp-refined .cp-refined-request>.cp-tag{grid-row:auto}
+  .cp-refined .cp-card>header,.cp-refined .cp-body{padding-inline:12px}
+  .cp-refined .refined-profile{padding-inline:12px}
+}

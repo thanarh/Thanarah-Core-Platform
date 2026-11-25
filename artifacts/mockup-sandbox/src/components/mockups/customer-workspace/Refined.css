@@ -166,3 +166,52 @@
   .customer-capture .customer-journey-steps { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .customer-capture .customer-journey-steps li:last-child { grid-column:1/-1; }
 }
+
+/* Keep the owner dashboard compact and readable at ordinary screen sizes. */
+.customer-refined .app-main{max-width:1400px;padding-top:26px;padding-bottom:36px}
+.customer-refined .page-title h1{font-size:30px;line-height:1.35}
+.customer-refined .page-title p{font-size:15px;line-height:1.7}
+.refined-en-title,.refined-view-note{display:none}
+.refined-next-step{grid-template-columns:minmax(260px,.8fr) minmax(0,1.4fr);gap:14px 24px;margin-bottom:16px;padding:18px 20px 12px;border-radius:9px;box-shadow:none}
+.refined-next-copy .refined-section-kicker,.refined-section-kicker{font-size:12px}
+.refined-next-copy h2{font-size:20px}
+.refined-next-copy p{font-size:14px;line-height:1.65}
+.refined-stage{font-size:12px}
+.refined-stage>span{width:30px;height:30px;font-size:12px}
+.refined-next-foot{font-size:12px}
+.refined-grid{grid-template-columns:minmax(0,1.35fr) minmax(300px,.8fr);gap:14px}
+.refined-panel{border-radius:9px;box-shadow:none}
+.customer-refined .panel-head{min-height:58px;padding:12px 16px}
+.customer-refined .panel-head h2,.refined-heading h2{font-size:17px}
+.refined-count,.refined-saved-mark,.refined-lock-mark{font-size:12px}
+.refined-request{grid-template-columns:38px minmax(0,1fr) auto;gap:12px;padding:15px}
+.refined-request-index{width:36px;height:36px;font-size:12px}
+.refined-request-copy strong,.refined-clinic-profile strong{font-size:14px}
+.refined-request-copy span,.refined-status-pill,.refined-open-button{font-size:12px}
+.refined-detail-content{gap:14px;padding:16px}
+.refined-state-banner strong,.refined-detail-meta,.refined-history h3,.refined-timeline-row strong{font-size:13px}
+.refined-state-banner p,.refined-timeline-row p,.refined-timeline-row time,.refined-disclosure{font-size:12px;line-height:1.7}
+.refined-clinic-profile{padding:14px 16px 12px}
+.refined-clinic-profile span,.refined-profile-grid dt,.refined-profile-grid dd{font-size:12px;line-height:1.6}
+.refined-profile-grid{padding-inline:16px}
+.refined-profile-foot{font-size:11px}
+.refined-help-strip{padding:14px}
+.refined-help-strip strong{font-size:13px}
+.refined-help-strip p{font-size:12px}
+.refined-footer{display:none}
+@media(max-width:760px){
+  .customer-refined .app-main{padding-top:22px}
+  .refined-grid{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .customer-refined .app-main{padding-top:18px;padding-inline:12px}
+  .customer-refined .page-title h1{font-size:25px}
+  .customer-refined .page-title p{font-size:14px}
+  .refined-next-step{grid-template-columns:1fr;gap:14px;padding:15px}
+  .refined-stage-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .refined-stage-rail>i{display:none}
+  .refined-stage{font-size:11px}
+  .refined-request{grid-template-columns:34px minmax(0,1fr);padding:13px}
+  .refined-request .refined-status-pill,.refined-open-button{grid-column:2;justify-self:start}
+  .refined-detail-content{padding:13px}
+}

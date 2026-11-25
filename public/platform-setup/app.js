@@ -16,6 +16,7 @@
     permissions: [],
     storage: null,
     storageLoading: false,
+    membershipsLoading: false,
     storageSaving: false,
     storageError: '',
     loading: false,
@@ -23,6 +24,7 @@
     error: '',
     success: '',
     catalogRecord: null,
+    catalogLoaded: false,
     catalogLoading: false,
     catalogSaving: false,
     catalogError: '',
@@ -104,7 +106,12 @@
     state.screen = 'workspace';
     state.permissions = [];
     state.catalogRecord = null;
+    state.catalogLoaded = false;
     state.catalogError = '';
+    state.memberships = [];
+    state.membershipsLoading = false;
+    state.storage = null;
+    state.storageLoading = false;
     render();
     try {
       const access = await api.getCurrentPlatformPermissions();
@@ -122,15 +129,21 @@
       if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
         state.selectedId = state.tenants[0]?.id || '';
       }
-      const detailLoads = [];
       if (state.selectedId) {
-        detailLoads.push(loadMemberships(), loadTenantStorage(state.selectedId));
+        state.membershipsLoading = true;
+        state.storageLoading = true;
       } else {
         state.memberships = [];
         state.storage = null;
       }
-      if (hasPermission('platform.manage')) detailLoads.push(loadCustomerCatalog());
-      await Promise.all(detailLoads);
+      state.loading = false;
+      render();
+      if (state.selectedId) {
+        const selectedId = state.selectedId;
+        void Promise.all([loadMemberships(), loadTenantStorage(selectedId)]).then(() => {
+          if (state.selectedId === selectedId) render();
+        });
+      }
     } catch (error) {
       state.tenants = [];
       state.memberships = [];
@@ -146,6 +159,7 @@
   async function loadMemberships() {
     const tenantId = state.selectedId;
     if (!tenantId) return;
+    state.membershipsLoading = true;
     try {
       const result = await api.listPlatformTenantMemberships(tenantId, {
         limit: PAGE_SIZE,
@@ -157,6 +171,8 @@
         state.memberships = [];
         state.error = message(error);
       }
+    } finally {
+      if (state.selectedId === tenantId) state.membershipsLoading = false;
     }
   }
 
@@ -187,6 +203,7 @@
       state.catalogError = message(error);
     } finally {
       state.catalogLoading = false;
+      state.catalogLoaded = true;
     }
   }
 
@@ -211,13 +228,15 @@
         .querySelector('.page-content .platform-page')
         ?.insertAdjacentHTML(
           'beforeend',
-          window.PlatformCustomerCatalog.render(state.catalogRecord, {
-            loading: state.catalogLoading,
-            error: state.catalogError,
-            success: state.catalogSuccess,
-            saving: state.catalogSaving,
-            operation: state.catalogOperation,
-          }),
+        state.catalogLoaded || state.catalogLoading
+          ? window.PlatformCustomerCatalog.render(state.catalogRecord, {
+              loading: state.catalogLoading,
+              error: state.catalogError,
+              success: state.catalogSuccess,
+              saving: state.catalogSaving,
+              operation: state.catalogOperation,
+            })
+          : '<section class="platform-card platform-catalog-placeholder" id="customer-catalog"><div class="platform-card-head"><div><h2>استقبال الطلبات</h2><p class="platform-muted">تحميل إعدادات الكتالوج عند فتح هذا القسم فقط.</p></div></div><button class="btn btn-secondary" type="button" data-action="catalog-load">تحميل إعدادات استقبال الطلبات</button></section>',
         );
     }
     if (typeof app.querySelectorAll === 'function') {
@@ -309,7 +328,7 @@
   }
 
   function renderMemberships(tenant) {
-    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات ${esc(tenant.displayName || tenant.legalName)}</h2><p class="platform-muted">${esc(tenant.slug)} · ${state.memberships.length} عضوية</p></div></div><form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form><div class="platform-members">${state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
+    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات ${esc(tenant.displayName || tenant.legalName)}</h2><p class="platform-muted">${esc(tenant.slug)} · ${state.memberships.length} عضوية</p></div></div><form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form><div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
   }
 
   function renderMembership(membership) {
@@ -389,6 +408,12 @@
       button.setAttribute('aria-pressed', String(!visible));
       return;
     }
+    if (action === 'catalog-load') {
+      state.catalogLoading = true;
+      render();
+      await loadCustomerCatalog();
+      return render();
+    }
     if (action === 'catalog-refresh') {
       await loadCustomerCatalog();
       return render();
@@ -433,13 +458,16 @@
       state.error = '';
       state.success = '';
       state.memberships = [];
+      state.membershipsLoading = true;
       state.storage = null;
       state.storageError = '';
-      state.loading = true;
+      state.storageLoading = true;
       render();
-      await Promise.all([loadMemberships(), loadTenantStorage(state.selectedId)]);
-      state.loading = false;
-      return render();
+      const selectedId = state.selectedId;
+      void Promise.all([loadMemberships(), loadTenantStorage(selectedId)]).then(() => {
+        if (state.selectedId === selectedId) render();
+      });
+      return;
     }
     if (action === 'provision-storage') {
       const tenantId = button.dataset.id;

@@ -41,8 +41,7 @@
   const orders=Array.isArray(data?.orders)?data.orders:[];
   const needsAction=orders.filter(order=>['DRAFT','CHANGES_REQUESTED'].includes(order.status)).length;
   const inReview=orders.filter(order=>['SUBMITTED','APPROVED'].includes(order.status)).length;
-  const active=orders.filter(order=>['ACTIVE','DELIVERED'].includes(order.status)).length;
-  return `<section class="customer-dashboard-summary" aria-label="ملخص حساب العميل"><article class="customer-summary-card"><span>إجمالي الطلبات</span><strong>${orders.length}</strong><small>جميع طلباتك وتجديداتك</small></article><article class="customer-summary-card ${needsAction?'needs-action':''}"><span>تحتاج إلى إجراء</span><strong>${needsAction}</strong><small>مسودات أو استكمال مطلوب</small></article><article class="customer-summary-card"><span>قيد المتابعة</span><strong>${inReview}</strong><small>مراجعة أو تجهيز من الفريق</small></article><article class="customer-summary-card"><span>عيادات مفعّلة</span><strong>${active}</strong><small>بانتظار إقرار الاستلام عند الجاهزية</small></article></section>`;
+   return `<section class="customer-dashboard-summary" aria-label="ملخص حساب العميل"><article class="customer-summary-card"><span>إجمالي الطلبات</span><strong>${orders.length}</strong><small>كل طلباتك وتجديداتك</small></article><article class="customer-summary-card ${needsAction?'needs-action':''}"><span>تحتاج إلى إجراء</span><strong>${needsAction}</strong><small>مسودات أو استكمال مطلوب</small></article><article class="customer-summary-card"><span>قيد المتابعة</span><strong>${inReview}</strong><small>طلبات يراجعها فريق ثنارة</small></article></section>`;
  }
  function configuredPackages(data){
   return (Array.isArray(data?.packages)?data.packages:[]).filter(item=>item.published===true&&(String(item.description||'').trim()||(Array.isArray(item.features)&&item.features.some(feature=>String(feature).trim()))));

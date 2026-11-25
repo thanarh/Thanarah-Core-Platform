@@ -14,6 +14,12 @@ const protectedStart = source.indexOf(
 const controlsStart = source.indexOf('  function authControlsMarkup(ar) {', protectedStart);
 const controlsEnd = source.indexOf('\n  function activeNav(item) {', controlsStart);
 const workspaceControlsSource = source.slice(destinationStart, controlsEnd);
+const headerStart = source.indexOf('  function header(ar) {');
+const headerEnd = source.indexOf('\n  function footer(ar) {', headerStart);
+const headerSource = source.slice(headerStart, headerEnd);
+const languageStart = source.indexOf('  function languageControl(ar, extraClass) {');
+const languageEnd = source.indexOf('\n  function header(ar) {', languageStart);
+const languageAndCustomerSource = source.slice(languageStart, languageEnd);
 
 function resolveSessionAudience(request: ReturnType<typeof vi.fn>) {
   const run = runInNewContext(
@@ -48,6 +54,42 @@ function renderGuestControls(customerPage: boolean) {
   ) as string;
 }
 
+function renderStaffShellHeader() {
+  return runInNewContext(
+    `(function () {
+      var isStaffRoute = true;
+      var customerPage = false;
+      ${headerSource}
+      return header(true);
+    })()`,
+    {
+      navItems: () => [],
+      activeNav: () => false,
+      pageName: () => 'إدارة المنصة',
+      languageControl: () => '<div class="language-control"></div>',
+      authControlsMarkup: () => '<button data-thanarah-auth="login">دخول</button>',
+    },
+  ) as string;
+}
+
+function renderCustomerShellHeader() {
+  return runInNewContext(
+    `(function () {
+      var isStaffRoute = false;
+      var customerPage = true;
+      ${headerSource}
+      return header(true);
+    })()`,
+    {
+      navItems: () => [],
+      activeNav: () => false,
+      pageName: () => 'مساحة العميل',
+      languageControl: () => '<div class="language-control"></div>',
+      authControlsMarkup: () => '<button data-thanarah-auth="login">دخول</button>',
+    },
+  ) as string;
+}
+
 describe('public shell session routing', () => {
   it('uses platform access resolved by the server', async () => {
     const request = vi.fn().mockResolvedValue({ permissionCodes: ['subscriptions.read'] });
@@ -67,6 +109,120 @@ describe('public shell session routing', () => {
   it('avoids duplicating customer login actions above the inline customer form', () => {
     expect(renderGuestControls(true)).toBe('');
     expect(renderGuestControls(false)).toContain('data-thanarah-auth="login"');
+  });
+
+  it('keeps internal workspaces to a compact language bar without a duplicate brand or footer', () => {
+    const header = renderStaffShellHeader();
+    expect(header).toContain('thanarah-shell-header-workspace');
+    expect(header).toContain('language-control');
+    expect(header).not.toContain('thanarah-shell-brand');
+    expect(header).not.toContain('thanarah-shell-auth-actions');
+    expect(header).not.toContain('data-thanarah-auth');
+    expect(source).toContain('if (!customerPage && !isStaffRoute)');
+  });
+
+  it('keeps customer authentication to one brand with a language-only utility bar', () => {
+    const header = renderCustomerShellHeader();
+    expect(header).toContain('thanarah-customer-language-utility');
+    expect(header).toContain('language-control');
+    expect(header).not.toContain('thanarah-shell-brand');
+    expect(header).not.toContain('thanarah-shell-auth-actions');
+    expect(header).not.toContain('data-thanarah-auth');
+  });
+
+  it('places the customer language selector inside the existing owner bar', () => {
+    const control = { classList: { add: vi.fn() } };
+    const controlHost = {
+      set innerHTML(_markup: string) {
+        Object.assign(this, { firstElementChild: control });
+      },
+      firstElementChild: null as typeof control | null,
+    };
+    const actions = {
+      firstChild: {},
+      querySelector: () => null,
+      insertBefore: vi.fn(),
+    };
+    const authHead = {
+      querySelector: () => null,
+      insertBefore: vi.fn(),
+    };
+    const document = {
+      querySelector: (selector: string) =>
+        selector === '#app .appbar-inner > div:last-child'
+          ? actions
+          : selector === '.thanarah-auth .ta-head'
+            ? authHead
+            : null,
+      createElement: () => controlHost,
+    };
+    const inject = runInNewContext(
+      `(function () {
+        var customerPage = true;
+        var language = 'ar';
+        ${languageAndCustomerSource}
+        return ensureCustomerLanguageControl;
+      })()`,
+      { document },
+    ) as () => void;
+
+    inject();
+    expect(control.classList.add).toHaveBeenCalledWith('thanarah-customer-language');
+    expect(actions.insertBefore).toHaveBeenCalledWith(control, actions.firstChild);
+  });
+
+  it('keeps the language selector available in the shared customer sign-in dialog', () => {
+    const control = { classList: { add: vi.fn() } };
+    const controlHost = {
+      set innerHTML(_markup: string) {
+        Object.assign(this, { firstElementChild: control });
+      },
+      firstElementChild: null as typeof control | null,
+    };
+    const authHead = {
+      querySelector: () => null,
+      insertBefore: vi.fn(),
+      querySelectorAll: () => [],
+    };
+    const actions = {
+      firstChild: {},
+      querySelector: () => null,
+      insertBefore: vi.fn(),
+    };
+    const authDialog = {
+      open: true,
+      dataset: {},
+      querySelector: () => authHead,
+      addEventListener: vi.fn(),
+    };
+    const document = {
+      querySelector: (selector: string) =>
+        selector === '#app .appbar-inner > div:last-child'
+          ? actions
+          : selector === '.thanarah-auth'
+            ? authDialog
+            : selector === '.thanarah-auth .ta-head'
+              ? authHead
+              : null,
+      createElement: () => controlHost,
+    };
+    const inject = runInNewContext(
+      `(function () {
+        var customerPage = true;
+        var language = 'ar';
+        ${languageAndCustomerSource}
+        return ensureCustomerLanguageControl;
+      })()`,
+      { document },
+    ) as () => void;
+
+    inject();
+    expect(authHead.insertBefore).toHaveBeenCalledWith(control, null);
+    expect(actions.insertBefore).not.toHaveBeenCalled();
+    expect(authDialog.addEventListener).toHaveBeenCalledWith(
+      'close',
+      expect.any(Function),
+    );
   });
 
   it('routes internal staff only after the platform permission check denies access', async () => {

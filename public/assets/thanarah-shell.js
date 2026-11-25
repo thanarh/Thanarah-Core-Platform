@@ -41,6 +41,16 @@
     '/clinical-work', '/finance', '/communications', '/website-inquiries', '/website-builder'
   ];
   var isStaffRoute = staffRoutes.indexOf(path) !== -1;
+  var tenantWorkspaceRoutes = [
+    '/clinic-setup', '/doctor-setup', '/team-setup', '/catalog-setup',
+    '/appointments', '/patients', '/encounters', '/clinical-work',
+    '/finance', '/communications', '/ai-admin', '/website-builder'
+  ];
+  var isTenantWorkspaceRoute = tenantWorkspaceRoutes.indexOf(path) !== -1;
+  if (document.body && document.body.classList) {
+    if (isStaffRoute) document.body.classList.add('thanarah-workspace-route');
+    if (isTenantWorkspaceRoute) document.body.classList.add('thanarah-tenant-workspace');
+  }
   var pageNames = {
     '/': ['الرئيسية', 'Home'],
     '/welcome': ['الرئيسية', 'Home'],
@@ -187,8 +197,9 @@
     return labels ? labels[ar ? 0 : 1] : (ar ? 'ثنارة' : 'Thanarah');
   }
 
-  function languageControl(ar) {
-    return '<div class="thanarah-shell-language-wrap"><button class="thanarah-shell-language" type="button" ' +
+  function languageControl(ar, extraClass) {
+    var languageClass = 'thanarah-shell-language-wrap' + (extraClass ? ' ' + extraClass : '');
+    return '<div class="' + languageClass + '"><button class="thanarah-shell-language" type="button" ' +
       'data-locale-toggle aria-expanded="false" aria-controls="thanarah-shell-language-menu" lang="' +
       (ar ? 'ar' : 'en') + '" aria-label="' +
       (ar ? 'اختيار اللغة، الحالية العربية' : 'Choose language, currently English') + '">' +
@@ -203,6 +214,56 @@
       String(!ar) + '"><span>English</span></button></div></div>';
   }
 
+  function ensureCustomerLanguageControl() {
+    if (!customerPage) return;
+    var actions = document.querySelector('#app .appbar-inner > div:last-child');
+    var authMain = document.querySelector('#app .auth-main');
+    var authDialog = document.querySelector('.thanarah-auth');
+    var authHead = authDialog
+      ? authDialog.querySelector('.ta-head')
+      : document.querySelector('.thanarah-auth .ta-head');
+    if (authDialog && authDialog.dataset && !authDialog.dataset.customerLanguageBound) {
+      authDialog.dataset.customerLanguageBound = 'true';
+      authDialog.addEventListener('close', ensureCustomerLanguageControl);
+    }
+    var authOpen = Boolean(authDialog && authDialog.open);
+    var control = document.querySelector('.thanarah-customer-language');
+    if (!control) {
+      var controlHost = document.createElement('div');
+      controlHost.innerHTML = languageControl(language === 'ar');
+      control = controlHost.firstElementChild;
+      if (!control) return;
+      control.classList.add('thanarah-customer-language');
+    }
+    var utility = document.querySelector('.thanarah-customer-language-utility');
+    if (authOpen && authHead) {
+      if (control.parentElement !== authHead) {
+        authHead.insertBefore(control, authHead.querySelector('.ta-close'));
+      }
+    } else if (actions) {
+      if (control.parentElement !== actions) actions.insertBefore(control, actions.firstChild);
+    } else if (authMain) {
+      if (control.parentElement !== authMain) authMain.insertBefore(control, authMain.firstChild);
+    } else if (authHead) {
+      if (control.parentElement !== authHead) {
+        authHead.insertBefore(control, authHead.querySelector('.ta-close'));
+      }
+    } else if (document.body) {
+      if (!utility) {
+        utility = document.createElement('header');
+        utility.className = 'thanarah-shell thanarah-shell-header thanarah-customer-language-utility';
+        utility.innerHTML = '<div class="thanarah-shell-inner"></div>';
+        document.body.insertBefore(utility, document.body.firstChild);
+      }
+      var utilityContent = utility.querySelector('.thanarah-shell-inner');
+      if (utilityContent && control.parentElement !== utilityContent) {
+        utilityContent.appendChild(control);
+      }
+      return;
+    }
+    if (utility) utility.remove();
+  }
+
   function header(ar) {
     var mainAudience = isStaffRoute ? 'staff' : 'customer';
     var showGlobalNavigation = !isStaffRoute && !customerPage;
@@ -210,18 +271,28 @@
       return '<a href="' + item[0] + '"' + (activeNav(item) ? ' aria-current="page"' : '') +
         '>' + item[1] + '</a>';
     }).join('');
-    var authControls = authControlsMarkup(ar);
-    return '<header class="thanarah-shell thanarah-shell-header" data-thanarah-shell data-shell-audience="' +
+    var brand = isStaffRoute || customerPage ? '' :
+      '<a class="thanarah-shell-brand" href="/" aria-label="' +
+      (ar ? 'ثنارة | الرئيسية' : 'Thanarah | Home') + '"><img src="/assets/logo-mark.svg" width="39" height="39" alt="">' +
+      '<span>' + (ar ? 'ثنارة' : 'Thanarah') + '<small>' + pageName(ar) + '</small></span></a>';
+    var workspaceActions = isStaffRoute || customerPage ? '' :
+      '<span class="thanarah-shell-auth-actions">' + authControlsMarkup(ar) + '</span>';
+    var shellHeaderClass = isStaffRoute
+      ? ' thanarah-shell-header-workspace'
+      : customerPage
+        ? ' thanarah-customer-language-utility'
+        : '';
+    return '<header class="thanarah-shell thanarah-shell-header' +
+      shellHeaderClass +
+      '" data-thanarah-shell data-shell-audience="' +
       mainAudience + '">' +
       '<a class="thanarah-shell-skip" href="#main">' + (ar ? 'تجاوز إلى المحتوى' : 'Skip to content') + '</a>' +
-      '<div class="thanarah-shell-inner"><a class="thanarah-shell-brand" href="/" aria-label="' +
-      (ar ? 'ثنارة | الرئيسية' : 'Thanarah | Home') + '"><img src="/assets/logo-mark.svg" width="39" height="39" alt="">' +
-      '<span>' + (ar ? 'ثنارة' : 'Thanarah') + '<small>' + pageName(ar) + '</small></span></a>' +
+      '<div class="thanarah-shell-inner">' + brand +
       (showGlobalNavigation ? '<nav class="thanarah-shell-nav" id="thanarah-main-navigation" aria-label="' +
       (ar ? 'التنقل الرئيسي' : 'Main navigation') + '">' + links + '</nav>' : '') +
-      '<div class="thanarah-shell-actions">' + languageControl(ar) +
-      '<span class="thanarah-shell-auth-actions">' +
-      authControls + '</span>' +
+      '<div class="thanarah-shell-actions">' +
+      languageControl(ar, customerPage ? 'thanarah-customer-language' : '') +
+      workspaceActions +
       (showGlobalNavigation ? '<button class="thanarah-shell-menu" type="button" aria-expanded="false" aria-controls="thanarah-main-navigation" ' +
       'aria-label="' + (ar ? 'فتح القائمة' : 'Open menu') + '"><span class="thanarah-shell-menu-glyph" aria-hidden="true"><i></i><i></i></span></button>' : '') +
       '</div></div></header>';
@@ -314,6 +385,7 @@
       ar: 'الفريق والصلاحيات',
       en: 'Team and access'
     },
+    { path: '/website-builder', any: ['tenant.websites.manage'], ar: 'موقع العيادة', en: 'Clinic website' },
     { path: '/finance', any: ['tenant.finance.read'], ar: 'المالية', en: 'Finance' },
     {
       path: '/communications',
@@ -326,7 +398,7 @@
   var activeWorkspacePermissions = null;
 
   function renderTenantSidebars() {
-    if (!activeWorkspacePermissions || !document.body) return;
+    if (!isTenantWorkspaceRoute || !activeWorkspacePermissions || !document.body) return;
     var granted = new Set(activeWorkspacePermissions);
     document.querySelectorAll('.sidebar .side-nav').forEach(function (nav) {
       tenantNavigation.forEach(function (item) {
@@ -365,7 +437,10 @@
   });
 
   if (typeof root.MutationObserver !== 'undefined' && document.body) {
-    new root.MutationObserver(renderTenantSidebars).observe(document.body, {
+    new root.MutationObserver(function () {
+      renderTenantSidebars();
+      ensureCustomerLanguageControl();
+    }).observe(document.body, {
       childList: true,
       subtree: true
     });
@@ -598,8 +673,9 @@
       if (!skipTarget.hasAttribute('tabindex')) skipTarget.setAttribute('tabindex', '-1');
     }
   }
+  ensureCustomerLanguageControl();
 
-  if (!customerPage) {
+  if (!customerPage && !isStaffRoute) {
     var footerHost = document.createElement('div');
     footerHost.innerHTML = footer(language === 'ar');
     var shellFooter = footerHost.firstElementChild;

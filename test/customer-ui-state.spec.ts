@@ -95,7 +95,8 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('<span>إجمالي الطلبات</span><strong>6</strong>');
     expect(html).toContain('<span>تحتاج إلى إجراء</span><strong>2</strong>');
     expect(html).toContain('<span>قيد المتابعة</span><strong>1</strong>');
-    expect(html).toContain('<span>عيادات مفعّلة</span><strong>2</strong>');
+    expect(html).not.toContain('عيادات مفعّلة');
+    expect(html.match(/class="customer-summary-card/g) || []).toHaveLength(3);
   });
   it('reveals and re-masks the customer password without submitting the form', () => {
     const h = ui();

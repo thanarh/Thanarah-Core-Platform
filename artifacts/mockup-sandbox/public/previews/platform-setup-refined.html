@@ -17,16 +17,17 @@
     </aside>
     <main class="pm-main" id="platform-main">
       <div class="pm-content">
-        <div class="pm-heading"><div><span class="pm-overline">مساحة المنصة</span><h1>دليل العيادات</h1><span class="pm-en-title" lang="en" dir="ltr">Clinic directory · Platform workspace</span><p>مرجع تشغيلي موجز لدليل المؤسسات وحالة الاشتراك الفعلية.</p></div></div>
+        <div class="pm-heading"><div><span class="pm-overline">إدارة المنصة</span><h1>العيادات والاشتراكات</h1><p>تابع حالة العيادات والاشتراكات من مساحة واحدة.</p></div></div>
         <section class="pm-card" id="clinic-directory">
-          <header class="pm-card-head"><div><h2>دليل العيادات</h2><p>مؤسسات المنصة وفق صلاحية القراءة</p></div><span class="pm-tag">دليل المنصة</span></header>
-          <div class="pm-search"><i></i>بحث باسم العيادة أو الاسم القانوني</div>
-          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span></article>
-          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span></article>
+          <header class="pm-card-head"><div><h2>دليل العيادات</h2><p>ابحث بالاسم أو المعرّف المختصر</p></div><span class="pm-tag">حسب صلاحية الحساب</span></header>
+          <label class="pm-search"><i aria-hidden="true"></i><span class="sr-only">بحث باسم العيادة أو الاسم القانوني</span><input type="search" placeholder="ابحث عن عيادة"></label>
+          <div class="pm-table-head"><span>العيادة</span><span>الحالة</span><span>الإجراء</span></div>
+          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span><button class="pm-open" type="button">فتح التفاصيل</button></article>
+          <article class="pm-clinic-row"><div class="pm-clinic"><img src="/__mockup/assets/logo-mark.svg" alt=""><span><strong>اسم العيادة</strong><small>الاسم القانوني · المعرّف المختصر</small></span></div><span class="pm-status">الحالة الفعلية</span><button class="pm-open" type="button">فتح التفاصيل</button></article>
           <p class="pm-note">تُعرض حالة المؤسسة كما أعادتها المنصة. لا تتضمن مساحة الإدارة بيانات عميل أو طلباته.</p>
         </section>
-        <section class="pm-card pm-subscriptions" id="subscription-status"><header class="pm-card-head"><div><h2>الاشتراكات الفعالة</h2><p>الحالة الفعلية للاشتراك من سجل المنصة</p></div><span class="pm-tag">ملخص الاشتراك</span></header>
-          <article class="pm-effective"><div><strong>اسم العيادة</strong><small>الاشتراك المرتبط بالمؤسسة</small></div><span class="pm-status">الحالة الفعلية</span><span class="pm-link">تفاصيل الاشتراك ←</span></article>
+        <section class="pm-card pm-subscriptions" id="subscription-status"><header class="pm-card-head"><div><h2>الاشتراكات النشطة</h2><p>حالة الاشتراك الفعلية من سجل المنصة</p></div><a class="pm-open" href="/platform-saas/#subscriptions">عرض كل الاشتراكات</a></header>
+          <article class="pm-effective"><div><strong>اسم العيادة</strong><small>الاشتراك المرتبط بالمؤسسة</small></div><span class="pm-status">نشط فعليًا</span><a class="pm-link" href="/platform-saas/#subscriptions">تفاصيل الاشتراك</a></article>
         </section>
         <aside class="pm-permission-note"><strong>روابط مساحة العمل</strong>تظهر وجهات التنقل التي تسمح بها صلاحيات الحساب الحالية. لا تعرض هذه المعاينة رموز صلاحية ولا تمنح وصولًا.</aside>
       </div>
