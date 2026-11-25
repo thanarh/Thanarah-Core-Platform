@@ -201,9 +201,12 @@ export class JourneyStore {
     );
   }
   scope(w: Work): Filter<Row> {
-    return w.actor.permissions.includes('customers.manage_all')
-      ? {}
-      : { managerId: w.actor.employeeId ?? '__none__' };
+    if (w.actor.isRoot) return { _id: '__platform_admin_customer_orders_blocked__' };
+    if (w.actor.permissions.includes('customers.manage_all')) return {};
+    const assigned = { managerId: w.actor.employeeId ?? '__none__' };
+    return w.actor.permissions.includes('customers.review')
+      ? { $or: [assigned, { managerId: null }] }
+      : assigned;
   }
   async adminOrder(w: Work, id: string): Promise<Order> {
     const raw = await collection(w, 'customer_orders').findOne(

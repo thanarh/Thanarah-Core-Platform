@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import type { Filter } from 'mongodb';
 import { z } from 'zod';
 import { fail } from '../internal-operations/operations.errors';
-import { canonical } from '../internal-operations/operations.store';
+import { canonical, type CompanyContext, type Work } from '../internal-operations/operations.store';
 import {
   catalogDataSchema,
   catalogSchema,
@@ -16,7 +17,7 @@ import {
   hasCatalogDraftCopy,
   type Order,
 } from './journey.model';
-import { JourneyStore, collection, expectVersion, parse, stored } from './journey.store';
+import { JourneyStore, collection, expectVersion, parse, stored, type Row } from './journey.store';
 import { JourneyOrders } from './journey.orders';
 import { JourneyAccess } from './journey.access';
 import {
@@ -24,6 +25,22 @@ import {
   subscriptionSchema,
   tenantSchema,
 } from '../platform-mongo/platform-mongo.models';
+
+export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'permissions'>) {
+  return (
+    !actor.isRoot &&
+    actor.permissions.some((permission) =>
+      [
+        'customers.read',
+        'customers.review',
+        'customers.manage',
+        'customers.manage_all',
+        'customers.activate',
+      ].includes(permission),
+    )
+  );
+}
+
 @Injectable()
 export class JourneyAdmin {
   constructor(
@@ -31,8 +48,15 @@ export class JourneyAdmin {
     readonly orders: JourneyOrders,
     readonly access: JourneyAccess,
   ) {}
+  private readCustomerOrders<T>(userId: string, run: (w: Work) => Promise<T>) {
+    return this.store.company.read(userId, undefined, async (w) => {
+      if (!canReadCustomerOrders(w.actor))
+        fail('COMPANY_PERMISSION_DENIED', 'لا تملك صلاحية الاطلاع على طلبات العيادات.', 403);
+      return run(w);
+    });
+  }
   async session(userId: string) {
-    return this.store.company.read(userId, 'customers.read', async (w) => {
+    return this.store.company.read(userId, undefined, async (w) => {
       const all = w.actor.permissions.includes('customers.manage_all');
       const employees = await this.store.company.all(w, 'employees', { 'data.status': 'ACTIVE' });
       const plans = await collection(w, 'platform_plans')
@@ -294,12 +318,25 @@ export class JourneyAdmin {
         .object({
           page: z.coerce.number().int().min(1).max(100000).default(1),
           status: orderStatus.optional(),
+          unassigned: z.coerce.boolean().optional(),
         })
         .strict(),
       input,
     );
-    return this.store.company.read(userId, 'customers.read', async (w) => {
-      const filter = { ...this.store.scope(w), ...(data.status ? { status: data.status } : {}) };
+    return this.readCustomerOrders(userId, async (w) => {
+      if (
+        data.unassigned &&
+        !w.actor.permissions.includes('customers.review') &&
+        !w.actor.permissions.includes('customers.manage_all')
+      )
+        fail('COMPANY_PERMISSION_DENIED', 'صندوق الطلبات غير المعيّنة مخصص لفريق مراجعة العملاء.', 403);
+      const clauses: Filter<Row>[] = [this.store.scope(w)];
+      if (data.status) clauses.push({ status: data.status });
+      if (data.unassigned) {
+        clauses.push({ managerId: null });
+        if (!data.status) clauses.push({ status: 'SUBMITTED' });
+      }
+      const filter = { $and: clauses };
       const total = await collection(w, 'customer_orders').countDocuments(filter, {
         session: w.session,
       });
@@ -313,7 +350,7 @@ export class JourneyAdmin {
     });
   }
   async get(userId: string, orderId: string) {
-    return this.store.company.read(userId, 'customers.read', async (w) => {
+    return this.readCustomerOrders(userId, async (w) => {
       const order = await this.store.adminOrder(w, orderId);
       const account = stored(
         accountSchema,
@@ -480,7 +517,7 @@ export class JourneyAdmin {
       z.object({ page: z.coerce.number().int().min(1).max(100000).default(1) }).strict(),
       input,
     );
-    return this.store.company.read(userId, 'customers.read', async (w) => {
+    return this.readCustomerOrders(userId, async (w) => {
       const all = w.actor.permissions.includes('customers.manage_all');
       const ids = all
         ? null

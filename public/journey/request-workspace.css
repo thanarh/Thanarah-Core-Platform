@@ -1,0 +1,207 @@
+/* Shared customer/admin request workspace: one clear next step and a real intake queue. */
+body.customer-portal .customer-journey-card {
+  display: grid;
+  grid-template-columns: minmax(250px, .78fr) minmax(0, 1.22fr);
+  gap: clamp(20px, 3vw, 36px);
+  align-items: center;
+  margin: 0 0 22px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid #d9e2d9;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #f0f5ee 0%, #fffefa 72%);
+  box-shadow: 0 10px 30px rgba(32, 58, 45, .045);
+}
+body.customer-portal .customer-journey-intro .eyebrow { color: #587363; }
+body.customer-portal .customer-journey-intro h2 {
+  margin: 7px 0 8px;
+  color: #244b3f;
+  font-size: clamp(21px, 2.5vw, 29px);
+  line-height: 1.45;
+}
+body.customer-portal .customer-journey-intro p {
+  max-width: 54ch;
+  margin: 0 0 16px;
+  color: #68766e;
+  line-height: 1.9;
+}
+body.customer-portal .customer-journey-intro .btn { min-height: 42px; }
+body.customer-portal .customer-journey-track {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #e7eae2;
+  border-radius: 12px;
+  background: rgba(255, 255, 252, .92);
+}
+body.customer-portal .customer-journey-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: #365648;
+  font-size: 12px;
+}
+body.customer-portal .customer-journey-track-head span { color: #78847b; font-size: 11px; }
+body.customer-portal .customer-journey-meter {
+  height: 6px;
+  overflow: hidden;
+  margin-bottom: 11px;
+  border-radius: 99px;
+  background: #e8ece5;
+}
+body.customer-portal .customer-journey-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #426b58;
+  transition: width .25s ease;
+}
+body.customer-portal .customer-journey-steps {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+body.customer-portal .customer-journey-steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #647168;
+  font-size: 12px;
+}
+body.customer-portal .customer-journey-steps li[aria-current="step"] {
+  color: #234b3d;
+  font-weight: 800;
+}
+body.customer-portal .customer-journey-steps .customer-journey-number {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #d9e0d8;
+  border-radius: 50%;
+  background: #fff;
+  color: #78867c;
+  font: 700 10px/1 'IBM Plex Mono', monospace;
+}
+body.customer-portal .customer-journey-steps li.is-complete .customer-journey-number {
+  border-color: #426b58;
+  background: #426b58;
+  color: #fff;
+}
+body.customer-portal .customer-journey-steps small {
+  color: #859087;
+  font-size: 10px;
+  font-weight: 500;
+}
+body.customer-portal .customer-order-progress {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  margin: 2px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+body.customer-portal .customer-order-progress li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 43px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #65736a;
+  font-size: 12px;
+}
+body.customer-portal .customer-order-progress li.is-current { color: #244b3f; font-weight: 800; }
+body.customer-portal .customer-order-progress-dot {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid #d9e0d8;
+  border-radius: 50%;
+  background: #fff;
+  color: #77857b;
+  font: 700 9px/1 'IBM Plex Mono', monospace;
+}
+body.customer-portal .customer-order-progress li.is-complete .customer-order-progress-dot {
+  border-color: #426b58;
+  background: #426b58;
+  color: #fff;
+}
+body.customer-portal .customer-order-progress small { color: #859087; font-size: 10px; }
+
+body.customer-admin-workspace .queue-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+  padding: 17px 19px;
+  border: 1px solid #d9e2d9;
+  border-radius: 12px;
+  background: #f5f7f1;
+}
+body.customer-admin-workspace .queue-intro h2 { margin: 0 0 3px; color: #244b3f; font-size: 17px; }
+body.customer-admin-workspace .queue-intro p { margin: 0; color: #68766e; font-size: 12px; line-height: 1.7; }
+body.customer-admin-workspace .queue-intro .queue-total { white-space: nowrap; color: #315f46; font-size: 13px; font-weight: 800; }
+body.customer-admin-workspace .queue-filters {
+  display: grid;
+  grid-template-columns: minmax(190px, .65fr) minmax(190px, .65fr) 1fr auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+body.customer-admin-workspace .queue-filters .field { margin: 0; }
+body.customer-admin-workspace .queue-inbox-note {
+  margin: 0 0 14px;
+  padding: 11px 13px;
+  border-inline-start: 3px solid #557764;
+  border-radius: 5px 9px 9px 5px;
+  background: #f1f5ef;
+  color: #4e6356;
+  font-size: 12px;
+  line-height: 1.8;
+}
+body.customer-admin-workspace .queue-order-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #edf3eb;
+  color: #3f6652;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+body.customer-admin-workspace .queue-order-state.unassigned { background: #f8f1df; color: #826d3f; }
+body.customer-admin-workspace .queue-refresh { white-space: nowrap; }
+
+@media (max-width: 760px) {
+  body.customer-portal .customer-journey-card { grid-template-columns: 1fr; gap: 16px; }
+  body.customer-admin-workspace .queue-filters { grid-template-columns: 1fr 1fr; }
+  body.customer-admin-workspace .queue-intro { align-items: flex-start; }
+}
+@media (max-width: 520px) {
+  body.customer-portal .customer-journey-card { padding: 16px; border-radius: 12px; }
+  body.customer-portal .customer-journey-track { padding: 13px; }
+  body.customer-portal .customer-journey-steps li,
+  body.customer-portal .customer-order-progress li { min-height: 40px; font-size: 11px; }
+  body.customer-admin-workspace .queue-intro { display: grid; gap: 8px; padding: 14px; }
+  body.customer-admin-workspace .queue-filters { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.customer-portal .customer-journey-meter span { transition: none; }
+}

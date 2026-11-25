@@ -63,15 +63,15 @@
  }
  function orderProgressMarkup(order){
   const status=order.status;
-  const currentStep={DRAFT:0,CHANGES_REQUESTED:1,SUBMITTED:2,APPROVED:3,ACTIVE:4}[status];
+  const currentStep={DRAFT:1,CHANGES_REQUESTED:1,SUBMITTED:2,REJECTED:2,APPROVED:3,ACTIVE:4}[status];
   const steps=[
-   {label:'إنشاء الطلب',complete:status!=='DRAFT'},
-   {label:'استكمال المطلوب',complete:['SUBMITTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status)},
-   {label:'مراجعة الفريق',complete:['APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status)},
-   {label:'تجهيز العيادة',complete:['ACTIVE','DELIVERED'].includes(status)},
-   {label:'استلام العيادة',complete:status==='DELIVERED'},
+   {label:'إنشاء الطلب',complete:true},
+   {label:'بيانات العيادة والمستندات',complete:['SUBMITTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status)},
+   {label:'مراجعة فريق ثنارة',complete:['APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status)},
+   {label:'تجهيز التفعيل',complete:['ACTIVE','DELIVERED'].includes(status)},
+   {label:'استلام حساب العيادة',complete:status==='DELIVERED'},
   ];
-  return `<ol class="customer-order-progress" aria-label="مراحل الطلب">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-journey-number">${String(index+1).padStart(2,'0')}</span><span>${step.label}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة الحالية':'لاحقًا'}</small></li>`).join('')}</ol>`;
+  return `<ol class="customer-order-progress" aria-label="مراحل الطلب">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''} ${currentStep===index?'is-current':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-order-progress-dot" aria-hidden="true">${step.complete?'✓':String(index+1).padStart(2,'0')}</span><span class="customer-order-progress-label">${esc(step.label)}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة الحالية':status==='REJECTED'&&index===3?'الطلب مرفوض':'لاحقًا'}</small></li>`).join('')}</ol>`;
  }
   window.addEventListener?.('thanarah:authenticated',event=>{if(event.detail.audience==='customer')void loadPortal().catch(handlePortalError)});
  window.addEventListener?.('thanarah:auth-changed',event=>{
@@ -161,16 +161,21 @@
           'افتح تفاصيل الطلب لمراجعة حالته.';
       }
     }
-    const currentStep=!profileComplete?1:!latest||['DRAFT','CHANGES_REQUESTED','CANCELLED'].includes(status)?2:
-      status==='SUBMITTED'?3:['APPROVED','ACTIVE'].includes(status)?4:null;
+    const currentStep=!profileComplete?0:!latest||['DRAFT','CHANGES_REQUESTED','CANCELLED'].includes(status)?1:
+      status==='SUBMITTED'||status==='REJECTED'?2:['APPROVED','ACTIVE'].includes(status)?3:null;
     const steps=[
-      {label:'إنشاء الحساب',complete:true},
-      {label:'ملف المنشأة',complete:profileComplete},
+      {label:'ملف العيادة',complete:profileComplete},
       {label:'إرسال الطلب',complete:sent},
       {label:'مراجعة الفريق',complete:reviewed},
-      {label:'استلام العيادة',complete:delivered},
+      {label:'التفعيل والاستلام',complete:delivered},
     ];
-    return `<section class="customer-journey-card" aria-label="مسار العميل في ثنارة"><div class="customer-journey-intro"><span class="eyebrow">مسار العميل</span><h2>من إنشاء الحساب إلى استلام العيادة</h2><p>${esc(hint)}</p><button id="customer-journey-next" class="btn primary" type="button" data-journey-action="${action}" ${latest&&action==='open-order'?`data-order-id="${esc(latest._id)}"`:''}>${esc(actionLabel)}</button></div><ol class="customer-journey-steps">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-journey-number">${String(index+1).padStart(2,'0')}</span><span>${esc(step.label)}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة التالية':'لاحقًا'}</small></li>`).join('')}</ol></section>`;
+    const completed=steps.filter(step=>step.complete).length;
+    const actionTitle=!profileComplete?'أكمل بيانات العيادة':!latest||status==='CANCELLED'?'اختر الباقة وأرسل طلبك':
+      status==='DRAFT'?'أكمل طلبك وأرسله':status==='CHANGES_REQUESTED'?'استكمل ملاحظات فريق المراجعة':
+      status==='SUBMITTED'?'طلبك لدى فريق المراجعة':status==='REJECTED'?'راجع قرار الطلب':
+      status==='APPROVED'?'طلبك معتمد وجارٍ التجهيز':status==='ACTIVE'?'حساب العيادة جاهز للاستلام':
+      status==='DELIVERED'?'اكتمل استلام حساب العيادة':'تابع تفاصيل طلبك';
+    return `<section class="customer-journey-card" aria-label="مسار طلب العيادة"><div class="customer-journey-intro"><span class="eyebrow">خطوتك التالية</span><h2>${esc(actionTitle)}</h2><p>${esc(hint)}</p><button id="customer-journey-next" class="btn primary" type="button" data-journey-action="${action}" ${latest&&action==='open-order'?`data-order-id="${esc(latest._id)}"`:''}>${esc(actionLabel)}</button></div><div class="customer-journey-track"><div class="customer-journey-track-head"><strong>تقدم الطلب</strong><span>${completed} من ${steps.length} مراحل</span></div><div class="customer-journey-meter" role="progressbar" aria-label="تقدم الطلب" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${completed}"><span style="width:${Math.round(completed/steps.length*100)}%"></span></div><ol class="customer-journey-steps">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''} ${currentStep===index?'is-current':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-journey-number" aria-hidden="true">${step.complete?'✓':String(index+1).padStart(2,'0')}</span><span>${esc(step.label)}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة الحالية':'لاحقًا'}</small></li>`).join('')}</ol></div></section>`;
   }
    function portal(){let a=meData.account,orders=meData.orders||[];app.innerHTML=`${appbar()}<main class="wrap app-main"><div class="page-title"><div><span class="eyebrow">مساحة العميل</span><h1>مرحبًا، ${esc(a.fullName)}</h1><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><button class="btn primary" id="new-order">طلب جديد</button></div>${customerDashboardMarkup(meData)}<div class="grid-main"><div class="stack"><section class="panel"><div class="panel-head"><h2>طلباتك</h2><span class="tag">${orders.length} طلب</span></div><div class="panel-body"><div class="field customer-order-filter"><label for="order-filter">تصفية الطلبات</label><select id="order-filter" class="select"><option value="all">كل الطلبات</option><option value="action">تحتاج إلى إجراء</option><option value="review">قيد المراجعة</option><option value="active">عيادات مفعّلة أو مستلمة</option><option value="closed">مرفوضة أو ملغاة</option></select></div><div id="customer-orders-list">${customerOrderRows(orders)}</div></div></section><section id="order-view"></section></div><aside class="stack"><section class="panel"><div class="panel-head"><h2>ملف المنشأة</h2></div><div class="panel-body">${profileForm(a.profile)}</div></section><section class="panel"><div class="panel-head"><h2>حالة التحقق</h2></div><div class="panel-body"><span class="tag ${a.phoneVerification?.status==='VERIFIED'?'':'warn'}">${a.phoneVerification?.status==='VERIFIED'?'تم التحقق':'غير متحقق'}</span>${a.phoneVerification?.status==='VERIFIED'?'<p class="text-muted">تم التحقق من رقم الجوال الحالي.</p>':`<p class="text-muted">سنرسل رمز تحقق إلى رقم ملف المنشأة. قبول الإرسال لا يؤكد وصول الرسالة.</p><label class="check"><input id="wa-consent" type="checkbox"><span>أوافق على إرسال رسالة WhatsApp واحدة إلى رقم الجوال المسجل لغرض التحقق.</span></label><button class="btn outline small" id="whatsapp" type="button" disabled>إرسال رمز التحقق</button>`}<div id="wa-msg" aria-live="polite"></div></div></section></aside></div></main><dialog id="ai-dialog" class="customer-ai-dialog" aria-labelledby="ai-title"><div class="customer-ai-dialog-head"><h2 id="ai-title">مساعد ثنارة</h2><button class="btn outline small" id="ai-close" type="button">إغلاق</button></div><iframe id="ai-frame" title="مساعد ثنارة الذكي" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups" referrerpolicy="no-referrer"></iframe></dialog>`;
     configurePrimaryOrderButton(orders);
