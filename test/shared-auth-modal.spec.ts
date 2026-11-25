@@ -305,10 +305,12 @@ describe('Shared sign-in and customer registration dialog', () => {
     const shell = readFileSync('public/assets/thanarah-shell.js', 'utf8');
     expect(shell).toContain('var showGlobalNavigation = !isStaffRoute && !customerPage;');
     expect(shell).not.toMatch(/if \(!customerPage\) \{\s*var headerHost/u);
-    expect(shell).toMatch(/if \(!customerPage\) \{\s*var footerHost/u);
+    expect(shell).toMatch(/if \(!customerPage && !isStaffRoute\) \{\s*var footerHost/u);
     const customerStyles = readFileSync('public/customer/dashboard-refined.css', 'utf8');
     expect(customerStyles).toContain('body.customer-portal #app > header.appbar');
-    expect(customerStyles).toContain('display: none !important');
+    expect(customerStyles).toMatch(
+      /body\.customer-portal #app > header\.appbar\s*\{\s*display: block !important;/u,
+    );
     expect(source).toContain('.customer-workspace');
   });
   it('keeps the shared dialog trigger visible and mobile actions on one row', () => {

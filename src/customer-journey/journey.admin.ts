@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import { z } from 'zod';
 import { fail } from '../internal-operations/operations.errors';
-import { canonical, type CompanyContext, type Work } from '../internal-operations/operations.store';
+import { canonical, type Work } from '../internal-operations/operations.store';
 import {
   catalogDataSchema,
   catalogSchema,
@@ -17,7 +17,15 @@ import {
   hasCatalogDraftCopy,
   type Order,
 } from './journey.model';
-import { JourneyStore, collection, expectVersion, parse, stored, type Row } from './journey.store';
+import {
+  JourneyStore,
+  canReadCustomerOrders,
+  collection,
+  expectVersion,
+  parse,
+  stored,
+  type Row,
+} from './journey.store';
 import { JourneyOrders } from './journey.orders';
 import { JourneyAccess } from './journey.access';
 import {
@@ -25,21 +33,6 @@ import {
   subscriptionSchema,
   tenantSchema,
 } from '../platform-mongo/platform-mongo.models';
-
-export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'permissions'>) {
-  return (
-    !actor.isRoot &&
-    actor.permissions.some((permission) =>
-      [
-        'customers.read',
-        'customers.review',
-        'customers.manage',
-        'customers.manage_all',
-        'customers.activate',
-      ].includes(permission),
-    )
-  );
-}
 
 @Injectable()
 export class JourneyAdmin {
@@ -58,11 +51,17 @@ export class JourneyAdmin {
   async session(userId: string) {
     return this.store.company.read(userId, undefined, async (w) => {
       const all = w.actor.permissions.includes('customers.manage_all');
-      const employees = await this.store.company.all(w, 'employees', { 'data.status': 'ACTIVE' });
-      const plans = await collection(w, 'platform_plans')
-        .find({ status: 'ACTIVE' }, { session: w.session })
-        .limit(500)
-        .toArray();
+      const employees = all
+        ? await this.store.company.all(w, 'employees', { 'data.status': 'ACTIVE' })
+        : w.actor.employeeId
+          ? [await this.store.company.get(w, 'employees', w.actor.employeeId)]
+          : [];
+      const plans = w.actor.permissions.includes('customers.catalog')
+        ? await collection(w, 'platform_plans')
+            .find({ status: 'ACTIVE' }, { session: w.session })
+            .limit(500)
+            .toArray()
+        : [];
       const tenants = all
         ? await collection(w, 'tenants')
             .find({ status: 'ACTIVE' }, { session: w.session })
@@ -318,7 +317,9 @@ export class JourneyAdmin {
         .object({
           page: z.coerce.number().int().min(1).max(100000).default(1),
           status: orderStatus.optional(),
-          unassigned: z.coerce.boolean().optional(),
+          unassigned: z
+            .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+            .optional(),
         })
         .strict(),
       input,
@@ -329,7 +330,11 @@ export class JourneyAdmin {
         !w.actor.permissions.includes('customers.review') &&
         !w.actor.permissions.includes('customers.manage_all')
       )
-        fail('COMPANY_PERMISSION_DENIED', 'صندوق الطلبات غير المعيّنة مخصص لفريق مراجعة العملاء.', 403);
+        fail(
+          'COMPANY_PERMISSION_DENIED',
+          'صندوق الطلبات غير المعيّنة مخصص لفريق مراجعة العملاء.',
+          403,
+        );
       const clauses: Filter<Row>[] = [this.store.scope(w)];
       if (data.status) clauses.push({ status: data.status });
       if (data.unassigned) {
@@ -367,7 +372,7 @@ export class JourneyAdmin {
     const permission =
       data.action === 'activate'
         ? 'customers.activate'
-        : ['approve', 'reject', 'request_changes'].includes(data.action)
+        : ['claim', 'approve', 'reject', 'request_changes'].includes(data.action)
           ? 'customers.review'
           : 'customers.manage';
     return this.store.adminCommand(
@@ -389,7 +394,16 @@ export class JourneyAdmin {
         if (account.userId === userId)
           fail('CUSTOMER_INDEPENDENT_REVIEW_REQUIRED', 'لا يجوز إدارة أو اعتماد طلبك الشخصي.');
         let changes: Partial<Order> = { reason: data.reason };
-        if (data.action === 'assign') {
+        if (data.action === 'claim') {
+          if (!w.actor.permissions.includes('customers.review'))
+            fail('CUSTOMER_ASSIGNMENT_DENIED', 'استلام الطلب يتطلب صلاحية مراجعة العملاء.', 403);
+          if (order.status !== 'SUBMITTED' || !order.open || order.managerId || !w.actor.employeeId)
+            fail(
+              'CUSTOMER_CLAIM_UNAVAILABLE',
+              'لم يعد هذا الطلب متاحًا للاستلام من صندوق الطلبات.',
+            );
+          changes = { ...changes, managerId: w.actor.employeeId };
+        } else if (data.action === 'assign') {
           if (!w.actor.permissions.includes('customers.manage_all'))
             fail(
               'CUSTOMER_ASSIGNMENT_DENIED',

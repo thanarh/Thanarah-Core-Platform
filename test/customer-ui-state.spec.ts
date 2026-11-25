@@ -7,6 +7,12 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   if (!ending.test(source)) throw new Error('Customer UI boot changed; update the isolated renderer harness.');
   const app = { innerHTML: '' };
   const retryButton = { addEventListener: () => undefined };
+  const orderPanel = { innerHTML: '' };
+  const elements: Record<string, Record<string, unknown>> = {
+    'order-view': orderPanel,
+    'close-new': {},
+    'create-order': {},
+  };
   const context = {
     window: {
       JourneyApi: api,
@@ -17,7 +23,7 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
         eventAction: (value: string) => value,
         money: (value: unknown) => String(value),
       },
-    }, document: { getElementById: (id: string) => id === 'app' ? app : retryButton },
+    }, document: { getElementById: (id: string) => id === 'app' ? app : elements[id] || retryButton },
     crypto: { randomUUID: () => 'synthetic-operation' },
     location: { origin: 'https://example.test', search: '' }, URL, URLSearchParams,
     app,
@@ -33,9 +39,11 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
       button: { textContent: string; setAttribute: ReturnType<typeof vi.fn> },
     ) => void,
     testLoadPortalData: undefined as unknown as () => Promise<void>,
+    testNewOrder: undefined as unknown as (code?: string) => Promise<void>,
+    testOrderPanel: orderPanel,
   };
   runInNewContext(source.replace(ending,
-     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;\n})();'), context);
+     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();'), context);
   return context;
 }
 function detail(status: string, available = false) {
@@ -146,6 +154,30 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(h.testCatalogIssue({ ...configured, ordersOpen: false })).toContain('غير متاح');
     expect(h.testCatalogIssue({ ...configured, ordersOpen: false }, true)).toBeNull();
   });
+  it('presents package choices as a non-binding draft before the customer sends it', async () => {
+    const api = {
+      catalog: vi.fn(async () => ({
+        requestOnly: true,
+        ordersOpen: true,
+        termsText: 'طلب أولي للمراجعة فقط ولا ينشئ التزامًا ماليًا.',
+        packages: [{
+          code: 'Lite',
+          published: true,
+          description: 'ملف عيادة أساسي',
+          features: ['إعداد الحساب', 'متابعة الفريق'],
+        }],
+      })),
+    };
+    const h = ui(api);
+
+    await h.testNewOrder('Lite');
+
+    expect(h.testOrderPanel.innerHTML).toContain('class="package-choice-list"');
+    expect(h.testOrderPanel.innerHTML).toContain('type="radio" name="packageCode"');
+    expect(h.testOrderPanel.innerHTML).toContain('طلب أولي غير ملزم');
+    expect(h.testOrderPanel.innerHTML).toContain('لن تصل إلى فريق المراجعة إلا بعد إرسالها');
+    expect(h.testOrderPanel.innerHTML).not.toContain('priceMinor');
+  });
   it('routes an existing request to its details and reflects its current stage', () => {
     const profile = {
       legalName: 'Synthetic Clinic', displayName: 'Synthetic Clinic',
@@ -204,7 +236,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
       { _id: 'synthetic-order', status: 'DELIVERED', updatedAt: '2026-01-01T00:00:00Z' },
     ] });
     expect(html).toContain('عرض استلام العيادة');
-    expect(html.match(/class="is-complete"/gu)).toHaveLength(5);
+    expect(html.match(/class="is-complete[^"]*"/gu)).toHaveLength(4);
   });
   it('offers acknowledgment only while the checked account awaits receipt', () => {
     const render = ui().testRender;
@@ -224,11 +256,11 @@ describe('Customer portal state and uncertain-operation regression', () => {
   it('marks the next customer action at each request stage', () => {
     const render = ui().testProgress;
     expect(render({ status: 'DRAFT' })).toContain('aria-current="step"');
-    expect(render({ status: 'CHANGES_REQUESTED' })).toContain('استكمال المطلوب');
-    expect(render({ status: 'SUBMITTED' })).toContain('مراجعة الفريق');
-    expect(render({ status: 'APPROVED' })).toContain('تجهيز العيادة');
-    expect(render({ status: 'ACTIVE' })).toContain('استلام العيادة');
-    expect(render({ status: 'DELIVERED' }).match(/class="is-complete"/gu)).toHaveLength(5);
+    expect(render({ status: 'CHANGES_REQUESTED' })).toContain('بيانات العيادة والمستندات');
+    expect(render({ status: 'SUBMITTED' })).toContain('مراجعة فريق ثنارة');
+    expect(render({ status: 'APPROVED' })).toContain('تجهيز التفعيل');
+    expect(render({ status: 'ACTIVE' })).toContain('استلام حساب العيادة');
+    expect(render({ status: 'DELIVERED' }).match(/class="is-complete[^"]*"/gu)).toHaveLength(5);
   });
   it('offers feedback and renewal only after the customer has acknowledged delivery', () => {
     const render = ui().testRender;

@@ -234,7 +234,7 @@ export const adminActionSchema = z
   .object({
     ...command,
     version,
-    action: z.enum(['assign', 'request_changes', 'reject', 'approve', 'activate']),
+    action: z.enum(['claim', 'assign', 'request_changes', 'reject', 'approve', 'activate']),
     reason,
     managerId: id.optional(),
     tenantId: id.optional(),

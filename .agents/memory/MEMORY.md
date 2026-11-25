@@ -13,6 +13,7 @@
 - [Failure-injection isolation](failure-injection-isolation.md) — bound injected-failure requests and always clear server failpoints so timed-out tests cannot contaminate later cases.
 - [Disposable integration fixtures](disposable-integration-fixtures.md) — integration tests selected with `-t` must provision their own fixture data, not rely on state seeded by earlier tests.
 - [Optional Vitest suites](vitest-skipped-suite-initialization.md) — skipped suite callbacks still run to register tests; guard external client construction inside the callback.
+- [Vitest NODE_ENV](vitest-node-env.md) — run full tests with `NODE_ENV=development` because Nest’s environment schema rejects Vitest’s default `test`.
 - [Encounter uncertain-mutation UI](encounter-uncertain-mutation-ui.md) — every clinical mutation error path must preserve the operation reference as well as the draft so status recovery remains available.
 - [Tenant storage readiness](tenant-storage-readiness.md) — probe the shared storage adapter, not every tenant target, and keep provider health behind a neutral contract.
 - [Docker exec restrictions](docker-exec-restrictions.md) — when Testcontainers exec cannot start processes, run disposable tools as helper containers and transfer data through container copy APIs.
@@ -37,6 +38,7 @@
 - [تشغيل ثنارة داخليًا](thanarah-internal-operations.md) — نطاق المرحلة الثانية؛ الإغلاق يتطلب صلاحيات دقيقة وتدقيقًا ومطابقة مالية.
 - [Strict shared-document fences](strict-document-fences.md) — reference locks must preserve owning schemas; sparse fixtures can miss a later authentication failure.
 - [رحلة العميل والباقات](thanarah-customer-journey.md) — المرحلة الثالثة تتطلب رحلة تسجيل وتسليم؛ اشتراك العيادة يحصّل شهريًا من سعر الطلب الموثق فقط.
+- [صندوق خدمة العملاء](thanarah-customer-service-inbox.md) — فريق خدمة العملاء يستقبل الطلبات غير المعيّنة ويستلمها لنفسه؛ مسؤول المنصة لا يطّلع على طلبات العملاء.
 - [هوية بوابة المريض](thanarah-patient-portal-identity.md) — فواتير المريض تتطلب مطابقة بريد الحساب مع سجل العيادة ثم OTP إلى الجوال المحفوظ.
 - [نطاق Smart Clinic](thanarah-smart-clinic-scope.md) — المرحلة الرابعة؛ القبول بسيناريو عيادة اصطناعي من الحجز حتى إغلاق الزيارة واختبار واجهات الأدوار.
 - [نطاق Website Builder](thanarah-website-builder-scope.md) — المرحلة الخامسة؛ الإغلاق يتطلب موقع عيادة منشورًا على نطاق تجريبي، لا معاينة فقط.

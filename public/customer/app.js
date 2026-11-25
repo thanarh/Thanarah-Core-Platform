@@ -63,7 +63,7 @@
  }
  function orderProgressMarkup(order){
   const status=order.status;
-  const currentStep={DRAFT:1,CHANGES_REQUESTED:1,SUBMITTED:2,REJECTED:2,APPROVED:3,ACTIVE:4}[status];
+  const currentStep={DRAFT:1,CHANGES_REQUESTED:1,SUBMITTED:2,APPROVED:3,ACTIVE:4}[status];
   const steps=[
    {label:'إنشاء الطلب',complete:true},
    {label:'بيانات العيادة والمستندات',complete:['SUBMITTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status)},
@@ -143,8 +143,8 @@
       return rightTime-leftTime;
     })[0]||null;
     const status=latest?.status||'';
-    const sent=!!latest&&['SUBMITTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
-    const reviewed=!!latest&&['APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
+    const sent=!!latest&&['SUBMITTED','CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
+    const reviewed=!!latest&&['CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
     const delivered=status==='DELIVERED';
     let action='profile',actionLabel='أكمل ملف المنشأة',hint='أدخل بيانات منشأتك أولًا لتسهيل متابعة الطلبات.';
     if(profileComplete){
@@ -161,8 +161,8 @@
           'افتح تفاصيل الطلب لمراجعة حالته.';
       }
     }
-    const currentStep=!profileComplete?0:!latest||['DRAFT','CHANGES_REQUESTED','CANCELLED'].includes(status)?1:
-      status==='SUBMITTED'||status==='REJECTED'?2:['APPROVED','ACTIVE'].includes(status)?3:null;
+    const currentStep=!profileComplete?0:!latest||['DRAFT','CANCELLED'].includes(status)?1:
+      ['SUBMITTED','CHANGES_REQUESTED'].includes(status)?2:['APPROVED','ACTIVE'].includes(status)?3:null;
     const steps=[
       {label:'ملف العيادة',complete:profileComplete},
       {label:'إرسال الطلب',complete:sent},
@@ -208,9 +208,34 @@
  const requested=new URLSearchParams(location.search).get('package');if(requested)newOrder(requested);
  }
   async function saveProfile(e){e.preventDefault();let f=e.currentTarget,b=f.querySelector('button'),profile=Object.fromEntries(new FormData(f));b.disabled=true;try{await operationCall('profile',id=>A.profile({operationId:id,version:meData.account.version,profile}));operation=null;toast('تم حفظ بيانات المنشأة.');await loadPortal()}catch(x){const msg=x.message||'تعذر حفظ البيانات.';f.querySelector('#profile-error').textContent=msg;if(!x.status||x.status>=500){f.querySelectorAll('input').forEach(i=>i.readOnly=true);b.textContent='إعادة المحاولة بالبيانات نفسها';f.querySelector('.retry-ref').textContent='مرجع العملية: '+(operation?.id||'')}else{f.querySelectorAll('input').forEach(i=>i.readOnly=false);b.textContent='حفظ بيانات المنشأة';f.querySelector('.retry-ref').textContent=''}toast(msg,true)}finally{b.disabled=false}}
- async function newOrder(code,parentOrderId){try{if(!catalog)catalog=await A.catalog();let panel=document.getElementById('order-view');if(!panel)return;const issue=catalogOrderIssue(catalog,Boolean(parentOrderId));if(issue){panel.innerHTML=`<section class="panel"><div class="panel-body"><span class="eyebrow">جاهزية الطلب</span><h2>تجهيز الباقات والشروط</h2><p class="text-muted">${esc(issue)}</p><a class="btn outline" href="/welcome/#packages">عرض حالة الباقات</a></div></section>`;return}const pkgs=configuredPackages(catalog);panel.innerHTML=`<section class="panel"><div class="panel-head"><h2>${parentOrderId?'بدء طلب تجديد':catalog.requestOnly?'طلب تأسيس أولي':'بدء طلب'}</h2><button class="btn outline small" id="close-new">إغلاق</button></div><div class="panel-body"><p class="text-muted">${parentOrderId?'التجديد دورة مراجعة جديدة؛ لا يمدد تلقائيًا مدة مدفوعة.':catalog.requestOnly?'سيُسجل الطلب في لوحة العيادة للمراجعة. لا ينشئ اشتراكًا أو التزامًا ماليًا قبل اعتماد الشروط النهائية.':'اختر الباقة. الطلب يبدأ كمسودة للمراجعة وإرفاق المستندات.'}</p>${catalog.requestOnly?`<div class="notice" role="note">${esc(catalog.termsText)}</div>`:''}<form id="create-order"><div class="field"><label>الباقة</label><select class="select" name="packageCode" required>${pkgs.map(p=>`<option ${p.code===code?'selected':''} value="${esc(p.code)}">${esc(p.code)}</option>`).join('')}</select></div><div class="actions"><button class="btn primary">${catalog.requestOnly?'إنشاء الطلب الأولي':'إنشاء الطلب'}</button></div></form></div></section>`;
-  document.getElementById('close-new').onclick=()=>panel.innerHTML='';document.getElementById('create-order').onsubmit=async e=>{e.preventDefault();let form=e.currentTarget,b=form.querySelector('button'),picker=form.elements.packageCode,packageCode=picker.value;b.disabled=true;try{let o=await operationCall('create:'+(parentOrderId||'new')+':'+packageCode,id=>A.createOrder({operationId:id,packageCode,...(parentOrderId?{parentOrderId}:{})}));operation=null;toast('تم إنشاء المسودة.');await loadPortal();await openOrder(o._id)}catch(x){if(!x.status||x.status>=500){picker.disabled=true;b.textContent='إعادة المحاولة بالبيانات نفسها'}else{picker.disabled=false;b.textContent='إنشاء الطلب'}toast(x.message||'تعذر إنشاء الطلب.',true)}finally{b.disabled=false}}
- }catch(e){toast(e.message||'تعذر تحميل الباقات.',true)}}
+  async function newOrder(code,parentOrderId){
+   try{
+    if(!catalog)catalog=await A.catalog();
+    const panel=document.getElementById('order-view');if(!panel)return;
+    const issue=catalogOrderIssue(catalog,Boolean(parentOrderId));
+    if(issue){panel.innerHTML=`<section class="panel"><div class="panel-body"><span class="eyebrow">جاهزية الطلب</span><h2>لا يمكن بدء الطلب الآن</h2><p class="text-muted">${esc(issue)}</p><a class="btn outline" href="/welcome/#packages">عرض حالة الباقات</a></div></section>`;return}
+    const pkgs=configuredPackages(catalog),selectedCode=pkgs.some(item=>item.code===code)?code:pkgs[0]?.code;
+    panel.innerHTML=`<section class="panel customer-order-create"><div class="panel-head"><div><span class="eyebrow">${parentOrderId?'طلب تجديد':'طلب عيادة'}</span><h2>${parentOrderId?'بدء دورة تجديد':'اختر باقة لبدء الطلب'}</h2></div><button class="btn outline small" id="close-new" type="button">إغلاق</button></div><div class="panel-body"><p class="text-muted">${parentOrderId?'التجديد طلب مراجعة جديد، ولا يمدد تلقائيًا مدة مدفوعة.':'اختر الباقة ثم أنشئ مسودة. لن تصل إلى فريق المراجعة إلا بعد إرسالها من تفاصيل الطلب.'}</p>${catalog.requestOnly?`<div class="notice customer-preliminary-note" role="note"><b>طلب أولي غير ملزم</b><p>${esc(catalog.termsText||'لا ينشئ الطلب الأولي عقدًا أو اشتراكًا أو التزامًا ماليًا. التفعيل والفوترة لا يبدآن قبل اعتماد الشروط النهائية.')}</p></div>`:''}<form id="create-order"><fieldset class="package-choice-list"><legend>الباقات المتاحة</legend>${pkgs.map((pkg,index)=>`<label class="package-choice"><input type="radio" name="packageCode" value="${esc(pkg.code)}" ${pkg.code===selectedCode?'checked':''} required><span class="package-choice-content"><span class="package-choice-heading"><b>${esc(pkg.code)}</b><span>${index===0?'مناسب للبدء':'خيار متاح'}</span></span>${pkg.description?`<span class="package-choice-description">${esc(pkg.description)}</span>`:''}${Array.isArray(pkg.features)&&pkg.features.length?`<span class="package-choice-features">${pkg.features.slice(0,4).map(feature=>`<span>${esc(feature)}</span>`).join('')}</span>`:''}</span></label>`).join('')}</fieldset><div class="actions"><button class="btn primary" type="submit">${catalog.requestOnly?'إنشاء مسودة الطلب الأولي':'إنشاء مسودة الطلب'}</button></div></form></div></section>`;
+    document.getElementById('close-new').onclick=()=>panel.innerHTML='';
+    let pendingPackageCode=null;
+    document.getElementById('create-order').onsubmit=async event=>{
+     event.preventDefault();
+     const form=event.currentTarget,button=form.querySelector('button[type=submit]'),packageCode=pendingPackageCode||new FormData(form).get('packageCode'),choices=[...form.querySelectorAll('[name=packageCode]')];
+     if(!packageCode)return;
+     button.disabled=true;
+     try{
+      const order=await operationCall('create:'+(parentOrderId||'new')+':'+packageCode,id=>A.createOrder({operationId:id,packageCode,...(parentOrderId?{parentOrderId}:{})}));
+      operation=null;pendingPackageCode=null;toast('تم إنشاء المسودة.');await loadPortal();await openOrder(order._id);
+     }catch(error){
+      const retrySamePayload=!error.status||error.status>=500;
+      pendingPackageCode=retrySamePayload?packageCode:null;
+      choices.forEach(choice=>choice.disabled=retrySamePayload);
+      button.textContent=!error.status||error.status>=500?'إعادة المحاولة بالبيانات نفسها':catalog.requestOnly?'إنشاء مسودة الطلب الأولي':'إنشاء مسودة الطلب';
+      toast(error.message||'تعذر إنشاء الطلب.',true);
+     }finally{button.disabled=false}
+    };
+   }catch(error){toast(error.message||'تعذر تحميل الباقات.',true)}
+  }
  async function openOrder(id){detailId=id;const area=document.getElementById('order-view');if(!area)return;area.innerHTML='<section class="panel loading"><span class="skeleton"></span></section>';try{detail=await A.order(id);activeOrder=detail.order;area.innerHTML=renderDetail(detail);wireDetail()}catch(e){area.innerHTML=`<section class="panel error">تعذر تحميل تفاصيل الطلب. <button class="btn outline small" id="retry-detail">إعادة المحاولة</button></section>`;document.getElementById('retry-detail').onclick=()=>openOrder(id)}}
   function renderDetail(d){let o=d.order,editable=['DRAFT','CHANGES_REQUESTED'].includes(o.status);return `<section class="panel"><div class="panel-head"><div><h2>تفاصيل الطلب · ${esc(o.packageCode)}</h2><span class="text-muted">${o.preliminary?'طلب أولي للمراجعة · لا ينشئ التزامًا ماليًا':o.purpose==='RENEWAL'?'تجديد · دورة مراجعة جديدة':'طلب جديد'}</span></div><span class="tag">${labels[o.status]||esc(o.status)}</span></div><div class="panel-body stack">${orderProgressMarkup(o)}${o.reason?`<div class="statusline">${esc(o.reason)}</div>`:''}<div class="text-muted">مسؤول الحساب: ${esc(d.accountManager?.name||d.manager?.name||meData?.accountManager?.name||(o.managerId?'تم تعيين مسؤول حساب':'سيظهر عند التعيين'))}</div>${documentRequirementsMarkup(o,d.documents)}${['ACTIVE','DELIVERED'].includes(o.status)?deliveryView(d.delivery):''}${editable?`<section><h3>المستندات المطلوبة</h3><p class="text-muted">PDF أو PNG أو JPEG، بحد أقصى 4 ميغابايت لكل ملف.</p><form id="upload-doc" class="form-grid"><div class="field"><label for="upload-key">نوع المستند</label><select id="upload-key" class="select" name="key" required>${(o.requirements||[]).map(r=>`<option value="${esc(r.key)}">${esc(r.label)}${r.required?' · مطلوب':''}</option>`).join('')}</select></div><div class="field"><label for="upload-receipt">الملف</label><input id="upload-receipt" class="input" type="file" name="receipt" accept="application/pdf,image/png,image/jpeg" required></div><div class="span2"><button class="btn outline">رفع المستند</button></div></form></section>`:''}<section><h3>المستندات</h3>${(d.documents||[]).map(doc=>`<div class="row"><div><b>${esc(doc.fileName)}</b><div class="text-muted">${esc(doc.key)} · ${esc(doc.status)}${doc.reason?' · '+esc(doc.reason):''}</div></div><button class="btn outline small" data-download="${esc(doc._id)}">تنزيل آمن</button></div>`).join('')||'<p class="text-muted">لم ترفع مستندات بعد.</p>'}</section>${o.status==='DRAFT'||o.status==='CHANGES_REQUESTED'?`<section class="panel"><div class="panel-body"><h3>شروط تقديم الطلب</h3><div class="legal">${esc(o.termsText||'لا توجد شروط محفوظة مع هذا الطلب.')}</div><label class="check" style="margin-top:12px"><input type="checkbox" id="terms-check"><span>قرأت الشروط المحفوظة مع هذا الطلب وأوافق عليها عند إرساله.</span></label><button class="btn primary" id="submit-order" style="margin-top:12px" ${!o.termsText?'disabled':''}>إرسال الطلب للمراجعة</button><button class="btn danger small" id="cancel-order">إلغاء المسودة</button></div></section>`:''}
  ${['ACTIVE','DELIVERED'].includes(o.status)?`<section class="panel"><div class="panel-body"><h3>اشتراك العيادة</h3><button class="btn outline small" id="subscription">فتح بوابة الاشتراك</button><div id="sub-data"></div></div></section>`:''}

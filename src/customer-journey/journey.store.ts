@@ -4,7 +4,12 @@ import type { ClientSession, Db, Document, Filter } from 'mongodb';
 import { z } from 'zod';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { platformUserSchema } from '../platform-mongo/platform-mongo.models';
-import { OperationsStore, canonical, type Work } from '../internal-operations/operations.store';
+import {
+  OperationsStore,
+  canonical,
+  type CompanyContext,
+  type Work,
+} from '../internal-operations/operations.store';
 import type { Permission } from '../internal-operations/operations.model';
 import { fail } from '../internal-operations/operations.errors';
 import {
@@ -21,6 +26,21 @@ export interface JourneyTx {
   db: Db;
   session: ClientSession;
 }
+export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'permissions'>) {
+  return (
+    !actor.isRoot &&
+    actor.permissions.some((permission) =>
+      [
+        'customers.read',
+        'customers.review',
+        'customers.manage',
+        'customers.manage_all',
+        'customers.activate',
+      ].includes(permission),
+    )
+  );
+}
+
 export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) fail('CUSTOMER_INPUT_INVALID', 'تحقق من الحقول المطلوبة وصيغها.', 400);

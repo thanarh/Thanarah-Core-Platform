@@ -33,6 +33,10 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export const BUILTIN_ROLES: Record<string, { name: string; permissions: readonly Permission[] }> = {
+  CUSTOMER_SERVICE: {
+    name: 'فريق خدمة العملاء',
+    permissions: ['customers.read', 'customers.review'],
+  },
   CEO: {
     name: 'الرئيس التنفيذي CEO',
     permissions: PERMISSIONS.filter((p) => p !== 'access.manage'),

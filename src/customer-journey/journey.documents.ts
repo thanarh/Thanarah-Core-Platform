@@ -5,7 +5,14 @@ import { z } from 'zod';
 import type { ReceiptUpload } from '../common/receipt-upload';
 import { fail } from '../internal-operations/operations.errors';
 import { documentSchema, command, id, reason, version } from './journey.model';
-import { JourneyStore, collection, expectVersion, parse, stored } from './journey.store';
+import {
+  JourneyStore,
+  canReadCustomerOrders,
+  collection,
+  expectVersion,
+  parse,
+  stored,
+} from './journey.store';
 function view(row: z.infer<typeof documentSchema>) {
   return stored(
     documentSchema.omit({ bytes: true }),
@@ -97,9 +104,11 @@ export class JourneyDocuments {
       };
     };
     if (admin)
-      return this.store.company.read(userId, 'customers.read', (w) =>
-        read(w, (orderId) => this.store.adminOrder(w, orderId)),
-      );
+      return this.store.company.read(userId, undefined, (w) => {
+        if (!canReadCustomerOrders(w.actor))
+          fail('COMPANY_PERMISSION_DENIED', 'لا تملك صلاحية تنزيل مستندات طلبات العيادات.', 403);
+        return read(w, (orderId) => this.store.adminOrder(w, orderId));
+      });
     return this.store.run(async (tx) => {
       const account = await this.store.account(tx, userId);
       return read(tx, (orderId) => this.store.order(tx, orderId, account._id));
