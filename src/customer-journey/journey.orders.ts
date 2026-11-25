@@ -10,6 +10,8 @@ import {
   orderSchema,
   reviewSchema,
   command,
+  defaultCatalog,
+  PRELIMINARY_ORDER_TERMS,
   type Order,
 } from './journey.model';
 import {
@@ -42,15 +44,19 @@ export class JourneyOrders {
         if (!account.profile.taxNumber)
           fail('CUSTOMER_TAX_NUMBER_REQUIRED', 'أدخل الرقم الضريبي في ملف المنشأة أولًا.');
         const catalog = await this.store.catalog(tx);
-        if (!catalog.live || !catalog.publishedBy || !catalog.publishedAt)
-          fail(
-            'CUSTOMER_CATALOG_UNPUBLISHED',
-            'لم تعتمد شروط الباقات والوثائق بعد. يمكنك حفظ ملف المنشأة.',
-          );
-        const selected = catalog.live.packages.find(
+        const hasApprovedLiveCatalog = Boolean(
+          catalog.live && catalog.publishedBy && catalog.publishedAt && catalog.liveVersion > 0,
+        );
+        if (!hasApprovedLiveCatalog && data.parentOrderId)
+          fail('CUSTOMER_CATALOG_UNPUBLISHED', 'التجديد يتطلب كتالوجًا معتمدًا ومنشورًا.');
+        const intake = hasApprovedLiveCatalog ? catalog.live! : defaultCatalog().draft;
+        const selected = intake.packages.find(
           (x) => x.code === data.packageCode && x.published,
         );
-        if (!catalog.live.ordersOpen && !data.parentOrderId)
+        if (
+          !(hasApprovedLiveCatalog ? intake.ordersOpen : catalog.draft.ordersOpen) &&
+          !data.parentOrderId
+        )
           fail('CUSTOMER_ORDERS_CLOSED', 'استقبال الطلبات الجديدة مغلق حاليًا.', 403);
         if (!selected) fail('CUSTOMER_PACKAGE_UNAVAILABLE', 'الباقة غير متاحة حاليًا.');
         if (
@@ -81,9 +87,11 @@ export class JourneyOrders {
           purpose: parent ? 'RENEWAL' : 'NEW',
           packageCode: selected.code,
           packageSnapshot: selected,
-          requirements: catalog.live.documents,
-          termsVersion: catalog.liveVersion,
-          termsText: catalog.live.termsText,
+          requirements: intake.documents,
+          termsVersion: hasApprovedLiveCatalog
+            ? catalog.liveVersion
+            : Math.max(catalog.version + 1, 1),
+          termsText: hasApprovedLiveCatalog ? intake.termsText : PRELIMINARY_ORDER_TERMS,
           profile: account.profile,
           status: 'DRAFT',
           open: true,

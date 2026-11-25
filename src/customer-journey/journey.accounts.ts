@@ -16,6 +16,7 @@ import {
   registerSchema,
   WHATSAPP,
   defaultCatalog,
+  PRELIMINARY_ORDER_TERMS,
   isPublicCatalogService,
 } from './journey.model';
 @Injectable()
@@ -36,19 +37,19 @@ export class JourneyAccounts {
           catalog.publishedAt,
       );
       const demo = !hasApprovedLiveCatalog;
-      const live = hasApprovedLiveCatalog
-        ? catalog.live!
-        : defaultCatalog().draft;
+      const live = hasApprovedLiveCatalog ? catalog.live! : defaultCatalog().draft;
       const packages = live.packages.filter((x) => x.published);
+      const settings = hasApprovedLiveCatalog ? live : catalog.draft;
       return {
         version: catalog.liveVersion,
         demo,
-        registrationOpen: live.registrationOpen,
-        ordersOpen: demo ? false : live.ordersOpen,
-        termsText: demo ? '' : live.termsText,
+        requestOnly: demo,
+        registrationOpen: settings.registrationOpen,
+        ordersOpen: settings.ordersOpen,
+        termsText: demo ? PRELIMINARY_ORDER_TERMS : live.termsText,
         services: demo ? [] : live.services.filter(isPublicCatalogService),
         packages,
-        documents: demo ? [] : live.documents,
+        documents: demo ? (settings.ordersOpen ? live.documents : []) : live.documents,
         whatsapp: WHATSAPP,
       };
     });
@@ -59,7 +60,7 @@ export class JourneyAccounts {
     const passwordHash = await this.passwords.hash(data.password);
     return this.store.command(null, data.operationId, 'customer.register', data, async (tx) => {
       const catalog = await this.store.catalog(tx);
-      if (!(catalog.live ?? defaultCatalog().draft).registrationOpen)
+      if (!(catalog.live ?? catalog.draft).registrationOpen)
         fail('CUSTOMER_REGISTRATION_CLOSED', 'التسجيل مغلق حاليًا.', 403);
       const exists = await collection(tx, 'platform_users').findOne(
         { email: data.email },

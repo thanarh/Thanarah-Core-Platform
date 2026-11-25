@@ -65,6 +65,22 @@ describe('Welcome package request actions', () => {
     expect(html).not.toContain('/contact/?topic=clinic');
   });
 
+  it('routes preliminary intake to the customer order workflow, not the contact form', async () => {
+    const html = await renderPackages({
+      demo: true,
+      requestOnly: true,
+      registrationOpen: true,
+      ordersOpen: true,
+      services: [],
+      packages: [packageItem],
+    });
+
+    expect(html).toContain('href="/customer/?package=Lite"');
+    expect(html).toContain('قدّم طلبك الأولي');
+    expect(html).toContain('لا ينشئ التزامًا ماليًا');
+    expect(html).not.toContain('/contact/?topic=clinic');
+  });
+
   it('does not expose an inquiry action for an unpublished package', async () => {
     const html = await renderPackages({
       demo: true,

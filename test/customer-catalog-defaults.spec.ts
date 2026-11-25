@@ -26,11 +26,11 @@ function publishLiveCatalog(catalog: ReturnType<typeof defaultCatalog>) {
 }
 
 describe('customer catalog defaults', () => {
-  it('keeps owner-provided package details in draft and blocks orders by default', () => {
+  it('keeps owner-provided package details in draft and opens preliminary intake', () => {
     const catalog = defaultCatalog();
     expect(catalog.live).toBeNull();
     expect(catalog.draft.registrationOpen).toBe(true);
-    expect(catalog.draft.ordersOpen).toBe(false);
+    expect(catalog.draft.ordersOpen).toBe(true);
     expect(catalog.draft.termsText).toContain('مسودة تجريبية');
     expect(catalog.draft.services.map((item) => item.key)).toEqual([
       'clinic-operations',
@@ -74,15 +74,20 @@ describe('customer catalog defaults', () => {
     );
   });
 
-  it('shows a demo catalog without exposing draft services or opening order intake', async () => {
+  it('shows a demo catalog and accepts preliminary requests without exposing draft services', async () => {
     const catalog = defaultCatalog();
     const published = await accountsFor(catalog).publicCatalog();
     expect(published.demo).toBe(true);
     expect(published.registrationOpen).toBe(true);
-    expect(published.ordersOpen).toBe(false);
-    expect(published.termsText).toBe('');
+    expect(published.requestOnly).toBe(true);
+    expect(published.ordersOpen).toBe(true);
+    expect(published.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
     expect(published.services).toEqual([]);
-    expect(published.documents).toEqual([]);
+    expect(published.documents.map((item) => item.key)).toEqual([
+      'commercial-register',
+      'vat-certificate',
+      'clinic-logo',
+    ]);
     expect(published.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Customize']);
     expect(published.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
     expect(published.packages.every((item) => item.published)).toBe(true);
@@ -126,7 +131,7 @@ describe('customer catalog defaults', () => {
 
     expect(published.demo).toBe(true);
     expect(published.services).toEqual([]);
-    expect(published.termsText).toBe('');
+    expect(published.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
   });
 
   it('filters draft-marked services from legacy live data and keeps approved services', async () => {

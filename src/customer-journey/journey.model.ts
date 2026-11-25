@@ -266,6 +266,8 @@ export function isPublicCatalogService(
 }
 
 export const WHATSAPP = { available: false, status: 'NOT_CONFIGURED' } as const;
+export const PRELIMINARY_ORDER_TERMS =
+  'هذا طلب أولي لمراجعة تأسيس العيادة. إرسال الطلب لا ينشئ اشتراكًا أو التزامًا ماليًا. بعد مراجعة البيانات ونطاق الباقة، يرسل فريق ثنارة السعر والشروط النهائية داخل حسابك لموافقتك قبل التفعيل أو الدفع.';
 export function defaultCatalog(): Catalog {
   return {
     _id: 'catalog',
@@ -274,7 +276,7 @@ export function defaultCatalog(): Catalog {
     live: null,
     draft: {
       registrationOpen: true,
-      ordersOpen: false,
+      ordersOpen: true,
       termsText: 'مسودة تجريبية للشروط؛ استبدلها بنص معتمد قبل النشر واستقبال الطلبات.',
       services: [
         {

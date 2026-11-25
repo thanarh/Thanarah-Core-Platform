@@ -255,11 +255,18 @@ suite('Customer journey isolated business acceptance', () => {
     await admin.saveCatalog(root, { ...op(), version: 0, data });
     const c = await accounts.publicCatalog();
     expect(c.demo).toBe(true);
+    expect(c.requestOnly).toBe(true);
     expect(c.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Customize']);
     expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
     expect(c.services).toHaveLength(0);
-    expect(c.termsText).toBe('');
+    expect(c.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(c.ordersOpen).toBe(true);
+    expect(c.documents.map((item) => item.key)).toEqual([
+      'commercial-register',
+      'vat-certificate',
+      'clinic-logo',
+    ]);
   });
   it('keeps customer registration separate from new-order intake', async () => {
     const data = reviewedCatalog();
@@ -281,7 +288,7 @@ suite('Customer journey isolated business acceptance', () => {
     });
 
     expect(saved.draft.ordersOpen).toBe(true);
-    expect((await accounts.publicCatalog()).ordersOpen).toBe(false);
+    expect((await accounts.publicCatalog()).ordersOpen).toBe(true);
     await expect(
       admin.platformPublishCatalog(root, {
         ...op(),
@@ -324,9 +331,17 @@ suite('Customer journey isolated business acceptance', () => {
       orders.create(account.userId, { ...op(), packageCode: 'Lite' }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_TAX_NUMBER_REQUIRED' });
   });
-  it('requires an independent catalog publisher and published terms before orders', async () => {
+  it('creates a preliminary order before catalog publication and still requires independent publication', async () => {
     const a = await customer();
-    await expect(orders.create(a.userId, { ...op(), packageCode: 'Lite' })).rejects.toMatchObject({ code: 'CUSTOMER_CATALOG_UNPUBLISHED' });
+    const preliminary = await orders.create(a.userId, { ...op(), packageCode: 'Lite' });
+    expect(preliminary.status).toBe('DRAFT');
+    expect(preliminary.termsVersion).toBeGreaterThan(0);
+    expect(preliminary.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(preliminary.requirements.map((item) => item.key)).toEqual([
+      'commercial-register',
+      'vat-certificate',
+      'clinic-logo',
+    ]);
     const data = reviewedCatalog();
     const c = await admin.saveCatalog(root, { ...op(), version: 0, data });
     await expect(admin.publish(root, { ...op(), version: c.version, reason: 'Self approval' })).rejects.toMatchObject({ code: 'CUSTOMER_INDEPENDENT_REVIEW_REQUIRED' });
