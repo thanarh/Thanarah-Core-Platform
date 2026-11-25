@@ -10,7 +10,7 @@ const clinic = {
   status: 'ACTIVE',
 };
 
-function runPage(file: string, permissionCodes: string[]) {
+function runPage(file: string, permissionCodes: string[], authenticated = true) {
   const app = {
     innerHTML: '',
     querySelector(selector: string) {
@@ -26,7 +26,7 @@ function runPage(file: string, permissionCodes: string[]) {
     querySelectorAll: () => [],
   };
   const api = {
-    restoreSession: vi.fn().mockResolvedValue(true),
+    restoreSession: vi.fn().mockResolvedValue(authenticated),
     getCurrentPlatformPermissions: vi.fn().mockResolvedValue({ permissionCodes }),
     listPlatformTenants: vi.fn().mockResolvedValue({ items: [clinic] }),
     listPlatformTenantMemberships: vi.fn().mockResolvedValue({ items: [] }),
@@ -52,19 +52,39 @@ function runPage(file: string, permissionCodes: string[]) {
     listPlatformSubscriptionTransfers: vi.fn().mockResolvedValue({ items: [] }),
     logout: vi.fn(),
   };
+  const body = { classList: { add: vi.fn(), remove: vi.fn() } };
   const context = {
     document: {
       getElementById: () => app,
       addEventListener: () => {},
+      body,
     },
     window: { ThanarahApi: api, addEventListener: () => {}, ThanarahLocale: null },
     HTMLFormElement: class {},
   };
   runInNewContext(readFileSync(file, 'utf8'), context);
-  return { app, api };
+  return { app, api, body };
 }
 
 describe('platform admin navigation and overview', () => {
+  it('keeps platform sign-in to one form without triggering the shared login modal', async () => {
+    const { app, body } = runPage('public/platform-setup/app.js', [], false);
+    await vi.waitFor(() => expect(app.innerHTML).toContain('data-form="platform-login"'));
+
+    const pageSource = readFileSync('public/platform-setup/app.js', 'utf8');
+    const authSource = readFileSync('public/assets/thanarah-auth.js', 'utf8');
+    const styles = readFileSync('public/platform-setup/styles.css', 'utf8');
+    const legacySelector = authSource.match(/const legacySelector = '([^']+)'/)?.[1] || '';
+
+    expect(app.innerHTML).toContain('autocomplete="current-password"');
+    expect(legacySelector).not.toContain('platform-login');
+    expect(pageSource).toContain("form.dataset.form === 'platform-login'");
+    expect(body.classList.add).toHaveBeenCalledWith('platform-signin-active');
+    expect(styles).toContain(
+      '.platform-setup-refined.platform-signin-active .thanarah-shell-auth-actions',
+    );
+  });
+
   it('maps platform permission codes to readable Arabic labels', () => {
     const window: { PlatformPermissionLabels?: Record<string, string> } = {};
     runInNewContext(readFileSync('public/platform-setup/permission-labels.js', 'utf8'), {

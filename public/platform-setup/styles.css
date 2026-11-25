@@ -1,3 +1,7 @@
+.platform-setup-refined.platform-signin-active .thanarah-shell-auth-actions {
+  display: none !important;
+}
+
 .platform-page {
   width: min(1180px, 100%);
   margin: 0 auto;

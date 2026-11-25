@@ -89,7 +89,8 @@
 
   function renderSignIn(error = '') {
     state.screen = 'signin';
-    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" required></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
+    document.body.classList.add('platform-signin-active');
+    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" required></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
   }
 
   async function loadTenants() {
@@ -184,6 +185,7 @@
 
   function render() {
     if (state.screen === 'signin') return;
+    document.body.classList.remove('platform-signin-active');
     if (state.screen === 'error') {
       app.innerHTML = `<section class="workspace-screen"><div class="workspace-card"><h1>تعذّر فتح إدارة المنصة</h1><p role="alert">${esc(state.error)}</p><button class="btn btn-secondary" data-action="retry" type="button">إعادة المحاولة</button></div></section>`;
       return;
@@ -318,7 +320,7 @@
     if (!(form instanceof HTMLFormElement)) return;
     event.preventDefault();
     const data = new FormData(form);
-    if (form.dataset.form === 'login') {
+    if (form.dataset.form === 'platform-login') {
       state.saving = true;
       renderSignIn();
       try {
