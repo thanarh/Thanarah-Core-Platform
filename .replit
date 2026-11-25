@@ -8,7 +8,6 @@ expertMode = true
 [userenv]
 
 [userenv.shared]
-NODE_ENV = "development"
 PORT = "5000"
 THROTTLE_LIMIT = "100"
 THROTTLE_TTL = "60000"
@@ -18,6 +17,13 @@ TENANT_STORAGE_PROVIDER = "mongodb"
 TENANT_STORAGE_LAYOUT = "shared"
 THANARAH_EMBED_ALLOWED_ORIGINS = "https://thanarah.com,https://68445d38-0ae6-4308-a310-953d54402b3a-00-1bflpp4diulbd.sisko.replit.dev,https://68445d38-0ae6-4308-a310-953d54402b3a-00-1bflpp4diulbd.sisko.replit.dev:5000"
 PLATFORM_MONGO_DATABASE = "thanarah_platform_dev_probe"
+
+[userenv.production]
+AUTH_REFRESH_COOKIE_SECURE = "true"
+NODE_ENV = "production"
+PLATFORM_MONGO_DATABASE = "thanarah_platform_prod"
+TENANT_STORAGE_LAYOUT = "shared"
+TENANT_STORAGE_PROVIDER = "mongodb"
 
 [workflows]
 runButton = "Project"
@@ -46,3 +52,8 @@ waitForPort = 5000
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[deployment]
+deploymentTarget = "autoscale"
+run = ["node", "dist/main"]
+build = ["npm", "run", "build"]
