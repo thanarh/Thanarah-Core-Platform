@@ -83,6 +83,23 @@
   color: #1c3028;
   background: #fff;
 }
+.platform-password-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.platform-password-field input {
+  min-width: 0;
+  flex: 1;
+}
+.platform-password-field button {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #d9e0d7;
+  border-radius: 8px;
+  background: #f5f7f2;
+  cursor: pointer;
+}
 .platform-list {
   display: grid;
   gap: 9px;

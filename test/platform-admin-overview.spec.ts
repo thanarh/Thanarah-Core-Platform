@@ -79,6 +79,10 @@ describe('platform admin navigation and overview', () => {
     expect(app.innerHTML).toContain('autocomplete="current-password"');
     expect(legacySelector).not.toContain('platform-login');
     expect(pageSource).toContain("form.dataset.form === 'platform-login'");
+    expect(pageSource).toContain('value="${esc(email)}"');
+    expect(pageSource).toContain('data-action="toggle-password"');
+    expect(pageSource).toContain("return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';");
+    expect(pageSource).toContain('renderSignIn(signInMessage(error), email)');
     expect(body.classList.add).toHaveBeenCalledWith('platform-signin-active');
     expect(styles).toContain(
       '.platform-setup-refined.platform-signin-active .thanarah-shell-auth-actions',

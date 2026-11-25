@@ -78,6 +78,11 @@
     return error?.message || 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   }
 
+  function signInMessage(error) {
+    if (error?.status === 401) return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+    return message(error);
+  }
+
   function newCatalogOperationId() {
     if (window.crypto?.randomUUID) return window.crypto.randomUUID();
     const bytes = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
@@ -87,10 +92,10 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
-  function renderSignIn(error = '') {
+  function renderSignIn(error = '', email = '') {
     state.screen = 'signin';
     document.body.classList.add('platform-signin-active');
-    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" required></label><label class="field"><span>كلمة المرور</span><input name="password" type="password" autocomplete="current-password" required></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
+    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" value="${esc(email)}" ${state.saving ? 'disabled' : ''} required></label><label class="field"><span>كلمة المرور</span><div class="platform-password-field"><input name="password" type="password" autocomplete="current-password" ${state.saving ? 'disabled' : ''} required><button type="button" data-action="toggle-password" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
   }
 
   async function loadTenants() {
@@ -321,15 +326,17 @@
     event.preventDefault();
     const data = new FormData(form);
     if (form.dataset.form === 'platform-login') {
+      const email = String(data.get('email') || '').trim();
+      const password = String(data.get('password') || '');
       state.saving = true;
-      renderSignIn();
+      renderSignIn('', email);
       try {
-        await api.login(String(data.get('email') || ''), String(data.get('password') || ''));
+        await api.login(email, password);
         state.saving = false;
         await loadTenants();
       } catch (error) {
         state.saving = false;
-        renderSignIn(message(error));
+        renderSignIn(signInMessage(error), email);
       }
       return;
     }
@@ -370,6 +377,16 @@
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    if (action === 'toggle-password') {
+      const input = button.closest('.platform-password-field')?.querySelector('input');
+      if (!input) return;
+      const visible = input.type === 'text';
+      input.type = visible ? 'password' : 'text';
+      button.textContent = visible ? 'إظهار' : 'إخفاء';
+      button.setAttribute('aria-label', visible ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور');
+      button.setAttribute('aria-pressed', String(!visible));
+      return;
+    }
     if (action === 'catalog-refresh') {
       await loadCustomerCatalog();
       return render();
