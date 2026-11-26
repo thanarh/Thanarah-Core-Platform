@@ -4,6 +4,7 @@ import { ConfigModule } from '../config/config.module';
 import { DatabaseModule } from '../database/database.module';
 import { AuthController } from './auth.controller';
 import { PlatformPermissionsController } from './platform-permissions.controller';
+import { PlatformAdminController } from './platform-admin.controller';
 import { PlatformAuthGuard } from './guards/platform-auth.guard';
 import { PlatformAuthorizationGuard } from './guards/platform-authorization.guard';
 import { AuthPersistenceModule } from './auth-persistence.module';
@@ -19,6 +20,7 @@ import { RefreshTokenService } from './services/refresh-token.service';
 import { AuthenticationService } from './services/authentication.service';
 import { PlatformSecurityModule } from '../platform-security/platform-security.module';
 import { PlatformAuthorizationModule } from './platform-authorization.module';
+import { PlatformAdminService } from './services/platform-admin.service';
 
 const providers = [
   AccessTokenService,
@@ -27,6 +29,7 @@ const providers = [
   PasswordPolicyService,
   PlatformAuthGuard,
   PlatformAuthorizationGuard,
+  PlatformAdminService,
   PlatformRolePolicyService,
   PlatformSessionService,
   RefreshTokenService,
@@ -44,7 +47,7 @@ const providers = [
     PlatformSecurityModule,
     JwtModule.register({}),
   ],
-  controllers: [AuthController, PlatformPermissionsController],
+  controllers: [AuthController, PlatformPermissionsController, PlatformAdminController],
   providers,
   exports: [...providers, AuthPersistenceModule, PlatformAuthorizationModule],
 })

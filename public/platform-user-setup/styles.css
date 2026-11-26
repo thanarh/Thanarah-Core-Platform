@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light;
+  --ink: #172c27;
+  --muted: #6f7c75;
+  --line: #e6e6dc;
+  --paper: #fffefa;
+  --wash: #f3f3ec;
+  --green: #123e35;
+  --error: #9f3d32;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at 15% 0, #e3eee4, transparent 34rem), var(--wash);
+  color: var(--ink);
+  font-family: "Noto Sans Arabic", "Segoe UI", sans-serif;
+}
+
+.setup-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.setup-card {
+  width: min(100%, 520px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 18px 60px #1c302014;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 26px;
+  border-bottom: 1px solid var(--line);
+  background: #f8f8f1;
+}
+.brand img { width: 42px; height: 42px; object-fit: contain; }
+.brand div { display: grid; gap: 2px; }
+.brand strong { font-size: 19px; }
+.brand span { color: var(--muted); direction: ltr; font-size: 10px; letter-spacing: .12em; }
+
+.setup-content { padding: 30px 28px; }
+.eyebrow { color: #477366; font-size: 12px; font-weight: 700; }
+h1 { margin: 8px 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.35; }
+p { color: var(--muted); line-height: 1.8; }
+form { display: grid; gap: 16px; margin-top: 24px; }
+form label { display: grid; gap: 8px; font-weight: 650; }
+input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #d9ded5;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+input:focus { outline: 3px solid #1d74602b; border-color: #287562; }
+.password-hint { margin: -4px 0 0; font-size: 13px; }
+.primary {
+  min-height: 50px;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: var(--green);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.primary:disabled { opacity: .65; cursor: wait; }
+.setup-error { margin: 0; color: var(--error); }
+.setup-status { padding: 14px; border-radius: 10px; background: #f4f5ee; line-height: 1.8; }
+.setup-status.success { background: #e9f4ec; color: #21543f; }
+.back-link { display: block; padding: 16px 28px 22px; color: #316c5b; text-decoration: none; font-weight: 700; }
+
+@media (max-width: 480px) {
+  .setup-shell { padding: 14px; }
+  .setup-content { padding: 24px 20px; }
+}

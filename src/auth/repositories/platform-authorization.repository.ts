@@ -42,4 +42,30 @@ export class PlatformAuthorizationRepository implements PlatformAuthorizationPer
       ),
     ];
   }
+
+  async findAccessByUserId(
+    userId: string,
+  ): Promise<{ roleCodes: PlatformRoleCode[]; permissionCodes: PlatformPermissionCode[] }> {
+    const assignments = await this.prisma.userPlatformRole.findMany({
+      where: { userId },
+      select: {
+        role: {
+          select: {
+            code: true,
+            permissions: { select: { permission: { select: { code: true } } } },
+          },
+        },
+      },
+    });
+    return {
+      roleCodes: [...new Set(assignments.map(({ role }) => role.code as PlatformRoleCode))],
+      permissionCodes: [
+        ...new Set(
+          assignments.flatMap(({ role }) =>
+            role.permissions.map(({ permission }) => permission.code as PlatformPermissionCode),
+          ),
+        ),
+      ],
+    };
+  }
 }

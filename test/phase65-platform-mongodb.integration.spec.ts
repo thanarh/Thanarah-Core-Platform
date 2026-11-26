@@ -31,6 +31,7 @@ import { MongoPlatformPlanRepository } from '../src/platform-mongo/mongo-platfor
 import { MongoTenantEntitlementRepository } from '../src/platform-mongo/mongo-tenant-entitlement.repository';
 import { MongoPlatformUserRepository } from '../src/platform-mongo/mongo-platform-user.repository';
 import { MongoPlatformSessionRepository } from '../src/platform-mongo/mongo-platform-session.repository';
+import { MongoPlatformAdminRepository } from '../src/platform-mongo/mongo-platform-admin.repository';
 import { MongoTenantRepository } from '../src/platform-mongo/mongo-tenant.repository';
 import { MongoFacilityRepository } from '../src/platform-mongo/mongo-facility.repository';
 import { MongoPlatformAuditRepository } from '../src/platform-mongo/mongo-platform-audit.repository';
@@ -239,12 +240,123 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     await expect(authorization.findPermissionCodesByUserId(userId)).resolves.toEqual([
       'platform.read',
     ]);
+    await expect(authorization.findAccessByUserId(userId)).resolves.toEqual({
+      roleCodes: ['PLATFORM_ADMIN'],
+      permissionCodes: ['platform.read'],
+    });
     const readSessions = factory.authorizationReadSessions.slice(sessionOffset);
-    expect(readSessions).toHaveLength(8);
+    expect(readSessions).toHaveLength(12);
     expect(readSessions[0]).toBe(readSessions[1]);
     expect(readSessions[2]).toBe(readSessions[3]);
-    expect(readSessions.slice(4)).toEqual(Array(4).fill(readSessions[4]));
+    expect(readSessions.slice(4, 8)).toEqual(Array(4).fill(readSessions[4]));
+    expect(readSessions.slice(8, 12)).toEqual(Array(4).fill(readSessions[8]));
     expect(readSessions).not.toContain('undefined');
+  }, 20_000);
+
+  it('creates an inactive platform invitation and consumes its one-time token exactly once', async () => {
+    const db = await manager.getDatabase();
+    const now = new Date();
+    let role = await db.collection('platform_roles').findOne({ code: 'PLATFORM_ADMIN' });
+    let createdRole = false;
+    if (!role) {
+      role = {
+        _id: newStableId(),
+        ...documentTimestamps(now),
+        schemaVersion: 1,
+        code: 'PLATFORM_ADMIN',
+      };
+      await db.collection('platform_roles').insertOne(role);
+      createdRole = true;
+    }
+    const repository = new MongoPlatformAdminRepository(manager);
+    const userId = newStableId();
+    const inviteId = newStableId();
+    const actorUserId = newStableId();
+    const tokenHash = 'a'.repeat(64);
+    const expiresAt = new Date(now.getTime() + 60_000);
+    try {
+      await expect(
+        repository.createInvitation({
+          id: userId,
+          email: `platform-admin-${userId}@example.test`,
+          fullName: 'Platform Test Admin',
+          passwordHash: 'unusable-test-password-hash',
+          roleCodes: ['PLATFORM_ADMIN'],
+          inviteId,
+          tokenHash,
+          expiresAt,
+          actorUserId,
+          now,
+        }),
+      ).resolves.toBe('updated');
+
+      const listing = await repository.listUsers({ limit: 10, offset: 0, search: userId });
+      expect(listing.items).toHaveLength(1);
+      expect(listing.items[0]).toMatchObject({
+        id: userId,
+        status: 'INACTIVE',
+        roleCodes: ['PLATFORM_ADMIN'],
+      });
+      expect(listing.items[0]).not.toHaveProperty('passwordHash');
+
+      const replacementTokenHash = 'b'.repeat(64);
+      await expect(
+        repository.reissueInvitation({
+          userId,
+          inviteId: newStableId(),
+          tokenHash: replacementTokenHash,
+          expiresAt,
+          actorUserId,
+          now: new Date(now.getTime() + 1),
+        }),
+      ).resolves.toMatchObject({
+        kind: 'reissued',
+        user: { id: userId, status: 'INACTIVE' },
+      });
+      await expect(
+        repository.acceptInvitation({
+          tokenHash,
+          passwordHash: 'stale-hash',
+          now: new Date(now.getTime() + 2),
+        }),
+      ).resolves.toEqual({ kind: 'invite-invalid' });
+      await expect(
+        repository.acceptInvitation({
+          tokenHash: replacementTokenHash,
+          passwordHash: 'new-hashed-password',
+          now: new Date(now.getTime() + 3),
+        }),
+      ).resolves.toEqual({ kind: 'accepted', userId });
+      await expect(
+        repository.acceptInvitation({
+          tokenHash: replacementTokenHash,
+          passwordHash: 'another-hash',
+          now: new Date(now.getTime() + 4),
+        }),
+      ).resolves.toEqual({ kind: 'invite-expired' });
+      await expect(
+        repository.changeUserStatus({
+          userId,
+          status: 'SUSPENDED',
+          actorUserId,
+          now: new Date(now.getTime() + 5),
+        }),
+      ).resolves.toBe('last-platform-admin');
+      await expect(db.collection('platform_users').findOne({ _id: userId })).resolves.toMatchObject(
+        {
+          status: 'ACTIVE',
+          passwordHash: 'new-hashed-password',
+          tokenVersion: 1,
+        },
+      );
+    } finally {
+      await Promise.all([
+        db.collection('platform_user_invites').deleteMany({ userId }),
+        db.collection('platform_user_roles').deleteMany({ userId }),
+        db.collection('platform_users').deleteOne({ _id: userId }),
+        ...(createdRole ? [db.collection('platform_roles').deleteOne({ _id: role._id })] : []),
+      ]);
+    }
   }, 20_000);
 
   it('keeps a transaction snapshot stable while another client revokes a permission', async () => {

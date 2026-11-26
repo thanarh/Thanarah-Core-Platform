@@ -16,16 +16,21 @@ const actor: AuthenticatedPlatformUser = {
 describe('PlatformPermissionsController', () => {
   it('returns only the signed-in user’s server-resolved permissions', async () => {
     const authorization = {
-      getPermissionCodes: vi.fn().mockResolvedValue(['platform.read', 'plans.read']),
+      getAccessByUserId: vi.fn().mockResolvedValue({
+        permissionCodes: ['platform.read', 'plans.read'],
+        roleCodes: ['PLATFORM_ADMIN'],
+      }),
     };
     const controller = new PlatformPermissionsController(
       authorization as unknown as PlatformAuthorizationService,
     );
 
     await expect(controller.currentUserPermissions(actor)).resolves.toEqual({
+      userId: actor.userId,
       permissionCodes: ['platform.read', 'plans.read'],
+      roleCodes: ['PLATFORM_ADMIN'],
     });
-    expect(authorization.getPermissionCodes).toHaveBeenCalledWith(actor.userId);
+    expect(authorization.getAccessByUserId).toHaveBeenCalledWith(actor.userId);
   });
 
   it('protects the endpoint with authentication and does not accept client scope', () => {

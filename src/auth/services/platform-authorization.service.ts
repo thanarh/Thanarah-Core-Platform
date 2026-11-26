@@ -30,6 +30,12 @@ export class PlatformAuthorizationService {
     return this.authorization.findPermissionCodesByUserId(userId);
   }
 
+  getAccessByUserId(
+    userId: string,
+  ): ReturnType<PlatformAuthorizationPersistencePort['findAccessByUserId']> {
+    return this.authorization.findAccessByUserId(userId);
+  }
+
   getRoleIdsByUserId(userId: string): Promise<string[]> {
     return this.authorization.findRoleIdsByUserId(userId);
   }

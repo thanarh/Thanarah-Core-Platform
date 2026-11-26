@@ -11,6 +11,11 @@ export const PLATFORM_MONGO_INDEXES: Readonly<Record<string, readonly IndexDescr
     },
     { key: { status: 1 }, name: 'ix_platform_users_status' },
   ],
+  platform_user_invites: [
+    { key: { tokenHash: 1 }, name: 'ux_platform_user_invites_token_hash', unique: true },
+    { key: { userId: 1, usedAt: 1 }, name: 'ix_platform_user_invites_user_used' },
+    { key: { expiresAt: 1 }, name: 'ttl_platform_user_invites_expiry', expireAfterSeconds: 0 },
+  ],
   tenants: [
     { key: { slug: 1 }, name: 'ux_tenants_slug', unique: true },
     { key: { status: 1 }, name: 'ix_tenants_status' },
@@ -332,12 +337,20 @@ export async function provisionPlatformMongoIndexes(db: Db): Promise<void> {
     await verifyPlatformMongoIndexes(db);
   } catch (error) {
     if (process.env.THANARAH_TEST_MONGO_DIAGNOSTICS === '1') {
-      const failure = error as { name?: string; code?: string | number; codeName?: string; message?: string };
+      const failure = error as {
+        name?: string;
+        code?: string | number;
+        codeName?: string;
+        message?: string;
+      };
       console.error('Platform Mongo index provisioning diagnostic', {
         name: failure.name,
         code: failure.code,
         codeName: failure.codeName,
-        message: failure.message?.replace(/mongodb(?:\+srv)?:\/\/[^@\s]+@/gi, 'mongodb://[redacted]@'),
+        message: failure.message?.replace(
+          /mongodb(?:\+srv)?:\/\/[^@\s]+@/gi,
+          'mongodb://[redacted]@',
+        ),
       });
     }
     throw new PlatformMongoUnavailableError();
@@ -350,7 +363,8 @@ export async function verifyPlatformMongoIndexes(db: Db): Promise<void> {
       const actual = await db.collection(collectionName).listIndexes().toArray();
       for (const expected of required) {
         const found = actual.find((index) => index.name === expected.name);
-        const keyMatches = Boolean(found) && JSON.stringify(found.key) === JSON.stringify(expected.key);
+        const keyMatches =
+          Boolean(found) && JSON.stringify(found.key) === JSON.stringify(expected.key);
         const uniqueMatches = Boolean(found?.unique) === Boolean(expected.unique);
         const collationMatches =
           !expected.collation ||
@@ -381,12 +395,20 @@ export async function verifyPlatformMongoIndexes(db: Db): Promise<void> {
       process.env.THANARAH_TEST_MONGO_DIAGNOSTICS === '1' &&
       !(error instanceof PlatformMongoUnavailableError)
     ) {
-      const failure = error as { name?: string; code?: string | number; codeName?: string; message?: string };
+      const failure = error as {
+        name?: string;
+        code?: string | number;
+        codeName?: string;
+        message?: string;
+      };
       console.error('Platform Mongo index verification diagnostic', {
         name: failure.name,
         code: failure.code,
         codeName: failure.codeName,
-        message: failure.message?.replace(/mongodb(?:\+srv)?:\/\/[^@\s]+@/gi, 'mongodb://[redacted]@'),
+        message: failure.message?.replace(
+          /mongodb(?:\+srv)?:\/\/[^@\s]+@/gi,
+          'mongodb://[redacted]@',
+        ),
       });
     }
     throw new PlatformMongoUnavailableError();

@@ -44,6 +44,7 @@ const record = {
 
 async function renderWithPermissions(permissionCodes: string[]) {
   const listeners = new Map<string, (event: unknown) => unknown>();
+  const classes = new Set<string>();
   const app = {
     innerHTML: '',
     querySelector: () => ({
@@ -90,8 +91,24 @@ async function renderWithPermissions(permissionCodes: string[]) {
       addEventListener: (name: string, listener: (event: unknown) => unknown) => {
         listeners.set(name, listener);
       },
+      body: {
+        classList: {
+          add: (name: string) => classes.add(name),
+          remove: (name: string) => classes.delete(name),
+          contains: (name: string) => classes.has(name),
+          toggle: (name: string, enabled: boolean) => {
+            if (enabled) classes.add(name);
+            else classes.delete(name);
+            return enabled;
+          },
+        },
+      },
     },
-    window: { ThanarahApi: api, addEventListener: () => {} },
+    window: {
+      ThanarahApi: api,
+      addEventListener: () => {},
+      location: { hash: permissionCodes.includes('platform.manage') ? '#/catalog' : '#/overview' },
+    },
     HTMLFormElement: FakeForm,
     FormData: class {
       constructor(_form: unknown) {}
@@ -100,11 +117,8 @@ async function renderWithPermissions(permissionCodes: string[]) {
   runInNewContext(readFileSync('public/platform-setup/catalog.js', 'utf8'), context);
   runInNewContext(readFileSync('public/platform-setup/app.js', 'utf8'), context);
   await vi.waitFor(() => expect(api.getCurrentPlatformPermissions).toHaveBeenCalledOnce());
-  await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+  await vi.waitFor(() => expect(app.innerHTML).toContain('id="platform-sidebar"'));
   if (permissionCodes.includes('platform.manage')) {
-    const click = listeners.get('click');
-    const button = { dataset: { action: 'catalog-load' } };
-    await click?.({ target: { closest: () => button } });
     await vi.waitFor(() => expect(api.getPlatformCustomerCatalog).toHaveBeenCalledOnce());
   }
   return {

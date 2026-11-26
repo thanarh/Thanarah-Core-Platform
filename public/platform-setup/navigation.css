@@ -1,0 +1,185 @@
+#app .platform-workspace .mobile-nav-toggle,
+#app .platform-workspace .sidebar-backdrop {
+  display: none;
+}
+
+#app .platform-workspace .pw-permission-row.is-denied {
+  color: #68736b;
+}
+
+#app .platform-workspace .pw-permission-meta {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+#app .platform-workspace .pw-access-status {
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #6b746d;
+  background: #eef0eb;
+  font-size: 10px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+#app .platform-workspace .pw-permission-row.is-granted .pw-access-status {
+  color: #24583f;
+  background: #e6f0e6;
+}
+
+#app .platform-workspace .pw-permission-row.is-denied .pw-access-status {
+  color: #735c3c;
+  background: #f2eee4;
+}
+
+@media (max-width: 760px) {
+  body.platform-setup-refined.platform-nav-open {
+    overflow: hidden;
+  }
+
+  #app .platform-workspace {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-height: 100dvh;
+  }
+
+  #app .platform-workspace .sidebar {
+    position: fixed !important;
+    inset: 0 0 0 auto !important;
+    z-index: 50;
+    display: flex !important;
+    flex-direction: column;
+    width: min(300px, 88vw) !important;
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    padding: 21px 16px 18px !important;
+    border: 0 !important;
+    border-inline-start: 1px solid #456451 !important;
+    transform: translateX(105%);
+    transition: transform 180ms ease;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  body.platform-setup-refined.platform-nav-open #app .platform-workspace .sidebar {
+    transform: translateX(0);
+  }
+
+  #app .platform-workspace .sidebar .brand {
+    display: flex !important;
+    min-height: 48px;
+    margin: 0 4px 20px;
+  }
+
+  #app .platform-workspace .sidebar .brand img {
+    width: 36px;
+    height: 36px;
+  }
+
+  #app .platform-workspace .brand-copy small,
+  #app .platform-workspace .side-kicker,
+  #app .platform-workspace .side-bottom {
+    display: block !important;
+  }
+
+  #app .platform-workspace .side-kicker {
+    padding: 0 12px 10px;
+  }
+
+  #app .platform-workspace .side-nav {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 5px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    overflow: visible;
+  }
+
+  #app .platform-workspace .sidebar .nav-item {
+    display: flex;
+    flex: initial;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 46px;
+    padding: 8px 12px;
+    font-size: 13px;
+    text-align: start;
+  }
+
+  #app .platform-workspace .sidebar .nav-item.active {
+    box-shadow: inset -3px 0 #c5c99d;
+  }
+
+  #app .platform-workspace .side-bottom {
+    margin-top: auto;
+  }
+
+  #app .platform-workspace .main-area {
+    min-width: 0;
+    padding: 0 17px 34px !important;
+  }
+
+  #app .platform-workspace .topbar {
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 58px;
+  }
+
+  #app .platform-workspace .pw-permission-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  #app .platform-workspace .pw-permission-meta {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  #app .platform-workspace .mobile-nav-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1px solid #d4d9cf;
+    border-radius: 8px;
+    color: #294d3c;
+    background: #fbfaf5;
+    font: 700 12px/1.2 'Tajawal', 'Noto Sans Arabic', sans-serif;
+    cursor: pointer;
+  }
+
+  #app .platform-workspace .mobile-nav-toggle > span:first-child {
+    font-size: 17px;
+    line-height: 1;
+  }
+
+  #app .platform-workspace .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    border: 0;
+    background: rgb(20 34 28 / 42%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+
+  #app .platform-workspace .sidebar-backdrop.is-visible {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app .platform-workspace .sidebar,
+  #app .platform-workspace .sidebar-backdrop {
+    transition: none;
+  }
+}

@@ -403,6 +403,53 @@
       return request(withQuery('/platform/tenants', listOptions(options)));
     },
 
+    listPlatformAdminUsers(options = {}) {
+      return request(
+        withQuery('/platform/admin/users', {
+          page: 1,
+          pageSize: 25,
+          ...options,
+        }),
+      );
+    },
+
+    listPlatformAdminRoles() {
+      return request('/platform/admin/roles');
+    },
+
+    invitePlatformAdminUser(input) {
+      return request('/platform/admin/users/invitations', { method: 'POST', body: input });
+    },
+
+    reissuePlatformAdminInvitation(userId) {
+      return request(`/platform/admin/users/${encodeURIComponent(userId)}/invitations`, {
+        method: 'POST',
+      });
+    },
+
+    replacePlatformAdminUserRoles(userId, roleCodes) {
+      return request(`/platform/admin/users/${encodeURIComponent(userId)}/roles`, {
+        method: 'PATCH',
+        body: { roleCodes },
+      });
+    },
+
+    changePlatformAdminUserStatus(userId, status) {
+      if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
+        throw new TypeError('A valid platform account status is required.');
+      }
+      return request(`/platform/admin/users/${encodeURIComponent(userId)}/${status === 'ACTIVE' ? 'enable' : 'disable'}`, {
+        method: 'POST',
+      });
+    },
+
+    acceptPlatformAdminInvitation(token, password) {
+      return request('/platform/admin/invitations/accept', {
+        method: 'POST',
+        body: { token, password },
+      });
+    },
+
     createPlatformTenant(input) {
       return request('/platform/tenants', { method: 'POST', body: input });
     },

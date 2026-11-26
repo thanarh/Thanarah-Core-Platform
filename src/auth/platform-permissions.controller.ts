@@ -16,8 +16,12 @@ export class PlatformPermissionsController {
   @Get('permissions')
   async currentUserPermissions(
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
-  ): Promise<{ permissionCodes: string[] }> {
-    const permissionCodes = await this.authorization.getPermissionCodes(actor.userId);
-    return { permissionCodes };
+  ): Promise<{ userId: string; permissionCodes: string[]; roleCodes: string[] }> {
+    const access = await this.authorization.getAccessByUserId(actor.userId);
+    return {
+      userId: actor.userId,
+      permissionCodes: access.permissionCodes,
+      roleCodes: access.roleCodes,
+    };
   }
 }

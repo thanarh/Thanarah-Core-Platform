@@ -20,6 +20,7 @@ async function harness(storageResults: Array<{ status: string; canManage: boolea
 }> {
   const app = { innerHTML: '' };
   const listeners = new Map<string, (event: unknown) => Promise<void>>();
+  const classes = new Set<string>();
   const api = {
     restoreSession: vi.fn().mockResolvedValue(true),
     getCurrentPlatformPermissions: vi.fn().mockResolvedValue({
@@ -38,8 +39,25 @@ async function harness(storageResults: Array<{ status: string; canManage: boolea
       addEventListener: (name: string, listener: (event: unknown) => Promise<void>) => {
         listeners.set(name, listener);
       },
+      body: {
+        classList: {
+          add: (name: string) => classes.add(name),
+          remove: (name: string) => classes.delete(name),
+          contains: (name: string) => classes.has(name),
+          toggle: (name: string, enabled: boolean) => {
+            if (enabled) classes.add(name);
+            else classes.delete(name);
+            return enabled;
+          },
+        },
+      },
     },
-    window: { ThanarahApi: api, confirm: () => true, addEventListener: () => {} },
+    window: {
+      ThanarahApi: api,
+      confirm: () => true,
+      addEventListener: () => {},
+      location: { hash: `#/clinics/${tenant.id}` },
+    },
     HTMLFormElement: Form,
   });
   await vi.waitFor(() => expect(api.getPlatformTenantStorage).toHaveBeenCalledOnce());

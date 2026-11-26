@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" ]]; then
-  echo "Usage: $0 [--runtime-only|--subscription-portal-only]" >&2
+if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--platform-admin-only" ]]; then
+  echo "Usage: $0 [--runtime-only|--subscription-portal-only|--platform-admin-only]" >&2
   exit 1
 fi
 
@@ -66,7 +66,15 @@ for index in "${!ports[@]}"; do
   fi
 done
 
-if [[ "${1:-}" == "--runtime-only" ]]; then
+if [[ "${1:-}" == "--platform-admin-only" ]]; then
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
+    -t 'resolves role and permission assignments through the Mongo authorization adapter|creates an inactive platform invitation and consumes its one-time token exactly once' --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+elif [[ "${1:-}" == "--runtime-only" ]]; then
 PHASE65_PLATFORM_MONGO_URI="$uri" \
 PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
   npx vitest run test/phase65-platform-mongodb.integration.spec.ts \

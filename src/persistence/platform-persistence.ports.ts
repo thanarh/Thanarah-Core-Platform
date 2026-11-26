@@ -1,4 +1,8 @@
 import type { PlanFeatureQuotaLimits } from '../platform-catalog/plan-feature-quota';
+import type {
+  PlatformPermissionCode,
+  PlatformRoleCode,
+} from '../auth/platform-authorization.constants';
 import type { TenantPermissionCode } from '../tenant/tenant-authorization.constants';
 import type { SchedulingPolicyRules } from '../tenant/appointment-scheduling-policy.dto';
 
@@ -6,6 +10,7 @@ export const FEATURE_PERSISTENCE = Symbol('FEATURE_PERSISTENCE');
 export const PLAN_PERSISTENCE = Symbol('PLAN_PERSISTENCE');
 export const PLATFORM_AUDIT_PERSISTENCE = Symbol('PLATFORM_AUDIT_PERSISTENCE');
 export const PLATFORM_USER_PERSISTENCE = Symbol('PLATFORM_USER_PERSISTENCE');
+export const PLATFORM_ADMIN_PERSISTENCE = Symbol('PLATFORM_ADMIN_PERSISTENCE');
 export const PLATFORM_SESSION_PERSISTENCE = Symbol('PLATFORM_SESSION_PERSISTENCE');
 export const PLATFORM_AUTHORIZATION_PERSISTENCE = Symbol('PLATFORM_AUTHORIZATION_PERSISTENCE');
 export const TENANT_PERSISTENCE = Symbol('TENANT_PERSISTENCE');
@@ -963,6 +968,87 @@ export interface PlatformUserPersistencePort {
   resetFailedLogins(id: string): Promise<void>;
 }
 
+export interface PlatformAdminUserRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
+  createdAt: Date;
+  updatedAt: Date;
+  roleCodes: PlatformRoleCode[];
+}
+
+export interface PlatformAdminRoleRecord {
+  id: string;
+  code: PlatformRoleCode;
+  permissionCodes: PlatformPermissionCode[];
+}
+
+export type PlatformAdminUserMutationResult =
+  | 'updated'
+  | 'unchanged'
+  | 'not-found'
+  | 'email-exists'
+  | 'invalid-role'
+  | 'invalid-status'
+  | 'last-platform-admin'
+  | 'invite-invalid'
+  | 'invite-expired';
+
+export type PlatformAdminInvitationAcceptanceResult =
+  { kind: 'accepted'; userId: string } | { kind: 'invite-invalid' } | { kind: 'invite-expired' };
+
+export type PlatformAdminInvitationReissueResult =
+  | { kind: 'reissued'; user: PlatformAdminUserRecord }
+  | { kind: 'not-found' }
+  | { kind: 'not-pending' };
+
+export interface PlatformAdminPersistencePort {
+  listUsers(input: { limit: number; offset: number; search?: string }): Promise<{
+    items: PlatformAdminUserRecord[];
+    total: number;
+  }>;
+  listRoles(): Promise<PlatformAdminRoleRecord[]>;
+  getUserRoleCodes(userId: string): Promise<PlatformRoleCode[] | null>;
+  createInvitation(input: {
+    id: string;
+    email: string;
+    fullName: string;
+    passwordHash: string;
+    roleCodes: readonly PlatformRoleCode[];
+    inviteId: string;
+    tokenHash: string;
+    expiresAt: Date;
+    actorUserId: string;
+    now: Date;
+  }): Promise<PlatformAdminUserMutationResult>;
+  reissueInvitation(input: {
+    userId: string;
+    inviteId: string;
+    tokenHash: string;
+    expiresAt: Date;
+    actorUserId: string;
+    now: Date;
+  }): Promise<PlatformAdminInvitationReissueResult>;
+  acceptInvitation(input: {
+    tokenHash: string;
+    passwordHash: string;
+    now: Date;
+  }): Promise<PlatformAdminInvitationAcceptanceResult>;
+  replaceUserRoles(input: {
+    userId: string;
+    roleCodes: readonly PlatformRoleCode[];
+    actorUserId: string;
+    now: Date;
+  }): Promise<PlatformAdminUserMutationResult>;
+  changeUserStatus(input: {
+    userId: string;
+    status: 'ACTIVE' | 'SUSPENDED';
+    actorUserId: string;
+    now: Date;
+  }): Promise<PlatformAdminUserMutationResult>;
+}
+
 export interface CreatePlatformSessionRecord {
   userId: string;
   refreshTokenHash: string;
@@ -1028,6 +1114,10 @@ export interface PlatformAuthorizationPersistencePort {
   findRoleCodesByUserId(userId: string): Promise<PlatformRoleCodeValue[]>;
   findRoleIdsByUserId(userId: string): Promise<string[]>;
   findPermissionCodesByUserId(userId: string): Promise<string[]>;
+  findAccessByUserId(userId: string): Promise<{
+    roleCodes: PlatformRoleCodeValue[];
+    permissionCodes: string[];
+  }>;
 }
 
 export type FeatureStatusValue = 'ACTIVE' | 'INACTIVE';
@@ -1153,6 +1243,10 @@ export type PlatformAuditEvent =
   | 'AUTH_LOGIN_SUCCEEDED'
   | 'AUTH_LOGOUT'
   | 'AUTH_LOGOUT_ALL'
+  | 'PLATFORM_USER_INVITED'
+  | 'PLATFORM_USER_ACTIVATED'
+  | 'PLATFORM_USER_STATUS_CHANGED'
+  | 'PLATFORM_USER_ROLES_CHANGED'
   | 'TENANT_CREATED'
   | 'TENANT_STATUS_CHANGED'
   | 'TENANT_DEACTIVATED'

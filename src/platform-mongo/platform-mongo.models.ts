@@ -290,6 +290,19 @@ export const platformUserRoleSchema = z
   })
   .strict();
 
+export const platformUserInviteSchema = z
+  .object({
+    _id: uuid,
+    schemaVersion: z.literal(1),
+    userId: uuid,
+    tokenHash: z.string().regex(/^[a-f0-9]{64}$/iu),
+    createdBy: uuid,
+    createdAt: timestamp,
+    expiresAt: timestamp,
+    usedAt: optionalTimestamp,
+  })
+  .strict();
+
 export const platformSessionSchema = z
   .object({
     ...identity,
@@ -349,6 +362,7 @@ export type PlatformPlanDocument = z.infer<typeof platformPlanSchema>;
 export type PlatformPlanFeatureDocument = z.infer<typeof platformPlanFeatureSchema>;
 export type PlatformRolePermissionDocument = z.infer<typeof platformRolePermissionSchema>;
 export type PlatformUserRoleDocument = z.infer<typeof platformUserRoleSchema>;
+export type PlatformUserInviteDocument = z.infer<typeof platformUserInviteSchema>;
 export type PlatformSessionDocument = z.infer<typeof platformSessionSchema>;
 export type PlatformRefreshTokenHistoryDocument = z.infer<typeof platformRefreshTokenHistorySchema>;
 

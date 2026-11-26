@@ -654,3 +654,238 @@
     scroll-behavior: auto !important;
   }
 }
+
+#app .platform-workspace .platform-users-directory,
+#app .platform-workspace .platform-invite-panel,
+#app .platform-workspace .platform-invite-result {
+  padding: 20px;
+}
+
+#app .platform-workspace .platform-invite-panel {
+  margin-bottom: 16px;
+}
+
+#app .platform-workspace .platform-invite-panel > summary,
+#app .platform-workspace .platform-inline-editor > summary {
+  color: var(--pw-green);
+  cursor: pointer;
+  font-weight: 750;
+  list-style-position: outside;
+}
+
+#app .platform-workspace .platform-invite-panel[open] > summary {
+  margin-bottom: 18px;
+}
+
+#app .platform-workspace .platform-role-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--pw-line);
+  border-radius: 12px;
+}
+
+#app .platform-workspace .platform-role-fieldset legend {
+  padding: 0 6px;
+  color: var(--pw-ink);
+  font-weight: 700;
+}
+
+#app .platform-workspace .platform-role-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+#app .platform-workspace .platform-role-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--pw-line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+#app .platform-workspace .platform-role-option:has(input:checked) {
+  border-color: #7da894;
+  background: var(--pw-green-soft);
+}
+
+#app .platform-workspace .platform-role-option input {
+  accent-color: var(--pw-green);
+}
+
+#app .platform-workspace .platform-role-option span {
+  display: grid;
+  gap: 2px;
+}
+
+#app .platform-workspace .platform-role-option small {
+  color: var(--pw-muted);
+  direction: ltr;
+  text-align: start;
+}
+
+#app .platform-workspace .platform-admin-users {
+  display: grid;
+  gap: 10px;
+}
+
+#app .platform-workspace .platform-admin-user,
+#app .platform-workspace .platform-role-card {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--pw-line);
+  border-radius: 14px;
+  background: var(--pw-card);
+}
+
+#app .platform-workspace .platform-admin-user-main,
+#app .platform-workspace .platform-role-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#app .platform-workspace .platform-admin-user-main h3,
+#app .platform-workspace .platform-role-card-head h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+#app .platform-workspace .platform-admin-user-main p {
+  margin: 5px 0 0;
+  color: var(--pw-muted);
+  direction: ltr;
+  text-align: right;
+}
+
+#app .platform-workspace .platform-admin-user-meta {
+  display: grid;
+  gap: 7px;
+  color: var(--pw-muted);
+  font-size: 12px;
+}
+
+#app .platform-workspace .platform-role-badges,
+#app .platform-workspace .platform-role-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+#app .platform-workspace .platform-role-badge,
+#app .platform-workspace .platform-permission-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid #dce7dc;
+  border-radius: 999px;
+  background: #f1f5ef;
+  color: #31594a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+#app .platform-workspace .platform-admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+
+#app .platform-workspace .platform-inline-editor {
+  flex-basis: 100%;
+  padding-top: 8px;
+}
+
+#app .platform-workspace .platform-inline-editor form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+#app .platform-workspace .platform-user-search {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin: 10px 0 16px;
+}
+
+#app .platform-workspace .platform-user-search .field {
+  flex: 1;
+}
+
+#app .platform-workspace .platform-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 16px;
+  color: var(--pw-muted);
+}
+
+#app .platform-workspace .platform-role-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 13px;
+}
+
+#app .platform-workspace .platform-invite-result {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  border-color: #b9d6c3;
+  background: #edf6ef;
+}
+
+#app .platform-workspace .platform-invite-result p {
+  margin: 5px 0 0;
+  color: var(--pw-muted);
+}
+
+#app .platform-workspace .platform-copy-link {
+  display: flex;
+  gap: 8px;
+}
+
+#app .platform-workspace .platform-copy-link input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--pw-line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+#app .platform-workspace .platform-status.pending {
+  background: #f5eddb;
+  color: #796235;
+}
+
+@media (max-width: 680px) {
+  #app .platform-workspace .platform-user-search,
+  #app .platform-workspace .platform-copy-link {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #app .platform-workspace .platform-admin-user-main {
+    flex-direction: column;
+  }
+
+  #app .platform-workspace .platform-admin-user,
+  #app .platform-workspace .platform-role-card,
+  #app .platform-workspace .platform-users-directory,
+  #app .platform-workspace .platform-invite-panel,
+  #app .platform-workspace .platform-invite-result {
+    padding: 14px;
+  }
+}

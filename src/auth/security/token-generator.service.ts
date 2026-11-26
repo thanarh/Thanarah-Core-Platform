@@ -7,6 +7,10 @@ export class TokenGeneratorService {
     return randomBytes(48).toString('base64url');
   }
 
+  generateOneTimeToken(): string {
+    return randomBytes(32).toString('base64url');
+  }
+
   generateTokenFamilyId(): string {
     return randomUUID();
   }

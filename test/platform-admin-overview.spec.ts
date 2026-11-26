@@ -39,8 +39,20 @@ function runPage(
   };
   const api = {
     restoreSession: vi.fn().mockResolvedValue(authenticated),
-    getCurrentPlatformPermissions: delayed(() => ({ permissionCodes })),
+    getCurrentPlatformPermissions: delayed(() => ({
+      userId: 'admin-user',
+      permissionCodes,
+      roleCodes: ['OWNER'],
+    })),
     listPlatformTenants: delayed(() => ({ items: [clinic] })),
+    listPlatformAdminUsers: delayed(() => ({ items: [], total: 0 })),
+    listPlatformAdminRoles: delayed(() => [
+      {
+        id: 'role-platform-admin',
+        code: 'PLATFORM_ADMIN',
+        permissionCodes: ['platform_users.read'],
+      },
+    ]),
     listPlatformTenantMemberships: delayed(() => ({ items: [] })),
     getPlatformTenantStorage: delayed(() => ({ status: 'READY', canManage: false })),
     listPlatformSubscriptions: delayed(() => ({
@@ -65,59 +77,94 @@ function runPage(
     listPlatformSubscriptionTransfers: vi.fn().mockResolvedValue({ items: [] }),
     logout: vi.fn(),
   };
-  const body = { classList: { add: vi.fn(), remove: vi.fn() } };
+  const classes = new Set<string>();
+  const body = {
+    classList: {
+      add: vi.fn((name: string) => classes.add(name)),
+      remove: vi.fn((name: string) => classes.delete(name)),
+      contains: vi.fn((name: string) => classes.has(name)),
+      toggle: vi.fn((name: string, enabled: boolean) => {
+        if (enabled) classes.add(name);
+        else classes.delete(name);
+        return enabled;
+      }),
+    },
+  };
+  const location = { hash: '#/overview' };
+  const listeners: Record<string, (event?: unknown) => void> = {};
+  const documentListeners: Record<string, (event?: unknown) => unknown> = {};
   const context = {
     document: {
       getElementById: () => app,
-      addEventListener: () => {},
+      addEventListener: (name: string, callback: (event?: unknown) => unknown) => {
+        documentListeners[name] = callback;
+      },
       body,
     },
-    window: { ThanarahApi: api, addEventListener: () => {}, ThanarahLocale: null },
+    window: {
+      ThanarahApi: api,
+      addEventListener: (name: string, callback: (event?: unknown) => void) => {
+        listeners[name] = callback;
+      },
+      ThanarahLocale: null,
+      location,
+    },
     HTMLFormElement: class {},
   };
+  runInNewContext(readFileSync('public/platform-setup/permission-labels.js', 'utf8'), context);
   runInNewContext(readFileSync(file, 'utf8'), context);
-  return { app, api, body };
+  return {
+    app,
+    api,
+    body,
+    location,
+    navigate(hash: string) {
+      location.hash = hash;
+      listeners.hashchange?.();
+    },
+    clickAction(action: string) {
+      return documentListeners.click?.({ target: { closest: () => ({ dataset: { action } }) } });
+    },
+    pressEscape() {
+      listeners.keydown?.({ key: 'Escape' });
+    },
+    isNavOpen() {
+      return body.classList.contains('platform-nav-open');
+    },
+  };
 }
 
 describe('platform admin navigation and overview', () => {
-  it('renders the clinic directory before details and defers the catalog request', async () => {
+  it('renders the overview first and defers clinic details and catalog requests', async () => {
     const start = performance.now();
-    const { app, api } = runPage(
+    const page = runPage(
       'public/platform-setup/app.js',
       ['platform.read', 'subscriptions.read', 'platform.manage'],
       true,
       35,
     );
-    await vi.waitFor(() => expect(app.innerHTML).toContain('عيادات النخيل'), {
+    const { app, api } = page;
+    await vi.waitFor(() => expect(app.innerHTML).toContain('href="/platform-saas/"'), {
       interval: 1,
       timeout: 1000,
     });
     const afterMs = performance.now() - start;
-    expect(api.listPlatformTenantMemberships).toHaveBeenCalledOnce();
-    expect(api.getPlatformTenantStorage).toHaveBeenCalledOnce();
+    expect(api.listPlatformTenantMemberships).not.toHaveBeenCalled();
+    expect(api.getPlatformTenantStorage).not.toHaveBeenCalled();
     expect(api.getPlatformCustomerCatalog).not.toHaveBeenCalled();
-    expect(app.innerHTML).toContain('جارٍ تحميل العضويات');
-    expect(app.innerHTML).toContain('جارٍ الفحص');
+    expect(app.innerHTML).toContain('id="platform-sidebar"');
+    expect(app.innerHTML).toContain('href="#/permissions"');
+    expect(app.innerHTML).toContain('href="/platform-saas/"');
+    expect(app.innerHTML).toContain('aria-controls="platform-sidebar"');
+    await page.clickAction('toggle-nav');
+    expect(page.isNavOpen()).toBe(true);
+    page.pressEscape();
+    expect(page.isNavOpen()).toBe(false);
     expect(readFileSync('public/platform-setup/app.js', 'utf8')).toContain(
       'data-action="catalog-load"',
     );
-
-    const baselineStart = performance.now();
-    await Promise.all([
-      new Promise((resolve) => setTimeout(resolve, 35)),
-    ]); // Permission check
-    await Promise.all([
-      new Promise((resolve) => setTimeout(resolve, 35)),
-      new Promise((resolve) => setTimeout(resolve, 35)),
-    ]); // Clinic and subscription lists
-    await Promise.all([
-      new Promise((resolve) => setTimeout(resolve, 35)),
-      new Promise((resolve) => setTimeout(resolve, 35)),
-    ]); // Membership and storage
-    const beforeMs = performance.now() - baselineStart;
-    expect(beforeMs).toBeGreaterThan(afterMs);
     console.info(
-      `[platform-workspace-load] directory rendered in ${Math.round(afterMs)}ms vs ${Math.round(beforeMs)}ms for the previous blocking flow`,
+      `[platform-workspace-load] permission-filtered overview rendered in ${Math.round(afterMs)}ms; clinic details and catalog remain deferred`,
     );
   });
 
@@ -153,18 +200,20 @@ describe('platform admin navigation and overview', () => {
     expect(window.PlatformPermissionLabels?.['platform.manage']).toBe('إدارة العيادات والتهيئة');
   });
 
-  it('shows clinics, active effective subscription, and actual permissions without exposing plan UUIDs', async () => {
+  it('shows the correct page links and subscription summary without exposing plan UUIDs', async () => {
     const { app, api } = runPage('public/platform-setup/app.js', [
       'platform.read',
       'subscriptions.read',
     ]);
-    await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
+    await vi.waitFor(() => expect(app.innerHTML).toContain('href="/platform-saas/"'));
     expect(api.listPlatformSubscriptions).toHaveBeenCalledOnce();
-    expect(app.innerHTML).toContain('href="/platform-saas/#subscriptions">الاشتراكات النشطة');
-    expect(app.innerHTML).toContain('عيادات النخيل');
-    expect(app.innerHTML).toContain('نشط فعليًا');
+    expect(app.innerHTML).toContain('href="#/clinics"');
+    expect(app.innerHTML).toContain('href="#/subscriptions"');
+    expect(app.innerHTML).toContain('href="/platform-saas/"');
+    expect(app.innerHTML).toContain('الخطط والفوترة');
+    expect(app.innerHTML).toContain('الاشتراكات الفعالة');
     expect(app.innerHTML).not.toContain('plan-01');
-    expect(app.innerHTML).toContain('subscriptions.read');
+    expect(app.innerHTML).toContain('href="#/permissions"');
   });
 
   it('hides the active-subscriptions navigation link without subscriptions.read', async () => {
@@ -172,6 +221,61 @@ describe('platform admin navigation and overview', () => {
     await vi.waitFor(() => expect(app.innerHTML).toContain('العيادات والعملاء'));
     expect(api.listPlatformSubscriptions).not.toHaveBeenCalled();
     expect(app.innerHTML).not.toContain('الاشتراكات النشطة');
+    expect(app.innerHTML).not.toContain('href="#/subscriptions"');
+    expect(app.innerHTML).not.toContain('href="/platform-saas/"');
+  });
+
+  it('shows the effective permission list on its own read-only page', async () => {
+    const page = runPage('public/platform-setup/app.js', [
+      'platform.read',
+      'platform.manage',
+      'subscriptions.read',
+    ]);
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('href="/platform-saas/"'));
+
+    page.navigate('#/permissions');
+
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('الصلاحيات الحالية'));
+    expect(page.app.innerHTML).toContain('platform.read');
+    expect(page.app.innerHTML).toContain('platform.manage');
+    expect(page.app.innerHTML).toContain('platform_users.read');
+    expect(page.app.innerHTML).toContain('ممنوحة');
+    expect(page.app.innerHTML).toContain('غير ممنوحة');
+    expect(page.app.innerHTML).not.toContain(
+      'إدارة حسابات وأدوار مسؤولي المنصة ليست متاحة من هذه اللوحة حاليًا.',
+    );
+  });
+
+  it('shows account and role pages only for server-granted permissions', async () => {
+    const page = runPage('public/platform-setup/app.js', [
+      'platform_users.read',
+      'platform_users.create',
+      'platform_users.assign_roles',
+      'roles.read',
+      'roles.assign',
+    ]);
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('حسابات المسؤولين'));
+    page.navigate('#/platform-users');
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('حسابات مسؤولي المنصة'));
+    expect(page.api.listPlatformAdminUsers).toHaveBeenCalledOnce();
+    expect(page.api.listPlatformAdminRoles).toHaveBeenCalledOnce();
+    expect(page.app.innerHTML).toContain('دعوة مسؤول جديد');
+    expect(page.app.innerHTML).toContain('لا تعرض هذه الصفحة بيانات المرضى أو طلبات العيادات');
+
+    page.navigate('#/platform-roles');
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('أدوار المنصة'));
+    expect(page.app.innerHTML).toContain('مسؤول المنصة');
+    expect(page.app.innerHTML).toContain('الأدوار الحالية وصلاحياتها الفعلية من الخادم');
+  });
+
+  it('does not show account management links when the server denies access', async () => {
+    const page = runPage('public/platform-setup/app.js', ['platform.read']);
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('العيادات والعملاء'));
+    expect(page.app.innerHTML).not.toContain('href="#/platform-users"');
+    expect(page.app.innerHTML).not.toContain('href="#/platform-roles"');
+    page.navigate('#/platform-users');
+    await vi.waitFor(() => expect(page.app.innerHTML).toContain('لا تملك صلاحية فتح هذه الصفحة.'));
+    expect(page.api.listPlatformAdminUsers).not.toHaveBeenCalled();
   });
 
   it('shows the reciprocal clinic link only when platform.read is returned', async () => {
