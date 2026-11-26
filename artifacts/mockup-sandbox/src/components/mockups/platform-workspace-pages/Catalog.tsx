@@ -18,38 +18,38 @@ const initialPackages: ServicePackage[] = [
   {
     key: 'lite',
     name: 'Lite',
-    descriptor: 'الأساسيات للانطلاق',
-    price: '١٬٢٥٠',
+    descriptor: 'نظام العيادة وWhatsApp',
+    price: '١٩٩',
     cadence: 'شهريًا',
     status: 'متاح',
-    details: ['إعداد مساحة العيادة', 'ملف تعريفي وساعات العمل', 'دعم عبر مركز المساعدة'],
+    details: ['نظام إدارة العيادة', 'WhatsApp', 'بوت عبر WhatsApp', 'خصم سنوي ١٠٪'],
     accent: 'sage',
   },
   {
     key: 'pro',
     name: 'Pro',
-    descriptor: 'تشغيل أكثر تكاملًا',
-    price: '٢٬٤٠٠',
+    descriptor: 'كل مزايا النظام',
+    price: '٣٥٩',
     cadence: 'شهريًا',
     status: 'متاح',
-    details: ['كل مزايا Lite', 'إعدادات تشغيل موسّعة', 'جلسة تهيئة عن بُعد'],
+    details: ['موقع أو رابط للعيادة', 'WhatsApp', 'النظام الداخلي وكل مزاياه', 'خصم سنوي ١٥٪'],
     accent: 'forest',
   },
   {
     key: 'customize',
     name: 'Customize',
-    descriptor: 'نطاق عمل يُحدّد بالتوافق',
+    descriptor: 'يُحدّد حسب الميزات المطلوبة',
     price: 'حسب النطاق',
     cadence: 'عرض مخصص',
     status: 'متاح',
-    details: ['تحديد الاحتياج قبل التسعير', 'نطاق وجدول تنفيذ متفق عليه', 'مراجعة مستقلة قبل التفعيل'],
+    details: ['تحديد الاحتياج', 'التواصل قبل التسعير', 'لا يُنشأ اشتراك قبل الاعتماد'],
     accent: 'brass',
   },
 ];
 
 export function Catalog() {
   const [intakeOpen, setIntakeOpen] = useState(true);
-  const [terms, setTerms] = useState({ currency: 'ر.س', tax: '15', response: 'يومي عمل', note: 'تُراجع تفاصيل النطاق قبل اعتماد أي عرض.' });
+  const [terms, setTerms] = useState({ note: '' });
   const [packages, setPackages] = useState(initialPackages);
   const [editingPackage, setEditingPackage] = useState<PackageKey | null>(null);
   const [message, setMessage] = useState('');
@@ -182,35 +182,23 @@ export function Catalog() {
             <div className="cat-head">
               <div>
                 <h2 id="terms-title">الشروط التجارية</h2>
-                <p>قيم إرشادية قابلة للتحرير قبل اعتمادها في مسار العمل.</p>
+                <p>أدخل الشروط التي يعتمدها مسؤول النظام قبل نشر الكتالوج.</p>
               </div>
               <span className="tp-status pending">مسودة تجريبية</span>
             </div>
             <div className="cat-body">
               <div className="cat-fields">
                 <label className="cat-field">
-                  العملة المعروضة
-                  <select value={terms.currency} onChange={(event) => setTerms({ ...terms, currency: event.target.value })}>
-                    <option>ر.س</option>
-                    <option>د.إ</option>
-                    <option>د.ك</option>
-                  </select>
-                </label>
-                <label className="cat-field">
-                  ضريبة القيمة المضافة (%)
-                  <input inputMode="decimal" value={terms.tax} onChange={(event) => setTerms({ ...terms, tax: event.target.value })} aria-label="نسبة الضريبة" />
-                </label>
-                <label className="cat-field">
-                  زمن الرد الاسترشادي
-                  <select value={terms.response} onChange={(event) => setTerms({ ...terms, response: event.target.value })}>
-                    <option>يوم عمل واحد</option>
-                    <option>يومي عمل</option>
-                    <option>ثلاثة أيام عمل</option>
-                  </select>
+                  العملة
+                  <input value="ريال سعودي" readOnly aria-readonly="true" />
                 </label>
                 <label className="cat-field full">
-                  ملاحظة تجارية للعرض
-                  <textarea value={terms.note} onChange={(event) => setTerms({ ...terms, note: event.target.value })} />
+                  نص الشروط التجارية
+                  <textarea
+                    value={terms.note}
+                    onChange={(event) => setTerms({ ...terms, note: event.target.value })}
+                    placeholder="أدخل النص المعتمد قبل نشر الكتالوج."
+                  />
                 </label>
               </div>
               <div className="cat-terms-foot">
@@ -248,7 +236,7 @@ export function Catalog() {
           <div className="cat-head">
             <div>
               <h2 id="packages-title">باقات الخدمات</h2>
-              <p>إدارة العرض المختصر لكل باقة · جميع القيم تجريبية وغير ملزمة.</p>
+              <p>الأسعار والمزايا هنا للمعاينة؛ لا يُنشأ اشتراك ولا يُحصّل مبلغ قبل الاعتماد.</p>
             </div>
             <span className="tp-status">{packages.filter((item) => item.status === 'متاح').length} باقات ظاهرة</span>
           </div>
@@ -262,7 +250,7 @@ export function Catalog() {
                   </div>
                   <h3>{item.descriptor}</h3>
                   <p className="cat-package-desc">{item.key === 'lite' ? 'للاحتياج التشغيلي الأساسي' : item.key === 'pro' ? 'للفرق ذات المتطلبات الأوسع' : 'للجهات ذات النطاق الخاص'}</p>
-                  <div className="cat-price"><strong>{item.price}</strong><span>{item.key !== 'customize' && <em>{terms.currency}</em>} · {item.cadence}</span></div>
+                   <div className="cat-price"><strong>{item.price}</strong><span>{item.key !== 'customize' && <em>ر.س</em>} · {item.cadence}</span></div>
                   {editingPackage === item.key ? (
                     <div className="cat-package-edit">
                       <label>وصف الباقة<input value={item.descriptor} onChange={(event) => updatePackage(item.key, 'descriptor', event.target.value)} /></label>

@@ -3,12 +3,12 @@ import '../_group.css';
 
 type PageKey = 'overview' | 'clinics' | 'subscriptions' | 'catalog' | 'access';
 
-const navItems: { key: PageKey; label: string; icon: string; permission?: string }[] = [
-  { key: 'overview', label: 'نظرة عامة', icon: '⌂' },
-  { key: 'clinics', label: 'العيادات', icon: '▤', permission: 'platform.read' },
-  { key: 'subscriptions', label: 'الاشتراكات', icon: '◷', permission: 'subscriptions.read' },
-  { key: 'catalog', label: 'استقبال الطلبات', icon: '↗', permission: 'platform.manage' },
-  { key: 'access', label: 'صلاحياتي', icon: '◈' },
+const navItems: { key: PageKey; route: string; label: string; icon: string; permission?: string }[] = [
+  { key: 'overview', route: 'Overview', label: 'نظرة عامة', icon: '⌂' },
+  { key: 'clinics', route: 'Clinics', label: 'العيادات', icon: '▤', permission: 'platform.read' },
+  { key: 'subscriptions', route: 'Subscriptions', label: 'الاشتراكات', icon: '◷', permission: 'subscriptions.read' },
+  { key: 'catalog', route: 'Catalog', label: 'استقبال الطلبات', icon: '↗', permission: 'platform.manage' },
+  { key: 'access', route: 'Access', label: 'صلاحياتي', icon: '◈' },
 ];
 
 export function PlatformShell({
@@ -26,7 +26,7 @@ export function PlatformShell({
     <div className="thanarah-platform-preview" dir="rtl" lang="ar">
       <div className="tp-shell">
         <aside className="tp-sidebar">
-          <a className="tp-brand" href="#overview">
+          <a className="tp-brand" href="/__mockup/preview/platform-workspace-pages/Overview">
             <img src="/__mockup/assets/logo-mark.svg" alt="" />
             <span className="tp-brand-copy">
               <strong>ثنارة</strong>
@@ -39,7 +39,7 @@ export function PlatformShell({
               <a
                 key={item.key}
                 className="tp-nav-link"
-                href={`#${item.key}`}
+                href={`/__mockup/preview/platform-workspace-pages/${item.route}`}
                 aria-current={active === item.key ? 'page' : undefined}
               >
                 <span className="tp-nav-icon" aria-hidden="true">
