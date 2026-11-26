@@ -26,6 +26,12 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             "preview/customer-workspace/Refined": "previews/customer-portal-refined.html",
             "preview/platform-workspace/Current": "previews/platform-setup-current.html",
             "preview/platform-workspace/Refined": "previews/platform-setup-refined.html",
+            "preview/platform-workspace-pages/Overview": "previews/platform-admin-preview.html",
+            "preview/platform-workspace-pages/Clinics": "previews/platform-admin-preview.html",
+            "preview/platform-workspace-pages/ClinicDetail": "previews/platform-admin-preview.html",
+            "preview/platform-workspace-pages/Subscriptions": "previews/platform-admin-preview.html",
+            "preview/platform-workspace-pages/Catalog": "previews/platform-admin-preview.html",
+            "preview/platform-workspace-pages/Access": "previews/platform-admin-preview.html",
             "preview/customer-service/Current": "previews/customer-service-current.html",
             "preview/customer-service/Refined": "previews/customer-service-refined.html",
         }
