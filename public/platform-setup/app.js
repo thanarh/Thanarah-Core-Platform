@@ -72,6 +72,9 @@
   document.addEventListener('submit', onSubmit);
   document.addEventListener('input', onInput);
   window.addEventListener('hashchange', onRouteChange);
+  window.addEventListener('thanarah:locale-changed', () => {
+    if (state.screen === 'workspace') render();
+  });
   void bootstrap();
 
   async function bootstrap() {
@@ -216,7 +219,11 @@
   function routeFromHash() {
     const parts = window.location.hash.replace(/^#\/?/u, '').split('/').filter(Boolean);
     if (parts[0] === 'clinics' && parts[1]) {
-      return { page: 'clinic-detail', tenantId: decodeURIComponent(parts[1]) };
+      try {
+        return { page: 'clinic-detail', tenantId: decodeURIComponent(parts[1]) };
+      } catch {
+        return { page: 'overview', tenantId: '' };
+      }
     }
     const allowed = new Set(['overview', 'clinics', 'subscriptions', 'catalog', 'permissions']);
     return { page: allowed.has(parts[0]) ? parts[0] : 'overview', tenantId: '' };
@@ -244,6 +251,17 @@
       state.page = 'overview';
       state.routeLoading = false;
       state.error = 'لا تملك صلاحية فتح هذه الصفحة.';
+      render();
+      return;
+    }
+    if (
+      route.page === 'clinic-detail' &&
+      route.tenantId &&
+      !state.tenants.some((tenant) => tenant.id === route.tenantId)
+    ) {
+      state.page = 'clinics';
+      state.routeLoading = false;
+      state.error = 'العيادة غير موجودة ضمن القائمة الحالية.';
       render();
       return;
     }
@@ -344,7 +362,7 @@
       { key: 'overview', title: 'نظرة عامة', icon: '⌂' },
       ...(hasPermission('platform.read')
         ? [
-            { key: 'clinics', title: 'العيادات', icon: '▤' },
+      { key: 'clinics', title: 'العيادات والعملاء', icon: '▤' },
             ...(state.selectedId ? [{ key: 'clinic-detail', title: 'ملف العيادة', icon: '◉' }] : []),
           ]
         : []),
@@ -359,12 +377,23 @@
     const title =
       {
         overview: 'نظرة عامة',
-        clinics: 'العيادات',
+        clinics: 'العيادات والعملاء',
         'clinic-detail': 'ملف العيادة',
         subscriptions: 'الاشتراكات',
         catalog: 'استقبال الطلبات',
         permissions: 'صلاحياتي',
       }[state.page] || 'نظرة عامة';
+    const englishTitles = {
+      overview: 'Overview',
+      clinics: 'Clinics and customers',
+      'clinic-detail': 'Clinic profile',
+      subscriptions: 'Subscriptions',
+      catalog: 'Customer intake',
+      permissions: 'My permissions',
+    };
+    const pageTitle =
+      window.ThanarahI18n?.language === 'en' ? englishTitles[state.page] || 'Overview' : title;
+    document.title = `${pageTitle} · Thanarah`;
     const nav = pages
       .map((page) => {
         const href =
@@ -395,7 +424,6 @@
       <section class="main-area">
         <header class="topbar">
           <div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>${title}</strong></div>
-          <button class="platform-signout" type="button" data-action="logout">تسجيل الخروج</button>
         </header>
         <div class="page-content">
           ${state.error ? `<div class="platform-alert error" role="alert">${esc(state.error)}</div>` : ''}
@@ -433,7 +461,7 @@
     );
     const quickLinks = [
       hasPermission('platform.read')
-        ? `<a class="pw-quick-link" href="${routeHash('clinics')}"><span><strong>دليل العيادات</strong><small>بحث، إنشاء، وفتح ملف العيادة</small></span><b aria-hidden="true">←</b></a>`
+        ? `<a class="pw-quick-link" href="${routeHash('clinics')}"><span><strong>العيادات والعملاء</strong><small>بحث، إنشاء، وفتح ملف العيادة</small></span><b aria-hidden="true">←</b></a>`
         : '',
       hasPermission('subscriptions.read')
         ? `<a class="pw-quick-link" href="${routeHash('subscriptions')}"><span><strong>الاشتراكات</strong><small>الحالة الفعلية وفترة الاشتراك</small></span><b aria-hidden="true">←</b></a>`
@@ -458,7 +486,7 @@
       ? `<div class="platform-list pw-tenant-list">${state.tenants.map(renderTenant).join('')}</div><div class="platform-empty search-empty" hidden>لا توجد عيادة مطابقة لعبارة البحث.</div>`
       : '<div class="platform-empty">لا توجد عيادات لعرضها.</div>';
     return `<section class="platform-page">
-      <div class="platform-head pw-page-head"><div><span class="eyebrow">دليل المنصة</span><h1>العيادات</h1><p>ابحث عن المؤسسة، راجع حالتها، وافتح ملفها للعضويات والتخزين.</p></div></div>
+      <div class="platform-head pw-page-head"><div><span class="eyebrow">دليل المنصة</span><h1>العيادات والعملاء</h1><p>قائمة عملاء ثنارة من العيادات، مع حالة كل مؤسسة وملفها.</p></div></div>
       ${hasPermission('platform.manage')
         ? `<details class="platform-card pw-create-panel"><summary>إنشاء عيادة جديدة</summary><form class="platform-form pw-create-form" data-form="tenant">
             <label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label>
@@ -468,7 +496,7 @@
           </form></details>`
         : ''}
       <section class="platform-card pw-directory">
-        <div class="platform-card-head"><div><h2>دليل العيادات</h2><p class="platform-muted">${state.tenants.length} سجل محمّل · الحد الأقصى ١٠٠ في هذه الصفحة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>
+        <div class="platform-card-head"><div><h2>دليل العيادات والعملاء</h2><p class="platform-muted">${state.tenants.length} سجل محمّل · الحد الأقصى ١٠٠ في هذه الصفحة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>
         <label class="tenant-search pw-search"><span>بحث باسم العيادة أو الاسم القانوني</span><input type="search" data-tenant-search placeholder="اكتب اسم العيادة أو المعرّف" autocomplete="off"></label>
         ${directory}
       </section>
@@ -482,7 +510,7 @@
       return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">دليل المنصة</span><h1>ملف العيادة</h1><p>اختر عيادة من الدليل لعرض العضويات والتخزين.</p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div><div class="platform-empty">لا توجد عيادة محددة.</div></section>`;
     }
     return `<section class="platform-page">
-      <div class="platform-head pw-page-head"><div><span class="eyebrow">ملف المؤسسة</span><h1>${esc(tenant.displayName || tenant.legalName)}</h1><p>${esc(tenant.legalName)} · <bdi dir="ltr">${esc(tenant.slug)}</bdi></p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div>
+      <div class="platform-head pw-page-head"><div><span class="eyebrow">ملف المؤسسة</span><h1><bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h1><p><bdi data-locale-skip>${esc(tenant.legalName)}</bdi> · <bdi dir="ltr">${esc(tenant.slug)}</bdi></p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div>
       <div class="pw-tenant-summary"><span>حالة المؤسسة <strong>${esc(tenantStatus(tenant.status))}</strong></span><span>المعرّف <code dir="ltr">${esc(tenant.slug)}</code></span></div>
       ${renderMemberships(tenant)}
     </section>`;
@@ -492,10 +520,14 @@
     if (!value) return 'مفتوح';
     const date = new Date(value);
     if (Number.isNaN(date.valueOf())) return 'غير متاح';
-    return new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(date);
+    const locale = window.ThanarahI18n?.localeTag || 'ar-SA';
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date);
   }
 
   function renderSubscriptionsPage() {
+    const detailsLink = ['plans.read', 'features.read', 'subscriptions.read'].some(hasPermission)
+      ? '<a class="btn btn-secondary" href="/platform-saas/#subscriptions">الخطط والاشتراكات</a>'
+      : '';
     const rows = state.subscriptions
       .map((item) => {
         const tenant = state.tenants.find((entry) => entry.id === item.tenantId);
@@ -504,7 +536,7 @@
           : `مؤسسة ${String(item.tenantId || '').slice(0, 8)}`;
         const text = `${tenantLabel} ${item.planId || ''} ${subscriptionStatus(item.effectiveStatus)}`.toLocaleLowerCase();
         return `<tr data-subscription-item data-search="${esc(text)}">
-          <td><strong>${esc(tenantLabel)}</strong><small>${tenant ? esc(tenant.slug) : esc(item.tenantId)}</small></td>
+          <td><strong><bdi data-locale-skip>${esc(tenantLabel)}</bdi></strong><small><bdi data-locale-skip>${tenant ? esc(tenant.slug) : esc(item.tenantId)}</bdi></small></td>
           <td><code dir="ltr" title="${esc(item.planId)}">${esc(String(item.planId || '').slice(0, 8) || '—')}</code></td>
           <td><span class="platform-status ${item.effectiveStatus === 'ACTIVE' ? '' : 'suspended'}">${esc(subscriptionStatus(item.effectiveStatus))}</span></td>
           <td>${esc(formatPlatformDate(item.startsAt))}</td><td>${esc(formatPlatformDate(item.endsAt))}</td>
@@ -512,7 +544,7 @@
       })
       .join('');
     return `<section class="platform-page">
-      <div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>الاشتراكات</h1><p>الحالة الفعلية للاشتراك وفترة سريانه كما أعادها الخادم.</p></div></div>
+      <div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>الاشتراكات</h1><p>الحالة الفعلية للاشتراك وفترة سريانه كما أعادها الخادم.</p></div>${detailsLink}</div>
       <section class="platform-card pw-directory">
         <div class="platform-card-head"><div><h2>سجل الاشتراكات</h2><p class="platform-muted">${state.subscriptions.length} سجل محمّل</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>
         <label class="tenant-search pw-search"><span>بحث باسم العيادة أو الخطة أو الحالة</span><input type="search" data-subscription-search placeholder="اكتب اسمًا أو حالة" autocomplete="off"></label>
@@ -542,7 +574,7 @@
       'subscriptions.read': 'قراءة حالة الاشتراكات والفترات الفعلية.',
       'plans.read': 'قراءة تعريفات الخطط المتاحة.',
       'features.read': 'قراءة مزايا الخطط وإعداداتها.',
-      'platform.manage': 'إدارة مسودة كتالوج استقبال الطلبات فقط.',
+      'platform.manage': 'إنشاء العيادات وإدارة حالتها وعضوياتها وتخزينها وكتالوجها وفق قيود الخادم.',
       'subscriptions.manage': 'إسناد الاشتراكات وتغييرها وفق قيود الخادم.',
     })[permission] || 'صلاحية يحدد نطاقها الخادم.';
   }
@@ -644,7 +676,7 @@
   }
 
   function renderMemberships(tenant) {
-    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات ${esc(tenant.displayName || tenant.legalName)}</h2><p class="platform-muted">${esc(tenant.slug)} · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
+    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات <bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h2><p class="platform-muted"><bdi data-locale-skip>${esc(tenant.slug)}</bdi> · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
   }
 
   function renderMembership(membership) {
@@ -790,6 +822,7 @@
       state.error = '';
       state.success = '';
       state.memberships = [];
+      state.detailsLoadedFor = '';
       state.storage = null;
       state.storageError = '';
       const nextRoute = routeHash('clinic-detail', state.selectedId);

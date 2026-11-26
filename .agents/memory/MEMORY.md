@@ -51,3 +51,4 @@
 - [Saudi-riyal display symbol](saudi-riyal-symbol.md) — use the supplied transparent mark for displayed amounts; preserve SAR as the stored currency code.
 - [Mockup write quotas](mockup-write-quotas.md) — workspace writes may hit `-122` despite free disk; stop package retries and prefer an existing runtime or static preview.
 - [Husky install guard](husky-install-guard.md) — npm installs can fail when Husky prepare touches protected Git config; retry with `HUSKY=0`, not by bypassing the Git guard.
+- [Mockup preview workflow](mockup-workflow-runtime.md) — keep the existing Python preview workflow for this artifact; its React/Vite dependencies are unavailable.
