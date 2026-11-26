@@ -71,15 +71,9 @@ class CapturingPlatformClientFactory
     const client = super.create(uri, { ...options, monitorCommands: true }) as MongoClient;
     client.on('commandStarted', (event) => {
       if (
-        event.commandName === 'find' &&
+        event.commandName === 'aggregate' &&
         event.databaseName === testDatabaseName &&
-        typeof event.command.find === 'string' &&
-        [
-          'platform_user_roles',
-          'platform_roles',
-          'platform_role_permissions',
-          'platform_permissions',
-        ].includes(event.command.find)
+        event.command.aggregate === 'platform_user_roles'
       ) {
         this.authorizationReadSessions.push(JSON.stringify(event.command.lsid));
       }
@@ -245,11 +239,7 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
       permissionCodes: ['platform.read'],
     });
     const readSessions = factory.authorizationReadSessions.slice(sessionOffset);
-    expect(readSessions).toHaveLength(12);
-    expect(readSessions[0]).toBe(readSessions[1]);
-    expect(readSessions[2]).toBe(readSessions[3]);
-    expect(readSessions.slice(4, 8)).toEqual(Array(4).fill(readSessions[4]));
-    expect(readSessions.slice(8, 12)).toEqual(Array(4).fill(readSessions[8]));
+    expect(readSessions).toHaveLength(4);
     expect(readSessions).not.toContain('undefined');
   }, 20_000);
 

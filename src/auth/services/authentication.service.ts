@@ -141,9 +141,11 @@ export class AuthenticationService {
     context?: TrustedSecurityContext,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const rotated = await this.refreshTokens.rotate(presentedToken, context);
-    const user = await this.users.findAuthRecordById(rotated.session.userId);
+    const [user, roles] = await Promise.all([
+      this.users.findAuthRecordById(rotated.session.userId),
+      this.authorization.getRoleIdsByUserId(rotated.session.userId),
+    ]);
     if (!user || user.status !== 'ACTIVE') throw new AccountInactiveError();
-    const roles = await this.authorization.getRoleIdsByUserId(user.id);
     return {
       refreshToken: rotated.refreshToken,
       accessToken: await this.access.sign({

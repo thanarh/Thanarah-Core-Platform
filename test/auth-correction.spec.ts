@@ -69,6 +69,7 @@ function auth(overrides: any = {}) {
     sessions,
     refreshTokens,
     access,
+    authorization,
   };
 }
 
@@ -147,6 +148,31 @@ describe('AuthenticationService correction contract', () => {
     expect(AuthenticationService.isCredentialRefreshError(new RefreshRotationFailedError())).toBe(
       false,
     );
+  });
+
+  it('loads the refreshed user and role assignments concurrently', async () => {
+    let resolveUser!: (value: any) => void;
+    let resolveRoles!: (value: string[]) => void;
+    const userResult = new Promise<any>((resolve) => (resolveUser = resolve));
+    const rolesResult = new Promise<string[]>((resolve) => (resolveRoles = resolve));
+    const a = auth({
+      users: { findAuthRecordById: vi.fn(() => userResult) },
+      authorization: { getRoleIdsByUserId: vi.fn(() => rolesResult) },
+      refreshTokens: {
+        rotate: vi.fn().mockResolvedValue({
+          refreshToken: 'next',
+          session: { id: 's1', userId: 'u1' },
+        }),
+      },
+    });
+
+    const action = a.service.refresh('old');
+    await Promise.resolve();
+    expect(a.users.findAuthRecordById).toHaveBeenCalledOnce();
+    expect(a.authorization.getRoleIdsByUserId).toHaveBeenCalledOnce();
+    resolveUser({ id: 'u1', status: 'ACTIVE', tokenVersion: 2 });
+    resolveRoles(['role-id']);
+    await expect(action).resolves.toEqual({ accessToken: 'access', refreshToken: 'next' });
   });
 });
 

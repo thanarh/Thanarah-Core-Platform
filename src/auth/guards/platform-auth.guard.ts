@@ -32,7 +32,10 @@ export class PlatformAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<FastifyRequest>();
     const token = this.extractBearerToken(request.headers.authorization);
     const claims = await this.accessTokens.verify(token);
-    const user = await this.users.findAuthRecordById(claims.sub);
+    const [user, session] = await Promise.all([
+      this.users.findAuthRecordById(claims.sub),
+      this.sessions.findById(claims.sessionId),
+    ]);
 
     if (!user) throw new AuthenticationError('AUTH_USER_NOT_FOUND', 'User was not found');
     if (user.status !== 'ACTIVE') {
@@ -42,7 +45,6 @@ export class PlatformAuthGuard implements CanActivate {
       throw new AuthenticationError('AUTH_TOKEN_VERSION_MISMATCH', 'Token version is invalid');
     }
 
-    const session = await this.sessions.findById(claims.sessionId);
     if (!session) throw new AuthenticationError('AUTH_SESSION_NOT_FOUND', 'Session was not found');
     if (session.userId !== user.id) {
       throw new AuthenticationError(

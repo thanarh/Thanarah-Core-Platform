@@ -230,7 +230,9 @@ export class MongoPlatformSessionRepository implements PlatformSessionPersistenc
         const sessionId = current?._id ?? prior?.sessionId;
         if (!sessionId) return { kind: 'not-found' };
 
-        const stored = await sessions.findOne({ _id: sessionId }, { session });
+        // The indexed token lookup already returned the complete session document.
+        // Only replayed tokens need a second lookup by the session ID.
+        const stored = current ?? (await sessions.findOne({ _id: sessionId }, { session }));
         if (!stored) return { kind: 'not-found' };
         const locked = this.parseSession(stored);
 

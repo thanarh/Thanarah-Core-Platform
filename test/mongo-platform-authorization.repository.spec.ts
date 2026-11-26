@@ -14,28 +14,46 @@ const secondRoleId = '33333333-3333-4333-8333-333333333333';
 const permissionId = '44444444-4444-4444-8444-444444444444';
 const anotherPermissionId = '55555555-5555-4555-8555-555555555555';
 
-function matches(document: Record<string, unknown>, filter: Record<string, unknown>): boolean {
-  return Object.entries(filter).every(([key, expected]) => {
-    if (typeof expected === 'object' && expected !== null && '$in' in expected) {
-      const values = (expected as { $in: unknown[] }).$in;
-      return values.includes(document[key]);
-    }
-    return document[key] === expected;
-  });
-}
-
 function createDb(
   documents: Record<string, Record<string, unknown>[]>,
   expectedSession: ClientSession,
 ): Db {
   return {
     collection: (name: string) => ({
-      find: (filter: Record<string, unknown>, options?: { session?: ClientSession }) => ({
+      aggregate: (pipeline: Record<string, unknown>[], options?: { session?: ClientSession }) => ({
         toArray: async (): Promise<Record<string, unknown>[]> => {
           if (options?.session !== expectedSession) {
             throw new Error('Authorization reads must share the transaction session');
           }
-          return (documents[name] ?? []).filter((document) => matches(document, filter));
+          if (name !== 'platform_user_roles') {
+            throw new Error('Authorization aggregation must start from user-role assignments');
+          }
+          const match = pipeline[0]?.$match as Record<string, unknown> | undefined;
+          const assignments = (documents.platform_user_roles ?? []).filter(
+            (document) => document.userId === match?.userId,
+          );
+          if (!assignments.length) return [];
+
+          const roleIds = new Set(assignments.map((document) => document.roleId));
+          const roles = (documents.platform_roles ?? []).filter((document) =>
+            roleIds.has(document._id),
+          );
+          const rolePermissions = (documents.platform_role_permissions ?? []).filter((document) =>
+            roleIds.has(document.roleId),
+          );
+          const permissionIds = new Set(rolePermissions.map((document) => document.permissionId));
+          const permissions = (documents.platform_permissions ?? []).filter((document) =>
+            permissionIds.has(document._id),
+          );
+          const lookups = pipeline
+            .filter((stage) => '$lookup' in stage)
+            .map((stage) => (stage.$lookup as { from: string }).from);
+          if (
+            lookups.join(',') !== 'platform_roles,platform_role_permissions,platform_permissions'
+          ) {
+            throw new Error('Authorization aggregation must resolve every referenced collection');
+          }
+          return [{ assignments, roles, rolePermissions, permissions }];
         },
       }),
     }),
