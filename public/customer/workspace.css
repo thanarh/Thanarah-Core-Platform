@@ -1,0 +1,55 @@
+body.customer-portal .customer-profile-panel > summary,
+body.customer-portal .customer-ai-card > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+body.customer-portal .customer-profile-panel > summary::-webkit-details-marker,
+body.customer-portal .customer-ai-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+body.customer-portal .customer-profile-panel > summary > div {
+  display: grid;
+  gap: 3px;
+}
+
+body.customer-portal .customer-profile-panel > summary .text-muted {
+  font-size: 10px;
+}
+
+body.customer-portal .customer-profile-panel > summary::after,
+body.customer-portal .customer-ai-card > summary::after {
+  flex: 0 0 auto;
+  color: #54715f;
+  content: "＋";
+  font-size: 16px;
+  font-weight: 700;
+}
+
+body.customer-portal .customer-profile-panel[open] > summary::after,
+body.customer-portal .customer-ai-card[open] > summary::after {
+  content: "−";
+}
+
+body.customer-portal .customer-profile-panel[open] > summary,
+body.customer-portal .customer-ai-card[open] > summary {
+  border-bottom: 1px solid #e5e3d8;
+}
+
+body.customer-portal .customer-profile-panel > summary .tag,
+body.customer-portal .customer-ai-card > summary .tag {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 520px) {
+  body.customer-portal .customer-profile-panel > summary,
+  body.customer-portal .customer-ai-card > summary {
+    min-height: 52px;
+    padding-inline: 13px;
+  }
+}

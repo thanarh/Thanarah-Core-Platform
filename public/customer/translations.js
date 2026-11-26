@@ -26,6 +26,8 @@
     'لا توجد طلبات تطابق هذه التصفية.': 'No requests match this filter.',
     'لا توجد طلبات حتى الآن. ابدأ بطلب جديد عند جاهزيتك.': 'No requests yet. Start a new request when you are ready.',
     'ملف المنشأة': 'Clinic profile',
+    'اكتمال الملف': 'Profile completion',
+    'اختياري': 'Optional',
     'حفظ بيانات المنشأة': 'Save clinic profile',
     'الاسم القانوني للمنشأة': 'Legal clinic name',
     'الاسم التجاري': 'Display name',
