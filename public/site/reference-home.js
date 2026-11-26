@@ -41,10 +41,8 @@
     var nav = [
       ['/', t.navHome, 'home'],
       ['/about/', t.navAbout, 'about'],
-      ['/#clinic', ar ? 'المنتجات' : 'Products', 'products'],
       ['/services/', t.navServices, 'services'],
       ['/packages/', t.navPackages, 'packages'],
-      ['/customer/', ar ? 'العملاء' : 'Customers', 'customers'],
       ['/contact/', t.navContact, 'contact']
     ];
     function header() {

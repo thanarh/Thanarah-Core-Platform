@@ -156,6 +156,10 @@ describe('platform admin navigation and overview', () => {
     expect(app.innerHTML).toContain('href="#/permissions"');
     expect(app.innerHTML).toContain('href="/platform-saas/"');
     expect(app.innerHTML).toContain('aria-controls="platform-sidebar"');
+    expect(app.innerHTML).toContain('class="platform-menu-glyph"');
+    expect(readFileSync('public/platform-setup/navigation.css', 'utf8')).toContain(
+      '.mobile-nav-toggle {\n  display: inline-flex;',
+    );
     await page.clickAction('toggle-nav');
     expect(page.isNavOpen()).toBe(true);
     page.pressEscape();

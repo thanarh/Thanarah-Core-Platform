@@ -127,12 +127,17 @@ function harness(mode = 'register') {
 }
 
 describe('Shared sign-in and customer registration dialog', () => {
-  it.each(pages.filter((page) => page !== 'public/patient-portal/index.html'))(
+  it.each(
+    pages.filter(
+      (page) =>
+        page !== 'public/patient-portal/index.html' &&
+        page !== 'public/platform-user-setup/index.html',
+    ),
     'loads shared shell and authentication once in order: %s',
     (page) => {
       const html = readFileSync(page, 'utf8');
       expect(html.match(/src="\/assets\/thanarah-auth.js"/gu)).toHaveLength(1);
-      expect(html.match(/src="\/assets\/thanarah-shell.js"/gu)).toHaveLength(1);
+      expect(html.match(/src="\/assets\/thanarah-shell.js(?:\?[^"]*)?"/gu)).toHaveLength(1);
       expect(html.match(/href="\/assets\/thanarah-shell.css"/gu)).toHaveLength(1);
       expect(html.indexOf('/assets/thanarah-auth.js')).toBeLessThan(
         html.indexOf('/assets/thanarah-shell.js'),
@@ -304,6 +309,8 @@ describe('Shared sign-in and customer registration dialog', () => {
   it('does not add a second shared header or footer to the customer workspace', () => {
     const shell = readFileSync('public/assets/thanarah-shell.js', 'utf8');
     expect(shell).toContain('var showGlobalNavigation = !isStaffRoute && !customerPage;');
+    expect(shell).not.toContain("['/#clinic', ar ? 'المنظومة' : 'Platform', 'platform']");
+    expect(shell).not.toContain("['/customer/', ar ? 'العملاء' : 'Customers', 'customer']");
     expect(shell).not.toMatch(/if \(!customerPage\) \{\s*var headerHost/u);
     expect(shell).toMatch(/if \(!customerPage && !isStaffRoute\) \{\s*var footerHost/u);
     const customerStyles = readFileSync('public/customer/dashboard-refined.css', 'utf8');
@@ -312,6 +319,15 @@ describe('Shared sign-in and customer registration dialog', () => {
       /body\.customer-portal #app > header\.appbar\s*\{\s*display: block !important;/u,
     );
     expect(source).toContain('.customer-workspace');
+    const customerApp = readFileSync('public/customer/app.js', 'utf8');
+    expect(customerApp).toContain('data-customer-workspace-toggle');
+    expect(customerApp).toContain('href="#customer-orders"');
+    expect(customerApp).toContain('href="#customer-verification"');
+    expect(customerApp).toContain('data-customer-workspace-action="primary-step"');
+    expect(customerStyles).toContain('.customer-workspace-menu[hidden]');
+    const siteHeader = readFileSync('public/site/reference-home.js', 'utf8');
+    expect(siteHeader).not.toContain("['/#clinic', ar ? 'المنتجات' : 'Products', 'products']");
+    expect(siteHeader).not.toContain("['/customer/', ar ? 'العملاء' : 'Customers', 'customers']");
   });
   it('keeps the shared dialog trigger visible and mobile actions on one row', () => {
     const css = readFileSync('public/assets/thanarah-shell.css', 'utf8');

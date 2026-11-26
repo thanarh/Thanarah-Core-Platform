@@ -223,6 +223,10 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     expect(shell).toContain('aria-expanded="false"');
     expect(shellCss).toContain('.thanarah-shell-language-menu[hidden]');
     expect(shellCss).toContain('.thanarah-shell-language-wrap { grid-column: 2; grid-row: 1; }');
+    expect(shell).toContain('function positionLanguageMenu(button, menu)');
+    expect(shell).toContain('var aboveTop = buttonRect.top - menuRect.height - gap;');
+    expect(shell).toContain('menu.hidden = false;');
+    expect(shell).toContain('menu.hidden = true;');
     expect(i18n).toContain("button.classList.contains('thanarah-shell-language')");
   });
 });

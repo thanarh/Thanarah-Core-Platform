@@ -1,6 +1,49 @@
-#app .platform-workspace .mobile-nav-toggle,
+#app .platform-workspace .mobile-nav-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #d4d9cf;
+  border-radius: 8px;
+  color: #294d3c;
+  background: #fbfaf5;
+  font: 700 12px/1.2 'Tajawal', 'Noto Sans Arabic', sans-serif;
+  cursor: pointer;
+}
+
+#app .platform-workspace .mobile-nav-toggle:hover,
+#app .platform-workspace .mobile-nav-toggle:focus-visible {
+  outline: 2px solid #a8b7a2;
+  outline-offset: 2px;
+}
+
+#app .platform-workspace .platform-menu-glyph {
+  display: grid;
+  gap: 4px;
+}
+
+#app .platform-workspace .platform-menu-glyph i {
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
 #app .platform-workspace .sidebar-backdrop {
   display: none;
+}
+
+@media (min-width: 761px) {
+  body.platform-setup-refined.platform-nav-collapsed #app .platform-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body.platform-setup-refined.platform-nav-collapsed #app .platform-workspace .sidebar {
+    display: none !important;
+  }
 }
 
 #app .platform-workspace .pw-permission-row.is-denied {

@@ -8,6 +8,8 @@
   const app = document.getElementById('app');
   const PAGE_SIZE = 100;
   const ADMIN_PAGE_SIZE = 25;
+  const isCompactViewport = () =>
+    typeof window.matchMedia !== 'function' || window.matchMedia('(max-width: 760px)').matches;
   const state = {
     screen: 'boot',
     page: 'overview',
@@ -47,6 +49,7 @@
     routeLoading: false,
     routeRequest: 0,
     detailsLoadedFor: '',
+    navigationOpen: !isCompactViewport(),
   };
   const esc = (value) =>
     String(value ?? '').replace(
@@ -146,6 +149,7 @@
       state.currentUserId = typeof access.userId === 'string' ? access.userId : '';
       state.permissions = Array.isArray(access.permissionCodes) ? access.permissionCodes : [];
       state.roleCodes = Array.isArray(access.roleCodes) ? access.roleCodes : [];
+      render();
       const [result, subscriptionResult] = await Promise.all([
         hasPermission('platform.read')
           ? api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 })
@@ -292,14 +296,17 @@
   }
 
   function setNavigationOpen(open, restoreFocus = false) {
-    document.body?.classList?.toggle('platform-nav-open', open);
+    state.navigationOpen = open;
+    const compact = isCompactViewport();
+    document.body?.classList?.toggle('platform-nav-open', open && compact);
+    document.body?.classList?.toggle('platform-nav-collapsed', !open && !compact);
     const toggle = app.querySelector('.mobile-nav-toggle');
     if (toggle) {
       toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-label', open ? 'إغلاق قائمة إدارة المنصة' : 'فتح قائمة إدارة المنصة');
       if (!open && restoreFocus) toggle.focus({ preventScroll: true });
     }
-    app.querySelector('.sidebar-backdrop')?.classList?.toggle('is-visible', open);
+    app.querySelector('.sidebar-backdrop')?.classList?.toggle('is-visible', open && compact);
     if (open) app.querySelector('.side-nav .nav-item')?.focus({ preventScroll: true });
   }
 
@@ -459,7 +466,7 @@
     const pageTitle =
       window.ThanarahI18n?.language === 'en' ? englishTitles[state.page] || 'Overview' : title;
     document.title = `${pageTitle} · Thanarah`;
-    const navOpen = document.body?.classList?.contains('platform-nav-open') || false;
+    const navOpen = state.navigationOpen;
     const nav = pages
       .map((page) => {
         const href =
@@ -491,7 +498,7 @@
       <button class="sidebar-backdrop ${navOpen ? 'is-visible' : ''}" type="button" data-action="close-nav" aria-label="إغلاق القائمة"></button>
       <section class="main-area">
         <header class="topbar">
-          <button class="mobile-nav-toggle" type="button" data-action="toggle-nav" aria-controls="platform-sidebar" aria-expanded="${navOpen}" aria-label="فتح قائمة إدارة المنصة"><span aria-hidden="true">☰</span><span>القائمة</span></button>
+          <button class="mobile-nav-toggle" type="button" data-action="toggle-nav" aria-controls="platform-sidebar" aria-expanded="${navOpen}" aria-label="${navOpen ? 'إغلاق قائمة إدارة المنصة' : 'فتح قائمة إدارة المنصة'}"><span class="platform-menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span><span>القائمة</span></button>
           <div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>${title}</strong></div>
         </header>
         <div class="page-content">
@@ -966,7 +973,7 @@
     if (!button) return;
     const action = button.dataset.action;
     if (action === 'toggle-nav') {
-      setNavigationOpen(!document.body?.classList?.contains('platform-nav-open'));
+      setNavigationOpen(!state.navigationOpen);
       return;
     }
     if (action === 'close-nav') {

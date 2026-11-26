@@ -596,3 +596,91 @@ body.customer-portal .appbar-inner .btn { min-height: 38px; font-size: 12px; }
   body.customer-portal .customer-journey-steps li small { font-size: 9px; }
   body.customer-portal .customer-journey-steps li:last-child { grid-column: auto; }
 }
+
+body.customer-portal .customer-workspace-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body.customer-portal .customer-workspace-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+body.customer-portal .customer-workspace-menu-toggle {
+  display: inline-grid;
+  width: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d9dfd7;
+  border-radius: 9px;
+  color: #294d3c;
+  background: #fbfaf5;
+  cursor: pointer;
+}
+body.customer-portal .customer-workspace-menu-toggle:hover,
+body.customer-portal .customer-workspace-menu-toggle:focus-visible {
+  outline: 2px solid #a8b7a2;
+  outline-offset: 2px;
+  background: #f0f2eb;
+}
+body.customer-portal .customer-workspace-menu-glyph {
+  display: grid;
+  gap: 4px;
+}
+body.customer-portal .customer-workspace-menu-glyph i {
+  display: block;
+  width: 17px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+body.customer-portal .customer-workspace-menu {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% + 9px);
+  z-index: 120;
+  display: grid;
+  width: min(280px, calc(100vw - 28px));
+  max-height: min(72dvh, 520px);
+  gap: 4px;
+  overflow-y: auto;
+  padding: 9px;
+  border: 1px solid #d9dfd7;
+  border-radius: 12px;
+  background: #fffefa;
+  box-shadow: 0 14px 35px rgb(35 55 42 / 18%);
+}
+body.customer-portal .customer-workspace-menu[hidden] {
+  display: none !important;
+}
+body.customer-portal .customer-workspace-menu a,
+body.customer-portal .customer-workspace-menu button {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 8px;
+  color: #344b3d;
+  background: transparent;
+  font: 600 13px/1.5 'Tajawal', 'Noto Sans Arabic', sans-serif;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+body.customer-portal .customer-workspace-menu a:hover,
+body.customer-portal .customer-workspace-menu a:focus-visible,
+body.customer-portal .customer-workspace-menu button:hover,
+body.customer-portal .customer-workspace-menu button:focus-visible {
+  outline: none;
+  color: #234a3c;
+  background: #edf1e8;
+}
+@media (max-width: 520px) {
+  body.customer-portal .customer-workspace-actions { gap: 5px; }
+  body.customer-portal .customer-workspace-menu-toggle { width: 38px; min-width: 38px; min-height: 38px; }
+}

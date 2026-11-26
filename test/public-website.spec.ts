@@ -140,7 +140,7 @@ describe('Public website route and reusable component regressions', () => {
         expect(route === '/why-thanarah/' ? site.footer() : site.header()).toContain(
           `href="${route}"`,
         );
-      expect(site.header()).toContain('href="/#clinic"');
+      expect(site.header()).not.toContain('href="/#clinic"');
       expect(site.header()).toContain('href="/customer/"');
       for (const page of [
         site.home,

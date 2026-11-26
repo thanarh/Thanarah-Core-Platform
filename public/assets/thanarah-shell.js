@@ -115,10 +115,8 @@
     return [
       ['/', ar ? 'الرئيسية' : 'Home', 'home'],
       ['/about/', ar ? 'من نحن' : 'About', 'about'],
-      ['/#clinic', ar ? 'المنظومة' : 'Platform', 'platform'],
       ['/services/', ar ? 'الخدمات' : 'Services', 'services'],
       ['/packages/', ar ? 'الباقات' : 'Packages', 'packages'],
-      ['/customer/', ar ? 'العملاء' : 'Customers', 'customer'],
       ['/contact/', ar ? 'تواصل معنا' : 'Contact', 'contact']
     ];
   }
@@ -644,7 +642,37 @@
     if (!button || !menu || menu.hidden) return;
     if (returnFocus) button.focus({ preventScroll: true });
     menu.hidden = true;
+    menu.style.removeProperty('position');
+    menu.style.removeProperty('top');
+    menu.style.removeProperty('bottom');
+    menu.style.removeProperty('left');
+    menu.style.removeProperty('right');
     button.setAttribute('aria-expanded', 'false');
+  }
+
+  function positionLanguageMenu(button, menu) {
+    var buttonRect = button.getBoundingClientRect();
+    var menuRect = menu.getBoundingClientRect();
+    var viewportWidth = root.innerWidth;
+    var viewportHeight = root.innerHeight;
+    var edge = 8;
+    var gap = 8;
+    var aboveTop = buttonRect.top - menuRect.height - gap;
+    var belowTop = buttonRect.bottom + gap;
+    var top = aboveTop >= edge
+      ? aboveTop
+      : Math.max(edge, Math.min(belowTop, viewportHeight - menuRect.height - edge));
+    var isRtl = root.getComputedStyle(document.documentElement).direction === 'rtl';
+    var requestedLeft = isRtl
+      ? buttonRect.left
+      : buttonRect.right - menuRect.width;
+    var left = Math.max(edge, Math.min(requestedLeft, viewportWidth - menuRect.width - edge));
+
+    menu.style.position = 'fixed';
+    menu.style.top = top + 'px';
+    menu.style.bottom = 'auto';
+    menu.style.left = left + 'px';
+    menu.style.right = 'auto';
   }
 
   function openLanguageMenu() {
@@ -653,6 +681,7 @@
     if (!button || !menu) return;
     menu.hidden = false;
     button.setAttribute('aria-expanded', 'true');
+    positionLanguageMenu(button, menu);
     var current = menu.querySelector('[data-locale-choice][aria-pressed="true"]');
     if (current) current.focus();
   }
