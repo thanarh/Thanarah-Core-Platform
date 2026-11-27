@@ -142,6 +142,22 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
       );
     }
   });
+  it('keeps platform and customer page links inside their three-line workspace menus', () => {
+    const platform = readFileSync('public/platform-setup/app.js', 'utf8');
+    const customer = readFileSync('public/customer/app.js', 'utf8');
+    const customerCss = readFileSync('public/customer/dashboard-refined.css', 'utf8');
+
+    expect(platform).toContain('data-action="toggle-nav"');
+    expect(platform).toContain('aria-controls="platform-sidebar"');
+    expect(platform).toContain('state.page === page.key');
+    expect(platform).toContain('hasPermission(requiredPermission)');
+    expect(customer).toContain('data-customer-workspace-toggle');
+    expect(customer).toContain('aria-controls="customer-workspace-menu"');
+    expect(customer).toContain('setupCustomerNavigation();');
+    expect(customer).toContain('data-customer-workspace-action="primary-step"');
+    expect(customerCss).toContain('body.customer-portal .customer-workspace-menu {');
+    expect(customerCss).toContain('box-shadow: none;');
+  });
   it('hides workspace links unless the active tenant grants their read permission', () => {
     const start = shell.indexOf('var tenantNavigation = [');
     const end = shell.indexOf('function enhanceWorkspaceNavigation()', start);

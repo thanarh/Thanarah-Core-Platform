@@ -650,9 +650,9 @@ body.customer-portal .customer-workspace-menu {
   overflow-y: auto;
   padding: 9px;
   border: 1px solid #d9dfd7;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #fffefa;
-  box-shadow: 0 14px 35px rgb(35 55 42 / 18%);
+  box-shadow: none;
 }
 body.customer-portal .customer-workspace-menu[hidden] {
   display: none !important;
