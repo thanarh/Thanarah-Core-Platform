@@ -135,9 +135,13 @@
     state.error = '';
     state.screen = 'workspace';
     state.permissions = [];
+    state.tenants = [];
+    state.subscriptions = [];
     state.catalogRecord = null;
     state.catalogLoaded = false;
     state.catalogError = '';
+    state.tenantsLoaded = false;
+    state.subscriptionsLoaded = false;
     state.memberships = [];
     state.membershipsLoading = false;
     state.detailsLoadedFor = '';
@@ -150,31 +154,42 @@
       state.permissions = Array.isArray(access.permissionCodes) ? access.permissionCodes : [];
       state.roleCodes = Array.isArray(access.roleCodes) ? access.roleCodes : [];
       render();
-      const [result, subscriptionResult] = await Promise.all([
-        hasPermission('platform.read')
-          ? api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 })
-          : Promise.resolve({ items: [] }),
+      const progressiveOverview = routeFromHash().page === 'overview';
+      const tenantRequest = hasPermission('platform.read')
+        ? api.listPlatformTenants({ limit: PAGE_SIZE, offset: 0 })
+        : Promise.resolve({ items: [] });
+      const subscriptionRequest =
         hasPermission('subscriptions.read') && typeof api.listPlatformSubscriptions === 'function'
           ? api.listPlatformSubscriptions({ limit: PAGE_SIZE, offset: 0 })
-          : Promise.resolve({ items: [] }),
+          : Promise.resolve({ items: [] });
+      if (progressiveOverview) {
+        state.loading = false;
+        render();
+      }
+      await Promise.all([
+        tenantRequest.then((value) => {
+          state.tenants = value.items || [];
+          state.tenantsLoaded = true;
+          if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
+            state.selectedId = state.tenants[0]?.id || '';
+          }
+          if (!state.selectedId) {
+            state.memberships = [];
+            state.storage = null;
+          }
+          if (progressiveOverview) render();
+          return value;
+        }),
+        subscriptionRequest.then((value) => {
+          state.subscriptions = value.items || [];
+          state.subscriptionsLoaded = true;
+          if (progressiveOverview) render();
+          return value;
+        }),
       ]);
-      state.tenants = result.items || [];
-      state.subscriptions = subscriptionResult.items || [];
-      state.tenantsLoaded = true;
-      state.subscriptionsLoaded = true;
-      if (!state.tenants.some((tenant) => tenant.id === state.selectedId)) {
-        state.selectedId = state.tenants[0]?.id || '';
-      }
-      if (!state.selectedId) {
-        state.memberships = [];
-        state.storage = null;
-      }
       state.loading = false;
       render();
     } catch (error) {
-      state.tenants = [];
-      state.memberships = [];
-      state.storage = null;
       state.error = message(error);
       state.screen = error?.status === 401 ? 'signin' : error?.status === 403 ? 'denied' : 'workspace';
     } finally {
@@ -399,7 +414,7 @@
   }
 
   function render() {
-    if (state.screen === 'signin') return;
+    if (state.screen === 'signin') return renderSignIn(state.error);
     document.body?.classList?.remove('platform-signin-active');
     if (state.screen === 'workspace') return renderWorkspace();
     if (state.screen === 'error') {
@@ -479,7 +494,10 @@
         }><span class="workspace-nav-icon" aria-hidden="true">${page.icon}</span><span>${page.title}</span></a>`;
       })
       .join('');
-    const content = state.loading
+    const waitingForPageData =
+      (['clinics', 'clinic-detail'].includes(state.page) && !state.tenantsLoaded) ||
+      (state.page === 'subscriptions' && !state.subscriptionsLoaded);
+    const content = state.loading || waitingForPageData
       ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ تحميل بيانات المنصة…</span></div>'
       : state.routeLoading
         ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ فتح الصفحة…</span></div>'
@@ -528,13 +546,13 @@
     const metrics = [];
     if (hasPermission('platform.read')) {
       metrics.push(
-        `<article class="pw-metric"><span>العيادات المحمّلة</span><strong>${state.tenants.length}</strong><small>حتى ١٠٠ سجل في الصفحة</small></article>`,
+        `<article class="pw-metric" aria-busy="${!state.tenantsLoaded}"><span>العيادات المحمّلة</span><strong>${state.tenantsLoaded ? state.tenants.length : '…'}</strong><small>${state.tenantsLoaded ? 'حتى ١٠٠ سجل في الصفحة' : 'جارٍ تحميل العيادات…'}</small></article>`,
       );
     }
     if (hasPermission('subscriptions.read')) {
       const active = state.subscriptions.filter((item) => item.effectiveStatus === 'ACTIVE').length;
       metrics.push(
-        `<article class="pw-metric"><span>الاشتراكات الفعالة</span><strong>${active}</strong><small>حسب الحالة الفعلية للخادم</small></article>`,
+        `<article class="pw-metric" aria-busy="${!state.subscriptionsLoaded}"><span>الاشتراكات الفعالة</span><strong>${state.subscriptionsLoaded ? active : '…'}</strong><small>${state.subscriptionsLoaded ? 'حسب الحالة الفعلية للخادم' : 'جارٍ تحميل الاشتراكات…'}</small></article>`,
       );
     }
     metrics.push(

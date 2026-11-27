@@ -172,6 +172,31 @@ describe('platform admin navigation and overview', () => {
     );
   });
 
+  it('shows the permission-filtered overview while clinic and subscription counts load', async () => {
+    const page = runPage(
+      'public/platform-setup/app.js',
+      ['platform.read', 'subscriptions.read'],
+      true,
+      100,
+    );
+    const { app, api } = page;
+
+    await vi.waitFor(() => expect(app.innerHTML).toContain('جارٍ تحميل العيادات…'), {
+      interval: 1,
+      timeout: 1500,
+    });
+    expect(app.innerHTML).toContain('href="#/clinics"');
+    expect(app.innerHTML).toContain('href="#/subscriptions"');
+    expect(api.listPlatformTenants).toHaveBeenCalledTimes(1);
+    expect(api.listPlatformSubscriptions).toHaveBeenCalledTimes(1);
+    expect(app.innerHTML).not.toContain('عيادات النخيل');
+
+    await vi.waitFor(() => {
+      expect(app.innerHTML).not.toContain('جارٍ تحميل العيادات…');
+      expect(app.innerHTML).not.toContain('جارٍ تحميل الاشتراكات…');
+    });
+  });
+
   it('keeps platform sign-in to one form without triggering the shared login modal', async () => {
     const { app, body } = runPage('public/platform-setup/app.js', [], false);
     await vi.waitFor(() => expect(app.innerHTML).toContain('data-form="platform-login"'));
