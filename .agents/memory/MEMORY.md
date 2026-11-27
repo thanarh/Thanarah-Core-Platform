@@ -18,6 +18,7 @@
 - [Tenant storage readiness](tenant-storage-readiness.md) — probe the shared storage adapter, not every tenant target, and keep provider health behind a neutral contract.
 - [Docker exec restrictions](docker-exec-restrictions.md) — when Testcontainers exec cannot start processes, run disposable tools as helper containers and transfer data through container copy APIs.
 - [MongoDB local test networking](mongodb-local-test-networking.md) — nested Docker bridge DNS can work while peer TCP is blocked; host-loopback replica-set tests require sequential startup.
+- [Mongo test-container quota](mongo-test-container-quota.md) — Docker overlay quotas can block disposable Mongo tests despite free workspace space; do not prune unrelated volumes.
 - [Production MongoDB TLS](production-mongodb-tls.md) — production tenant MongoDB URIs must use TLS and retain certificate and hostname validation.
 - [Nest guard test overrides](nest-guard-test-overrides.md) — manually registering a guard alongside `overrideGuard` can still instantiate the real guard and its dependencies; omit the redundant provider.
 - [Mongo authorization read consistency](mongo-authorization-read-consistency.md) — cross-collection role and permission reads require one snapshot transaction and one shared session.

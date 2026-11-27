@@ -48,6 +48,7 @@ for index in "${!ports[@]}"; do
     --name "$name" \
     --label "thanarah.phase65.run=${run_id}" \
     --network host \
+    --tmpfs /data/db:rw,nosuid,nodev,size=512m \
     mongo:7.0.17 \
     mongod --replSet rs0 --bind_ip 127.0.0.1 --port "$port" --setParameter enableTestCommands=1
   created+=("$name")
