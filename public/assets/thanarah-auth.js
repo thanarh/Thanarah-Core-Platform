@@ -11,6 +11,7 @@
   let ready = null;
   let pagePosition = { top: 0, left: 0 };
   let sessionReported = false;
+  let discoverScheduled = false;
   let knownAudience = '';
   const drafts = {
     login: { phoneCountry: 'SA' },
@@ -514,10 +515,20 @@
     if (existingError && dialog?.open) message(existingError);
   }
   root.ThanarahAuth = { open, close };
+  function scheduleDiscover() {
+    if (discoverScheduled) return;
+    discoverScheduled = true;
+    const run = () => {
+      discoverScheduled = false;
+      discover();
+    };
+    if (typeof root.requestAnimationFrame === 'function') root.requestAnimationFrame(run);
+    else root.setTimeout(run, 0);
+  }
   function initialize() {
     discover();
     const mount = document.getElementById('app') || document.getElementById('encounter-app') || document.getElementById('inbox');
-    if (mount) new MutationObserver(discover).observe(mount, { childList: true, subtree: true });
+    if (mount) new MutationObserver(scheduleDiscover).observe(mount, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });
   else initialize();

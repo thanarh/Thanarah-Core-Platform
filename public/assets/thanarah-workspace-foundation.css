@@ -1,0 +1,183 @@
+/* Shared visual foundation for authenticated Thanarah workspaces only. */
+body.thanarah-workspace-route,
+body.thanarah-customer-workspace-route,
+body.customer-admin-workspace,
+body.platform-user-setup-workspace {
+  --workspace-foundation-canvas: #f2f4f0;
+  --workspace-foundation-surface: #fff;
+  --workspace-foundation-line: #dce4dd;
+  --workspace-foundation-ink: #28372f;
+  --workspace-foundation-muted: #65736a;
+  --workspace-foundation-accent: #285640;
+  --workspace-foundation-accent-soft: #eaf1eb;
+  --workspace-foundation-radius: 12px;
+  color: var(--workspace-foundation-ink);
+  font-family: 'Tajawal', 'Manrope', sans-serif;
+  background-color: var(--workspace-foundation-canvas);
+  overflow-x: clip;
+}
+
+body.thanarah-workspace-route #app,
+body.thanarah-customer-workspace-route #app,
+body.customer-admin-workspace #app,
+body.platform-user-setup-workspace #app,
+body.thanarah-workspace-route #app :is(.app-frame, .app-shell, .main-area, .main, .content, .page-content, .ai-content, .service-content, .encounter-shell, .cw-shell, .workspace-layout),
+body.thanarah-customer-workspace-route #app :is(.app-main, .grid-main, .content),
+body.customer-admin-workspace #app :is(.service-workspace-layout, .service-content, .grid-main),
+body.platform-user-setup-workspace :is(.setup-shell, .setup-card, .setup-content) {
+  min-width: 0;
+}
+
+/* Page headings retain their route-specific copy and layout, while sharing
+   the same readable title/description rhythm. */
+body.thanarah-workspace-route #app :is(
+  .page-heading, .page-head, .page-title, .platform-head, .pw-page-head,
+  .ai-page-head, .encounter-section-heading, .cw-heading, .saas-top,
+  .section-head, .team-head
+),
+body.thanarah-customer-workspace-route #app .page-title,
+body.customer-admin-workspace #app :is(.page-title, .service-page-title),
+body.platform-user-setup-workspace .setup-content {
+  color: var(--workspace-foundation-ink);
+}
+
+body.thanarah-workspace-route #app :is(
+  .page-heading h1, .page-head h1, .page-title h1, .platform-head h1,
+  .pw-page-head h1, .ai-page-head h1, .encounter-section-heading h1,
+  .cw-heading h1, .saas-top h1, .section-head h1, .team-head h1
+),
+body.thanarah-customer-workspace-route #app .page-title h1,
+body.customer-admin-workspace #app :is(.page-title h1, .service-page-title h1),
+body.platform-user-setup-workspace .setup-content h1 {
+  color: #263d31;
+  font-weight: 800;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+body.thanarah-workspace-route #app :is(
+  .page-heading p, .page-head p, .page-title p, .platform-head p,
+  .pw-page-head p, .ai-page-head p, .encounter-section-heading p,
+  .cw-subtitle, .saas-note, .section-head p, .team-muted
+),
+body.thanarah-customer-workspace-route #app .page-title p,
+body.customer-admin-workspace #app :is(.page-title p, .service-page-title p),
+body.platform-user-setup-workspace .setup-content > p {
+  color: var(--workspace-foundation-muted);
+  line-height: 1.7;
+}
+
+/* Shared surfaces, with no changes to role-specific card content/actions. */
+body.thanarah-workspace-route #app :is(
+  .platform-card, .saas-card, .panel, .setup-panel, .doctor-panel,
+  .team-panel, .team-subcard, .catalog-card, .overview-card,
+  .overview-clinic-card, .overview-subscription-card, .workspace-card,
+  .encounter-card, .cw-card, .ai-panel, .ai-card-item, .pw-panel,
+  .pw-metric, .login-panel
+),
+body.thanarah-customer-workspace-route #app :is(
+  .panel, .customer-summary-card, .customer-profile-panel,
+  .customer-journey-card, .customer-ai-card, .customer-ai-dialog
+),
+body.customer-admin-workspace #app :is(.panel, .queue-order-card),
+body.platform-user-setup-workspace .setup-card {
+  border: 1px solid var(--workspace-foundation-line);
+  border-radius: var(--workspace-foundation-radius);
+  background-color: var(--workspace-foundation-surface);
+  box-shadow: 0 8px 22px rgb(38 58 45 / 4%);
+}
+
+body.thanarah-workspace-route #app :is(
+  .platform-card-head, .doctor-panel-head, .team-head, .catalog-card-head,
+  .overview-section-heading, .panel-heading, .panel-head, .ai-panel-head,
+  .ai-section-title, .encounter-header, .cw-toolbar, .dialog-header
+),
+body.thanarah-customer-workspace-route #app :is(.panel-head, .customer-workspace-actions),
+body.customer-admin-workspace #app :is(.panel-head, .queue-order-card-head) {
+  border-color: var(--workspace-foundation-line);
+}
+
+/* Controls use a shared touch target and focus treatment while preserving
+   each workspace's existing button variants, form semantics, and states. */
+body.thanarah-workspace-route #app :is(button, input, select, textarea, .btn, .button, .ai-btn, .cw-btn),
+body.thanarah-customer-workspace-route #app :is(button, input, select, textarea, .btn),
+body.customer-admin-workspace #app :is(button, input, select, textarea, .btn),
+body.platform-user-setup-workspace :is(button, input, select, textarea, .primary) {
+  font-family: 'Tajawal', 'Manrope', sans-serif;
+}
+
+body.thanarah-workspace-route #app :is(input, select, textarea),
+body.thanarah-customer-workspace-route #app :is(input, select, textarea),
+body.customer-admin-workspace #app :is(input, select, textarea),
+body.platform-user-setup-workspace :is(input, select, textarea) {
+  max-width: 100%;
+  border-color: #cfd9d1;
+  border-radius: 9px;
+  color: var(--workspace-foundation-ink);
+  background-color: #fff;
+}
+
+body.thanarah-workspace-route #app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
+body.thanarah-customer-workspace-route #app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
+body.customer-admin-workspace #app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
+body.platform-user-setup-workspace :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid #88a993;
+  outline-offset: 2px;
+}
+
+/* Allow wide records to scroll inside their established table wrappers only. */
+body.thanarah-workspace-route #app :is(.table-wrap, .pw-table-wrap, .ai-table-wrap),
+body.thanarah-customer-workspace-route #app .table-wrap,
+body.customer-admin-workspace #app .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.thanarah-workspace-route #app :is(.table-wrap, .pw-table-wrap, .ai-table-wrap) table,
+body.thanarah-customer-workspace-route #app .table-wrap table,
+body.customer-admin-workspace #app .table-wrap table {
+  min-width: 620px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+body.thanarah-workspace-route #app :is(.table-wrap, .pw-table-wrap, .ai-table-wrap) :is(th, td),
+body.thanarah-customer-workspace-route #app .table-wrap :is(th, td),
+body.customer-admin-workspace #app .table-wrap :is(th, td) {
+  border-color: #e4e9e4;
+  line-height: 1.6;
+}
+
+/* Avoid grid children forcing the document wider than the viewport. */
+body.thanarah-workspace-route #app :is(
+  .platform-grid, .saas-grid, .setup-grid, .doctor-grid, .team-grid,
+  .catalog-layout, .overview-grid, .overview-module-grid, .detail-grid,
+  .encounter-form-grid, .cw-form-grid, .ai-data-grid, .stat-grid,
+  .form-grid, .form-layout, .service-workspace-layout, .grid-main,
+  .workspace-layout
+),
+body.thanarah-customer-workspace-route #app :is(.grid-main, .form-grid, .form-layout),
+body.customer-admin-workspace #app :is(.grid-main, .form-grid, .service-workspace-layout) {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  body.thanarah-workspace-route #app :is(
+    .platform-grid, .saas-grid, .setup-grid, .doctor-grid, .team-grid,
+    .catalog-layout, .overview-grid, .overview-module-grid, .detail-grid,
+    .encounter-form-grid, .cw-form-grid, .ai-data-grid, .stat-grid,
+    .form-grid, .form-layout, .service-workspace-layout, .grid-main
+  ),
+  body.thanarah-customer-workspace-route #app :is(.grid-main, .form-grid, .form-layout),
+  body.customer-admin-workspace #app :is(.grid-main, .form-grid, .service-workspace-layout) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.thanarah-workspace-route #app :is(.main-area, .main, .content, .page-content, .ai-content),
+  body.thanarah-customer-workspace-route #app :is(.app-main, .grid-main),
+  body.customer-admin-workspace #app :is(.service-content, .grid-main) {
+    max-width: 100%;
+  }
+}

@@ -428,21 +428,196 @@
     setPermissions: function (permissionCodes) {
       activeWorkspacePermissions = Array.isArray(permissionCodes) ? permissionCodes.slice() : [];
       renderTenantSidebars();
+      enhanceWorkspaceNavigation();
+    },
+    getItems: function () {
+      if (!activeWorkspacePermissions) return [];
+      var granted = new Set(activeWorkspacePermissions);
+      return tenantNavigation.filter(function (item) {
+        return item.any.some(function (permission) { return granted.has(permission); });
+      }).map(function (item) {
+        return {
+          path: item.path + '/',
+          label: language === 'en' ? item.en : item.ar,
+          active: path === item.path
+        };
+      });
     },
     clear: function () {
       activeWorkspacePermissions = null;
     }
   });
 
-  if (typeof root.MutationObserver !== 'undefined' && document.body) {
-    new root.MutationObserver(function () {
+  var workspaceEnhancementScheduled = false;
+  function scheduleWorkspaceEnhancements() {
+    if (workspaceEnhancementScheduled) return;
+    workspaceEnhancementScheduled = true;
+    var run = function () {
+      workspaceEnhancementScheduled = false;
       renderTenantSidebars();
       ensureCustomerLanguageControl();
-    }).observe(document.body, {
+      enhanceWorkspaceNavigation();
+    };
+    if (typeof root.requestAnimationFrame === 'function') root.requestAnimationFrame(run);
+    else root.setTimeout(run, 0);
+  }
+
+  if (typeof root.MutationObserver !== 'undefined' && document.body) {
+    var appRoot = document.getElementById('app');
+    var observerTarget = appRoot || document.body;
+    new root.MutationObserver(scheduleWorkspaceEnhancements).observe(observerTarget, {
       childList: true,
       subtree: true
     });
+    if (customerPage && appRoot) {
+      new root.MutationObserver(scheduleWorkspaceEnhancements).observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+    }
   }
+
+  function enhanceWorkspaceNavigation() {
+    if (!document.body || (!isStaffRoute && !customerPage)) return;
+    document.body.classList.toggle('thanarah-customer-workspace-route', customerPage);
+
+    // The customer portal has its own three-line control. Keep its destinations
+    // inside the authenticated workspace rather than mixing in the public site.
+    if (customerPage || document.querySelector('[data-menu], .mobile-nav-toggle, [data-customer-workspace-toggle]')) return;
+
+    var app = document.getElementById('app') || document.querySelector('main');
+    if (!app) return;
+    var nativeSidebar = document.querySelector(
+      '#app > .app-frame > .sidebar, #app > .app-shell > .sidebar, #app .ai-sidebar, ' +
+      '#app .cw-sidebar, #app .service-sidebar, #app .sidebar'
+    );
+    var tenantItems = isTenantWorkspaceRoute && root.ThanarahWorkspaceNavigation
+      ? root.ThanarahWorkspaceNavigation.getItems()
+      : [];
+    var generatedNav = document.getElementById('thanarah-generated-workspace-nav');
+
+    if (!nativeSidebar && tenantItems.length) {
+      if (!generatedNav) {
+        generatedNav = document.createElement('aside');
+        generatedNav.id = 'thanarah-generated-workspace-nav';
+        generatedNav.className = 'thanarah-generated-workspace-nav';
+        generatedNav.setAttribute('aria-label', language === 'en' ? 'Clinic workspace' : 'مساحة العيادة');
+        document.body.insertBefore(generatedNav, document.body.firstChild);
+        document.body.classList.add('thanarah-generated-nav');
+      }
+      var signature = language + '|' + tenantItems.map(function (item) {
+        return item.path + ':' + item.label + ':' + (item.active ? '1' : '0');
+      }).join('|');
+      if (generatedNav.dataset.navSignature !== signature) {
+        generatedNav.dataset.navSignature = signature;
+        generatedNav.innerHTML =
+        '<div class="thanarah-generated-brand"><img src="/assets/logo-mark.svg" alt=""><span>' +
+        (language === 'en' ? 'Thanarah' : 'ثنارة') + '<small>' +
+        (language === 'en' ? 'Clinic workspace' : 'مساحة العيادة') +
+        '</small></span></div><nav aria-label="' +
+        (language === 'en' ? 'Workspace destinations' : 'وجهات مساحة العمل') + '">' +
+        tenantItems.map(function (item) {
+          return '<a href="' + item.path + '"' + (item.active ? ' aria-current="page"' : '') +
+            '>' + escapeHtml(item.label) + '</a>';
+        }).join('') + '</nav>';
+      }
+    } else if (!tenantItems.length && generatedNav) {
+      generatedNav.remove();
+      document.body.classList.remove('thanarah-generated-nav');
+    }
+
+    var target = generatedNav || nativeSidebar;
+    if (!target) return;
+    document.body.classList.add('thanarah-injected-workspace-nav');
+    if (!target.id) target.id = 'thanarah-workspace-destinations';
+    var toggle = document.getElementById('thanarah-workspace-menu-toggle');
+    if (!toggle) {
+      toggle = document.createElement('button');
+      toggle.id = 'thanarah-workspace-menu-toggle';
+      toggle.type = 'button';
+      toggle.className = 'thanarah-workspace-menu-toggle';
+      toggle.setAttribute('aria-controls', target.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', language === 'en' ? 'Open workspace navigation' : 'فتح قائمة مساحة العمل');
+      toggle.innerHTML = '<span aria-hidden="true"><i></i><i></i><i></i></span>';
+      document.body.appendChild(toggle);
+    } else {
+      toggle.setAttribute('aria-controls', target.id);
+      toggle.setAttribute('aria-label', language === 'en' ? 'Open workspace navigation' : 'فتح قائمة مساحة العمل');
+    }
+    var backdrop = document.getElementById('thanarah-workspace-menu-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('button');
+      backdrop.id = 'thanarah-workspace-menu-backdrop';
+      backdrop.type = 'button';
+      backdrop.className = 'thanarah-workspace-menu-backdrop';
+      document.body.appendChild(backdrop);
+    }
+    backdrop.setAttribute('aria-label', language === 'en' ? 'Close workspace navigation' : 'إغلاق قائمة مساحة العمل');
+    backdrop.setAttribute('aria-hidden', 'true');
+    backdrop.tabIndex = -1;
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (character) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character];
+    });
+  }
+
+  document.addEventListener('click', function (event) {
+    var toggle = event.target.closest && event.target.closest('#thanarah-workspace-menu-toggle');
+    var backdrop = event.target.closest && event.target.closest('#thanarah-workspace-menu-backdrop');
+    var open = document.body.classList.contains('thanarah-workspace-nav-open');
+    if (toggle) {
+      document.body.classList.toggle('thanarah-workspace-nav-open', !open);
+      toggle.setAttribute('aria-expanded', String(!open));
+      toggle.setAttribute('aria-label', !open
+        ? (language === 'en' ? 'Close workspace navigation' : 'إغلاق قائمة مساحة العمل')
+        : (language === 'en' ? 'Open workspace navigation' : 'فتح قائمة مساحة العمل'));
+      var backdropElement = document.getElementById('thanarah-workspace-menu-backdrop');
+      if (backdropElement) {
+        backdropElement.setAttribute('aria-hidden', String(open));
+        backdropElement.tabIndex = open ? -1 : 0;
+      }
+      if (!open) {
+        var nav = document.getElementById(toggle.getAttribute('aria-controls'));
+        var first = nav && nav.querySelector('a, button');
+        if (first) first.focus({ preventScroll: true });
+      } else toggle.focus({ preventScroll: true });
+      return;
+    }
+    if (backdrop || (open && event.target.closest &&
+      event.target.closest('#thanarah-generated-workspace-nav a, #app .sidebar a, #app .sidebar button, ' +
+        '#app .ai-sidebar a, #app .cw-sidebar a, #app .service-sidebar button'))) {
+      document.body.classList.remove('thanarah-workspace-nav-open');
+      var backdropElement = document.getElementById('thanarah-workspace-menu-backdrop');
+      if (backdropElement) {
+        backdropElement.setAttribute('aria-hidden', 'true');
+        backdropElement.tabIndex = -1;
+      }
+      var menuToggle = document.getElementById('thanarah-workspace-menu-toggle');
+      if (menuToggle) {
+        menuToggle.setAttribute('aria-expanded', 'false');
+        menuToggle.setAttribute('aria-label', language === 'en' ? 'Open workspace navigation' : 'فتح قائمة مساحة العمل');
+      }
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape' || !document.body.classList.contains('thanarah-workspace-nav-open')) return;
+    document.body.classList.remove('thanarah-workspace-nav-open');
+    var backdrop = document.getElementById('thanarah-workspace-menu-backdrop');
+    if (backdrop) {
+      backdrop.setAttribute('aria-hidden', 'true');
+      backdrop.tabIndex = -1;
+    }
+    var toggle = document.getElementById('thanarah-workspace-menu-toggle');
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', language === 'en' ? 'Open workspace navigation' : 'فتح قائمة مساحة العمل');
+      toggle.focus({ preventScroll: true });
+    }
+  });
 
   function setLocaleUI(ar) {
     var button = document.querySelector('.thanarah-shell-language');
@@ -787,6 +962,8 @@
   root.addEventListener('thanarah:locale-changed', function (event) {
     language = event.detail && event.detail.locale === 'en' ? 'en' : 'ar';
     setLocaleUI(language === 'ar');
+    enhanceWorkspaceNavigation();
   });
+  enhanceWorkspaceNavigation();
   void restorePublicSession();
 })(window, document);
