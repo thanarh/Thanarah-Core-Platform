@@ -76,6 +76,18 @@ describe('shared workspace visual foundation', () => {
     expect(section.innerHTML).toContain('aria-current="page"');
     expect(styles).toContain('body.thanarah-injected-workspace-nav #app .ai-bottom-mobile');
   });
+
+  it('uses a vertical mobile workspace drawer without revealing permission-hidden links', () => {
+    const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
+    const shellStyles = readFileSync('public/assets/thanarah-shell.css', 'utf8');
+
+    expect(styles).toContain('thanarah-injected-workspace-nav.thanarah-workspace-route');
+    expect(styles).toContain('grid-template-columns: minmax(0, 1fr) !important;');
+    expect(styles).toContain('.side-nav > .nav-item[hidden]');
+    expect(styles).toContain('display: none !important;');
+    expect(shellStyles).toContain('.thanarah-workspace-menu-toggle');
+    expect(shellStyles).toContain('body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open');
+  });
 });
 
 function createAiSidebar() {

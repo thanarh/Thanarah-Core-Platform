@@ -279,6 +279,31 @@ describe('PatientService', () => {
     expect(audit.recordAudit).not.toHaveBeenCalled();
   });
 
+  it('keeps matching patient results available beyond the first hundred rows', async () => {
+    const page = Array.from({ length: 20 }, () => record());
+    patients.list.mockResolvedValue({ items: page, total: 240 });
+
+    const firstPage = await service.list(context, {
+      search: 'Amina Hassan',
+      limit: 20,
+      offset: 0,
+    });
+    const laterPage = await service.list(context, {
+      search: 'Amina Hassan',
+      limit: 20,
+      offset: 100,
+    });
+
+    expect(firstPage).toMatchObject({ total: 240, offset: 0, hasNext: true });
+    expect(laterPage).toMatchObject({ total: 240, offset: 100, hasNext: true });
+    expect(laterPage.items).toHaveLength(20);
+    expect(patients.list).toHaveBeenLastCalledWith(context, {
+      search: 'Amina Hassan',
+      limit: 20,
+      offset: 100,
+    });
+  });
+
   it('treats an empty normalized search as no filter', async () => {
     patients.list.mockResolvedValue({ items: [], total: 0 });
 

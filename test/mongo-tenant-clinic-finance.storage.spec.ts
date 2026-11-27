@@ -44,6 +44,7 @@ const route: TenantStorageRoute = {
 
 function setup(options: { hasSettingsIndex?: boolean; targetTenantId?: string } = {}) {
   let lastInvoiceFilter: Record<string, unknown> | undefined;
+  let lastInvoicePipeline: unknown[] | undefined;
   const settings = {
     indexes: vi.fn().mockResolvedValue(
       options.hasSettingsIndex === false
@@ -67,6 +68,12 @@ function setup(options: { hasSettingsIndex?: boolean; targetTenantId?: string } 
     toArray: vi.fn().mockResolvedValue([]),
   };
   const invoices = {
+    aggregate: vi.fn((pipeline: unknown[]) => {
+      lastInvoicePipeline = pipeline;
+      return {
+        next: vi.fn().mockResolvedValue({ items: [], totals: [] }),
+      };
+    }),
     find: vi.fn((filter: Record<string, unknown>) => {
       lastInvoiceFilter = filter;
       return cursor;
@@ -99,6 +106,7 @@ function setup(options: { hasSettingsIndex?: boolean; targetTenantId?: string } 
     settings,
     invoices,
     getLastInvoiceFilter: () => lastInvoiceFilter,
+    getLastInvoicePipeline: () => lastInvoicePipeline,
   };
 }
 
@@ -245,6 +253,31 @@ describe('MongoTenantClinicFinanceStorage', () => {
         { invoiceNumber: expect.any(RegExp) },
         { manualInvoiceNumber: expect.any(RegExp) },
       ],
+    });
+  });
+
+  it('filters branch-scoped invoice lists by the linked encounter branch only', async () => {
+    const state = setup();
+    const branchId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+    await state.storage.listInvoices(
+      context,
+      route,
+      { limit: 25, offset: 0 },
+      { facilityIds: [], branchIds: [branchId] },
+    );
+
+    const pipeline = state.getLastInvoicePipeline();
+    expect(pipeline?.[0]).toEqual({ $match: { _tenantId: tenantId } });
+    expect(pipeline?.[2]).toEqual({
+      $match: {
+        linkedEncounter: {
+          $elemMatch: {
+            _tenantId: tenantId,
+            $or: [{ branchId: { $in: [branchId] } }],
+          },
+        },
+      },
     });
   });
 });

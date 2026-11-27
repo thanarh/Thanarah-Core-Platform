@@ -184,6 +184,52 @@ body.customer-admin-workspace #app :is(.grid-main, .form-grid, .service-workspac
   body.customer-admin-workspace #app :is(.service-content, .grid-main) {
     max-width: 100%;
   }
+
+  /* One consistent mobile drawer for clinic workspaces. Older pages used a
+     bottom tab strip here, which made the three-line menu incomplete and
+     crowded the page. Keep the server-filtered links in a readable list. */
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar .side-nav,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .side-nav {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    justify-content: stretch !important;
+    gap: 5px !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar .side-nav > .nav-item,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .side-nav > .nav-item {
+    display: flex !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-height: 44px !important;
+    padding: 8px 12px !important;
+    text-align: start !important;
+  }
+
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar .side-nav > .nav-item[hidden],
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .side-nav > .nav-item[hidden] {
+    display: none !important;
+  }
+
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar > .brand,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .brand {
+    display: flex !important;
+  }
+
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar > .side-kicker,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .side-kicker {
+    display: block !important;
+  }
+
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar > .side-bottom,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.ai-sidebar, .cw-sidebar, .service-sidebar) .side-bottom {
+    display: block !important;
+    margin-top: auto !important;
+  }
 }
 
 body.thanarah-workspace-route #app .ai-sidebar .thanarah-tenant-workspace-links {
