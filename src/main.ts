@@ -11,6 +11,7 @@ import { join } from 'path';
 import { AppModule } from './app.module';
 import { ConfigService } from './config/config.service';
 import { corsPolicyFor } from './config/cors.policy';
+import { setPublicAssetCacheHeaders } from './config/public-asset-cache';
 import { APP_CONSTANTS } from './common/constants/app.constants';
 
 export async function createApplication(): Promise<NestFastifyApplication> {
@@ -52,6 +53,7 @@ export async function createApplication(): Promise<NestFastifyApplication> {
     root: join(process.cwd(), 'public'),
     prefix: '/',
     decorateReply: false,
+    setHeaders: setPublicAssetCacheHeaders,
   });
 
   app.enableCors(corsPolicyFor(config.nodeEnv));
