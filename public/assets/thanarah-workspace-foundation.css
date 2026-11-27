@@ -164,6 +164,10 @@ body.customer-admin-workspace #app :is(.grid-main, .form-grid, .service-workspac
 }
 
 @media (max-width: 760px) {
+  body.thanarah-injected-workspace-nav #app .ai-bottom-mobile {
+    display: none !important;
+  }
+
   body.thanarah-workspace-route #app :is(
     .platform-grid, .saas-grid, .setup-grid, .doctor-grid, .team-grid,
     .catalog-layout, .overview-grid, .overview-module-grid, .detail-grid,
@@ -179,5 +183,50 @@ body.customer-admin-workspace #app :is(.grid-main, .form-grid, .service-workspac
   body.thanarah-customer-workspace-route #app :is(.app-main, .grid-main),
   body.customer-admin-workspace #app :is(.service-content, .grid-main) {
     max-width: 100%;
+  }
+}
+
+body.thanarah-workspace-route #app .ai-sidebar .thanarah-tenant-workspace-links {
+  min-height: 0;
+  max-height: 34vh;
+  margin-block: 12px;
+  padding-block-start: 10px;
+  overflow-y: auto;
+  border-block-start: 1px solid var(--ai-line, var(--workspace-foundation-line));
+}
+
+body.thanarah-workspace-route #app .thanarah-tenant-workspace-heading {
+  margin: 0 8px 6px;
+  color: var(--ai-muted, var(--workspace-foundation-muted));
+  font-size: 11px;
+  font-weight: 700;
+}
+
+body.thanarah-workspace-route #app .thanarah-tenant-workspace-links nav {
+  display: grid;
+  gap: 4px;
+}
+
+body.thanarah-workspace-route #app .thanarah-tenant-workspace-links a {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--ai-muted, #596c60);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+body.thanarah-workspace-route #app .thanarah-tenant-workspace-links a:hover,
+body.thanarah-workspace-route #app .thanarah-tenant-workspace-links a[aria-current="page"] {
+  color: var(--ai-green, var(--workspace-foundation-accent));
+  background: var(--ai-paper, #fff);
+  font-weight: 800;
+}
+
+@media (max-width: 760px) {
+  body.thanarah-workspace-route #app .ai-sidebar .thanarah-tenant-workspace-links {
+    max-height: none;
   }
 }

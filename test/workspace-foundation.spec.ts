@@ -1,5 +1,17 @@
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+
+const shellSource = readFileSync('public/assets/thanarah-shell.js', 'utf8');
+const navStart = shellSource.indexOf('  var tenantNavigation = [');
+const navEnd = shellSource.indexOf('\n  var activeWorkspacePermissions', navStart);
+const navigationDefinition = shellSource.slice(navStart, navEnd);
+const tenantNavigation = runInNewContext(
+  `(function () { ${navigationDefinition}; return tenantNavigation; })()`,
+) as Array<{ path: string; any: string[]; ar: string; en: string }>;
+const renderStart = shellSource.indexOf('  function renderTenantSidebars()');
+const renderEnd = shellSource.indexOf('\n  root.ThanarahWorkspaceNavigation', renderStart);
+const renderTenantSidebarsSource = shellSource.slice(renderStart, renderEnd);
 
 const workspaceRoutes = [
   'platform-setup',
@@ -49,4 +61,64 @@ describe('shared workspace visual foundation', () => {
     expect(styles).toContain('body.thanarah-customer-workspace-route');
     expect(styles).not.toMatch(/^\s*body\s*\{/mu);
   });
+
+  it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
+    const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
+    const aiSidebar = createAiSidebar();
+    const section = renderAiWorkspaceLinks(
+      aiSidebar,
+      ['tenant.ai.read', 'tenant.finance.read'],
+    );
+
+    expect(section.innerHTML).toContain('href="/ai-admin/"');
+    expect(section.innerHTML).toContain('href="/finance/"');
+    expect(section.innerHTML).not.toContain('href="/appointments/"');
+    expect(section.innerHTML).toContain('aria-current="page"');
+    expect(styles).toContain('body.thanarah-injected-workspace-nav #app .ai-bottom-mobile');
+  });
 });
+
+function createAiSidebar() {
+  const aiNav = { parentNode: { insertBefore: () => undefined }, nextSibling: null };
+  const sidebar = {
+    querySelector(selector: string) {
+      if (selector === '.ai-nav') return aiNav;
+      return null;
+    },
+    appendChild: () => undefined,
+  };
+  return sidebar;
+}
+
+function renderAiWorkspaceLinks(sidebar: ReturnType<typeof createAiSidebar>, permissions: string[]) {
+  let generatedSection: { className?: string; dataset: Record<string, string>; innerHTML?: string } | undefined;
+  const document = {
+    body: {},
+    querySelector: () => sidebar,
+    querySelectorAll: () => [],
+    createElement: () => {
+      generatedSection = { dataset: {}, innerHTML: '' };
+      return generatedSection;
+    },
+  };
+  runInNewContext(
+    `(function () {
+      ${renderTenantSidebarsSource}
+      renderTenantSidebars();
+    })()`,
+    {
+      document,
+      tenantNavigation,
+      activeWorkspacePermissions: permissions,
+      isTenantWorkspaceRoute: true,
+      language: 'ar',
+      path: '/ai-admin',
+      escapeHtml: (value: unknown) =>
+        String(value).replace(/[&<>"']/gu, (character) =>
+          ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
+        ),
+    },
+  );
+  if (!generatedSection) throw new Error('AI workspace links were not generated');
+  return generatedSection;
+}

@@ -422,6 +422,45 @@
       if (visible) link.removeAttribute('aria-hidden');
       else link.setAttribute('aria-hidden', 'true');
     });
+
+    var aiSidebar = document.querySelector('#app .ai-sidebar');
+    if (!aiSidebar) return;
+    var aiItems = tenantNavigation.filter(function (item) {
+      return item.any.some(function (permission) { return granted.has(permission); });
+    }).map(function (item) {
+      return {
+        path: item.path + '/',
+        label: language === 'en' ? item.en : item.ar,
+        active: path === item.path
+      };
+    });
+    var aiSection = aiSidebar.querySelector('.thanarah-tenant-workspace-links');
+    if (!aiItems.length) {
+      if (aiSection) aiSection.remove();
+      return;
+    }
+    if (!aiSection) {
+      aiSection = document.createElement('section');
+      aiSection.className = 'thanarah-tenant-workspace-links';
+      var aiNav = aiSidebar.querySelector('.ai-nav');
+      if (aiNav && aiNav.parentNode) aiNav.parentNode.insertBefore(aiSection, aiNav.nextSibling);
+      else aiSidebar.appendChild(aiSection);
+    }
+    var aiSignature = language + '|' + aiItems.map(function (item) {
+      return item.path + ':' + item.label + ':' + (item.active ? '1' : '0');
+    }).join('|');
+    if (aiSection.dataset.navSignature !== aiSignature) {
+      aiSection.dataset.navSignature = aiSignature;
+      aiSection.innerHTML =
+        '<div class="thanarah-tenant-workspace-heading">' +
+        (language === 'en' ? 'Clinic workspace' : 'مساحة العيادة') +
+        '</div><nav aria-label="' +
+        (language === 'en' ? 'Clinic workspace destinations' : 'صفحات مساحة العيادة') + '">' +
+        aiItems.map(function (item) {
+          return '<a href="' + item.path + '"' + (item.active ? ' aria-current="page"' : '') +
+            '>' + escapeHtml(item.label) + '</a>';
+        }).join('') + '</nav>';
+    }
   }
 
   root.ThanarahWorkspaceNavigation = Object.freeze({

@@ -144,7 +144,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
   });
   it('hides workspace links unless the active tenant grants their read permission', () => {
     const start = shell.indexOf('var tenantNavigation = [');
-    const end = shell.indexOf('function setLocaleUI(ar)', start);
+    const end = shell.indexOf('function enhanceWorkspaceNavigation()', start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
 
@@ -175,6 +175,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     const document = {
       querySelectorAll: (selector: string) =>
         selector === '.sidebar .side-nav' ? [nav] : links,
+      querySelector: () => null,
       createElement: () => {
         const attributes: Record<string, string> = {};
         const link = {
@@ -200,7 +201,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
         var isTenantWorkspaceRoute = true;
         ${shell.slice(start, end)}
       })(window, document);`,
-      { window, document },
+      { window, document, enhanceWorkspaceNavigation: () => undefined },
     );
     window.ThanarahWorkspaceNavigation?.setPermissions([
       'tenant.patients.read',
