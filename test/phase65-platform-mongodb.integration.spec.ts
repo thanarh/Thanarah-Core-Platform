@@ -171,16 +171,11 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
         'Disposable Phase 65 replica set did not reach one primary and two healthy secondaries',
       );
     }
-    await db.dropDatabase();
     await provisionPlatformMongoIndexes(db);
   }, 45_000);
 
   afterAll(async () => {
-    try {
-      if (factory.client) await factory.client.db(testDatabaseName).dropDatabase();
-    } finally {
-      await manager.onApplicationShutdown();
-    }
+    await manager.onApplicationShutdown();
   }, 20_000);
 
   it('provisions and verifies exact index keys/options including identity collation', async () => {
