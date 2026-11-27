@@ -27,14 +27,19 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
-function createUiHarness(file: string, api: Record<string, unknown>): UiHarness {
-  const app = { innerHTML: '' };
+function createUiHarness(
+  file: string,
+  api: Record<string, unknown>,
+  windowExtras: Record<string, unknown> = {},
+): UiHarness {
+  const app = { innerHTML: '', addEventListener: (): void => undefined };
   const toastRegion = { appendChild: (): void => undefined };
   const listeners = new Map<string, (event: UiEvent) => unknown>();
   const document = {
     addEventListener: (type: string, listener: (event: UiEvent) => unknown): void => {
       listeners.set(type, listener);
     },
+    documentElement: { lang: 'ar', dir: 'rtl' },
     getElementById: (id: string): unknown => (id === 'toast-region' ? toastRegion : app),
   };
   const window = {
@@ -42,6 +47,7 @@ function createUiHarness(file: string, api: Record<string, unknown>): UiHarness 
     ThanarahApi: api,
     confirm: (): boolean => true,
     setTimeout: (): number => 0,
+    ...windowExtras,
   };
   const source = readFileSync(resolve(process.cwd(), file), 'utf8');
   runInNewContext(source, {
@@ -239,5 +245,127 @@ describe('tenant setup workspace switching', () => {
       renderedA: 'Doctor A',
       renderedB: 'Doctor B',
     });
+  });
+});
+
+describe('tenant session expiry', () => {
+  it('clears the patient workspace and returns to sign-in after a refreshed request is rejected', async () => {
+    const api = {
+      restoreSession: async () => true,
+      listWorkspaces: async () => ({
+        items: [{
+          tenantId: 'tenant-a',
+          slug: 'workspace-a',
+          displayName: 'Patient workspace',
+          permissionCodes: ['tenant.patients.read'],
+        }],
+      }),
+      listPatients: async () => {
+        throw Object.assign(new Error('انتهت جلسة الدخول.'), { status: 401 });
+      },
+    };
+    const { app } = createUiHarness('public/patients/app.js', api);
+
+    await waitForText(app, 'انتهت جلسة الدخول. سجّل الدخول مجددًا.');
+
+    expect(app.innerHTML).toContain('data-form="signin"');
+    expect(app.innerHTML).not.toContain('Patient workspace');
+  });
+
+  it('clears clinic setup data and returns to sign-in when facility access expires', async () => {
+    const api = {
+      restoreSession: async () => true,
+      listWorkspaces: async () => ({
+        items: [{
+          tenantId: 'tenant-a',
+          slug: 'workspace-a',
+          displayName: 'Clinic setup workspace',
+          permissionCodes: ['tenant.facilities.read'],
+        }],
+      }),
+      listFacilities: async () => {
+        throw Object.assign(new Error('انتهت الجلسة.'), { status: 401 });
+      },
+    };
+    const { app } = createUiHarness('public/clinic-setup/app.js', api);
+
+    await waitForText(app, 'data-form="signin"');
+
+    expect(app.innerHTML).toContain('data-form="signin"');
+    expect(app.innerHTML).not.toContain('Clinic setup workspace');
+  });
+
+  it('clears clinic finance data and returns to sign-in when finance access expires', async () => {
+    const api = {
+      restoreSession: async () => true,
+      listWorkspaces: async () => ({
+        items: [{
+          tenantId: 'tenant-a',
+          slug: 'workspace-a',
+          displayName: 'Clinic finance workspace',
+          permissionCodes: ['tenant.finance.read'],
+        }],
+      }),
+      getClinicFinanceSettings: async () => {
+        throw Object.assign(new Error('انتهت الجلسة.'), { status: 401 });
+      },
+      listClinicInvoices: async () => ({ items: [], total: 0, offset: 0, hasNext: false }),
+    };
+    const { app } = createUiHarness('public/finance/app.js', api);
+
+    await waitForText(app, 'data-form="signin"');
+
+    expect(app.innerHTML).toContain('data-form="signin"');
+    expect(app.innerHTML).not.toContain('Clinic finance workspace');
+  });
+
+  it('returns clinical work to sign-in when the workspace session has expired', async () => {
+    let workspaceReads = 0;
+    const api = {
+      restoreSession: async () => false,
+      listWorkspaces: async () => {
+        workspaceReads += 1;
+        return { items: [] };
+      },
+    };
+    const { app } = createUiHarness('public/clinical-work/app.js', api, {
+      ClinicalWorkPermissions: { visibleTabs: () => [] },
+    });
+
+    await waitForText(app, 'data-action="retry-session"');
+
+    expect(workspaceReads).toBe(0);
+    expect(app.innerHTML).toContain('data-action="retry-session"');
+  });
+
+  it('returns encounter records to sign-in when workspace loading receives an expired session', async () => {
+    const api = {
+      restoreSession: async () => true,
+      listWorkspaces: async () => {
+        throw Object.assign(new Error('انتهت الجلسة.'), { status: 401 });
+      },
+    };
+    const { app } = createUiHarness('public/encounters/app.js', api);
+
+    await waitForText(app, 'data-form="signin"');
+
+    expect(app.innerHTML).toContain('data-form="signin"');
+  });
+
+  it('keeps the website builder behind sign-in when the refresh cookie is expired', async () => {
+    let workspaceReads = 0;
+    const api = {
+      restoreSession: async () => false,
+      listWorkspaces: async () => {
+        workspaceReads += 1;
+        return { items: [] };
+      },
+    };
+    const { app } = createUiHarness('public/website-builder/app.js', api);
+
+    await waitForText(app, 'سجّل الدخول للمتابعة');
+
+    expect(workspaceReads).toBe(0);
+    expect(app.innerHTML).toContain('data-thanarah-auth="login"');
   });
 });

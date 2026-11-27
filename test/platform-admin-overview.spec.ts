@@ -200,7 +200,7 @@ describe('platform admin navigation and overview', () => {
   });
 
   it('keeps platform sign-in to one form without triggering the shared login modal', async () => {
-    const { app, body } = runPage('public/platform-setup/app.js', [], false);
+    const { app, api, body } = runPage('public/platform-setup/app.js', [], false);
     await vi.waitFor(() => expect(app.innerHTML).toContain('data-form="platform-login"'));
 
     const pageSource = readFileSync('public/platform-setup/app.js', 'utf8');
@@ -216,6 +216,8 @@ describe('platform admin navigation and overview', () => {
     expect(pageSource).toContain("return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';");
     expect(pageSource).toContain('renderSignIn(signInMessage(error), email)');
     expect(body.classList.add).toHaveBeenCalledWith('platform-signin-active');
+    expect(api.listPlatformTenants).not.toHaveBeenCalled();
+    expect(api.listPlatformSubscriptions).not.toHaveBeenCalled();
     expect(styles).toContain(
       '.platform-setup-refined.platform-signin-active .thanarah-shell-auth-actions',
     );

@@ -23,7 +23,10 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
         eventAction: (value: string) => value,
         money: (value: unknown) => String(value),
       },
-    }, document: { getElementById: (id: string) => id === 'app' ? app : elements[id] || retryButton },
+    }, document: {
+      addEventListener: () => undefined,
+      getElementById: (id: string) => id === 'app' ? app : elements[id] || retryButton,
+    },
     crypto: { randomUUID: () => 'synthetic-operation' },
     location: { origin: 'https://example.test', search: '' }, URL, URLSearchParams,
     app,

@@ -46,7 +46,7 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx nest build && node dist/main"
+args = "npx nest build && exec node dist/main"
 waitForPort = 5000
 
 [[ports]]

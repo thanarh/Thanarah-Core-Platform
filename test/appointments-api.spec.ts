@@ -261,6 +261,51 @@ describe('Thanarah browser API client', () => {
     ).toBe('Bearer rotated-token');
   });
 
+  it('does not load a protected workspace when the refresh cookie is expired', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ error: { code: 'AUTH_REFRESH_TOKEN_EXPIRED' } }, 401),
+    );
+
+    await expect(api.restoreSession()).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/auth/refresh');
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'include',
+    });
+  });
+
+  it('preserves an active workspace through a refresh outage and recovers on retry', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'first-token' }))
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'AUTH_TOKEN_EXPIRED' } }, 401))
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'AUTH_DEPENDENCY_UNAVAILABLE' } }, 503))
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'AUTH_TOKEN_EXPIRED' } }, 401))
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'recovered-token' }))
+      .mockResolvedValueOnce(jsonResponse({ items: [] }));
+
+    await api.login('staff@example.test', 'not-a-real-password');
+    await expect(api.listWorkspaces()).rejects.toMatchObject({
+      status: 503,
+      code: 'AUTH_DEPENDENCY_UNAVAILABLE',
+      message: 'خدمة الجلسات غير متاحة مؤقتًا؛ أعد المحاولة دون فقد النموذج.',
+    });
+    await expect(api.listWorkspaces()).resolves.toEqual({ items: [] });
+
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/v1/auth/refresh');
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({
+      method: 'POST',
+      credentials: 'include',
+    });
+    expect(
+      new Headers((fetchMock.mock.calls[3]?.[1] as RequestInit).headers).get('authorization'),
+    ).toBe('Bearer first-token');
+    expect(
+      new Headers((fetchMock.mock.calls[5]?.[1] as RequestInit).headers).get('authorization'),
+    ).toBe('Bearer recovered-token');
+  });
+
   it('uses tenant-scoped finance API routes and sends create payloads with idempotency headers', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))

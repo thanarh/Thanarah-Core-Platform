@@ -170,6 +170,13 @@
       null,
     );
     const payload = await readPayload(response);
+    if (response.status >= 500) {
+      throw new ApiError(
+        response.status,
+        'AUTH_DEPENDENCY_UNAVAILABLE',
+        'خدمة الجلسات غير متاحة مؤقتًا؛ أعد المحاولة دون فقد النموذج.',
+      );
+    }
     if (!response.ok || !payload || typeof payload.accessToken !== 'string') {
       accessToken = null;
       return false;

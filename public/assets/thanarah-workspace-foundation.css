@@ -10,7 +10,7 @@ body.platform-user-setup-workspace {
   --workspace-foundation-muted: #65736a;
   --workspace-foundation-accent: #285640;
   --workspace-foundation-accent-soft: #eaf1eb;
-  --workspace-foundation-radius: 12px;
+  --workspace-foundation-radius: 8px;
   color: var(--workspace-foundation-ink);
   font-family: 'Tajawal', 'Manrope', sans-serif;
   background-color: var(--workspace-foundation-canvas);
@@ -71,9 +71,9 @@ body.platform-user-setup-workspace .setup-content > p {
 body.thanarah-workspace-route #app :is(
   .platform-card, .saas-card, .panel, .setup-panel, .doctor-panel,
   .team-panel, .team-subcard, .catalog-card, .overview-card,
-  .overview-clinic-card, .overview-subscription-card, .workspace-card,
+  .overview-clinic-card, .overview-subscription-card,
   .encounter-card, .cw-card, .ai-panel, .ai-card-item, .pw-panel,
-  .pw-metric, .login-panel
+  .pw-metric
 ),
 body.thanarah-customer-workspace-route #app :is(
   .panel, .customer-summary-card, .customer-profile-panel,
@@ -84,7 +84,7 @@ body.platform-user-setup-workspace .setup-card {
   border: 1px solid var(--workspace-foundation-line);
   border-radius: var(--workspace-foundation-radius);
   background-color: var(--workspace-foundation-surface);
-  box-shadow: 0 8px 22px rgb(38 58 45 / 4%);
+  box-shadow: none;
 }
 
 body.thanarah-workspace-route #app :is(
