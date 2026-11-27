@@ -799,6 +799,39 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     await expect(memberships.listActiveForPlatformUser(userId)).resolves.toMatchObject([
       { tenantId: tenant._id, tenant: { slug: tenant.slug } },
     ]);
+    const suspendedTenantId = newStableId();
+    const suspendedTenant = await repositories.tenants.create({
+      _id: suspendedTenantId,
+      ...documentTimestamps(),
+      schemaVersion: 1,
+      slug: `suspended-${suspendedTenantId}`,
+      legalName: 'Suspended Synthetic Tenant',
+      displayName: 'Suspended Synthetic Tenant',
+      status: 'SUSPENDED',
+      statusChangedAt: new Date(),
+      suspendedAt: new Date(),
+      deactivatedAt: null,
+    });
+    const suspendedMembership = await memberships.create({
+      tenantId: suspendedTenant._id,
+      platformUserId: userId,
+    });
+    await expect(
+      memberships.changeStatusIfCurrent(
+        suspendedMembership.id,
+        suspendedTenant._id,
+        'INVITED',
+        'ACTIVE',
+        activatedAt,
+      ),
+    ).resolves.toMatchObject({ kind: 'updated' });
+    await expect(memberships.listActiveForPlatformUser(userId)).resolves.toEqual([
+      {
+        id: invited.id,
+        tenantId: tenant._id,
+        tenant: { displayName: tenant.displayName, slug: tenant.slug },
+      },
+    ]);
     await expect(
       memberships.changeStatusIfCurrent(invited.id, tenant._id, 'INVITED', 'REMOVED', activatedAt),
     ).resolves.toEqual({ kind: 'stale' });

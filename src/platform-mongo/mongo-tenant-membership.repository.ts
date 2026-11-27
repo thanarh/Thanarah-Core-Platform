@@ -109,30 +109,45 @@ export class MongoTenantMembershipRepository implements TenantMembershipPersiste
 
   listActiveForPlatformUser(platformUserId: string): Promise<TenantWorkspaceMembershipRecord[]> {
     return this.read(async (db) => {
-      const memberships = await db
+      const workspaces = await db
         .collection<TenantMembershipDocument>('tenant_memberships')
-        .find({ platformUserId, status: 'ACTIVE' })
-        .sort({ tenantId: 1 })
+        .aggregate<{
+          _id: string;
+          tenantId: string;
+          tenantDisplayName: string;
+          tenantSlug: string;
+        }>([
+          { $match: { platformUserId, status: 'ACTIVE' } },
+          { $sort: { tenantId: 1 } },
+          {
+            $lookup: {
+              from: 'tenants',
+              localField: 'tenantId',
+              foreignField: '_id',
+              as: 'activeTenant',
+            },
+          },
+          { $unwind: '$activeTenant' },
+          { $match: { 'activeTenant.status': 'ACTIVE' } },
+          {
+            $project: {
+              _id: 1,
+              tenantId: 1,
+              tenantDisplayName: '$activeTenant.displayName',
+              tenantSlug: '$activeTenant.slug',
+            },
+          },
+          { $sort: { tenantId: 1 } },
+        ])
         .toArray();
-      const tenantIds = memberships.map(({ tenantId }) => tenantId);
-      if (!tenantIds.length) return [];
-      const tenants = await db
-        .collection<TenantDocument>('tenants')
-        .find({ _id: { $in: tenantIds }, status: 'ACTIVE' })
-        .toArray();
-      const tenantById = new Map(tenants.map((tenant) => [tenant._id, tenant]));
-      return memberships.flatMap((membership) => {
-        const tenant = tenantById.get(membership.tenantId);
-        return tenant
-          ? [
-              {
-                id: membership._id,
-                tenantId: tenant._id,
-                tenant: { displayName: tenant.displayName, slug: tenant.slug },
-              },
-            ]
-          : [];
-      });
+      return workspaces.map((workspace) => ({
+        id: workspace._id,
+        tenantId: workspace.tenantId,
+        tenant: {
+          displayName: workspace.tenantDisplayName,
+          slug: workspace.tenantSlug,
+        },
+      }));
     });
   }
 
