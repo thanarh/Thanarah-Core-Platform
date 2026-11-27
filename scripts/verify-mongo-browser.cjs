@@ -425,6 +425,12 @@ module.exports = async function verifyMongoBrowser({
         !!document.querySelector('#filter-doctor option[value="${doctorId}"]')`,
         'Signed-in appointment workspace did not load MongoDB catalogs',
       );
+      const apiTimings = await evaluate(
+        `performance.getEntriesByType('resource')
+          .filter(entry => entry.name.includes('/api/v1/'))
+          .map(entry => ({ path: new URL(entry.name).pathname, ms: Math.round(entry.duration) }))`,
+      );
+      console.log(`MONGO_BROWSER_WORKSPACE_TIMINGS ${JSON.stringify(apiTimings)}`);
       assert.equal(await evaluate("!!document.querySelector('#signin-form')"), false);
       await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
