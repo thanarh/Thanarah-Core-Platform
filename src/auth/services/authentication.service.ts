@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '../../config/config.service';
 import { Optional } from '@nestjs/common';
 import {
@@ -42,6 +42,8 @@ const DUMMY_HASH =
 
 @Injectable()
 export class AuthenticationService {
+  private readonly logger = new Logger(AuthenticationService.name);
+
   constructor(
     @Inject(PLATFORM_USER_PERSISTENCE)
     private readonly users: PlatformUserPersistencePort,
@@ -140,21 +142,56 @@ export class AuthenticationService {
     presentedToken: string,
     context?: TrustedSecurityContext,
   ): Promise<{ accessToken: string; refreshToken: string }> {
-    const rotated = await this.refreshTokens.rotate(presentedToken, context);
-    const [user, roles] = await Promise.all([
-      this.users.findAuthRecordById(rotated.session.userId),
-      this.authorization.getRoleIdsByUserId(rotated.session.userId),
-    ]);
-    if (!user || user.status !== 'ACTIVE') throw new AccountInactiveError();
-    return {
-      refreshToken: rotated.refreshToken,
-      accessToken: await this.access.sign({
-        sub: user.id,
-        sessionId: rotated.session.id,
-        tokenVersion: user.tokenVersion,
-        platformRoleIds: roles,
-      }),
-    };
+    const startedAt = performance.now();
+    let rotationMs = 0;
+    let identityAndRolesMs = 0;
+    let signingMs = 0;
+    try {
+      const rotationStartedAt = performance.now();
+      let rotated: Awaited<ReturnType<RefreshTokenService['rotate']>>;
+      try {
+        rotated = await this.refreshTokens.rotate(presentedToken, context);
+      } finally {
+        rotationMs = Math.round(performance.now() - rotationStartedAt);
+      }
+
+      const lookupStartedAt = performance.now();
+      let user: Awaited<ReturnType<PlatformUserPersistencePort['findAuthRecordById']>>;
+      let roles: Awaited<ReturnType<PlatformAuthorizationService['getRoleIdsByUserId']>>;
+      try {
+        [user, roles] = await Promise.all([
+          this.users.findAuthRecordById(rotated.session.userId),
+          this.authorization.getRoleIdsByUserId(rotated.session.userId),
+        ]);
+      } finally {
+        identityAndRolesMs = Math.round(performance.now() - lookupStartedAt);
+      }
+      if (!user || user.status !== 'ACTIVE') throw new AccountInactiveError();
+
+      const signingStartedAt = performance.now();
+      try {
+        const accessToken = await this.access.sign({
+          sub: user.id,
+          sessionId: rotated.session.id,
+          tokenVersion: user.tokenVersion,
+          platformRoleIds: roles,
+        });
+        return { refreshToken: rotated.refreshToken, accessToken };
+      } finally {
+        signingMs = Math.round(performance.now() - signingStartedAt);
+      }
+    } finally {
+      if (this.config.nodeEnv === 'development') {
+        this.logger.log(
+          `Refresh timings ${JSON.stringify({
+            rotationMs,
+            identityAndRolesMs,
+            signingMs,
+            totalMs: Math.round(performance.now() - startedAt),
+          })}`,
+        );
+      }
+    }
   }
 
   static isCredentialRefreshError(error: unknown): boolean {
