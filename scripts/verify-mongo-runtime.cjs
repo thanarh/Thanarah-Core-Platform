@@ -717,12 +717,32 @@ async function main() {
     console.log('SMART_CLINIC_MONGO_JOURNEY_PASSED');
     console.log('MONGO_ONLY_RUNTIME_PASSED');
   } finally {
-    if (app) await app.close();
+    if (app) {
+      try {
+        await app.close();
+      } catch {
+        console.warn('Synthetic runtime app cleanup did not finish cleanly.');
+      }
+    }
+    const dropSyntheticDatabase = async (name) => {
+      try {
+        await client.db(name).dropDatabase();
+      } catch (error) {
+        const code =
+          typeof error === 'object' && error !== null && 'code' in error
+            ? String(error.code)
+            : 'unknown';
+        console.warn(`Synthetic Mongo cleanup warning (${name === dbName ? 'runtime' : 'tenant'}, ${code}).`);
+      }
+    };
+    if (clinicalName) await dropSyntheticDatabase(clinicalName);
+    if (secondClinicalName) await dropSyntheticDatabase(secondClinicalName);
+    await dropSyntheticDatabase(dbName);
     try {
-      if (clinicalName) await client.db(clinicalName).dropDatabase();
-      if (secondClinicalName) await client.db(secondClinicalName).dropDatabase();
-      await client.db(dbName).dropDatabase();
-    } finally { await client.close(); }
+      await client.close();
+    } catch {
+      console.warn('Synthetic Mongo client cleanup did not finish cleanly.');
+    }
   }
 }
 main().catch((error) => {

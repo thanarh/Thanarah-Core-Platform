@@ -223,6 +223,41 @@ export class MongoPlatformSessionRepository implements PlatformSessionPersistenc
         const db = await this.manager.getDatabase();
         const sessions = db.collection<PlatformSessionDocument>(SESSION_COLLECTION);
         const history = db.collection<PlatformRefreshTokenHistoryDocument>(HISTORY_COLLECTION);
+        const rotated = await sessions.findOneAndUpdate(
+          {
+            refreshTokenHash: presentedHash,
+            status: 'ACTIVE',
+            expiresAt: { $gt: now },
+          },
+          { $set: { refreshTokenHash: newTokenHash, lastActivityAt: now } },
+          { returnDocument: 'before', session },
+        );
+        if (rotated) {
+          const locked = this.parseSession(rotated);
+          const historyDocument: PlatformRefreshTokenHistoryDocument = {
+            _id: newStableId(),
+            schemaVersion: 1,
+            sessionId: locked._id,
+            tokenFamilyId: locked.tokenFamilyId,
+            tokenHash: presentedHash,
+            rotatedAt: now,
+            expiresAt: locked.expiresAt,
+            reuseDetectedAt: null,
+          };
+          this.parseHistory(historyDocument);
+          await history.insertOne(historyDocument, { session });
+          return {
+            kind: 'rotated',
+            session: this.toRecord(
+              this.parseSession({
+                ...locked,
+                refreshTokenHash: newTokenHash,
+                lastActivityAt: now,
+              }),
+            ),
+          };
+        }
+
         const current = await sessions.findOne({ refreshTokenHash: presentedHash }, { session });
         const prior = current
           ? null
@@ -230,8 +265,7 @@ export class MongoPlatformSessionRepository implements PlatformSessionPersistenc
         const sessionId = current?._id ?? prior?.sessionId;
         if (!sessionId) return { kind: 'not-found' };
 
-        // The indexed token lookup already returned the complete session document.
-        // Only replayed tokens need a second lookup by the session ID.
+        // Replayed tokens need a lookup by session ID after their history record resolves.
         const stored = current ?? (await sessions.findOne({ _id: sessionId }, { session }));
         if (!stored) return { kind: 'not-found' };
         const locked = this.parseSession(stored);
@@ -272,25 +306,7 @@ export class MongoPlatformSessionRepository implements PlatformSessionPersistenc
           return { kind: 'expired' };
         }
 
-        const historyDocument: PlatformRefreshTokenHistoryDocument = {
-          _id: newStableId(),
-          schemaVersion: 1,
-          sessionId: locked._id,
-          tokenFamilyId: locked.tokenFamilyId,
-          tokenHash: presentedHash,
-          rotatedAt: now,
-          expiresAt: locked.expiresAt,
-          reuseDetectedAt: null,
-        };
-        this.parseHistory(historyDocument);
-        await history.insertOne(historyDocument, { session });
-        const updated = await sessions.findOneAndUpdate(
-          { _id: locked._id, refreshTokenHash: presentedHash, status: 'ACTIVE' },
-          { $set: { refreshTokenHash: newTokenHash, lastActivityAt: now } },
-          { returnDocument: 'after', session },
-        );
-        if (!updated) throw new PlatformDocumentConflictError();
-        return { kind: 'rotated', session: this.toRecord(updated) };
+        throw new PlatformDocumentConflictError();
       });
     } catch (error) {
       if (

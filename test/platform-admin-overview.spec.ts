@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { BASELINE_GRANTS } from '../src/platform-mongo/platform-mongo.initialize';
 
 const clinic = {
   id: 'clinic-01',
@@ -15,6 +16,7 @@ function runPage(
   permissionCodes: string[],
   authenticated = true,
   requestDelayMs = 0,
+  roleCodes = ['OWNER'],
 ) {
   const delayed = <T>(run: () => T) =>
     vi.fn(async () => {
@@ -42,7 +44,7 @@ function runPage(
     getCurrentPlatformPermissions: delayed(() => ({
       userId: 'admin-user',
       permissionCodes,
-      roleCodes: ['OWNER'],
+      roleCodes,
     })),
     listPlatformTenants: delayed(() => ({ items: [clinic] })),
     listPlatformAdminUsers: delayed(() => ({ items: [], total: 0 })),
@@ -252,6 +254,43 @@ describe('platform admin navigation and overview', () => {
     expect(app.innerHTML).not.toContain('الاشتراكات النشطة');
     expect(app.innerHTML).not.toContain('href="#/subscriptions"');
     expect(app.innerHTML).not.toContain('href="/platform-saas/"');
+  });
+
+  it('matches clinic and subscription access to the seeded permissions for every platform role', async () => {
+    for (const [roleCode, seededPermissions] of Object.entries(BASELINE_GRANTS)) {
+      const permissionCodes = [...seededPermissions];
+      const canReadClinics = permissionCodes.includes('platform.read');
+      const canReadSubscriptions = permissionCodes.includes('subscriptions.read');
+      const page = runPage(
+        'public/platform-setup/app.js',
+        permissionCodes,
+        true,
+        0,
+        [roleCode],
+      );
+
+      await vi.waitFor(() =>
+        expect(page.api.getCurrentPlatformPermissions).toHaveBeenCalledOnce(),
+      );
+      await vi.waitFor(() => {
+        if (canReadClinics) {
+          expect(page.app.innerHTML).toContain('href="#/clinics"');
+        } else {
+          expect(page.app.innerHTML).not.toContain('href="#/clinics"');
+        }
+        if (canReadSubscriptions) {
+          expect(page.app.innerHTML).toContain('href="#/subscriptions"');
+        } else {
+          expect(page.app.innerHTML).not.toContain('href="#/subscriptions"');
+        }
+      });
+
+      expect(page.api.listPlatformTenants).toHaveBeenCalledTimes(canReadClinics ? 1 : 0);
+      expect(page.api.listPlatformSubscriptions).toHaveBeenCalledTimes(
+        canReadSubscriptions ? 1 : 0,
+      );
+      expect(page.app.innerHTML).not.toContain('Synthetic Patient');
+    }
   });
 
   it('shows the effective permission list on its own read-only page', async () => {

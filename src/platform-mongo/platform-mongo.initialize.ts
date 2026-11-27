@@ -21,7 +21,7 @@ import {
 import { parseMongoDocument } from './mongo-tenant-authorization.context';
 
 /** Matches the historical baseline; initialization never revokes existing grants. */
-const BASELINE_GRANTS: Record<PlatformRoleCode, readonly PlatformPermissionCode[]> = {
+export const BASELINE_GRANTS: Record<PlatformRoleCode, readonly PlatformPermissionCode[]> = {
   OWNER: PLATFORM_PERMISSION_CODES,
   SUPER_ADMIN: PLATFORM_PERMISSION_CODES,
   PLATFORM_ADMIN: [

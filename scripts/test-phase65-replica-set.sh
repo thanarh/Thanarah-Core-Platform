@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--platform-admin-only" && "${1:-}" != "--tenant-workspace-only" ]]; then
-  echo "Usage: $0 [--runtime-only|--subscription-portal-only|--platform-admin-only|--tenant-workspace-only]" >&2
+if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--platform-admin-only" && "${1:-}" != "--tenant-workspace-only" && "${1:-}" != "--session-rotation-only" ]]; then
+  echo "Usage: $0 [--runtime-only|--subscription-portal-only|--platform-admin-only|--tenant-workspace-only|--session-rotation-only]" >&2
   exit 1
 fi
 
@@ -102,6 +102,14 @@ PHASE65_PLATFORM_MONGO_URI="$uri" \
 PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
   npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
     -t 'implements the full tenant-membership port against synthetic Mongo documents' --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+elif [[ "${1:-}" == "--session-rotation-only" ]]; then
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
+    -t 'rotates session tokens atomically and marks reuse as compromise' --reporter=verbose &
 test_pid=$!
 wait "$test_pid"
 test_pid=""
