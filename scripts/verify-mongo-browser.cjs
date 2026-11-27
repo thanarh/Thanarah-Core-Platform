@@ -14,6 +14,8 @@ module.exports = async function verifyMongoBrowser({
   doctorId,
   ownerRefreshCookieHeader,
   financeRefreshCookieHeader,
+  platformRefreshCookieHeader,
+  expectedTenantName,
   clinicWebsiteSlug,
   expectedSiteName,
   clinicWebsiteSelection,
@@ -35,11 +37,16 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin'].includes(
       mode,
     ),
   );
   if (mode === 'workspace') assert.ok(email.endsWith('@example.test'));
+  if (mode === 'platform-admin') {
+    assert.ok(email.endsWith('@example.test'));
+    assert.ok(platformRefreshCookieHeader);
+    assert.ok(expectedTenantName);
+  }
   if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
   if (mode === 'public-site') assert.ok(expectedSiteName);
   if (mode === 'public-booking') {
@@ -269,6 +276,62 @@ module.exports = async function verifyMongoBrowser({
           card.innerText.includes('Asia/Riyadh'))`,
         'Clinic owner did not see the preferred local time in the request queue',
       );
+    } else if (mode === 'platform-admin') {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402,
+        height: 874,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      await navigate('/platform-setup/?testSession=platform-admin');
+      await waitFor(
+        `!!document.querySelector('form[data-form="platform-login"]')`,
+        'Platform sign-in form did not load',
+      );
+      await installRefreshCookie(platformRefreshCookieHeader);
+      await navigate('/platform-setup/?testSession=platform-admin');
+      await waitFor(
+        `!!document.querySelector('.app-frame.platform-workspace.platform-page-overview') &&
+          document.querySelector('.pw-quick-list')?.innerText.includes('العيادات والعملاء') &&
+          document.querySelector('.pw-quick-list')?.innerText.includes('الاشتراكات')`,
+        'Platform overview did not load clinics and subscriptions for the administrator',
+      );
+      assert.equal(
+        await evaluate(
+          `!document.querySelector('.platform-workspace')?.innerText.includes('Synthetic Patient')`,
+        ),
+        true,
+        'Platform overview must not expose clinic patient records',
+      );
+      assert.equal(
+        await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'),
+        true,
+        'Platform overview must not overflow horizontally on mobile',
+      );
+
+      await click('.mobile-nav-toggle', 'Platform administrator must have a mobile navigation toggle');
+      await waitFor(
+        `document.body.classList.contains('platform-nav-open') &&
+          document.querySelector('.mobile-nav-toggle')?.getAttribute('aria-expanded') === 'true'`,
+        'Platform mobile navigation did not open accessibly',
+      );
+      await click('.side-nav .nav-item[href="#/clinics"]', 'Platform administrator must open the clinic directory');
+      await waitFor(
+        `document.querySelector('.platform-page-clinics')?.innerText.includes(${JSON.stringify(expectedTenantName)})`,
+        'Platform clinic directory did not show the synthetic clinic',
+      );
+      await click('.side-nav .nav-item[href="#/subscriptions"]', 'Platform administrator must open subscriptions');
+      await waitFor(
+        `!!document.querySelector('.platform-page-subscriptions') &&
+          document.querySelector('.platform-page-subscriptions')?.innerText.includes('سجل الاشتراكات')`,
+        'Platform subscription page did not load',
+      );
+      const apiTimings = await evaluate(
+        `performance.getEntriesByType('resource')
+          .filter(entry => entry.name.includes('/api/v1/'))
+          .map(entry => ({ path: new URL(entry.name).pathname, ms: Math.round(entry.duration) }))`,
+      );
+      console.log(`MONGO_BROWSER_PLATFORM_ADMIN_TIMINGS ${JSON.stringify(apiTimings)}`);
     } else if (mode === 'clinical-roles') {
       await navigate('/clinical-work/');
       await waitFor('!!window.ThanarahApi', 'Clinical-work API client did not load');
@@ -411,6 +474,8 @@ module.exports = async function verifyMongoBrowser({
             ? 'MONGO_BROWSER_PUBLIC_SITE_PASSED'
           : mode === 'website-builder'
             ? 'MONGO_BROWSER_WEBSITE_BOOKING_QUEUE_PASSED'
+          : mode === 'platform-admin'
+            ? 'MONGO_BROWSER_PLATFORM_ADMIN_PASSED'
             : 'MONGO_BROWSER_WORKSPACE_PASSED',
     );
   } finally {

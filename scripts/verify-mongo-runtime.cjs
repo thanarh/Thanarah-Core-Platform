@@ -632,6 +632,16 @@ async function main() {
       finalOwnerLogin.headers['set-cookie'] || [],
     )[0];
     assert.ok(finalOwnerRefreshCookieHeader, 'Fresh owner browser session must be available');
+    const platformAdminBrowserLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email, password },
+      200,
+    );
+    const platformAdminBrowserCookieHeader = [].concat(
+      platformAdminBrowserLogin.headers['set-cookie'] || [],
+    )[0];
+    assert.ok(platformAdminBrowserCookieHeader, 'Fresh platform administrator browser session must be available');
     await require('./verify-mongo-browser.cjs')({
       origin,
       mode: 'workspace',
@@ -640,6 +650,13 @@ async function main() {
       doctorId: doctor.id,
       ownerRefreshCookieHeader: finalOwnerRefreshCookieHeader,
       financeRefreshCookieHeader,
+    });
+    await require('./verify-mongo-browser.cjs')({
+      origin,
+      mode: 'platform-admin',
+      email,
+      platformRefreshCookieHeader: platformAdminBrowserCookieHeader,
+      expectedTenantName: 'Synthetic clinic',
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
