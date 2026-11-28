@@ -191,4 +191,21 @@ describe('ClinicWebsiteStore', () => {
       },
     );
   });
+
+  it('accepts Arabic page slugs generated from Arabic page titles', async () => {
+    const { store } = makeStore();
+    await store.get(tenantId, actorId);
+    const draft = defaultClinicWebsiteDraft('clinic-arabic-pages');
+    draft.pages.push({
+      id: 'af69cb99-13d1-451d-bb91-f10acb3f0f84',
+      slug: 'صفحة-الأطباء',
+      title: 'الأطباء',
+      visible: true,
+      sections: [],
+    });
+
+    const saved = await store.saveDraft(tenantId, actorId, 0, draft);
+
+    expect(saved.draft.pages[1].slug).toBe('صفحة-الأطباء');
+  });
 });

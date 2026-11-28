@@ -48,7 +48,7 @@ export const clinicWebsitePageSchema = z
       .string()
       .trim()
       .toLowerCase()
-      .regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/u),
+      .regex(/^[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,38}[\p{L}\p{N}])?$/u),
     title: z.string().trim().min(1).max(80),
     visible: z.boolean(),
     sections: z.array(clinicWebsiteSectionSchema).max(25),

@@ -607,6 +607,7 @@ async function main() {
             mode: 'website-builder',
             ownerRefreshCookieHeader,
             clinicWebsiteSlug: slug,
+            clinicWebsiteTenantId: tenant.id,
             clinicWebsiteBookingReference: reference,
           });
         },

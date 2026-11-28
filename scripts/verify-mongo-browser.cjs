@@ -19,6 +19,7 @@ module.exports = async function verifyMongoBrowser({
   clinicWebsiteSlug,
   expectedSiteName,
   clinicWebsiteSelection,
+  clinicWebsiteTenantId,
   clinicWebsiteBookingReference,
   clinicalWorkActors,
   clinicalWorkRecords,
@@ -54,6 +55,8 @@ module.exports = async function verifyMongoBrowser({
   }
   if (mode === 'website-builder') {
     assert.ok(ownerRefreshCookieHeader);
+    assert.ok(clinicWebsiteSlug);
+    assert.ok(clinicWebsiteTenantId);
     assert.ok(clinicWebsiteBookingReference);
   }
   const profile = await mkdtemp(join(tmpdir(), 'thanarah-mongo-browser-'));
@@ -276,6 +279,147 @@ module.exports = async function verifyMongoBrowser({
           card.innerText.includes('Asia/Riyadh'))`,
         'Clinic owner did not see the preferred local time in the request queue',
       );
+
+      await click('[data-view="setup"]', 'Clinic owner must open website identity and templates');
+      await waitFor(
+        `!!document.querySelector('[data-template]') &&
+          !!document.querySelector('#preview-device .site-render')`,
+        'Website editor did not load its identity and private draft preview',
+      );
+      const originalTemplate = await evaluate(
+        `document.querySelector('[data-template][aria-pressed="true"]')?.dataset.template || ''`,
+      );
+      assert.ok(originalTemplate, 'One clinic website template must be selected');
+      await click('[data-template="editorial"]', 'Clinic owner must be able to select a template');
+      await waitFor(
+        `document.querySelector('#preview-device .site-render')?.dataset.template === 'editorial'`,
+        'Selecting a template must update the private preview',
+      );
+      await click('[data-action="undo"]', 'Template changes must support undo');
+      await waitFor(
+        `document.querySelector('#preview-device .site-render')?.dataset.template === ${JSON.stringify(originalTemplate)}`,
+        'Undo must restore the previous template in the preview',
+      );
+      await click('[data-action="redo"]', 'Template changes must support redo');
+      await waitFor(
+        `document.querySelector('#preview-device .site-render')?.dataset.template === 'editorial'`,
+        'Redo must reapply the selected template',
+      );
+      await click('[data-action="undo"]', 'The template test must leave the draft unchanged');
+
+      await click('[data-view="pages"]', 'Clinic owner must open page and section editing');
+      await waitFor(
+        `document.querySelectorAll('.section-card').length >= 3`,
+        'The restored clinic draft must load its configured sections',
+      );
+      const orderExpression = `Array.from(document.querySelectorAll('.section-card')).map(card => card.dataset.sectionId)`;
+      const originalOrder = await evaluate(orderExpression);
+      const dragResult = await evaluate(`(() => {
+        const cards = Array.from(document.querySelectorAll('.section-card'));
+        if (cards.length < 2) return null;
+        const before = cards.map(card => card.dataset.sectionId);
+        cards[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true }));
+        cards[1].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }));
+        cards[1].dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+        document.getElementById('app').dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+        return {
+          before,
+          after: Array.from(document.querySelectorAll('.section-card')).map(card => card.dataset.sectionId)
+        };
+      })()`);
+      assert.ok(dragResult, 'The editor must expose draggable sections');
+      assert.notDeepEqual(dragResult.after, dragResult.before, 'Dropping a section must change its order');
+      await click('[data-action="undo"]', 'Section reordering must support undo');
+      assert.deepEqual(await evaluate(orderExpression), originalOrder, 'Undo must restore section order');
+      await click('[data-action="redo"]', 'Section reordering must support redo');
+      assert.deepEqual(await evaluate(orderExpression), dragResult.after, 'Redo must restore the reordered sections');
+      await click('[data-action="undo"]', 'The drag test must leave the original order in place');
+
+      await evaluate(`(() => {
+        const handle = document.querySelector('.section-card .drag-handle');
+        if (!handle) return false;
+        handle.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true
+        }));
+        return true;
+      })()`).then(result => assert.equal(result, true, 'Keyboard section reordering must be available'));
+      const keyboardOrder = await evaluate(orderExpression);
+      assert.notDeepEqual(keyboardOrder, originalOrder, 'Alt+ArrowDown must reorder the selected section');
+      await click('[data-action="undo"]', 'Keyboard section reordering must support undo');
+      assert.deepEqual(await evaluate(orderExpression), originalOrder, 'Undo must restore the keyboard-reordered sections');
+
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402,
+        height: 874,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      await click('[data-device="phone"]', 'Clinic owner must be able to inspect a phone preview');
+      await waitFor(
+        `document.querySelector('.preview-device')?.classList.contains('phone')`,
+        'The preview must switch to its phone-sized frame',
+      );
+      await send('Emulation.clearDeviceMetricsOverride');
+      await click('[data-device="desktop"]', 'Clinic owner must be able to return to desktop preview');
+
+      await evaluate(`window.prompt = () => 'صفحة الأطباء'; true`);
+      await click('[data-action="add-page"]', 'Clinic owner must be able to add a page');
+      await waitFor(
+        `document.querySelector('.page-row.active .page-select strong')?.textContent === 'صفحة الأطباء'`,
+        'The editor must create a page with an Arabic title',
+      );
+      const pageSlug = await evaluate(
+        `document.querySelector('.page-row.active .page-select small')?.textContent.replace(/^\\//u, '') || ''`,
+      );
+      assert.match(pageSlug, /[\u0600-\u06ff]/u, 'Arabic page titles must produce usable Arabic slugs');
+      await evaluate(`(() => {
+        const select = document.getElementById('new-section-type');
+        if (!select) return false;
+        select.value = 'richText';
+        return true;
+      })()`).then(result => assert.equal(result, true, 'The page must support adding a content section'));
+      await click('[data-action="add-section"]', 'Clinic owner must be able to add a content section');
+      const editedPage = await evaluate(`(() => {
+        const title = document.querySelector('.section-card [data-content="title"]');
+        const text = document.querySelector('.section-card [data-content="text"]');
+        if (!title || !text) return false;
+        title.value = 'نبذة عن الأطباء';
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+        text.value = 'معلومات معتمدة من مساحة العيادة.';
+        text.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`);
+      assert.equal(editedPage, true, 'Page section content must be editable');
+      await waitFor(
+        `document.querySelector('#preview-device')?.innerText.includes('نبذة عن الأطباء') &&
+          document.querySelector('#preview-device')?.innerText.includes('معلومات معتمدة')`,
+        'Editing a section must update the live draft preview',
+      );
+      await click('[data-action="save"]', 'Clinic owner must be able to save the Arabic page draft');
+      await waitFor(
+        `document.querySelector('.save-state')?.textContent.includes('كل التعديلات محفوظة')`,
+        'The edited Arabic page must save without losing its content',
+      );
+      const persistedArabicPage = await evaluate(
+        `window.ThanarahApi.getClinicWebsite(${JSON.stringify(clinicWebsiteTenantId)})
+          .then(website => website.draft.pages.some(page => page.title === 'صفحة الأطباء' &&
+            page.slug === ${JSON.stringify(pageSlug)} &&
+            page.sections.some(section => section.content.title === 'نبذة عن الأطباء')))`,
+      );
+      assert.equal(persistedArabicPage, true, 'The Arabic page and section must persist in the clinic draft');
+      const publicSnapshot = await evaluate(
+        `fetch('/api/v1/public/clinic-sites/${encodeURIComponent(clinicWebsiteSlug)}')
+          .then(response => response.json())
+          .then(site => ({
+            brandName: site.publishedVersion.draft.brand.name,
+            includesDraftPage: site.publishedVersion.draft.pages.some(page => page.title === 'صفحة الأطباء')
+          }))`,
+      );
+      assert.deepEqual(publicSnapshot, {
+        brandName: 'Synthetic Clinic Website First',
+        includesDraftPage: false,
+      }, 'Saving the editor draft must not expose it on the public website');
+      console.log('MONGO_BROWSER_WEBSITE_EDITOR_PASSED');
     } else if (mode === 'platform-admin') {
       await send('Emulation.setDeviceMetricsOverride', {
         width: 402,

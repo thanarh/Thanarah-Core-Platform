@@ -376,8 +376,10 @@
     });
   }
   function slugify(value) {
-    return String(value || '').trim().toLowerCase().normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'page';
+    const slug = String(value || '').trim().toLowerCase().normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '').slice(0, 40).replace(/-+$/g, '');
+    return slug || 'page';
   }
   function ensureDraft(input) {
     const original = input && typeof input === 'object' ? clone(input) : {};
