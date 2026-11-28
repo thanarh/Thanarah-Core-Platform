@@ -59,7 +59,8 @@
   const has = (permission) => Boolean(state.session?.isRoot || state.session?.permissions?.includes(permission));
   const moneyMinor = (minor) => {
     if (minor === null || minor === undefined || !Number.isSafeInteger(Number(minor))) return '—';
-    const amount = new Intl.NumberFormat('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(minor)/100);
+    const locale = window.ThanarahLocale?.dateLocale('ar-SA') || 'ar-SA';
+    const amount = new Intl.NumberFormat(locale,{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(minor)/100);
     return window.ThanarahCurrency.valueMarkup(amount, 'SAR');
   };
   const decimalToMinor = (value) => {
@@ -70,7 +71,7 @@
     if (!Number.isSafeInteger(result) || result > 1_000_000_000_000) throw new Error('المبلغ خارج النطاق الآمن.');
     return result;
   };
-  const dateText = (value) => value ? new Intl.DateTimeFormat('ar-SA',{dateStyle:'medium'}).format(new Date(value)) : '—';
+  const dateText = (value) => value ? new Intl.DateTimeFormat(window.ThanarahLocale?.dateLocale('ar-SA') || 'ar-SA',{dateStyle:'medium'}).format(new Date(value)) : '—';
   const label = (value) => ({
     ACTIVE:'نشط',ARCHIVED:'مؤرشف',INACTIVE:'غير نشط',DRAFT:'مسودة',APPROVED:'معتمد',ENDED:'منتهي',RETIRED:'متقاعد',CANCELLED:'ملغي',
     SUBMITTED:'مرسل للمراجعة',REJECTED:'مرفوض',ESCALATED:'مصعّد',POSTED:'مرحّل',COMPANY:'الشركة',DEPARTMENT:'إدارة',

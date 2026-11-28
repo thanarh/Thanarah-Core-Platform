@@ -47,7 +47,7 @@
     root.innerHTML = '<p role="status">جارٍ تحميل الاستفسارات…</p>';
     try {
       const result = await api.request('/customer-admin/inquiries');
-      root.innerHTML = `<div class="section-head"><h1>استفسارات الموقع</h1>
+      root.innerHTML = `<div class="section-head page-heading"><h1>استفسارات الموقع</h1>
         <p>أحدث ${result.limit} استفسارًا كحد أقصى، مرتبة من الأحدث. لا تمثل هذه القائمة إجمالي الاستفسارات.</p>
         <button class="btn outline" id="reload-inbox">تحديث</button> <button class="btn outline" id="logout-inbox">تسجيل الخروج</button></div>
         <section aria-label="الاستفسارات">${
@@ -61,7 +61,7 @@
           ${item.phone ? `<p dir="ltr">${escape(item.phone)}</p>` : ''}
           <p>${escape(item.topic)}${item.packageCode ? ' · ' + escape(item.packageCode) : ''}</p>
           <p style="white-space:pre-wrap;overflow-wrap:anywhere">${escape(item.message)}</p>
-          <small dir="ltr">${escape(item.reference)} · ${escape(new Date(item.receivedAt).toLocaleString('ar-SA'))}</small>
+           <small dir="ltr">${escape(item.reference)} · ${escape(new Date(item.receivedAt).toLocaleString(window.ThanarahLocale?.dateLocale('ar-SA') || 'ar-SA'))}</small>
         </div></article>`,
                 )
                 .join('')

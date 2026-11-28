@@ -49,6 +49,20 @@ body {
 .brand span { color: var(--muted); direction: ltr; font-size: 10px; letter-spacing: .12em; }
 
 .setup-content { padding: 30px 28px; }
+.setup-content > .top-actions { display: flex; justify-content: flex-end; margin: -12px 0 12px; }
+.setup-content .locale-switch {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffefa;
+  color: var(--green);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.setup-content .locale-switch:focus-visible { outline: 3px solid #88a993; outline-offset: 2px; }
 .eyebrow { color: #477366; font-size: 12px; font-weight: 700; }
 h1 { margin: 8px 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.35; }
 p { color: var(--muted); line-height: 1.8; }

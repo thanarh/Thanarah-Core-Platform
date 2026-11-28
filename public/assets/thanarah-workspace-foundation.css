@@ -276,3 +276,159 @@ body.thanarah-workspace-route #app .thanarah-tenant-workspace-links a[aria-curre
     max-height: none;
   }
 }
+
+/* One recognizable Thanarah workspace frame across platform, clinic, and
+   company tools. Page-specific content and permission checks remain owned by
+   each route; these rules only align shared navigation and reading rhythm. */
+body.thanarah-workspace-route,
+body.thanarah-customer-workspace-route,
+body.customer-admin-workspace {
+  color: var(--workspace-foundation-ink);
+  background: var(--workspace-foundation-canvas);
+  overflow-x: clip;
+  letter-spacing: normal;
+}
+
+body.thanarah-workspace-route #app :is(.app-frame, .app-shell, .ai-app, .layout),
+body.customer-admin-workspace #app :is(.service-workspace-layout, .layout) {
+  min-width: 0;
+  color: var(--workspace-foundation-ink);
+}
+
+body.thanarah-workspace-route #app :is(
+  .app-frame > .sidebar, .app-shell > .sidebar, .ai-sidebar, .service-sidebar
+),
+body.customer-admin-workspace #app .service-sidebar {
+  color: var(--workspace-foundation-ink);
+  border-color: var(--workspace-foundation-line);
+  background: #eee9de;
+  box-shadow: none;
+}
+
+body.thanarah-workspace-route #app :is(
+  .app-frame > .sidebar .brand, .app-shell > .sidebar .brand,
+  .ai-sidebar .ai-brand, .service-sidebar .brand
+) {
+  color: var(--workspace-foundation-ink);
+  border-color: var(--workspace-foundation-line);
+  text-decoration: none;
+}
+
+body.thanarah-workspace-route #app :is(
+  .app-frame > .sidebar .brand-copy small, .app-shell > .sidebar .brand-sub,
+  .ai-sidebar .ai-brand small, .service-sidebar .brand small
+) {
+  color: var(--workspace-foundation-muted);
+  letter-spacing: normal;
+}
+
+body.thanarah-workspace-route #app :is(.side-kicker, .ai-side-kicker, .nav-label, .ai-side-kicker),
+body.customer-admin-workspace #app .service-sidebar .eyebrow {
+  color: #7a725f;
+  letter-spacing: normal;
+}
+
+body.thanarah-workspace-route #app :is(
+  .side-nav .nav-item, .nav-scroll .nav-link, .ai-nav button,
+  .thanarah-tenant-workspace-links a
+),
+body.customer-admin-workspace #app .service-nav .tab {
+  color: #526257;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+body.thanarah-workspace-route #app :is(
+  .side-nav .nav-item:hover, .nav-scroll .nav-link:hover, .ai-nav button:hover,
+  .thanarah-tenant-workspace-links a:hover
+),
+body.customer-admin-workspace #app .service-nav .tab:hover {
+  color: #244b38;
+  background: #e4e9df;
+}
+
+body.thanarah-workspace-route #app :is(
+  .side-nav .nav-item.active, .nav-scroll .nav-link.active,
+  .ai-nav button[aria-current="page"], .thanarah-tenant-workspace-links a[aria-current="page"]
+),
+body.customer-admin-workspace #app .service-nav .tab.active {
+  color: #244b38;
+  background: #e1e9df;
+  box-shadow: inset -3px 0 #54745d;
+  font-weight: 800;
+}
+
+body.thanarah-workspace-route #app :is(.side-bottom, .sidebar-bottom, .ai-side-bottom),
+body.customer-admin-workspace #app .service-sidebar-note {
+  border-color: var(--workspace-foundation-line);
+}
+
+body.thanarah-workspace-route #app :is(
+  .scope-note, .profile-line, .profile-role, .ai-scope, .ai-session-actions button,
+  .side-actions button, .sidebar-actions button
+),
+body.customer-admin-workspace #app .service-sidebar-note {
+  color: var(--workspace-foundation-muted);
+}
+
+body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .appbar),
+body.customer-admin-workspace #app :is(.appbar, .topbar) {
+  color: var(--workspace-foundation-ink);
+  border-color: var(--workspace-foundation-line);
+  background: #f7f3eb;
+}
+
+body.thanarah-workspace-route #app :is(
+  .breadcrumbs, .crumb, .ai-breadcrumb, .page-heading p, .page-intro,
+  .page-head p, .ai-page-head p
+),
+body.customer-admin-workspace #app :is(.page-title p, .page-intro) {
+  color: var(--workspace-foundation-muted);
+  line-height: 1.75;
+}
+
+body.thanarah-workspace-route #app :is(
+  .page-heading h1, .page-head h1, .page-title h1, .ai-page-head h1,
+  .encounter-section-heading h1, h1, h2, h3
+),
+body.customer-admin-workspace #app :is(.page-title h1, h2, h3) {
+  letter-spacing: normal;
+  text-wrap: balance;
+}
+
+/* Arabic letterforms must never be spread to imitate Latin all-caps styling. */
+html[lang="ar"] body.thanarah-workspace-route #app :is(
+  .eyebrow, .nav-label, .nav-link, .nav-item, .side-kicker, .ai-side-kicker,
+  .breadcrumbs, .crumb, .page-heading, .page-head, .page-title, .page-intro,
+  h1, h2, h3, label
+),
+html[lang="ar"] body.customer-admin-workspace #app :is(
+  .eyebrow, .nav-label, .nav-link, .nav-item, .breadcrumbs, .page-title,
+  .page-intro, h1, h2, h3, label
+) {
+  letter-spacing: normal;
+}
+
+body.thanarah-workspace-route #app :is(.main-area, .main, .ai-main, .service-content, .content),
+body.customer-admin-workspace #app :is(.service-content, .content) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+body.thanarah-workspace-route #app :is(.page-content, .ai-content, .content),
+body.customer-admin-workspace #app .service-content {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .page-heading, .page-head),
+  body.customer-admin-workspace #app :is(.appbar, .page-title) {
+    min-width: 0;
+    gap: 10px;
+  }
+
+  body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .breadcrumbs, .crumb),
+  body.customer-admin-workspace #app .page-title {
+    overflow-wrap: anywhere;
+  }
+}
