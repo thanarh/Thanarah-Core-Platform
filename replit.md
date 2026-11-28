@@ -223,13 +223,15 @@ implementation phase explicitly authorizes that work.
 
 ## How to run on Replit
 
-**Workflow:** `Start application` — runs `npx nest build && node dist/main`
+**Workflow:** `Start application` — runs `npm run build && npm start`.
 
 The app uses Node.js 22 and serves on **port 5000** in development mode. This
-workspace currently selects `TENANT_STORAGE_PROVIDER=mongodb` and
-`TENANT_STORAGE_LAYOUT=shared`, using the configured development
-`PLATFORM_MONGO_DATABASE`. `PLATFORM_MONGO_URI` is a Replit Secret and must never
-be printed or committed. The current development database is not production.
+workspace selects `TENANT_STORAGE_PROVIDER=mongodb` and
+`TENANT_STORAGE_LAYOUT=shared`. `PLATFORM_MONGO_DATABASE` is preconfigured for
+development; add `PLATFORM_MONGO_URI` as a Replit Secret before starting the
+server. The environment requires the URI and database name together, and the
+MongoDB deployment must support replica-set transactions. Use a development
+database, not production.
 
 In shared layout, clinic records use the configured platform Mongo database and
 are partitioned by the trusted tenant ID. Tenant-owned routes still require an
@@ -243,14 +245,16 @@ record. Never use production credentials, data, or targets from this workspace.
 ### Authentication configuration
 
 `JWT_ACCESS_SECRET` signs access tokens and must contain at least 32 characters
-in production. Set development-only values through Replit Secrets. The current
-authentication foundation does not use `SESSION_SECRET`.
+in production. The current authentication foundation does not use
+`SESSION_SECRET`.
 
-### Required in production (cPanel Node.js app environment only — never commit)
+### Required in production
 
-| Variable | Example |
+| Variable | Purpose |
 |----------|---------|
-| `DATABASE_URL` | `mysql://USER:PASS@localhost:3306/thanarah_platform` |
+| `PLATFORM_MONGO_URI` | Secret MongoDB connection URI with TLS validation |
+| `PLATFORM_MONGO_DATABASE` | Central platform database name |
+| `JWT_ACCESS_SECRET` | Secret signing key, at least 32 characters |
 
 ### Non-secret env vars (already set)
 
