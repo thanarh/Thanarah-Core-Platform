@@ -53,3 +53,4 @@
 - [Mockup write quotas](mockup-write-quotas.md) — workspace writes may hit `-122` despite free disk; stop package retries and prefer an existing runtime or static preview.
 - [Husky install guard](husky-install-guard.md) — npm installs can fail when Husky prepare touches protected Git config; retry with `HUSKY=0`, not by bypassing the Git guard.
 - [Mockup preview workflow](mockup-workflow-runtime.md) — keep the existing Python preview workflow for this artifact; its React/Vite dependencies are unavailable.
+- [Fastify plugin type identity](fastify-plugin-type-identity.md) — check for duplicate Fastify module copies when plugin registration types suddenly fail after dependency installation.
