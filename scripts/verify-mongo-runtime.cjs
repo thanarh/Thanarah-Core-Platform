@@ -674,7 +674,11 @@ async function main() {
     } });
     try {
       const unavailable = await request('POST', '/api/v1/auth/refresh', {}, 503, { cookie: refreshCookie });
+      assert.equal(unavailable.json().error.code, 'DATABASE_UNAVAILABLE');
       assert.ok(!String(unavailable.headers['set-cookie'] || '').includes('Max-Age=0'));
+      const replacementCookie = [].concat(unavailable.headers['set-cookie'] || [])[0]?.split(';')[0];
+      assert.ok(replacementCookie, 'A committed refresh rotation must return its replacement cookie');
+      refreshCookie = replacementCookie;
     } finally { await client.db('admin').command({ configureFailPoint: 'failCommand', mode: 'off' }); }
     const refresh = await request('POST', '/api/v1/auth/refresh', {}, 200, { cookie: refreshCookie });
     token = refresh.json().accessToken;

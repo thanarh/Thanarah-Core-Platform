@@ -37,6 +37,7 @@ import {
 } from '../platform-security/platform-audit.service';
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import { APP_CONSTANTS } from '../common/constants/app.constants';
+import { RefreshRotationFailedError } from './errors/auth.errors';
 
 @Controller(`${APP_CONSTANTS.apiVersion}/auth`)
 export class AuthController {
@@ -97,7 +98,9 @@ export class AuthController {
       this.cookies.setRefreshToken(reply, result.refreshToken);
       return { accessToken: result.accessToken };
     } catch (error) {
-      if (AuthenticationService.isCredentialRefreshError(error)) {
+      if (error instanceof RefreshRotationFailedError && error.replacementRefreshToken) {
+        this.cookies.setRefreshToken(reply, error.replacementRefreshToken);
+      } else if (AuthenticationService.isCredentialRefreshError(error)) {
         this.cookies.clearRefreshToken(reply);
       }
       throw error;

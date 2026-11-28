@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "KKyDXwedUa5A8WL_HHGup"
+uri = "file://THANARAH_MASTER_EXECUTION_CHECKLIST.md"
+type = "text"
+title = "تقرير حالة مشروع ثنارة"
+description = "تقرير محدث بحالة المراحل ونتيجة قبول Smart Clinic على MongoDB."
+logical_id = "72f84bbf-34cd-40f0-9faf-763c46df3c83"
+content_hash = "sha256:aefddfb95a0d23038a2aafa3936070fdc16a68120136604a5fe4e2c81414cb7d"
+size = 40426
+mtime_ms = 1795885349102
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/72f84bbf-34cd-40f0-9faf-763c46df3c83/c53b1e12-3cd1-4631-9a66-561a80530a07"
+storage_version_token = "1795885417340701"
+content_type = "text/markdown"

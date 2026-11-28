@@ -76,7 +76,7 @@ export class RefreshTokenReusedError extends AuthenticationError {
   }
 }
 export class RefreshRotationFailedError extends ServiceUnavailableException {
-  constructor() {
+  constructor(readonly replacementRefreshToken?: string) {
     super({
       code: 'DATABASE_UNAVAILABLE',
       message: 'A required database service is unavailable',

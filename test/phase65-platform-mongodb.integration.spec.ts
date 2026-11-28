@@ -438,8 +438,9 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
       configureFailPoint: 'failCommand',
       mode: { times: 1 },
       data: {
-        failCommands: ['find'],
-        errorCode: 2,
+        failCommands: ['aggregate'],
+        appName: 'thanarah-platform-storage',
+        errorCode: 13,
         errmsg: 'synthetic private database error',
       },
     });
@@ -451,6 +452,7 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
     } finally {
       await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
     }
+    await expect(authorization.findPermissionCodesByUserId(newStableId())).resolves.toEqual([]);
   }, 30_000);
 
   it('recovers authorization reads after a primary stepdown', async () => {

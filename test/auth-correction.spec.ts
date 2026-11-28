@@ -174,6 +174,29 @@ describe('AuthenticationService correction contract', () => {
     resolveRoles(['role-id']);
     await expect(action).resolves.toEqual({ accessToken: 'access', refreshToken: 'next' });
   });
+
+  it('returns the replacement token when identity reads fail after rotation', async () => {
+    const a = auth({
+      refreshTokens: {
+        rotate: vi.fn().mockResolvedValue({
+          refreshToken: 'rotated-token',
+          session: { id: 's1', userId: 'u1' },
+        }),
+      },
+      authorization: {
+        getRoleIdsByUserId: vi.fn().mockRejectedValue(new Error('synthetic read outage')),
+      },
+    });
+
+    await expect(a.service.refresh('old')).rejects.toMatchObject({
+      status: 503,
+      replacementRefreshToken: 'rotated-token',
+      response: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'A required database service is unavailable',
+      },
+    });
+  });
 });
 
 describe('atomic failed-login repository update', () => {
@@ -263,6 +286,13 @@ describe('AuthController public HTTP contract', () => {
     await expect(controller.refreshToken({ cookies: {} } as any, {} as any)).rejects.toBeInstanceOf(
       RefreshRotationFailedError,
     );
+    expect(cookies.clearRefreshToken).toHaveBeenCalledOnce();
+    authentication.refresh.mockRejectedValueOnce(new RefreshRotationFailedError('rotated-token'));
+    const reply = {};
+    await expect(
+      controller.refreshToken({ cookies: {} } as any, reply as any),
+    ).rejects.toBeInstanceOf(RefreshRotationFailedError);
+    expect(cookies.setRefreshToken).toHaveBeenCalledWith(reply, 'rotated-token');
     expect(cookies.clearRefreshToken).toHaveBeenCalledOnce();
   });
 

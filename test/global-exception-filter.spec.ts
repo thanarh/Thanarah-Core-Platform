@@ -3,6 +3,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GlobalExceptionFilter } from '../src/common/filters/global-exception.filter';
+import { PlatformMongoUnavailableError } from '../src/platform-mongo/platform-mongo.errors';
 
 @Controller('failure-test')
 class FailureTestController {
@@ -18,6 +19,11 @@ class FailureTestController {
   @Get('unexpected')
   unexpectedFailure(): never {
     throw new Error('sensitive stack detail');
+  }
+
+  @Get('platform-mongo')
+  platformMongoFailure(): never {
+    throw new PlatformMongoUnavailableError();
   }
 }
 
@@ -50,6 +56,28 @@ describe('GlobalExceptionFilter failure reporting', () => {
       },
     });
     expect(JSON.stringify(body)).not.toMatch(/mysql:|password|SELECT|clinical/u);
+  });
+
+  it('returns a sanitized 503 for an unavailable platform Mongo database', async () => {
+    const module = await Test.createTestingModule({
+      controllers: [FailureTestController],
+    }).compile();
+    app = module.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    app.useGlobalFilters(new GlobalExceptionFilter());
+    await app.init();
+
+    const response = await app.inject({ method: 'GET', url: '/failure-test/platform-mongo' });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(503);
+    expect(body).toMatchObject({
+      success: false,
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'A required database service is unavailable',
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain('Platform storage is unavailable');
   });
 
   it('does not write raw unexpected error messages or stacks to application logs', async () => {

@@ -11,6 +11,7 @@ import {
   AccountInactiveError,
   AccountLockedError,
   InvalidCredentialsError,
+  RefreshRotationFailedError,
 } from '../errors/auth.errors';
 import { PlatformAuthorizationService } from './platform-authorization.service';
 import { PlatformSessionService } from './platform-session.service';
@@ -163,6 +164,10 @@ export class AuthenticationService {
           this.users.findAuthRecordById(rotated.session.userId),
           this.authorization.getRoleIdsByUserId(rotated.session.userId),
         ]);
+      } catch {
+        // Rotation has committed; return the replacement cookie with the 503 so a retry
+        // does not present the now-reused previous token.
+        throw new RefreshRotationFailedError(rotated.refreshToken);
       } finally {
         identityAndRolesMs = Math.round(performance.now() - lookupStartedAt);
       }

@@ -9,6 +9,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ApiErrorResponse } from '../types/response.types';
 import { APP_CONSTANTS } from '../constants/app.constants';
+import { PlatformMongoUnavailableError } from '../../platform-mongo/platform-mongo.errors';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -98,6 +99,7 @@ const TRANSIENT_DATABASE_CODES = new Set([
 ]);
 
 function databaseDependencyCode(error: Error): string | null {
+  if (error instanceof PlatformMongoUnavailableError) return 'PLATFORM_MONGO_UNAVAILABLE';
   const code = (error as Error & { code?: unknown }).code;
   if (typeof code === 'string' && TRANSIENT_DATABASE_CODES.has(code)) return code;
   return error.name === 'PrismaClientInitializationError' ? 'PRISMA_INITIALIZATION' : null;
