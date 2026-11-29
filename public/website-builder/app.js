@@ -566,17 +566,19 @@
     banner.className = 'notice';
     banner.style.margin = '0 auto 15px';
     banner.style.maxWidth = '1240px';
-    banner.innerHTML = 'تغيّرت النسخة على الخادم منذ تحميلها. بقيت تعديلاتك الحالية محفوظة في المحرر فقط. ';
+    banner.setAttribute('role', 'alert');
+    banner.setAttribute('aria-live', 'assertive');
+    banner.textContent = 'تغيّرت نسخة الخادم بعد فتحها. تعديلاتك المحلية باقية في هذا المحرر فقط. «استبدال نسخة الخادم» سيحفظ مسودتك فوق أحدث تغييرات الخادم، و«تحميل نسخة الخادم» سيستبدل تعديلاتك المحلية. ';
     const retry = document.createElement('button');
     retry.className = 'btn btn-light btn-sm';
     retry.type = 'button';
     retry.dataset.action = 'conflict-retry';
-    retry.textContent = 'إعادة المحاولة مع أحدث إصدار';
+    retry.textContent = 'استبدال نسخة الخادم بمسودتي';
     const reload = document.createElement('button');
     reload.className = 'btn btn-subtle btn-sm';
     reload.type = 'button';
     reload.dataset.action = 'conflict-reload';
-    reload.textContent = 'تحميل نسخة الخادم';
+    reload.textContent = 'تحميل نسخة الخادم والتخلّي عن التعديلات';
     banner.append(retry, reload);
     editor.insertBefore(banner, editor.firstChild);
   }

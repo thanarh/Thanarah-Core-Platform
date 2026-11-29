@@ -419,6 +419,77 @@ module.exports = async function verifyMongoBrowser({
         brandName: 'Synthetic Clinic Website First',
         includesDraftPage: false,
       }, 'Saving the editor draft must not expose it on the public website');
+
+      const concurrentUpdate = await evaluate(
+        `window.ThanarahApi.getClinicWebsite(${JSON.stringify(clinicWebsiteTenantId)})
+          .then(async website => {
+            const remoteDraft = JSON.parse(JSON.stringify(website.draft));
+            remoteDraft.brand.accentColor = '#546372';
+            const saved = await window.ThanarahApi.saveClinicWebsiteDraft(${JSON.stringify(clinicWebsiteTenantId)}, {
+              expectedVersion: website.currentVersion,
+              draft: remoteDraft
+            });
+            return { expectedVersion: website.currentVersion, currentVersion: saved.currentVersion };
+          })`,
+      );
+      assert.equal(
+        concurrentUpdate.currentVersion,
+        concurrentUpdate.expectedVersion + 1,
+        'A concurrent editor must advance the server draft version',
+      );
+      await click('[data-view="setup"]', 'The clinic owner must return to the identity editor before resolving the conflict');
+      const changedLocally = await evaluate(`(() => {
+        const input = document.getElementById('site-tagline');
+        if (!input) return false;
+        input.value = 'مسودتي المحلية المحفوظة';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`);
+      assert.equal(changedLocally, true, 'The first editor must retain a local draft after another editor saves');
+      await click('[data-action="save"]', 'The stale local draft must report a version conflict');
+      await waitFor(
+        `!!document.querySelector('.main > .notice[role="alert"] [data-action="conflict-retry"]')`,
+        'A stale draft save must show explicit conflict recovery choices',
+      );
+      const conflictSnapshot = await evaluate(`(() => {
+        const banner = document.querySelector('.main > .notice[role="alert"]');
+        const cached = JSON.parse(localStorage.getItem(
+          'thanarah:clinic-website-draft:' + ${JSON.stringify(clinicWebsiteTenantId)}
+        ) || 'null');
+        return {
+          localTagline: document.getElementById('site-tagline')?.value || '',
+          cachedTagline: cached?.draft?.brand?.tagline || '',
+          cachedExpectedVersion: cached?.expectedVersion ?? null,
+          warning: banner?.textContent || '',
+          overwriteLabel: banner?.querySelector('[data-action="conflict-retry"]')?.textContent || '',
+          reloadLabel: banner?.querySelector('[data-action="conflict-reload"]')?.textContent || ''
+        };
+      })()`);
+      assert.equal(conflictSnapshot.localTagline, 'مسودتي المحلية المحفوظة');
+      assert.equal(conflictSnapshot.cachedTagline, 'مسودتي المحلية المحفوظة');
+      assert.equal(conflictSnapshot.cachedExpectedVersion, concurrentUpdate.expectedVersion);
+      assert.match(conflictSnapshot.warning, /سيحفظ مسودتك فوق أحدث تغييرات الخادم/u);
+      assert.match(conflictSnapshot.warning, /سيستبدل تعديلاتك المحلية/u);
+      assert.equal(conflictSnapshot.overwriteLabel, 'استبدال نسخة الخادم بمسودتي');
+      assert.equal(conflictSnapshot.reloadLabel, 'تحميل نسخة الخادم والتخلّي عن التعديلات');
+      await click(
+        '[data-action="conflict-retry"]',
+        'The editor must let the owner explicitly replace the server draft after warning',
+      );
+      await waitFor(
+        `!document.querySelector('[data-action="conflict-retry"]') &&
+          document.querySelector('.save-state')?.textContent.includes('كل التعديلات محفوظة')`,
+        'Confirming replacement must save the recovered local draft',
+      );
+      const recoveredConflictDraft = await evaluate(
+        `window.ThanarahApi.getClinicWebsite(${JSON.stringify(clinicWebsiteTenantId)})
+          .then(website => website.draft.brand.tagline)`,
+      );
+      assert.equal(
+        recoveredConflictDraft,
+        'مسودتي المحلية المحفوظة',
+        'Explicit conflict recovery must persist the locally recovered draft',
+      );
       console.log('MONGO_BROWSER_WEBSITE_EDITOR_PASSED');
     } else if (mode === 'platform-admin') {
       await send('Emulation.setDeviceMetricsOverride', {
