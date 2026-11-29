@@ -194,9 +194,9 @@ export class ClinicWebsiteStore {
     try {
       const record = await this.mongo.withTransaction(async (session) => {
         const currentRaw = await sites.findOne({ _id: tenantId }, { session });
-        if (!currentRaw) throw new ClinicWebsiteVersionConflictError();
+        if (!currentRaw) throw new PlatformDocumentConflictError();
         const current = this.parseRecord(currentRaw);
-        if (current.version !== expectedVersion) throw new ClinicWebsiteVersionConflictError();
+        if (current.version !== expectedVersion) throw new PlatformDocumentConflictError();
         const now = new Date();
         const nextVersion = current.version + 1;
         const next = update(current, nextVersion, now);
@@ -209,7 +209,7 @@ export class ClinicWebsiteStore {
           if (isDuplicateKeyError(error)) throw new WebsiteStoreConflict('slug');
           throw error;
         }
-        if (result.matchedCount !== 1) throw new ClinicWebsiteVersionConflictError();
+        if (result.matchedCount !== 1) throw new PlatformDocumentConflictError();
 
         const versionRecord: ClinicWebsiteVersion = {
           _id: this.versionId(tenantId, nextVersion),

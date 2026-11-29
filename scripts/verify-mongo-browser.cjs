@@ -99,7 +99,11 @@ module.exports = async function verifyMongoBrowser({
         if (response.method === 'Network.responseReceived') {
           const { url, status } = response.params.response;
           const anonymousRefresh = status === 401 && /\/api\/v1\/auth\/refresh$/u.test(url);
-          if (status >= 400 && !anonymousRefresh) {
+          const expectedWebsiteDraftConflict =
+            mode === 'website-builder' &&
+            status === 409 &&
+            /\/clinic-website\/draft$/u.test(new URL(url).pathname);
+          if (status >= 400 && !anonymousRefresh && !expectedWebsiteDraftConflict) {
             browserErrors.push(`Unexpected HTTP ${status}: ${url}`);
           }
         }
@@ -420,6 +424,15 @@ module.exports = async function verifyMongoBrowser({
         includesDraftPage: false,
       }, 'Saving the editor draft must not expose it on the public website');
 
+      await click('[data-view="setup"]', 'The clinic owner must return to the identity editor before resolving the conflict');
+      const changedLocally = await evaluate(`(() => {
+        const input = document.getElementById('site-tagline');
+        if (!input) return false;
+        input.value = 'مسودتي المحلية المحفوظة';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      })()`);
+      assert.equal(changedLocally, true, 'The first editor must retain a local draft after another editor saves');
       const concurrentUpdate = await evaluate(
         `window.ThanarahApi.getClinicWebsite(${JSON.stringify(clinicWebsiteTenantId)})
           .then(async website => {
@@ -437,20 +450,45 @@ module.exports = async function verifyMongoBrowser({
         concurrentUpdate.expectedVersion + 1,
         'A concurrent editor must advance the server draft version',
       );
-      await click('[data-view="setup"]', 'The clinic owner must return to the identity editor before resolving the conflict');
-      const changedLocally = await evaluate(`(() => {
-        const input = document.getElementById('site-tagline');
-        if (!input) return false;
-        input.value = 'مسودتي المحلية المحفوظة';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      const conflictHarnessInstalled = await evaluate(`(() => {
+        const api = window.ThanarahApi;
+        const save = api.saveClinicWebsiteDraft.bind(api);
+        let forceConflictOnce = true;
+        window.__clinicWebsiteSaveCalls = 0;
+        api.saveClinicWebsiteDraft = async (tenantId, input) => {
+          window.__clinicWebsiteSaveCalls += 1;
+          if (!forceConflictOnce) return save(tenantId, input);
+          forceConflictOnce = false;
+          try {
+            return await save(tenantId, {
+              ...input,
+              expectedVersion: ${JSON.stringify(concurrentUpdate.expectedVersion)}
+            });
+          } catch (error) {
+            window.__clinicWebsiteConflictResult = {
+              status: error.status ?? null,
+              code: error.code ?? null
+            };
+            throw error;
+          }
+        };
         return true;
       })()`);
-      assert.equal(changedLocally, true, 'The first editor must retain a local draft after another editor saves');
+      assert.equal(conflictHarnessInstalled, true, 'The browser test must force one genuinely stale save');
+      const saveButtonReady = await evaluate(`(() => {
+        const button = document.querySelector('[data-action="save"]');
+        return { exists: !!button, disabled: button?.disabled ?? null };
+      })()`);
+      assert.deepEqual(saveButtonReady, { exists: true, disabled: false }, 'The local draft save action must be enabled');
       await click('[data-action="save"]', 'The stale local draft must report a version conflict');
-      await waitFor(
-        `!!document.querySelector('.main > .notice[role="alert"] [data-action="conflict-retry"]')`,
-        'A stale draft save must show explicit conflict recovery choices',
-      );
+      let conflictVisible = false;
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        conflictVisible = await evaluate(
+          `!!document.querySelector('.main > .notice[role="alert"] [data-action="conflict-retry"]')`,
+        );
+        if (conflictVisible) break;
+        await delay(150);
+      }
       const conflictSnapshot = await evaluate(`(() => {
         const banner = document.querySelector('.main > .notice[role="alert"]');
         const cached = JSON.parse(localStorage.getItem(
@@ -462,9 +500,19 @@ module.exports = async function verifyMongoBrowser({
           cachedExpectedVersion: cached?.expectedVersion ?? null,
           warning: banner?.textContent || '',
           overwriteLabel: banner?.querySelector('[data-action="conflict-retry"]')?.textContent || '',
-          reloadLabel: banner?.querySelector('[data-action="conflict-reload"]')?.textContent || ''
+          reloadLabel: banner?.querySelector('[data-action="conflict-reload"]')?.textContent || '',
+          conflictStatus: window.__clinicWebsiteConflictResult?.status ?? null,
+          conflictCode: window.__clinicWebsiteConflictResult?.code || '',
+          saveCalls: window.__clinicWebsiteSaveCalls ?? 0,
+          saveState: document.querySelector('.save-state')?.textContent || '',
+          saveDisabled: document.querySelector('[data-action="save"]')?.disabled ?? null
         };
       })()`);
+      assert.equal(
+        conflictVisible,
+        true,
+        `A stale draft save must show explicit conflict recovery choices: ${JSON.stringify(conflictSnapshot)}`,
+      );
       assert.equal(conflictSnapshot.localTagline, 'مسودتي المحلية المحفوظة');
       assert.equal(conflictSnapshot.cachedTagline, 'مسودتي المحلية المحفوظة');
       assert.equal(conflictSnapshot.cachedExpectedVersion, concurrentUpdate.expectedVersion);
@@ -472,6 +520,8 @@ module.exports = async function verifyMongoBrowser({
       assert.match(conflictSnapshot.warning, /سيستبدل تعديلاتك المحلية/u);
       assert.equal(conflictSnapshot.overwriteLabel, 'استبدال نسخة الخادم بمسودتي');
       assert.equal(conflictSnapshot.reloadLabel, 'تحميل نسخة الخادم والتخلّي عن التعديلات');
+      assert.equal(conflictSnapshot.conflictStatus, 409, 'The local save must be rejected as a real stale-version conflict');
+      assert.equal(conflictSnapshot.conflictCode, 'CLINIC_WEBSITE_VERSION_CONFLICT');
       await click(
         '[data-action="conflict-retry"]',
         'The editor must let the owner explicitly replace the server draft after warning',
