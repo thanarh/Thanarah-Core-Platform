@@ -94,9 +94,19 @@
   }
 
   function timelineMarkup(timeline) {
-    const events = timeline.events.map((event) => `<article class="change-item"><strong>${esc(labels[event.eventType] || event.eventType)}</strong><p class="small muted">${esc(event.toStatus ? labels[event.toStatus] || event.toStatus : '')} · ${esc(new Date(event.createdAt).toLocaleString('ar-SA'))}</p>${event.note ? `<p class="small">${esc(event.note)}</p>` : ''}</article>`).join('');
-    const deployments = timeline.deployments.map((deployment) => deploymentCard(deployment)).join('');
-    return `<section class="panel" style="margin-top:14px"><div class="section-head"><h3>سجل المشروع ومحاولات النشر</h3></div><div class="change-list">${events}${deployments}${events || deployments ? '' : '<div class="empty">لا يوجد سجل بعد.</div>'}</div></section>`;
+    const eventItems = timeline.events
+      .filter((event) => !['DEPLOYMENT_BLOCKED', 'ROLLBACK_BLOCKED'].includes(event.eventType))
+      .map((event) => ({
+        createdAt: new Date(event.createdAt).getTime(),
+        markup: `<article class="change-item"><strong>${esc(labels[event.eventType] || event.eventType)}</strong><p class="small muted">${esc(event.toStatus ? labels[event.toStatus] || event.toStatus : '')} · ${esc(new Date(event.createdAt).toLocaleString('ar-SA'))}</p>${event.note ? `<p class="small">${esc(event.note)}</p>` : ''}</article>`,
+      }));
+    const deploymentItems = timeline.deployments.map((deployment) => ({
+      createdAt: new Date(deployment.createdAt).getTime(),
+      markup: deploymentCard(deployment),
+    }));
+    const items = [...eventItems, ...deploymentItems].sort((left, right) => right.createdAt - left.createdAt);
+    const content = items.map((item) => item.markup).join('');
+    return `<section class="panel" style="margin-top:14px"><div class="section-head"><h3>السجل الزمني للمشروع</h3></div><div class="change-list">${content || '<div class="empty">لا يوجد سجل بعد.</div>'}</div></section>`;
   }
 
   function deploymentCard(deployment, canRollback = false) {
