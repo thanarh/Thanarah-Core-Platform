@@ -18,6 +18,6 @@ import { OperationsService } from './operations.service';
     OperationsActions,
     OperationsService,
   ],
-  exports: [OperationsStore],
+  exports: [OperationsStore, OperationsService],
 })
 export class OperationsModule {}

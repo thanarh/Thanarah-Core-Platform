@@ -151,6 +151,38 @@
     finance(period) { return request(query('/internal/finance', { period })); },
     dashboard(view) { return request(`/internal/dashboard/${encodeURIComponent(view)}`); },
     audit(page = 1, limit = 50) { return request(query('/internal/audit', { page, limit })); },
+    projects() { return request('/internal/projects'); },
+    projectCustomers() { return request('/internal/projects/customers'); },
+    projectTimeline(projectId) {
+      return request(`/internal/projects/${encodeURIComponent(projectId)}/timeline`);
+    },
+    createProject(input) {
+      return mutation('/internal/projects', 'POST', input, input.operationId);
+    },
+    transitionProjectChange(projectId, changeId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}`,
+        'PATCH',
+        input,
+        input.operationId,
+      );
+    },
+    attemptProjectDeployment(projectId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/deployments`,
+        'POST',
+        input,
+        input.operationId,
+      );
+    },
+    attemptProjectRollback(projectId, deploymentId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/deployments/${encodeURIComponent(deploymentId)}/rollback`,
+        'POST',
+        input,
+        input.operationId,
+      );
+    },
     newOperationId: uuid,
   };
   root.CompanyApi = api;

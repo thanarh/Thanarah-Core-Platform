@@ -1,0 +1,267 @@
+(function () {
+  'use strict';
+
+  const app = document.getElementById('app');
+  const company = window.CompanyApi;
+  const journey = window.JourneyApi;
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char]));
+  const labels = {
+    PLANNING: 'التجهيز', ACTIVE: 'نشط', PAUSED: 'متوقف', ARCHIVED: 'مؤرشف',
+    REQUESTED: 'طلب جديد', TRIAGED: 'تم الاستلام', IN_PROGRESS: 'قيد العمل',
+    IN_REVIEW: 'بانتظار المراجعة', CHANGES_REQUESTED: 'مطلوب تعديل',
+    APPROVED: 'معتمد', REJECTED: 'مرفوض', CANCELLED: 'ملغي',
+    ISOLATED_SITE: 'موقع مستقل', SOFTWARE_PROJECT: 'مشروع برمجي',
+    TEXT_CHANGE: 'تعديل نصي', FEATURE: 'ميزة', BUG: 'إصلاح مشكلة',
+    NOT_CONNECTED: 'GitHub غير مربوط', PENDING_VERIFICATION: 'بانتظار التحقق', VERIFIED: 'تم التحقق',
+    PROJECT_CREATED: 'تم تسجيل المشروع', CHANGE_REQUESTED: 'أُرسل طلب تعديل',
+    CHANGE_TRIAGED: 'استُلم الطلب', CHANGE_STARTED: 'بدأ العمل',
+    CHANGE_REVIEWED: 'تمت مراجعة الطلب', CHANGE_APPROVED: 'اعتماد التغيير',
+    CHANGE_REJECTED: 'رُفض الطلب', DEPLOYMENT_BLOCKED: 'توقفت محاولة النشر',
+    ROLLBACK_BLOCKED: 'توقفت محاولة الاسترجاع', BLOCKED: 'متوقف قبل النشر',
+  };
+  const reasonLabels = {
+    PRODUCTION_REQUIRES_SEPARATE_APPROVAL: 'نشر الإنتاج غير مفعّل ضمن هذه المرحلة.',
+    APPROVAL_OR_TESTS_MISSING: 'يلزم اعتماد مستقل واختبارات ناجحة على نفس نسخة التغيير.',
+    APPROVER_MUST_DIFFER_FROM_PUBLISHER: 'يجب أن يكون منفذ النشر مختلفًا عن معتمد التغيير.',
+    GITHUB_NOT_CONNECTED: 'لا يوجد مستودع GitHub متحقق منه لهذا المشروع.',
+    DEPLOYMENT_PROVIDER_NOT_CONFIGURED: 'موفر النشر غير مهيأ؛ لم يحدث أي نشر.',
+    DEPLOYMENT_NOT_SUCCESSFUL: 'لا يوجد نشر ناجح يمكن استرجاعه.',
+    ROLLBACK_PROVIDER_NOT_CONFIGURED: 'موفر الاسترجاع غير مهيأ؛ لم يحدث أي استرجاع.',
+  };
+  const statusClass = (status) => ['REJECTED', 'CANCELLED', 'PAUSED'].includes(status)
+    ? 'bad' : ['REQUESTED', 'IN_REVIEW', 'CHANGES_REQUESTED', 'NOT_CONNECTED', 'BLOCKED'].includes(status) ? 'warn' : '';
+
+  function header(subtitle, actions = '') {
+    return `<header class="topbar"><div class="brand"><img src="/assets/logo-mark.svg" alt=""><div><h1>مشاريع العملاء</h1><p>${esc(subtitle)}</p></div></div><div class="top-actions">${actions}</div></header>`;
+  }
+
+  function loginPage(message = '') {
+    app.innerHTML = `<section class="panel login"><h1>دخول مساحة المشاريع</h1><p class="muted">استخدم حساب ثنارة الخاص بك. تظهر لك المشاريع وفق صلاحيات الحساب فقط.</p><form id="login-form" class="form-grid"><div class="field span2"><label for="login-email">البريد الإلكتروني</label><input id="login-email" name="email" type="email" autocomplete="username" required></div><div class="field span2"><label for="login-password">كلمة المرور</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div><div class="field span2"><button class="btn primary" type="submit">دخول</button></div></form><p id="login-error" class="error">${esc(message)}</p><p class="small"><a href="/customer/">العودة إلى حساب العيادة</a></p></section>`;
+    app.querySelector('#login-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const button = event.currentTarget.querySelector('button');
+      button.disabled = true;
+      try {
+        await journey.login(String(form.get('email')), String(form.get('password')));
+        await routeAuthenticated();
+      } catch (error) {
+        app.querySelector('#login-error').textContent = error.message || 'تعذّر تسجيل الدخول.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  async function routeAuthenticated() {
+    try {
+      const session = await company.session();
+      if (session.isRoot || session.permissions?.includes('dashboard.cto')) {
+        await staffPage(session);
+        return;
+      }
+    } catch {}
+    try {
+      await journey.me();
+      await customerPage();
+    } catch {
+      loginPage('هذا الحساب لا يملك صلاحية الوصول لمساحة المشاريع.');
+    }
+  }
+
+  function changeCard(change, staffSession = null) {
+    const actions = [];
+    if (staffSession?.permissions?.includes('requests.manage')) {
+      if (change.status === 'REQUESTED') actions.push(['TRIAGED', 'استلام الطلب']);
+      if (['TRIAGED', 'CHANGES_REQUESTED'].includes(change.status)) actions.push(['IN_PROGRESS', 'بدء العمل']);
+      if (change.status === 'IN_PROGRESS') actions.push(['IN_REVIEW', 'إرسال للمراجعة']);
+    }
+    if (staffSession?.permissions?.includes('requests.approve') && change.status === 'IN_REVIEW') {
+      actions.push(['CHANGES_REQUESTED', 'طلب تعديل']);
+      actions.push(['REJECTED', 'رفض الطلب']);
+    }
+    if (staffSession?.permissions?.includes('requests.manage') && change.status === 'APPROVED') {
+      actions.push(['DEPLOY_STAGING', 'محاولة نشر للاختبار']);
+    }
+    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && !change.checks ? '<p class="small error">لا يمكن اعتماد التغيير قبل ربط GitHub ونجاح الاختبارات على نفس النسخة.</p>' : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
+  }
+
+  function timelineMarkup(timeline) {
+    const events = timeline.events.map((event) => `<article class="change-item"><strong>${esc(labels[event.eventType] || event.eventType)}</strong><p class="small muted">${esc(event.toStatus ? labels[event.toStatus] || event.toStatus : '')} · ${esc(new Date(event.createdAt).toLocaleString('ar-SA'))}</p>${event.note ? `<p class="small">${esc(event.note)}</p>` : ''}</article>`).join('');
+    const deployments = timeline.deployments.map((deployment) => deploymentCard(deployment)).join('');
+    return `<section class="panel" style="margin-top:14px"><div class="section-head"><h3>سجل المشروع ومحاولات النشر</h3></div><div class="change-list">${events}${deployments}${events || deployments ? '' : '<div class="empty">لا يوجد سجل بعد.</div>'}</div></section>`;
+  }
+
+  function deploymentCard(deployment, canRollback = false) {
+    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(deployment.status)}">${esc(labels[deployment.status] || deployment.status)}</span><span class="pill">${esc(deployment.environment)}</span></div><p>${esc(reasonLabels[deployment.reason] || deployment.reason)}</p><p class="small muted">${esc(new Date(deployment.createdAt).toLocaleString('ar-SA'))}${deployment.sourceSha ? ` · ${esc(deployment.sourceSha)}` : ''}</p>${canRollback && deployment.status === 'SUCCEEDED' ? `<button class="btn" data-rollback-project="${esc(deployment.projectId)}" data-rollback-deployment="${esc(deployment.id)}">طلب استرجاع</button>` : ''}</article>`;
+  }
+
+  async function customerPage() {
+    const result = await journey.projects();
+    app.innerHTML = `${header('حساب العيادة ومتابعة طلبات التعديل', '<a class="btn" href="/customer/">حساب العيادة</a><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>حالة الربط</strong>طلبات التعديل تُحفظ داخل ثنارة. لن يبدأ أي تعديل على GitHub قبل ربط مستودع خاص والتحقق منه.</div><div class="section-head"><h2>مشاريع عيادتك</h2><button class="btn" data-refresh>تحديث</button></div><div class="grid">${result.projects.length ? result.projects.map((project) => `<article class="card"><div class="meta-row"><span class="pill">${esc(labels[project.mode] || project.mode)}</span><span class="pill ${statusClass(project.status)}">${esc(labels[project.status] || project.status)}</span><span class="pill ${statusClass(project.repository.status)}">${esc(labels[project.repository.status] || project.repository.status)}</span><span class="pill">${project.tenantId ? 'منشأة مرتبطة' : 'مشروع الحساب'}</span><span class="pill">${esc(project.environments.join('، '))}</span></div><h3>${esc(project.name)}</h3><p class="muted">${esc(project.summary || 'لا يوجد وصف إضافي.')}</p><button class="btn primary" data-open-project="${esc(project.id)}">عرض المشروع وطلب تعديل</button></article>`).join('') : '<div class="empty">لا توجد مشاريع مرتبطة بحسابك حاليًا.</div>'}</div><section id="project-detail"></section>`;
+    app.querySelector('[data-logout]').addEventListener('click', async () => { await company.logout(); loginPage(); });
+    app.querySelector('[data-refresh]').addEventListener('click', customerPage);
+    app.querySelectorAll('[data-open-project]').forEach((button) => {
+      button.addEventListener('click', () => showCustomerProject(button.dataset.openProject));
+    });
+  }
+
+  async function showCustomerProject(projectId) {
+    const detail = app.querySelector('#project-detail');
+    detail.innerHTML = '<section class="panel loading-panel"><span class="spinner"></span><p>جارٍ تحميل الطلبات…</p></section>';
+    try {
+      const [data, timeline] = await Promise.all([
+        journey.projectChanges(projectId),
+        journey.projectTimeline(projectId),
+      ]);
+      detail.innerHTML = `<section class="panel" style="margin-top:18px"><div class="section-head"><h2>${esc(data.project.name)} · طلبات التعديل</h2></div><p class="muted">اكتب وصفًا نصيًا للتغيير المطلوب فقط. لا تضع بيانات مرضى أو كلمات مرور أو مفاتيح وصول.</p><form class="form-grid" id="change-form" data-project="${esc(projectId)}"><div class="field"><label for="change-type">نوع الطلب</label><select id="change-type" name="changeType"><option value="TEXT_CHANGE">تعديل نصي</option><option value="FEATURE">ميزة</option><option value="BUG">إصلاح مشكلة</option></select></div><div class="field"><label for="change-title">عنوان الطلب</label><input id="change-title" name="title" maxlength="160" required></div><div class="field span2"><label for="change-description">وصف التغيير</label><textarea id="change-description" name="description" minlength="10" maxlength="2000" required></textarea></div><div class="field span2"><button class="btn primary" type="submit">إرسال الطلب</button><p id="change-message" class="small"></p></div></form><div class="change-list">${data.changes.length ? data.changes.map((change) => changeCard(change)).join('') : '<div class="empty">لم تُرسل طلبات تعديل لهذا المشروع بعد.</div>'}</div></section>${timelineMarkup(timeline)}`;
+      detail.querySelector('#change-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const values = new FormData(form);
+        const button = form.querySelector('button');
+        const message = form.querySelector('#change-message');
+        button.disabled = true;
+        message.textContent = '';
+        try {
+          await journey.requestProjectChange(projectId, {
+            operationId: company.newOperationId(),
+            title: String(values.get('title')),
+            description: String(values.get('description')),
+            changeType: String(values.get('changeType')),
+          });
+          await showCustomerProject(projectId);
+        } catch (error) {
+          message.className = 'small error';
+          message.textContent = error.message || 'تعذّر إرسال الطلب.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+    } catch (error) {
+      detail.innerHTML = `<div class="empty error">${esc(error.message || 'تعذّر فتح المشروع.')}</div>`;
+    }
+  }
+
+  async function staffPage(session) {
+    const [board, customerResult] = await Promise.all([
+      company.projects(),
+      session.isRoot || session.permissions?.includes('requests.manage')
+        ? company.projectCustomers()
+        : Promise.resolve({ customers: [] }),
+    ]);
+    const canCreate = session.isRoot || session.permissions?.includes('requests.manage');
+    const canRollback = session.isRoot || (
+      session.permissions?.includes('requests.manage') &&
+      session.permissions?.includes('requests.approve')
+    );
+    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>GitHub والنشر غير متصلين بعد</strong>الطلبات محفوظة داخليًا فقط. لا يوجد مستودع متحقق منه أو بيئة نشر؛ لذلك لا يمكن اعتماد تغيير أو نشره الآن. لن تُستخدم صلاحية GitHub قبل تحديد مستودع الاختبار.</div>${canCreate ? `<section class="panel"><div class="section-head"><h2>تسجيل مشروع لعميل</h2></div><form id="project-form" class="form-grid"><div class="field"><label for="customer-id">حساب العميل</label><select id="customer-id" name="customerId" required><option value="">اختر الحساب</option>${customerResult.customers.map((customer) => `<option value="${esc(customer.id)}">${esc(customer.label)}</option>`).join('')}</select></div><div class="field"><label for="tenant-id">المنشأة المرتبطة (اختياري)</label><select id="tenant-id" name="tenantId"><option value="">بدون منشأة مرتبطة</option></select><small>تظهر المنشآت المرتبطة بطلب نشط أو مكتمل فقط.</small></div><div class="field"><label for="project-mode">نوع المشروع</label><select id="project-mode" name="mode"><option value="ISOLATED_SITE">موقع عيادة مستقل</option><option value="SOFTWARE_PROJECT">مشروع برمجي</option></select></div><div class="field"><label for="project-name">اسم المشروع</label><input id="project-name" name="name" minlength="2" maxlength="120" required></div><div class="field"><label for="project-summary">وصف مختصر</label><input id="project-summary" name="summary" maxlength="1000"></div><div class="field span2"><button class="btn primary" type="submit" ${customerResult.customers.length ? '' : 'disabled'}>إنشاء سجل المشروع</button><p id="project-message" class="small"></p></div></form></section>` : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => `<article class="card"><div class="meta-row"><span class="pill">${esc(labels[project.mode] || project.mode)}</span><span class="pill">${esc(labels[project.status] || project.status)}</span><span class="pill ${statusClass(project.repository.status)}">${esc(labels[project.repository.status] || project.repository.status)}</span><span class="pill">${project.tenantId ? 'منشأة مرتبطة' : 'بدون منشأة مرتبطة'}</span><span class="pill">${esc(project.environments.join('، '))}</span></div><h3>${esc(project.name)}</h3><p class="muted">${esc(project.customerName)} · ${project.pendingChanges} طلبات مفتوحة</p><p>${esc(project.summary || 'لا يوجد وصف إضافي.')}</p><button class="btn" data-history-project="${esc(project.id)}">سجل المشروع</button></article>`).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session)).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
+    app.querySelector('[data-refresh]').addEventListener('click', () => staffPage(session));
+    app.querySelector('[data-logout]').addEventListener('click', async () => { await company.logout(); loginPage(); });
+    app.querySelector('#customer-id')?.addEventListener('change', (event) => {
+      const tenantSelect = app.querySelector('#tenant-id');
+      const selected = customerResult.customers.find((customer) => customer.id === event.target.value);
+      tenantSelect.innerHTML = `<option value="">بدون منشأة مرتبطة</option>${(selected?.tenants || []).map((tenant) => `<option value="${esc(tenant.id)}">${esc(tenant.label)}</option>`).join('')}`;
+    });
+    app.querySelector('#project-form')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = new FormData(form);
+      const button = form.querySelector('button');
+      const message = form.querySelector('#project-message');
+      button.disabled = true;
+      try {
+        await company.createProject({
+          operationId: company.newOperationId(),
+          customerId: String(values.get('customerId')),
+          tenantId: String(values.get('tenantId') || '') || null,
+          name: String(values.get('name')),
+          summary: String(values.get('summary') || ''),
+          mode: String(values.get('mode')),
+        });
+        await staffPage(session);
+      } catch (error) {
+        message.className = 'small error';
+        message.textContent = error.message || 'تعذّر إنشاء المشروع.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+    app.querySelectorAll('[data-transition]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await company.transitionProjectChange(button.dataset.project, button.dataset.change, {
+            operationId: company.newOperationId(),
+            version: Number(button.dataset.version),
+            status: button.dataset.transition,
+            note: '',
+          });
+          await staffPage(session);
+        } catch (error) {
+          window.alert(error.message || 'تعذّر تحديث الطلب.');
+          button.disabled = false;
+        }
+      });
+    });
+    app.querySelectorAll('[data-deploy-change]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await company.attemptProjectDeployment(button.dataset.project, {
+            operationId: company.newOperationId(),
+            changeRequestId: button.dataset.deployChange,
+            environment: 'STAGING',
+          });
+          await staffPage(session);
+        } catch (error) {
+          window.alert(error.message || 'تعذّر تسجيل محاولة النشر.');
+          button.disabled = false;
+        }
+      });
+    });
+    app.querySelectorAll('[data-history-project]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const history = app.querySelector('#project-history');
+        history.innerHTML = '<section class="panel loading-panel"><span class="spinner"></span><p>جارٍ تحميل سجل المشروع…</p></section>';
+        try {
+          history.innerHTML = timelineMarkup(await company.projectTimeline(button.dataset.historyProject));
+        } catch (error) {
+          history.innerHTML = `<div class="empty error">${esc(error.message || 'تعذّر تحميل السجل.')}</div>`;
+        }
+      });
+    });
+    app.querySelectorAll('[data-rollback-deployment]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await company.attemptProjectRollback(
+            button.dataset.rollbackProject,
+            button.dataset.rollbackDeployment,
+            { operationId: company.newOperationId() },
+          );
+          await staffPage(session);
+        } catch (error) {
+          window.alert(error.message || 'تعذّر تسجيل محاولة الاسترجاع.');
+          button.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function start() {
+    try {
+      if (!(await journey.restoreSession())) {
+        loginPage();
+        return;
+      }
+      await routeAuthenticated();
+    } catch {
+      loginPage('تعذّر استعادة الجلسة. سجّل الدخول من جديد.');
+    }
+  }
+
+  void start();
+})();

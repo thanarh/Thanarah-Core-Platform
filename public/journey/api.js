@@ -48,6 +48,11 @@
     restoreSession: () => auth.restoreSession(),
     logout: () => auth.logout(),
     me: () => call('/customer/me'),
+    projects: () => call('/customer/projects'),
+    projectChanges: id => call(`/customer/projects/${encode(id)}/changes`),
+    projectTimeline: id => call(`/customer/projects/${encode(id)}/timeline`),
+    requestProjectChange: (id, input) =>
+      change(`/customer/projects/${encode(id)}/changes`, 'POST', input, input.operationId),
     profile: input => change('/customer/profile', 'PUT', input),
     createOrder: input => change('/customer/orders', 'POST', input),
     order: id => call(orderPath(id)),

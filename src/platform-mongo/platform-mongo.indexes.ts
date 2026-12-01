@@ -2,6 +2,50 @@ import type { Db, IndexDescription } from 'mongodb';
 import { PlatformMongoUnavailableError } from './platform-mongo.errors';
 
 export const PLATFORM_MONGO_INDEXES: Readonly<Record<string, readonly IndexDescription[]>> = {
+  customer_projects: [
+    {
+      key: { createdBy: 1, operationId: 1 },
+      name: 'ux_customer_projects_actor_operation',
+      unique: true,
+    },
+    {
+      key: { customerId: 1, status: 1, createdAt: -1 },
+      name: 'ix_customer_projects_customer_status_created',
+    },
+  ],
+  project_change_requests: [
+    {
+      key: { customerId: 1, operationId: 1 },
+      name: 'ux_project_change_requests_customer_operation',
+      unique: true,
+    },
+    {
+      key: { projectId: 1, status: 1, createdAt: -1 },
+      name: 'ix_project_change_requests_project_status_created',
+    },
+  ],
+  project_events: [
+    {
+      key: { actorUserId: 1, operationId: 1 },
+      name: 'ux_project_events_actor_operation',
+      unique: true,
+    },
+    {
+      key: { projectId: 1, createdAt: 1 },
+      name: 'ix_project_events_project_created',
+    },
+  ],
+  project_deployments: [
+    {
+      key: { actorUserId: 1, operationId: 1 },
+      name: 'ux_project_deployments_actor_operation',
+      unique: true,
+    },
+    {
+      key: { projectId: 1, createdAt: -1 },
+      name: 'ix_project_deployments_project_created',
+    },
+  ],
   platform_users: [
     {
       key: { email: 1 },

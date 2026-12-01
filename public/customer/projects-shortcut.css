@@ -1,0 +1,16 @@
+.customer-projects-shortcut {
+  display: inline-flex;
+  align-items: center;
+  margin: 12px 16px 0;
+  padding: 9px 13px;
+  border: 1px solid #bdd8cf;
+  border-radius: 10px;
+  background: #f2f8f5;
+  color: #0b625b;
+  font-weight: 700;
+  text-decoration: none;
+}
+.customer-projects-shortcut:hover {
+  border-color: #72a997;
+  background: #e7f3ee;
+}

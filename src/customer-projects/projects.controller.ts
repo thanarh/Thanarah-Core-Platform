@@ -1,0 +1,139 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { AuthenticatedPlatformUser } from '../auth/auth.types';
+import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
+import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
+import { projectIdSchema } from './projects.model';
+import { CustomerProjectDeploymentsService } from './projects-deployments.service';
+import { CustomerProjectsService } from './projects.service';
+
+function parseProjectId(value: string): string {
+  const result = projectIdSchema.safeParse(value);
+  if (!result.success) throw new BadRequestException({ code: 'PROJECT_ID_INVALID' });
+  return result.data;
+}
+
+@ApiTags('Customer projects')
+@ApiBearerAuth()
+@UseGuards(PlatformAuthGuard)
+@Controller('v1/customer/projects')
+export class CustomerProjectsController {
+  constructor(
+    private readonly projects: CustomerProjectsService,
+    private readonly deployments: CustomerProjectDeploymentsService,
+  ) {}
+
+  @Get()
+  list(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return this.projects.listForCustomer(actor);
+  }
+
+  @Get(':projectId/changes')
+  changes(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.projects.listCustomerChanges(actor, parseProjectId(projectId));
+  }
+
+  @Get(':projectId/timeline')
+  timeline(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.deployments.customerTimeline(actor, parseProjectId(projectId));
+  }
+
+  @Post(':projectId/changes')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  requestChange(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.requestChange(actor, parseProjectId(projectId), body);
+  }
+}
+
+@ApiTags('Company customer projects')
+@ApiBearerAuth()
+@UseGuards(PlatformAuthGuard)
+@Controller('v1/internal/projects')
+export class InternalProjectsController {
+  constructor(
+    private readonly projects: CustomerProjectsService,
+    private readonly deployments: CustomerProjectDeploymentsService,
+  ) {}
+
+  @Get('customers')
+  customerOptions(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return this.projects.customerOptions(actor);
+  }
+
+  @Get()
+  ctoBoard(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return this.projects.ctoBoard(actor);
+  }
+
+  @Get(':projectId/timeline')
+  timeline(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+  ) {
+    return this.deployments.internalTimeline(actor, parseProjectId(projectId));
+  }
+
+  @Post()
+  createProject(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
+    return this.projects.createProject(actor, body);
+  }
+
+  @Patch(':projectId/changes/:changeId')
+  transition(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Param('changeId') changeId: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.transitionChange(
+      actor,
+      parseProjectId(projectId),
+      parseProjectId(changeId),
+      body,
+    );
+  }
+
+  @Post(':projectId/deployments')
+  deploy(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+  ) {
+    return this.deployments.createDeploymentAttempt(actor, parseProjectId(projectId), body);
+  }
+
+  @Post(':projectId/deployments/:deploymentId/rollback')
+  rollback(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Param('deploymentId') deploymentId: string,
+    @Body() body: unknown,
+  ) {
+    return this.deployments.createRollbackAttempt(
+      actor,
+      parseProjectId(projectId),
+      parseProjectId(deploymentId),
+      body,
+    );
+  }
+}

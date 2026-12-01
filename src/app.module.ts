@@ -18,6 +18,7 @@ import { AiPlatformModule } from './ai-platform/ai-platform.module';
 import { CommunicationsModule } from './communications/communications.module';
 import { OperationsModule } from './internal-operations/operations.module';
 import { CustomerJourneyModule } from './customer-journey/journey.module';
+import { CustomerProjectsModule } from './customer-projects/projects.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { CustomerJourneyModule } from './customer-journey/journey.module';
     CommunicationsModule,
     OperationsModule,
     CustomerJourneyModule,
+    CustomerProjectsModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
