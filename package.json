@@ -30,6 +30,7 @@
     "test:phase30": "bash scripts/test-phase65-replica-set.sh --runtime-only",
     "test:phase42": "bash scripts/test-phase65-replica-set.sh",
     "test:customer-projects": "bash scripts/test-customer-projects.sh",
+    "test:customer-projects:browser": "npm run build && bash scripts/test-customer-projects.sh --browser",
     "test:subscription-portal:mongo": "bash scripts/test-phase65-replica-set.sh --subscription-portal-only",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

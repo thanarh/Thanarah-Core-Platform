@@ -23,6 +23,8 @@ module.exports = async function verifyMongoBrowser({
   clinicWebsiteBookingReference,
   clinicalWorkActors,
   clinicalWorkRecords,
+  projectBrowserActors,
+  projectBrowserRecords,
 }) {
   const parsedOrigin = new URL(origin);
   const isLoopbackOrigin =
@@ -38,7 +40,7 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects'].includes(
       mode,
     ),
   );
@@ -47,6 +49,16 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(email.endsWith('@example.test'));
     assert.ok(platformRefreshCookieHeader);
     assert.ok(expectedTenantName);
+  }
+  if (mode === 'customer-projects') {
+    for (const role of ['customer', 'cto', 'manager', 'reviewer', 'customerService']) {
+      const actor = projectBrowserActors?.[role];
+      assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} email must be available`);
+      assert.ok(actor.refreshCookie, `Synthetic ${role} refresh cookie must be available`);
+    }
+    assert.ok(projectBrowserRecords?.projectId);
+    assert.ok(projectBrowserRecords?.projectName);
+    assert.ok(projectBrowserRecords?.changeTitle);
   }
   if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
   if (mode === 'public-site') assert.ok(expectedSiteName);
@@ -99,11 +111,20 @@ module.exports = async function verifyMongoBrowser({
         if (response.method === 'Network.responseReceived') {
           const { url, status } = response.params.response;
           const anonymousRefresh = status === 401 && /\/api\/v1\/auth\/refresh$/u.test(url);
+          const expectedProjectRoleFallback =
+            mode === 'customer-projects' &&
+            ((status >= 401 && status <= 403 && /\/api\/v1\/internal\/session$/u.test(url)) ||
+              (status >= 401 && status <= 404 && /\/api\/v1\/customer\/me$/u.test(url)));
           const expectedWebsiteDraftConflict =
             mode === 'website-builder' &&
             status === 409 &&
             /\/clinic-website\/draft$/u.test(new URL(url).pathname);
-          if (status >= 400 && !anonymousRefresh && !expectedWebsiteDraftConflict) {
+          if (
+            status >= 400 &&
+            !anonymousRefresh &&
+            !expectedProjectRoleFallback &&
+            !expectedWebsiteDraftConflict
+          ) {
             browserErrors.push(`Unexpected HTTP ${status}: ${url}`);
           }
         }
@@ -190,6 +211,17 @@ module.exports = async function verifyMongoBrowser({
           ${JSON.stringify(JSON.stringify(expectedTabs))}`,
         'Signed-in clinical-work workspace did not load',
       );
+    }
+    async function signInAsProjectActor(actor, label) {
+      assert.ok(actor?.email && actor.refreshCookie, `${label} synthetic session must exist`);
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous project role page did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(actor.refreshCookie);
+      await navigate('/projects/');
     }
     async function click(selector, label) {
       const clicked = await evaluate(
@@ -597,6 +629,71 @@ module.exports = async function verifyMongoBrowser({
           .map(entry => ({ path: new URL(entry.name).pathname, ms: Math.round(entry.duration) }))`,
       );
       console.log(`MONGO_BROWSER_PLATFORM_ADMIN_TIMINGS ${JSON.stringify(apiTimings)}`);
+    } else if (mode === 'customer-projects') {
+      const actors = projectBrowserActors;
+      const records = projectBrowserRecords;
+      await signInAsProjectActor(actors.customer, 'Customer');
+      await waitFor(
+        `document.querySelector('.topbar') &&
+          document.body.innerText.includes(${JSON.stringify(records.projectName)})`,
+        'Signed-in customer project list did not load the synthetic project',
+      );
+      await click(
+        `[data-open-project="${records.projectId}"]`,
+        'Customer must be able to open the synthetic project',
+      );
+      await waitFor(
+        `document.querySelector('#project-detail')?.innerText.includes(${JSON.stringify(records.changeTitle)}) &&
+          document.querySelector('#project-detail')?.innerText.includes('السجل الزمني للمشروع')`,
+        'Customer project details and timeline did not load',
+      );
+      const customerTimeline = await evaluate(
+        `document.querySelector('#project-detail')?.innerText || ''`,
+      );
+      assert.match(customerTimeline, /لا يمكن اعتماد التغيير قبل ربط GitHub/u);
+      assert.match(customerTimeline, /يلزم اعتماد مستقل واختبارات ناجحة/u);
+      assert.doesNotMatch(customerTimeline, /ملاحظة المراجعة/u);
+
+      await signInAsProjectActor(actors.cto, 'CTO');
+      await waitFor(
+        `document.body.innerText.includes('لوحة تقنية داخلية') &&
+          document.body.innerText.includes(${JSON.stringify(records.projectName)})`,
+        'CTO project board did not load the synthetic project',
+      );
+      assert.equal(await evaluate("!!document.querySelector('#project-form')"), true);
+
+      await signInAsProjectActor(actors.manager, 'Manager');
+      await waitFor(
+        `document.body.innerText.includes('لوحة تقنية داخلية') &&
+          document.body.innerText.includes(${JSON.stringify(records.projectName)})`,
+        'Manager project board did not load the synthetic project',
+      );
+      assert.equal(await evaluate("!!document.querySelector('#project-form')"), true);
+
+      await signInAsProjectActor(actors.reviewer, 'Reviewer');
+      await waitFor(
+        `document.body.innerText.includes('لوحة تقنية داخلية') &&
+          !!document.querySelector('[data-transition="REJECTED"]')`,
+        'Reviewer must see review actions for the request in review',
+      );
+      assert.equal(await evaluate("!!document.querySelector('#project-form')"), false);
+      assert.equal(
+        await evaluate("!Array.from(document.querySelectorAll('[data-transition]')).some(button => button.dataset.transition === 'APPROVED')"),
+        true,
+        'Reviewer must not see approval until matching GitHub checks exist',
+      );
+
+      await signInAsProjectActor(actors.customerService, 'Customer service');
+      await waitFor(
+        `!!document.querySelector('.panel.login') &&
+          document.body.innerText.includes('لا يملك صلاحية الوصول')`,
+        'Customer service must not enter project staff screens',
+      );
+      assert.equal(
+        await evaluate(`!document.body.innerText.includes(${JSON.stringify(records.projectName)})`),
+        true,
+        'Unauthorized service staff must not see customer project details',
+      );
     } else if (mode === 'clinical-roles') {
       await navigate('/clinical-work/');
       await waitFor('!!window.ThanarahApi', 'Clinical-work API client did not load');
@@ -737,7 +834,9 @@ module.exports = async function verifyMongoBrowser({
     }
     assert.deepEqual(browserErrors, [], 'Browser workflows must not produce unexpected errors');
     console.log(
-      mode === 'clinical-roles'
+      mode === 'customer-projects'
+        ? 'MONGO_BROWSER_CUSTOMER_PROJECTS_PASSED'
+        : mode === 'clinical-roles'
         ? 'MONGO_BROWSER_CLINICAL_ROLES_PASSED'
         : mode === 'public-booking'
           ? 'MONGO_BROWSER_PUBLIC_BOOKING_PASSED'

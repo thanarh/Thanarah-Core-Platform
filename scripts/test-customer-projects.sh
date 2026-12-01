@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+if [[ "${1:-}" != "" && "${1:-}" != "--browser" ]]; then
+  echo "Usage: $0 [--browser]" >&2
+  exit 1
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="7.0.17"
@@ -34,6 +38,11 @@ for port in "${PORTS[@]}"; do
     exit 1
   fi
 done
+if [[ "${1:-}" == "--browser" ]] &&
+  bash -c "exec 3<>/dev/tcp/127.0.0.1/5017" >/dev/null 2>&1; then
+  echo "Refusing to use occupied disposable browser-test port 5017." >&2
+  exit 1
+fi
 
 mkdir -p "$WORK_DIR/archive" "$WORK_DIR/data"
 curl --fail --location --silent --show-error \
@@ -110,3 +119,7 @@ NODE
 cd "$ROOT"
 COMPANY_TEST_MONGO_URI="$URI" \
   npx vitest run test/customer-projects.integration.spec.ts --reporter=verbose
+
+if [[ "${1:-}" == "--browser" ]]; then
+  COMPANY_TEST_MONGO_URI="$URI" node scripts/verify-customer-projects-browser.cjs
+fi
