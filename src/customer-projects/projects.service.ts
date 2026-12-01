@@ -64,6 +64,7 @@ type TransactionResult<T> =
         | 'PROJECT_TEMPLATE_NOT_FOUND'
         | 'PROJECT_TEMPLATE_MODE_MISMATCH'
         | 'PROJECT_TEAM_MEMBER_UNAVAILABLE'
+        | 'PROJECT_REVIEWER_REQUIRED'
         | 'REPOSITORY_ALREADY_LINKED'
         | 'REPOSITORY_ALREADY_ASSIGNED';
     };
@@ -769,6 +770,7 @@ export class CustomerProjectsService {
       note: parsed.data.note,
     });
     const result = await this.mongo.withTransaction(async (mongoSession) => {
+      const projects = db.collection<CustomerProjectDocument>('customer_projects');
       const requests = db.collection<ProjectChangeRequestDocument>('project_change_requests');
       const events = db.collection<ProjectEventDocument>('project_events');
       const previousEvent = await events.findOne(
@@ -787,9 +789,10 @@ export class CustomerProjectsService {
           ? { ok: true as const, value: previousRequest }
           : { ok: false as const, code: 'CHANGE_NOT_FOUND' as const };
       }
-      const project = await db
-        .collection<CustomerProjectDocument>('customer_projects')
-        .findOne({ _id: projectId, status: { $ne: 'ARCHIVED' } }, { session: mongoSession });
+      const project = await projects.findOne(
+        { _id: projectId, status: { $ne: 'ARCHIVED' } },
+        { session: mongoSession },
+      );
       if (!project) return { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
       const request = await requests.findOne(
         { _id: changeId, projectId },
@@ -802,6 +805,19 @@ export class CustomerProjectsService {
       if (!allowedTransitions[request.status].includes(parsed.data.status)) {
         return { ok: false as const, code: 'INVALID_TRANSITION' as const };
       }
+      if (approvalDecision) {
+        const assignedReviewer = (project.team || []).some(
+          (member) => member.userId === actor.userId && member.role === 'REVIEWER',
+        );
+        const activeReviewerIds = await this.activeTeamMemberIds(
+          db,
+          assignedReviewer ? [actor.userId] : [],
+          mongoSession,
+        );
+        if (!assignedReviewer || !activeReviewerIds.has(actor.userId)) {
+          return { ok: false as const, code: 'PROJECT_REVIEWER_REQUIRED' as const };
+        }
+      }
       if (
         parsed.data.status === 'APPROVED' &&
         (!request.pullRequest?.headSha ||
@@ -812,6 +828,14 @@ export class CustomerProjectsService {
         return { ok: false as const, code: 'APPROVAL_REQUIRES_VERIFIED_TESTS' as const };
       }
       const now = new Date();
+      if (approvalDecision) {
+        const lockedProject = await projects.findOneAndUpdate(
+          { _id: projectId, version: project.version },
+          { $inc: { version: 1 }, $set: { updatedAt: now } },
+          { returnDocument: 'after', session: mongoSession },
+        );
+        if (!lockedProject) return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      }
       const update: Partial<ProjectChangeRequestDocument> = {
         status: parsed.data.status,
         reviewNote: parsed.data.note,
@@ -940,6 +964,8 @@ export class CustomerProjectsService {
         throw new ConflictException({ code: 'PROJECT_TEMPLATE_MODE_MISMATCH' });
       case 'PROJECT_TEAM_MEMBER_UNAVAILABLE':
         throw new ConflictException({ code: 'PROJECT_TEAM_MEMBER_UNAVAILABLE' });
+      case 'PROJECT_REVIEWER_REQUIRED':
+        throw new ForbiddenException({ code: 'PROJECT_REVIEWER_REQUIRED' });
       case 'REPOSITORY_ALREADY_LINKED':
         throw new ConflictException({ code: 'PROJECT_REPOSITORY_ALREADY_LINKED' });
       case 'REPOSITORY_ALREADY_ASSIGNED':

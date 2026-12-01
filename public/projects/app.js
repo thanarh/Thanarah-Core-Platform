@@ -78,7 +78,7 @@
     }
   }
 
-  function changeCard(change, staffSession = null) {
+  function changeCard(change, staffSession = null, project = null) {
     const actions = [];
     const checksMatch = Boolean(
       change.pullRequest?.headSha &&
@@ -90,7 +90,12 @@
       if (['TRIAGED', 'CHANGES_REQUESTED'].includes(change.status)) actions.push(['IN_PROGRESS', 'بدء العمل']);
       if (change.status === 'IN_PROGRESS') actions.push(['IN_REVIEW', 'إرسال للمراجعة']);
     }
-    if (staffSession?.permissions?.includes('requests.approve') && change.status === 'IN_REVIEW') {
+    const mayReview = staffSession?.isRoot || staffSession?.permissions?.includes('requests.approve');
+    const assignedReviewer = (project?.team || []).some(
+      (member) => member.userId === staffSession?.userId &&
+        member.role === 'REVIEWER' && member.active !== false,
+    );
+    if (mayReview && assignedReviewer && change.status === 'IN_REVIEW') {
       if (checksMatch) actions.push(['APPROVED', 'اعتماد التغيير']);
       actions.push(['CHANGES_REQUESTED', 'طلب تعديل']);
       actions.push(['REJECTED', 'رفض الطلب']);
@@ -98,12 +103,14 @@
     if (staffSession?.permissions?.includes('requests.manage') && change.status === 'APPROVED') {
       actions.push(['DEPLOY_STAGING', 'محاولة نشر للاختبار']);
     }
-    const approvalMessage = !change.pullRequest?.headSha || !change.checks
+    const approvalMessage = mayReview && !assignedReviewer
+      ? 'المراجع المعيّن للمشروع فقط يمكنه اتخاذ قرار المراجعة.'
+      : !change.pullRequest?.headSha || !change.checks
       ? 'لا يمكن اعتماد التغيير قبل ربط GitHub ونجاح الاختبارات على نفس النسخة.'
       : change.checks.status !== 'PASSED'
         ? 'لا يمكن اعتماد التغيير قبل اجتياز الاختبارات.'
         : 'نتيجة الاختبار لا تطابق النسخة الحالية من طلب التغيير.';
-    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && !checksMatch ? `<p class="small error">${esc(approvalMessage)}</p>` : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
+    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && (!checksMatch || (mayReview && !assignedReviewer)) ? `<p class="small error">${esc(approvalMessage)}</p>` : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
   }
 
   function timelineMarkup(timeline) {
@@ -233,6 +240,7 @@
       : [{ templates: [] }, { staff: [] }];
     const templates = templateResult.templates || [];
     const staff = staffResult.staff || [];
+    const projectsById = new Map(board.projects.map((project) => [project.id, project]));
     const canRollback = session.isRoot || (
       session.permissions?.includes('requests.manage') &&
       session.permissions?.includes('requests.approve')
@@ -246,7 +254,7 @@
     const githubPanel = canCreate
       ? `<section class="panel" style="margin-bottom:18px"><div class="section-head"><h2>مستودعات GitHub</h2></div><p class="small muted">يستخدم الخادم التوكن لطلب قراءة فقط، ويعرض المستودعات الخاصة التي يملك حساب GitHub صلاحية الدفع إليها. اختيار المستودع يربطه بهذا المشروع داخل ثنارة فقط؛ لا يرفع ملفات ولا يغيّر GitHub.</p><div class="field"><label for="github-target-project">المشروع الذي تريد ربطه</label><select id="github-target-project" data-github-target-project ${linkableProjects.length ? '' : 'disabled'}><option value="">اختر مشروعًا</option>${githubProjectOptions}</select></div><button class="btn" data-load-github-repositories>تحميل المستودعات</button><p class="small" data-github-message></p><div class="change-list" data-github-repositories></div><button class="btn" data-next-github-page hidden>عرض المزيد</button></section>`
       : '';
-    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>لا يوجد مستودع مرتبط بالمشروع بعد</strong>الطلبات محفوظة داخليًا فقط. يمكنك الآن عرض المستودعات الخاصة وربط المستودع المختار بسجل المشروع. لا يوجد إعداد CI أو بيئة نشر؛ لذلك لن يُرفع مصدر أو يُنشر تغيير.</div>${githubPanel}${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session)).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
+    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>لا يوجد مستودع مرتبط بالمشروع بعد</strong>الطلبات محفوظة داخليًا فقط. يمكنك الآن عرض المستودعات الخاصة وربط المستودع المختار بسجل المشروع. لا يوجد إعداد CI أو بيئة نشر؛ لذلك لن يُرفع مصدر أو يُنشر تغيير.</div>${githubPanel}${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session, projectsById.get(change.projectId))).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
     app.querySelector('[data-refresh]').addEventListener('click', () => staffPage(session));
     app.querySelector('[data-logout]').addEventListener('click', async () => { await company.logout(); loginPage(); });
     const githubLoadButton = app.querySelector('[data-load-github-repositories]');

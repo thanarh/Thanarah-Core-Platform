@@ -86,7 +86,10 @@ it('renders customer project events and deployment attempts in one newest-first 
   expect(detail.innerHTML).not.toContain('توقفت محاولة النشر');
 });
 
-async function renderReviewerChange(change: Record<string, unknown>): Promise<string> {
+async function renderReviewerChange(
+  change: Record<string, unknown>,
+  assignedReviewer = true,
+): Promise<string> {
   const app = {
     innerHTML: '',
     querySelector: () => ({ addEventListener: () => undefined }),
@@ -94,8 +97,32 @@ async function renderReviewerChange(change: Record<string, unknown>): Promise<st
   };
   const window = {
     CompanyApi: {
-      session: async () => ({ isRoot: false, permissions: ['requests.approve'] }),
-      projects: async () => ({ projects: [], changes: [change], deployments: [] }),
+      session: async () => ({
+        isRoot: false,
+        userId: 'reviewer-1',
+        permissions: ['requests.approve'],
+      }),
+      projects: async () => ({
+        projects: [{
+          id: 'project-1',
+          version: 1,
+          mode: 'SOFTWARE_PROJECT',
+          status: 'ACTIVE',
+          tenantId: null,
+          environments: [],
+          name: 'Synthetic project',
+          summary: '',
+          template: null,
+          team: assignedReviewer
+            ? [{ userId: 'reviewer-1', role: 'REVIEWER', active: true }]
+            : [],
+          repository: { status: 'NOT_CONNECTED', fullName: null, url: null },
+          customerName: 'Synthetic customer',
+          pendingChanges: 1,
+        }],
+        changes: [change],
+        deployments: [],
+      }),
     },
     JourneyApi: { restoreSession: async () => true },
   };
@@ -138,6 +165,25 @@ it('offers change approval only when passing checks match the reviewed commit', 
   });
   expect(mismatchedHtml).not.toContain('data-transition="APPROVED"');
   expect(mismatchedHtml).toContain('نتيجة الاختبار لا تطابق النسخة الحالية');
+});
+
+it('hides project review actions from a user not assigned as the project reviewer', async () => {
+  const headSha = 'a'.repeat(40);
+  const html = await renderReviewerChange({
+    id: 'change-1',
+    projectId: 'project-1',
+    title: 'Synthetic reviewer change',
+    description: 'Synthetic change for approval gating.',
+    changeType: 'FEATURE',
+    status: 'IN_REVIEW',
+    version: 3,
+    reviewNote: '',
+    pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
+    checks: { headSha, status: 'PASSED', completedAt: new Date().toISOString() },
+  }, false);
+  expect(html).not.toContain('data-transition="APPROVED"');
+  expect(html).not.toContain('data-transition="REJECTED"');
+  expect(html).toContain('المراجع المعيّن للمشروع فقط');
 });
 
 it('renders versioned setup templates and permission-gated project team controls', async () => {

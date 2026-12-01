@@ -432,6 +432,19 @@ suite('Customer projects on isolated MongoDB', () => {
         note: '',
       },
     );
+    await expect(
+      projects.transitionChange(actor(ceoId), project.project.id, requested.changeRequest.id, {
+        operationId: randomUUID(),
+        version: inReview.changeRequest.version,
+        status: 'CHANGES_REQUESTED',
+        note: 'Synthetic unassigned reviewer attempt.',
+      }),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'PROJECT_REVIEWER_REQUIRED' } });
+    await projects.updateProjectTeam(actor(ctoId), project.project.id, {
+      operationId: randomUUID(),
+      projectVersion: project.project.version,
+      teamMembers: [{ userId: directorId, role: 'REVIEWER' }],
+    });
 
     const sha = 'a'.repeat(40);
     await db.collection('project_change_requests').updateOne(
@@ -475,6 +488,17 @@ suite('Customer projects on isolated MongoDB', () => {
     );
     expect(approved.changeRequest.status).toBe('APPROVED');
     expect(approved.changeRequest.approval?.headSha).toBe(sha);
+    const approvedProject = await db
+      .collection('customer_projects')
+      .findOne({ _id: project.project.id });
+    expect(approvedProject?.version).toBe(3);
+    await expect(
+      projects.updateProjectTeam(actor(ctoId), project.project.id, {
+        operationId: randomUUID(),
+        projectVersion: 2,
+        teamMembers: [],
+      }),
+    ).rejects.toMatchObject({ status: 409 });
     const deployment = await deployments.createDeploymentAttempt(actor(ctoId), project.project.id, {
       operationId: randomUUID(),
       changeRequestId: requested.changeRequest.id,

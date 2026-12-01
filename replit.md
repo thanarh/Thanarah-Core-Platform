@@ -268,7 +268,8 @@ fresh private/push-access check; it does not write to GitHub. No repository
 creation, source push, deployment, or rollback is performed. Downloadable
 starter archives include a read-only GitHub Actions workflow for basic checks;
 it is not installed or run on an external repository until a user selects and
-uses one there.
+uses one there. Review decisions also require the existing approval permission
+and an active reviewer explicitly assigned to that project.
 
 ### Non-secret env vars (already set)
 
