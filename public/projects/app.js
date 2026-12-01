@@ -78,19 +78,30 @@
 
   function changeCard(change, staffSession = null) {
     const actions = [];
+    const checksMatch = Boolean(
+      change.pullRequest?.headSha &&
+      change.checks?.status === 'PASSED' &&
+      change.checks.headSha === change.pullRequest.headSha,
+    );
     if (staffSession?.permissions?.includes('requests.manage')) {
       if (change.status === 'REQUESTED') actions.push(['TRIAGED', 'استلام الطلب']);
       if (['TRIAGED', 'CHANGES_REQUESTED'].includes(change.status)) actions.push(['IN_PROGRESS', 'بدء العمل']);
       if (change.status === 'IN_PROGRESS') actions.push(['IN_REVIEW', 'إرسال للمراجعة']);
     }
     if (staffSession?.permissions?.includes('requests.approve') && change.status === 'IN_REVIEW') {
+      if (checksMatch) actions.push(['APPROVED', 'اعتماد التغيير']);
       actions.push(['CHANGES_REQUESTED', 'طلب تعديل']);
       actions.push(['REJECTED', 'رفض الطلب']);
     }
     if (staffSession?.permissions?.includes('requests.manage') && change.status === 'APPROVED') {
       actions.push(['DEPLOY_STAGING', 'محاولة نشر للاختبار']);
     }
-    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && !change.checks ? '<p class="small error">لا يمكن اعتماد التغيير قبل ربط GitHub ونجاح الاختبارات على نفس النسخة.</p>' : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
+    const approvalMessage = !change.pullRequest?.headSha || !change.checks
+      ? 'لا يمكن اعتماد التغيير قبل ربط GitHub ونجاح الاختبارات على نفس النسخة.'
+      : change.checks.status !== 'PASSED'
+        ? 'لا يمكن اعتماد التغيير قبل اجتياز الاختبارات.'
+        : 'نتيجة الاختبار لا تطابق النسخة الحالية من طلب التغيير.';
+    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && !checksMatch ? `<p class="small error">${esc(approvalMessage)}</p>` : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
   }
 
   function timelineMarkup(timeline) {

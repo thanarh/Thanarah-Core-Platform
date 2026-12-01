@@ -676,7 +676,11 @@ module.exports = async function verifyMongoBrowser({
           !!document.querySelector('[data-transition="REJECTED"]')`,
         'Reviewer must see review actions for the request in review',
       );
-      assert.equal(await evaluate("!!document.querySelector('#project-form')"), false);
+      assert.equal(
+        await evaluate("!!document.querySelector('#project-form')"),
+        true,
+        'The general director retains project-management access from existing permissions',
+      );
       assert.equal(
         await evaluate("!Array.from(document.querySelectorAll('[data-transition]')).some(button => button.dataset.transition === 'APPROVED')"),
         true,

@@ -85,3 +85,57 @@ it('renders customer project events and deployment attempts in one newest-first 
   expect(requestIndex).toBeGreaterThan(deploymentIndex);
   expect(detail.innerHTML).not.toContain('توقفت محاولة النشر');
 });
+
+async function renderReviewerChange(change: Record<string, unknown>): Promise<string> {
+  const app = {
+    innerHTML: '',
+    querySelector: () => ({ addEventListener: () => undefined }),
+    querySelectorAll: () => [],
+  };
+  const window = {
+    CompanyApi: {
+      session: async () => ({ isRoot: false, permissions: ['requests.approve'] }),
+      projects: async () => ({ projects: [], changes: [change], deployments: [] }),
+    },
+    JourneyApi: { restoreSession: async () => true },
+  };
+  runInNewContext(readFileSync('public/projects/app.js', 'utf8'), {
+    document: { getElementById: () => app },
+    window,
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  return app.innerHTML;
+}
+
+it('offers change approval only when passing checks match the reviewed commit', async () => {
+  const headSha = 'a'.repeat(40);
+  const baseChange = {
+    id: 'change-1',
+    projectId: 'project-1',
+    title: 'Synthetic reviewer change',
+    description: 'Synthetic change for approval gating.',
+    changeType: 'FEATURE',
+    status: 'IN_REVIEW',
+    version: 3,
+    reviewNote: '',
+  };
+  const matchingHtml = await renderReviewerChange({
+    ...baseChange,
+    pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
+    checks: { headSha, status: 'PASSED', completedAt: new Date().toISOString() },
+  });
+  expect(matchingHtml).toContain('data-transition="APPROVED"');
+  expect(matchingHtml).not.toContain('لا يمكن اعتماد التغيير');
+
+  const mismatchedHtml = await renderReviewerChange({
+    ...baseChange,
+    pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
+    checks: {
+      headSha: 'b'.repeat(40),
+      status: 'PASSED',
+      completedAt: new Date().toISOString(),
+    },
+  });
+  expect(mismatchedHtml).not.toContain('data-transition="APPROVED"');
+  expect(mismatchedHtml).toContain('نتيجة الاختبار لا تطابق النسخة الحالية');
+});
