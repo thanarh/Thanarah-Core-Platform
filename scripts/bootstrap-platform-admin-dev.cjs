@@ -5,6 +5,7 @@ const { initializeMongoReferenceData } = require('../dist/platform-mongo/platfor
 const { platformUserSchema, platformUserRoleSchema, stableAssignmentId, documentTimestamps } = require('../dist/platform-mongo/platform-mongo.models');
 const { PasswordHasherService } = require('../dist/auth/security/password-hasher.service');
 const { PasswordPolicyService } = require('../dist/auth/security/password-policy.service');
+let initializationStage = 'configuration';
 
 async function main() {
   const configured = Boolean(process.env.PLATFORM_MONGO_URI && process.env.PLATFORM_MONGO_DATABASE);
@@ -31,11 +32,14 @@ async function main() {
     serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, monitorCommands: false,
   });
   try {
+    initializationStage = 'connect';
     await client.connect();
     const db = client.db(process.env.PLATFORM_MONGO_DATABASE);
+    initializationStage = 'indexes';
     await provisionPlatformMongoIndexes(db);
     const session = client.startSession();
     try {
+      initializationStage = 'reference-catalogs';
       await session.withTransaction(async () => {
         await initializeMongoReferenceData(db, session);
         if (referencesOnly) return;
@@ -63,8 +67,30 @@ async function main() {
     await client.close();
   }
 }
-main().catch(() => {
+main().catch((error) => {
   process.env.BOOTSTRAP_PASSWORD = '';
-  console.error('Development MongoDB initialization failed or was blocked; no credentials were printed. Check configuration, prerequisites, and whether the administrator already exists.');
+  const safeError = error && typeof error === 'object' ? error : {};
+  const diagnostic = {
+    stage: initializationStage,
+    name: typeof safeError.name === 'string' ? safeError.name : 'UnknownError',
+    code:
+      typeof safeError.code === 'string' || typeof safeError.code === 'number'
+        ? safeError.code
+        : undefined,
+    codeName: typeof safeError.codeName === 'string' ? safeError.codeName : undefined,
+    causeName:
+      safeError.cause && typeof safeError.cause.name === 'string'
+        ? safeError.cause.name
+        : undefined,
+    causeCode:
+      safeError.cause &&
+      (typeof safeError.cause.code === 'string' || typeof safeError.cause.code === 'number')
+        ? safeError.cause.code
+        : undefined,
+  };
+  console.error(
+    'Development MongoDB initialization failed or was blocked; no credentials or error messages were printed.',
+    diagnostic,
+  );
   process.exitCode = 1;
 });
