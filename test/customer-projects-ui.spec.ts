@@ -139,3 +139,65 @@ it('offers change approval only when passing checks match the reviewed commit', 
   expect(mismatchedHtml).not.toContain('data-transition="APPROVED"');
   expect(mismatchedHtml).toContain('نتيجة الاختبار لا تطابق النسخة الحالية');
 });
+
+it('renders versioned setup templates and permission-gated project team controls', async () => {
+  const app = {
+    innerHTML: '',
+    querySelector: () => ({ addEventListener: () => undefined }),
+    querySelectorAll: () => [],
+  };
+  const window = {
+    CompanyApi: {
+      session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
+      projects: async () => ({
+        projects: [{
+          id: 'project-1',
+          version: 4,
+          mode: 'ISOLATED_SITE',
+          status: 'PLANNING',
+          repository: { status: 'NOT_CONNECTED' },
+          tenantId: null,
+          environments: ['DEVELOPMENT', 'STAGING'],
+          name: 'Synthetic project',
+          summary: '',
+          template: { id: 'clinic-site-basic', version: '1.0.0' },
+          team: [{
+            userId: 'owner-1',
+            role: 'PROJECT_OWNER',
+            name: 'Synthetic owner',
+            active: true,
+          }],
+          customerName: 'Synthetic customer',
+          pendingChanges: 0,
+        }],
+        changes: [],
+        deployments: [],
+      }),
+      projectCustomers: async () => ({ customers: [] }),
+      projectTemplates: async () => ({
+        templates: [{
+          id: 'clinic-site-basic',
+          version: '1.0.0',
+          name: 'موقع عيادة أساسي',
+          mode: 'ISOLATED_SITE',
+          sourceStatus: 'DOWNLOADABLE_SOURCE',
+        }],
+      }),
+      projectTeamOptions: async () => ({
+        staff: [{ userId: 'owner-1', name: 'Synthetic owner', jobTitle: 'CTO' }],
+      }),
+    },
+    JourneyApi: { restoreSession: async () => true },
+  };
+  runInNewContext(readFileSync('public/projects/app.js', 'utf8'), {
+    document: { getElementById: () => app },
+    window,
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(app.innerHTML).toContain('موقع عيادة أساسي');
+  expect(app.innerHTML).toContain('قالب المشروع');
+  expect(app.innerHTML).toContain('data-team-project="project-1"');
+  expect(app.innerHTML).toContain('Synthetic owner');
+  expect(app.innerHTML).toContain('الإسناد تنظيمي فقط ولا يغيّر صلاحيات حسابات الموظفين');
+  expect(app.innerHTML).toContain('data-template-download="clinic-site-basic"');
+});

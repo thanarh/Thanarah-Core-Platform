@@ -153,11 +153,26 @@
     audit(page = 1, limit = 50) { return request(query('/internal/audit', { page, limit })); },
     projects() { return request('/internal/projects'); },
     projectCustomers() { return request('/internal/projects/customers'); },
+    projectTemplates() { return request('/internal/projects/templates'); },
+    projectTeamOptions() { return request('/internal/projects/team-options'); },
+    downloadProjectTemplate(id, version) {
+      return download(
+        `/internal/projects/templates/${encodeURIComponent(id)}/${encodeURIComponent(version)}/archive`,
+      );
+    },
     projectTimeline(projectId) {
       return request(`/internal/projects/${encodeURIComponent(projectId)}/timeline`);
     },
     createProject(input) {
       return mutation('/internal/projects', 'POST', input, input.operationId);
+    },
+    updateProjectTeam(projectId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/team`,
+        'PATCH',
+        input,
+        input.operationId,
+      );
     },
     transitionProjectChange(projectId, changeId, input) {
       return mutation(

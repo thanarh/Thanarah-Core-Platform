@@ -7,6 +7,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import type { ClientSession, Collection, Document } from 'mongodb';
 import { OperationsService } from '../internal-operations/operations.service';
+import { OperationsError } from '../internal-operations/operations.errors';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import {
@@ -16,12 +17,16 @@ import {
   safeChangeRequest,
   safeDeployment,
   safeProject,
+  updateProjectTeamSchema,
   type ChangeStatus,
   type CustomerProjectDocument,
   type ProjectDeploymentDocument,
   type ProjectChangeRequestDocument,
   type ProjectEventDocument,
 } from './projects.model';
+import { CUSTOMER_PROJECT_TEMPLATES, findCustomerProjectTemplate } from './projects.templates';
+import { findProjectTemplateSource } from './projects.template-sources';
+import { createProjectTemplateArchive } from './projects.template-archive';
 
 interface CustomerAccountReference {
   _id: string;
@@ -53,8 +58,22 @@ type TransactionResult<T> =
         | 'VERSION_CONFLICT'
         | 'OPERATION_CONFLICT'
         | 'INVALID_TRANSITION'
-        | 'APPROVAL_REQUIRES_VERIFIED_TESTS';
+        | 'APPROVAL_REQUIRES_VERIFIED_TESTS'
+        | 'PROJECT_TEMPLATE_NOT_FOUND'
+        | 'PROJECT_TEMPLATE_MODE_MISMATCH'
+        | 'PROJECT_TEAM_MEMBER_UNAVAILABLE';
     };
+
+interface CompanyEmployeeReference extends Document {
+  _id: string;
+  kind: 'employees';
+  data: {
+    name: string;
+    userId: string | null;
+    jobTitle: string;
+    status: 'ACTIVE' | 'INACTIVE';
+  };
+}
 
 const allowedTransitions: Readonly<Record<ChangeStatus, readonly ChangeStatus[]>> = {
   REQUESTED: ['TRIAGED', 'IN_PROGRESS', 'REJECTED', 'CANCELLED'],
@@ -198,7 +217,7 @@ export class CustomerProjectsService {
   }
 
   async ctoBoard(actor: AuthenticatedPlatformUser) {
-    const session = await this.operations.session(actor.userId);
+    const session = await this.companySession(actor.userId);
     const canViewBoard =
       session.isRoot ||
       session.permissions.some((permission) =>
@@ -240,9 +259,32 @@ export class CustomerProjectsService {
     const customerNames = new Map(
       accounts.map((account) => [account._id, account.fullName || 'عميل']),
     );
+    const assignedUserIds = [
+      ...new Set(projects.flatMap((project) => (project.team || []).map((member) => member.userId))),
+    ];
+    const employeeRecords = assignedUserIds.length
+      ? await db
+          .collection<CompanyEmployeeReference>('company_records')
+          .find(
+            { kind: 'employees', 'data.userId': { $in: assignedUserIds } },
+            { projection: { 'data.name': 1, 'data.userId': 1, 'data.status': 1 } },
+          )
+          .toArray()
+      : [];
+    const employeeByUserId = new Map(
+      employeeRecords
+        .filter((employee) => employee.data.userId)
+        .map((employee) => [employee.data.userId!, employee]),
+    );
     return {
       projects: projects.map((project) => ({
         ...safeProject(project),
+        team: (project.team || []).map((member) => ({
+          userId: member.userId,
+          role: member.role,
+          name: employeeByUserId.get(member.userId)?.data.name || 'موظف سابق',
+          active: employeeByUserId.get(member.userId)?.data.status === 'ACTIVE',
+        })),
         customerName: customerNames.get(project.customerId) || 'عميل',
         pendingChanges: requests.filter((request) => request.projectId === project._id).length,
         deploymentProviderStatus: 'NOT_CONFIGURED' as const,
@@ -255,7 +297,7 @@ export class CustomerProjectsService {
   }
 
   async customerOptions(actor: AuthenticatedPlatformUser) {
-    const session = await this.operations.session(actor.userId);
+    const session = await this.companySession(actor.userId);
     if (!session.isRoot && !session.permissions.includes('requests.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
@@ -298,10 +340,89 @@ export class CustomerProjectsService {
     };
   }
 
+  async projectTemplates(actor: AuthenticatedPlatformUser) {
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+    return {
+      templates: CUSTOMER_PROJECT_TEMPLATES.map((template) => ({
+        ...template,
+        sourceStatus: findProjectTemplateSource(template.id, template.version)
+          ? ('DOWNLOADABLE_SOURCE' as const)
+          : ('CONFIGURATION_ONLY' as const),
+      })),
+    };
+  }
+
+  async downloadProjectTemplate(actor: AuthenticatedPlatformUser, id: string, version: string) {
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+    if (!findCustomerProjectTemplate(id, version)) {
+      throw new NotFoundException({ code: 'PROJECT_TEMPLATE_NOT_FOUND' });
+    }
+    const files = findProjectTemplateSource(id, version);
+    if (!files) throw new NotFoundException({ code: 'PROJECT_TEMPLATE_SOURCE_NOT_FOUND' });
+    return {
+      fileName: `${id}-${version}.tar.gz`,
+      bytes: createProjectTemplateArchive(id, version, files),
+    };
+  }
+
+  async projectTeamOptions(actor: AuthenticatedPlatformUser) {
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+    const db = await this.mongo.getDatabase();
+    const employees = await db
+      .collection<CompanyEmployeeReference>('company_records')
+      .find(
+        { kind: 'employees', 'data.status': 'ACTIVE', 'data.userId': { $type: 'string' } },
+        { projection: { 'data.name': 1, 'data.userId': 1, 'data.jobTitle': 1 } },
+      )
+      .sort({ 'data.name': 1 })
+      .limit(200)
+      .toArray();
+    const userIds = [
+      ...new Set(
+        employees
+          .map((employee) => employee.data.userId)
+          .filter((userId): userId is string => Boolean(userId)),
+      ),
+    ];
+    if (!userIds.length) return { staff: [] };
+    const activeUsers = await db
+      .collection<Document & { _id: string }>('platform_users')
+      .find({ _id: { $in: userIds }, status: 'ACTIVE' }, { projection: { _id: 1 } })
+      .toArray();
+    const activeIds = new Set(activeUsers.map((user) => user._id));
+    return {
+      staff: employees
+        .filter((employee) => employee.data.userId && activeIds.has(employee.data.userId))
+        .map((employee) => ({
+          userId: employee.data.userId!,
+          name: employee.data.name,
+          jobTitle: employee.data.jobTitle,
+        })),
+    };
+  }
+
   async createProject(actor: AuthenticatedPlatformUser, input: unknown) {
     const parsed = createProjectSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT' });
-    const session = await this.operations.session(actor.userId);
+    const template = parsed.data.template
+      ? findCustomerProjectTemplate(parsed.data.template.id, parsed.data.template.version)
+      : null;
+    if (parsed.data.template && !template) {
+      throw new ConflictException({ code: 'PROJECT_TEMPLATE_NOT_FOUND' });
+    }
+    if (template && template.mode !== parsed.data.mode) {
+      throw new ConflictException({ code: 'PROJECT_TEMPLATE_MODE_MISMATCH' });
+    }
+    const session = await this.companySession(actor.userId);
     if (!session.isRoot && !session.permissions.includes('requests.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
@@ -320,6 +441,8 @@ export class CustomerProjectsService {
         name: parsed.data.name,
         summary: parsed.data.summary,
         mode: parsed.data.mode,
+        template: parsed.data.template,
+        teamMembers: parsed.data.teamMembers,
       });
       const previousOperation = await projects.findOne(
         { createdBy: actor.userId, operationId: parsed.data.operationId },
@@ -350,6 +473,14 @@ export class CustomerProjectsService {
           );
         if (!linkedOrder) return { ok: false as const, code: 'TENANT_NOT_LINKED' as const };
       }
+      const availableTeamMemberIds = await this.activeTeamMemberIds(
+        db,
+        parsed.data.teamMembers.map((member) => member.userId),
+        mongoSession,
+      );
+      if (availableTeamMemberIds.size !== parsed.data.teamMembers.length) {
+        return { ok: false as const, code: 'PROJECT_TEAM_MEMBER_UNAVAILABLE' as const };
+      }
       const now = new Date();
       const project: CustomerProjectDocument = {
         _id: randomUUID(),
@@ -360,7 +491,12 @@ export class CustomerProjectsService {
         mode: parsed.data.mode,
         status: 'PLANNING',
         environments: ['DEVELOPMENT', 'STAGING'] as const,
-        template: null,
+        template: parsed.data.template,
+        team: parsed.data.teamMembers.map((member) => ({
+          ...member,
+          assignedBy: actor.userId,
+          assignedAt: now,
+        })),
         repository: {
           provider: 'GITHUB',
           status: 'NOT_CONNECTED',
@@ -398,6 +534,88 @@ export class CustomerProjectsService {
     return { project: safeProject(result.value) };
   }
 
+  async updateProjectTeam(actor: AuthenticatedPlatformUser, projectId: string, input: unknown) {
+    const parsed = updateProjectTeamSchema.safeParse(input);
+    if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_TEAM' });
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+
+    const db = await this.mongo.getDatabase();
+    const operationFingerprint = fingerprint({
+      projectId,
+      projectVersion: parsed.data.projectVersion,
+      teamMembers: parsed.data.teamMembers,
+    });
+    const result = await this.mongo.withTransaction(async (mongoSession) => {
+      const projects = db.collection<CustomerProjectDocument>('customer_projects');
+      const events = db.collection<ProjectEventDocument>('project_events');
+      const priorEvent = await events.findOne(
+        { actorUserId: actor.userId, operationId: parsed.data.operationId },
+        { session: mongoSession },
+      );
+      if (priorEvent) {
+        if (priorEvent.operationFingerprint !== operationFingerprint) {
+          return { ok: false as const, code: 'OPERATION_CONFLICT' as const };
+        }
+        const priorProject = await projects.findOne({ _id: projectId }, { session: mongoSession });
+        return priorProject
+          ? { ok: true as const, value: priorProject }
+          : { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      }
+      const project = await projects.findOne(
+        { _id: projectId, status: { $ne: 'ARCHIVED' } },
+        { session: mongoSession },
+      );
+      if (!project) return { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      if (project.version !== parsed.data.projectVersion) {
+        return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      }
+      const availableTeamMemberIds = await this.activeTeamMemberIds(
+        db,
+        parsed.data.teamMembers.map((member) => member.userId),
+        mongoSession,
+      );
+      if (availableTeamMemberIds.size !== parsed.data.teamMembers.length) {
+        return { ok: false as const, code: 'PROJECT_TEAM_MEMBER_UNAVAILABLE' as const };
+      }
+      const now = new Date();
+      const team = parsed.data.teamMembers.map((member) => ({
+        ...member,
+        assignedBy: actor.userId,
+        assignedAt: now,
+      }));
+      const updated = await projects.findOneAndUpdate(
+        { _id: projectId, version: project.version },
+        { $set: { team, version: project.version + 1, updatedAt: now } },
+        { returnDocument: 'after', session: mongoSession },
+      );
+      if (!updated) return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      await this.insertEvent(
+        events,
+        {
+          projectId,
+          changeRequestId: null,
+          actorUserId: actor.userId,
+          operationId: parsed.data.operationId,
+          operationFingerprint,
+          eventType: 'PROJECT_TEAM_UPDATED',
+          fromStatus: null,
+          toStatus: null,
+          note: team.length
+            ? `تم تحديث فريق المشروع: ${team.map((member) => `${member.role}:${member.userId}`).join(', ')}.`
+            : 'تم إفراغ فريق المشروع.',
+          createdAt: now,
+        },
+        mongoSession,
+      );
+      return { ok: true as const, value: updated };
+    });
+    this.throwResultError(result);
+    return { project: safeProject(result.value) };
+  }
+
   async transitionChange(
     actor: AuthenticatedPlatformUser,
     projectId: string,
@@ -406,7 +624,7 @@ export class CustomerProjectsService {
   ) {
     const parsed = changeTransitionSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_CHANGE_TRANSITION' });
-    const session = await this.operations.session(actor.userId);
+    const session = await this.companySession(actor.userId);
     const mayManage = session.isRoot || session.permissions.includes('requests.manage');
     const mayApprove = session.isRoot || session.permissions.includes('requests.approve');
     if (!mayManage && !mayApprove) {
@@ -531,6 +749,52 @@ export class CustomerProjectsService {
     await events.insertOne({ _id: randomUUID(), ...event }, { session });
   }
 
+  private async activeTeamMemberIds(
+    db: Awaited<ReturnType<PlatformMongoClientManager['getDatabase']>>,
+    userIds: string[],
+    session: ClientSession,
+  ): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const employeeRecords = await db
+      .collection<CompanyEmployeeReference>('company_records')
+      .find(
+        {
+          kind: 'employees',
+          'data.status': 'ACTIVE',
+          'data.userId': { $in: userIds },
+        },
+        { projection: { 'data.userId': 1 }, session },
+      )
+      .toArray();
+    const employeeUserIds = [
+      ...new Set(
+        employeeRecords
+          .map((employee) => employee.data.userId)
+          .filter((userId): userId is string => Boolean(userId)),
+      ),
+    ];
+    if (!employeeUserIds.length) return new Set();
+    const activeUsers = await db
+      .collection<Document & { _id: string }>('platform_users')
+      .find(
+        { _id: { $in: employeeUserIds }, status: 'ACTIVE' },
+        { projection: { _id: 1 }, session },
+      )
+      .toArray();
+    return new Set(activeUsers.map((user) => user._id));
+  }
+
+  private async companySession(userId: string) {
+    try {
+      return await this.operations.session(userId);
+    } catch (error) {
+      if (error instanceof OperationsError && error.status === 403) {
+        throw new ForbiddenException({ code: 'PROJECT_STAFF_ACCESS_REQUIRED' });
+      }
+      throw error;
+    }
+  }
+
   private throwResultError<T>(
     result: TransactionResult<T>,
   ): asserts result is { ok: true; value: T } {
@@ -551,6 +815,12 @@ export class CustomerProjectsService {
         throw new ConflictException({ code: 'PROJECT_CHANGE_TRANSITION_INVALID' });
       case 'APPROVAL_REQUIRES_VERIFIED_TESTS':
         throw new ConflictException({ code: 'PROJECT_APPROVAL_REQUIRES_MATCHING_PASSED_TESTS' });
+      case 'PROJECT_TEMPLATE_NOT_FOUND':
+        throw new ConflictException({ code: 'PROJECT_TEMPLATE_NOT_FOUND' });
+      case 'PROJECT_TEMPLATE_MODE_MISMATCH':
+        throw new ConflictException({ code: 'PROJECT_TEMPLATE_MODE_MISMATCH' });
+      case 'PROJECT_TEAM_MEMBER_UNAVAILABLE':
+        throw new ConflictException({ code: 'PROJECT_TEAM_MEMBER_UNAVAILABLE' });
     }
   }
 }

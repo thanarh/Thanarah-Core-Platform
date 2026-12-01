@@ -62,6 +62,10 @@ a { color: var(--brand); }
 .change-item h4 { margin: 0 0 6px; }
 .change-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.team-editor { margin: 12px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.team-editor summary { cursor: pointer; font-weight: 700; color: var(--brand-dark); }
+.team-editor .form-grid { margin-top: 10px; }
+.team-editor select[multiple] { min-height: 112px; }
 .error { color: var(--danger); margin: 10px 0 0; }
 .success { color: var(--brand-dark); margin: 10px 0 0; }
 .login { max-width: 470px; margin: 8vh auto; }

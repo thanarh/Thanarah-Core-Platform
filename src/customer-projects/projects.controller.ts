@@ -6,10 +6,12 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { FastifyReply } from 'fastify';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
@@ -80,6 +82,36 @@ export class InternalProjectsController {
     return this.projects.customerOptions(actor);
   }
 
+  @Get('templates')
+  templates(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return this.projects.projectTemplates(actor);
+  }
+
+  @Get('templates/:templateId/:version/archive')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async downloadTemplate(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('templateId') templateId: string,
+    @Param('version') version: string,
+    @Res() reply: FastifyReply,
+  ) {
+    const archive = await this.projects.downloadProjectTemplate(actor, templateId, version);
+    return reply
+      .header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Type', 'application/gzip')
+      .header(
+        'Content-Disposition',
+        `attachment; filename="${archive.fileName}"; filename*=UTF-8''${encodeURIComponent(archive.fileName)}`,
+      )
+      .send(archive.bytes);
+  }
+
+  @Get('team-options')
+  teamOptions(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return this.projects.projectTeamOptions(actor);
+  }
+
   @Get()
   ctoBoard(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
     return this.projects.ctoBoard(actor);
@@ -96,6 +128,15 @@ export class InternalProjectsController {
   @Post()
   createProject(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
     return this.projects.createProject(actor, body);
+  }
+
+  @Patch(':projectId/team')
+  updateTeam(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+  ) {
+    return this.projects.updateProjectTeam(actor, parseProjectId(projectId), body);
   }
 
   @Patch(':projectId/changes/:changeId')

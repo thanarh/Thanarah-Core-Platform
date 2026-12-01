@@ -223,6 +223,93 @@ suite('Customer projects on isolated MongoDB', () => {
     ).rejects.toMatchObject({ status: 404 });
   });
 
+  it('uses versioned project setup templates and assigns only active company staff', async () => {
+    const templates = await projects.projectTemplates(actor(ctoId));
+    expect(templates.templates).toContainEqual(
+      expect.objectContaining({
+        id: 'clinic-site-basic',
+        version: '1.0.0',
+        sourceStatus: 'DOWNLOADABLE_SOURCE',
+      }),
+    );
+    const options = await projects.projectTeamOptions(actor(ctoId));
+    expect(options.staff.map((member) => member.userId)).toContain(managerId);
+    await expect(projects.projectTeamOptions(actor(employeeId))).rejects.toMatchObject({
+      status: 403,
+    });
+    const archive = await projects.downloadProjectTemplate(actor(ctoId), 'clinic-site-basic', '1.0.0');
+    expect(archive.fileName).toBe('clinic-site-basic-1.0.0.tar.gz');
+    expect(archive.bytes.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
+    await expect(
+      projects.downloadProjectTemplate(actor(employeeId), 'clinic-site-basic', '1.0.0'),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      projects.downloadProjectTemplate(actor(customerAId), 'clinic-site-basic', '1.0.0'),
+    ).rejects.toMatchObject({ status: 403 });
+
+    const project = await projects.createProject(actor(ctoId), {
+      operationId: randomUUID(),
+      customerId: accountAId,
+      tenantId: null,
+      name: `Versioned template project ${randomUUID().slice(0, 8)}`,
+      summary: 'Synthetic template and team assignment acceptance test.',
+      mode: 'ISOLATED_SITE',
+      template: { id: 'clinic-site-basic', version: '1.0.0' },
+      teamMembers: [],
+    });
+    expect(project.project.template).toEqual({ id: 'clinic-site-basic', version: '1.0.0' });
+    await expect(
+      projects.createProject(actor(ctoId), {
+        operationId: randomUUID(),
+        customerId: accountAId,
+        tenantId: null,
+        name: 'Template mode mismatch',
+        summary: 'A website template cannot configure a software project.',
+        mode: 'SOFTWARE_PROJECT',
+        template: { id: 'clinic-site-basic', version: '1.0.0' },
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const input = {
+      operationId: randomUUID(),
+      projectVersion: 1,
+      teamMembers: [
+        { userId: ctoId, role: 'PROJECT_OWNER' },
+        { userId: managerId, role: 'CONTRIBUTOR' },
+        { userId: directorId, role: 'REVIEWER' },
+      ],
+    } as const;
+    const updated = await projects.updateProjectTeam(actor(ctoId), project.project.id, input);
+    expect(updated.project.version).toBe(2);
+    const retry = await projects.updateProjectTeam(actor(ctoId), project.project.id, input);
+    expect(retry.project.version).toBe(2);
+
+    await expect(
+      projects.updateProjectTeam(actor(employeeId), project.project.id, {
+        ...input,
+        operationId: randomUUID(),
+        projectVersion: 2,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      projects.updateProjectTeam(actor(ctoId), project.project.id, {
+        operationId: randomUUID(),
+        projectVersion: 2,
+        teamMembers: [{ userId: customerAId, role: 'CONTRIBUTOR' }],
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    const board = await projects.ctoBoard(actor(ctoId));
+    const assignedProject = board.projects.find((item) => item.id === project.project.id);
+    expect(assignedProject?.team.map((member) => member.role)).toEqual([
+      'PROJECT_OWNER',
+      'CONTRIBUTOR',
+      'REVIEWER',
+    ]);
+    const timeline = await deployments.internalTimeline(actor(ctoId), project.project.id);
+    expect(timeline.events.map((event) => event.eventType)).toContain('PROJECT_TEAM_UPDATED');
+  });
+
   it('is idempotent for the same change request and rejects reused operation IDs', async () => {
     const project = await createProject(accountAId);
     const input: CreateChangeRequestInput = {

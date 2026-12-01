@@ -3,6 +3,20 @@ import { z } from 'zod';
 export const projectIdSchema = z.string().uuid();
 const operationIdSchema = z.string().uuid();
 const text = z.string().trim();
+const projectTemplateReferenceSchema = z
+  .object({ id: z.string().min(1).max(80), version: z.string().min(1).max(30) })
+  .strict();
+const projectTeamMemberInputSchema = z
+  .object({
+    userId: projectIdSchema,
+    role: z.enum(['PROJECT_OWNER', 'CONTRIBUTOR', 'REVIEWER']),
+  })
+  .strict();
+const projectTeamMembersSchema = z
+  .array(projectTeamMemberInputSchema)
+  .max(31)
+  .refine((members) => new Set(members.map((member) => member.userId)).size === members.length)
+  .refine((members) => members.filter((member) => member.role === 'PROJECT_OWNER').length <= 1);
 
 export const createProjectSchema = z
   .object({
@@ -12,6 +26,16 @@ export const createProjectSchema = z
     name: text.min(2).max(120),
     summary: text.max(1000).default(''),
     mode: z.enum(['ISOLATED_SITE', 'SOFTWARE_PROJECT']),
+    template: projectTemplateReferenceSchema.nullable().default(null),
+    teamMembers: projectTeamMembersSchema.default([]),
+  })
+  .strict();
+
+export const updateProjectTeamSchema = z
+  .object({
+    operationId: operationIdSchema,
+    projectVersion: z.number().int().positive(),
+    teamMembers: projectTeamMembersSchema,
   })
   .strict();
 
@@ -55,6 +79,8 @@ export const createDeploymentAttemptSchema = z
 export const rollbackDeploymentSchema = z.object({ operationId: operationIdSchema }).strict();
 
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type ProjectTeamMemberInput = z.infer<typeof projectTeamMemberInputSchema>;
+export type UpdateProjectTeamInput = z.infer<typeof updateProjectTeamSchema>;
 export type CreateChangeRequestInput = z.infer<typeof createChangeRequestSchema>;
 export type ChangeStatus = z.infer<typeof changeStatusSchema>;
 export type ChangeTransitionInput = z.infer<typeof changeTransitionSchema>;
@@ -69,7 +95,13 @@ export interface CustomerProjectDocument {
   status: 'PLANNING' | 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
   tenantId: string | null;
   environments: readonly ['DEVELOPMENT', 'STAGING'];
-  template: null;
+  template: { id: string; version: string } | null;
+  team: Array<{
+    userId: string;
+    role: 'PROJECT_OWNER' | 'CONTRIBUTOR' | 'REVIEWER';
+    assignedBy: string;
+    assignedAt: Date;
+  }>;
   repository: {
     provider: 'GITHUB';
     status: 'NOT_CONNECTED' | 'PENDING_VERIFICATION' | 'VERIFIED';
@@ -115,6 +147,7 @@ export interface ProjectEventDocument {
   operationFingerprint: string;
   eventType:
     | 'PROJECT_CREATED'
+    | 'PROJECT_TEAM_UPDATED'
     | 'CHANGE_REQUESTED'
     | 'CHANGE_TRIAGED'
     | 'CHANGE_STARTED'

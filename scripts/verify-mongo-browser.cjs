@@ -661,6 +661,37 @@ module.exports = async function verifyMongoBrowser({
         'CTO project board did not load the synthetic project',
       );
       assert.equal(await evaluate("!!document.querySelector('#project-form')"), true);
+      assert.equal(
+        await evaluate(`document.body.innerText.includes(${JSON.stringify(records.templateName)})`),
+        true,
+        'CTO must see the selected versioned project setup template',
+      );
+      assert.equal(
+        await evaluate(`document.body.innerText.includes(${JSON.stringify(records.assignedOwnerName)})`),
+        true,
+        'CTO must see the assigned project owner',
+      );
+      assert.equal(
+        await evaluate(`!!document.querySelector('[data-team-project="${records.projectId}"]')`),
+        true,
+        'CTO must be able to manage the project team',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('[data-team-project="${records.projectId}"]');
+        form.querySelector('[name="ownerId"]').value = ${JSON.stringify(records.managerUserId)};
+        for (const option of form.querySelector('[name="contributorIds"]').options) {
+          option.selected = option.value === ${JSON.stringify(records.ctoUserId)};
+        }
+        for (const option of form.querySelector('[name="reviewerIds"]').options) {
+          option.selected = option.value === ${JSON.stringify(records.reviewerUserId)};
+        }
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `document.body.innerText.includes(${JSON.stringify(`${records.reassignedOwnerName} · مالك المشروع`)})`,
+        'The updated project owner must appear after the team change is saved',
+      );
 
       await signInAsProjectActor(actors.manager, 'Manager');
       await waitFor(

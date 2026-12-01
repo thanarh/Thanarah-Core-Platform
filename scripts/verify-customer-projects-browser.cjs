@@ -138,6 +138,12 @@ async function main() {
       name: projectName,
       summary: 'Synthetic browser acceptance only.',
       mode: 'ISOLATED_SITE',
+      template: { id: 'clinic-site-basic', version: '1.0.0' },
+      teamMembers: [
+        { userId: users.cto.userId, role: 'PROJECT_OWNER' },
+        { userId: users.manager.userId, role: 'CONTRIBUTOR' },
+        { userId: users.reviewer.userId, role: 'REVIEWER' },
+      ],
     });
     const changeTitle = 'Synthetic change for browser review';
     const changeResult = await projects.requestChange(actor('customer'), projectResult.project.id, {
@@ -189,12 +195,32 @@ async function main() {
       assert.equal(login.statusCode, 200, `Synthetic ${userKey} must sign in`);
       const refreshCookie = [].concat(login.headers['set-cookie'] || [])[0];
       assert.ok(refreshCookie, `Synthetic ${userKey} must receive a refresh cookie`);
-      return { email: users[userKey].email, userId: users[userKey].userId, refreshCookie };
+      return {
+        email: users[userKey].email,
+        userId: users[userKey].userId,
+        refreshCookie,
+        accessToken: login.json().accessToken,
+      };
     }
     const projectBrowserActors = {};
     for (const userKey of ['customer', 'cto', 'manager', 'reviewer', 'customerService']) {
       projectBrowserActors[userKey] = await browserActor(userKey);
     }
+    const sourceArchive = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/projects/templates/clinic-site-basic/1.0.0/archive',
+      headers: { authorization: `Bearer ${projectBrowserActors.cto.accessToken}` },
+    });
+    assert.equal(sourceArchive.statusCode, 200, 'Project manager can download a template archive');
+    assert.equal(sourceArchive.headers['content-type'], 'application/gzip');
+    assert.match(sourceArchive.headers['content-disposition'], /clinic-site-basic-1\.0\.0\.tar\.gz/u);
+    assert.deepEqual(sourceArchive.rawPayload.subarray(0, 2), Buffer.from([0x1f, 0x8b]));
+    const customerArchive = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/projects/templates/clinic-site-basic/1.0.0/archive',
+      headers: { authorization: `Bearer ${projectBrowserActors.customer.accessToken}` },
+    });
+    assert.equal(customerArchive.statusCode, 403, 'Customers cannot access staff template archives');
 
     await require('./verify-mongo-browser.cjs')({
       origin: `http://127.0.0.1:${port}`,
@@ -203,9 +229,22 @@ async function main() {
       projectBrowserRecords: {
         projectId: projectResult.project.id,
         projectName,
+        templateName: 'موقع عيادة أساسي',
+        assignedOwnerName: 'Synthetic CTO',
+        reassignedOwnerName: 'Synthetic EMPLOYEE',
+        ctoUserId: users.cto.userId,
+        managerUserId: users.manager.userId,
+        reviewerUserId: users.reviewer.userId,
         changeTitle,
       },
     });
+    const persistedProject = (await projects.ctoBoard(actor('cto'))).projects.find(
+      (project) => project.id === projectResult.project.id,
+    );
+    assert.equal(
+      persistedProject.team.find((member) => member.role === 'PROJECT_OWNER')?.userId,
+      users.manager.userId,
+    );
     console.log('CUSTOMER_PROJECTS_AUTHENTICATED_BROWSER_PASSED');
   } finally {
     if (app) await app.close();
