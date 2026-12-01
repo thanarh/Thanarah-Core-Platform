@@ -68,6 +68,7 @@ export const envSchema = z
     PLATFORM_MONGO_URI: z.string().default(''),
     PLATFORM_MONGO_DATABASE: z.string().default(''),
     JWT_ACCESS_SECRET: z.string().default(''),
+    GITHUB_PERSONAL_ACCESS_TOKEN: z.string().default(''),
     AUTH_ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().max(1440).default(15),
     AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().max(365).default(30),
     AUTH_MAX_FAILED_LOGIN_ATTEMPTS: z.coerce.number().int().positive().max(100).default(5),

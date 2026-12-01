@@ -37,6 +37,7 @@ const { PasswordHasherService } = require('../dist/auth/security/password-hasher
 const { OperationsRecords } = require('../dist/internal-operations/operations.records');
 const { CustomerProjectsService } = require('../dist/customer-projects/projects.service');
 const { CustomerProjectDeploymentsService } = require('../dist/customer-projects/projects-deployments.service');
+const { GitHubRepositoriesService } = require('../dist/customer-projects/github-repositories.service');
 const { accountSchema } = require('../dist/customer-journey/journey.model');
 
 async function main() {
@@ -222,6 +223,43 @@ async function main() {
     });
     assert.equal(customerArchive.statusCode, 403, 'Customers cannot access staff template archives');
 
+    const githubRepositories = app.get(GitHubRepositoriesService);
+    githubRepositories.listWritableRepositories = async (page) => ({
+      repositories: page === 1
+        ? [{
+            id: 77,
+            name: 'synthetic-private-test',
+            fullName: 'synthetic-owner/synthetic-private-test',
+            url: 'https://github.com/synthetic-owner/synthetic-private-test',
+            private: true,
+            defaultBranch: 'main',
+          }]
+        : [],
+      page,
+      hasMore: false,
+    });
+    const ctoRepositories = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/projects/github/repositories?page=1',
+      headers: { authorization: `Bearer ${projectBrowserActors.cto.accessToken}` },
+    });
+    assert.equal(ctoRepositories.statusCode, 200, 'Project managers can list writable repositories');
+    assert.deepEqual(ctoRepositories.json().repositories.map((repo) => repo.fullName), [
+      'synthetic-owner/synthetic-private-test',
+    ]);
+    const customerRepositories = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/projects/github/repositories?page=1',
+      headers: { authorization: `Bearer ${projectBrowserActors.customer.accessToken}` },
+    });
+    assert.equal(customerRepositories.statusCode, 403, 'Customers cannot list staff repositories');
+    const invalidGithubPage = await app.inject({
+      method: 'GET',
+      url: '/api/v1/internal/projects/github/repositories?page=21',
+      headers: { authorization: `Bearer ${projectBrowserActors.cto.accessToken}` },
+    });
+    assert.equal(invalidGithubPage.statusCode, 400, 'GitHub pagination is bounded');
+
     await require('./verify-mongo-browser.cjs')({
       origin: `http://127.0.0.1:${port}`,
       mode: 'customer-projects',
@@ -238,6 +276,50 @@ async function main() {
         changeTitle,
       },
     });
+    const repositoryProject = await projects.createProject(actor('admin'), {
+      operationId: randomUUID(),
+      customerId: accountId,
+      tenantId: null,
+      name: 'Synthetic repository link project',
+      summary: 'Synthetic project for read-only GitHub link verification.',
+      mode: 'SOFTWARE_PROJECT',
+      template: { id: 'clinic-software-foundation', version: '1.0.0' },
+    });
+    const verifiedRepository = {
+      id: 88001,
+      name: 'synthetic-private-project',
+      fullName: 'synthetic-owner/synthetic-private-project',
+      url: 'https://github.com/synthetic-owner/synthetic-private-project',
+      private: true,
+      defaultBranch: 'main',
+    };
+    githubRepositories.verifyPrivateWritableRepository = async (id, fullName) => {
+      assert.equal(id, verifiedRepository.id);
+      assert.equal(fullName, verifiedRepository.fullName);
+      return verifiedRepository;
+    };
+    const linkInput = {
+      operationId: randomUUID(),
+      projectVersion: repositoryProject.project.version,
+      repositoryId: verifiedRepository.id,
+      fullName: verifiedRepository.fullName,
+    };
+    const linkedRepository = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/internal/projects/${repositoryProject.project.id}/repository`,
+      headers: { authorization: `Bearer ${projectBrowserActors.cto.accessToken}` },
+      payload: linkInput,
+    });
+    assert.equal(linkedRepository.statusCode, 200, 'Project managers can link a verified private repository');
+    assert.equal(linkedRepository.json().project.repository.status, 'PENDING_VERIFICATION');
+    assert.equal(linkedRepository.json().project.repository.id, verifiedRepository.id);
+    const customerRepositoryLink = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/internal/projects/${repositoryProject.project.id}/repository`,
+      headers: { authorization: `Bearer ${projectBrowserActors.customer.accessToken}` },
+      payload: { ...linkInput, operationId: randomUUID() },
+    });
+    assert.equal(customerRepositoryLink.statusCode, 403, 'Customers cannot link staff repositories');
     const persistedProject = (await projects.ctoBoard(actor('cto'))).projects.find(
       (project) => project.id === projectResult.project.id,
     );

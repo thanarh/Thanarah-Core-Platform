@@ -12,6 +12,12 @@ export const PLATFORM_MONGO_INDEXES: Readonly<Record<string, readonly IndexDescr
       key: { customerId: 1, status: 1, createdAt: -1 },
       name: 'ix_customer_projects_customer_status_created',
     },
+    {
+      key: { 'repository.id': 1 },
+      name: 'ux_customer_projects_repository_id',
+      unique: true,
+      partialFilterExpression: { 'repository.id': { $type: 'number' } },
+    },
   ],
   project_change_requests: [
     {

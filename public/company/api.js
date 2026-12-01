@@ -39,6 +39,17 @@
     INTERNAL_PERMISSION_DENIED: 'ليست لديك صلاحية لتنفيذ هذا الإجراء.',
     INTERNAL_INPUT_INVALID: 'راجع الحقول المطلوبة وصيغ البيانات.',
     OPERATION_RETRY_MISMATCH: 'بيانات العملية تغيّرت بعد تعذّر التأكد من نتيجتها. أعد المحاولة بالبيانات نفسها.',
+    GITHUB_TOKEN_NOT_CONFIGURED: 'لم يُضف توكن GitHub إلى أسرار الخادم بعد.',
+    GITHUB_TOKEN_INVALID: 'توكن GitHub غير صالح. حدّث السر من إعدادات المشروع.',
+    GITHUB_TOKEN_SCOPE_INSUFFICIENT: 'التوكن لا يملك صلاحية قراءة بيانات المستودعات.',
+    GITHUB_PAGE_INVALID: 'رقم صفحة المستودعات غير صالح.',
+    GITHUB_REPOSITORY_NOT_AVAILABLE: 'المستودع غير خاص أو لا يملك الحساب صلاحية الدفع إليه.',
+    INVALID_PROJECT_REPOSITORY: 'بيانات المستودع غير مكتملة.',
+    PROJECT_REPOSITORY_ALREADY_LINKED: 'هذا المستودع مرتبط بالمشروع بالفعل.',
+    PROJECT_REPOSITORY_ALREADY_ASSIGNED: 'هذا المستودع مرتبط بمشروع آخر.',
+    GITHUB_API_RATE_LIMITED: 'وصل GitHub إلى حد الطلبات المؤقت. أعد المحاولة لاحقًا.',
+    GITHUB_API_UNAVAILABLE: 'تعذّر الوصول إلى GitHub مؤقتًا.',
+    GITHUB_RESPONSE_INVALID: 'تعذّر التحقق من بيانات المستودعات القادمة من GitHub.',
   };
   async function read(response) {
     if (response.status === 204) return null;
@@ -155,8 +166,19 @@
     projectCustomers() { return request('/internal/projects/customers'); },
     projectTemplates() { return request('/internal/projects/templates'); },
     projectTeamOptions() { return request('/internal/projects/team-options'); },
+    githubRepositories(page = 1) {
+      return request(`/internal/projects/github/repositories?page=${encodeURIComponent(page)}`);
+    },
+    linkProjectRepository(projectId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/repository`,
+        'PATCH',
+        input,
+        input.operationId,
+      );
+    },
     downloadProjectTemplate(id, version) {
-      return download(
+      return api.download(
         `/internal/projects/templates/${encodeURIComponent(id)}/${encodeURIComponent(version)}/archive`,
       );
     },

@@ -201,3 +201,124 @@ it('renders versioned setup templates and permission-gated project team controls
   expect(app.innerHTML).toContain('الإسناد تنظيمي فقط ولا يغيّر صلاحيات حسابات الموظفين');
   expect(app.innerHTML).toContain('data-template-download="clinic-site-basic"');
 });
+
+it('loads GitHub repository metadata only after a manager requests the read-only list', async () => {
+  let loadRepositories: (() => Promise<void>) | undefined;
+  let linkRepository: ((event: unknown) => Promise<void>) | undefined;
+  let linkedInput: Record<string, unknown> | undefined;
+  const message = { textContent: '', className: '' };
+  const list = {
+    innerHTML: '',
+    insertAdjacentHTML: (_position: string, html: string) => {
+      list.innerHTML += html;
+    },
+    addEventListener: (_event: string, listener: (event: unknown) => Promise<void>) => {
+      linkRepository = listener;
+    },
+  };
+  const nextButton = {
+    hidden: true,
+    disabled: false,
+    dataset: {} as Record<string, string>,
+    addEventListener: () => undefined,
+  };
+  const targetProject = { value: 'project-1' };
+  const repositoryButton = {
+    disabled: false,
+    dataset: {
+      repositoryId: '1',
+      repositoryFullName: '<script>synthetic</script>/private-test',
+    },
+  };
+  const loadButton = {
+    disabled: false,
+    addEventListener: (_event: string, listener: () => Promise<void>) => {
+      loadRepositories = listener;
+    },
+  };
+  const app = {
+    innerHTML: '',
+    querySelector: (selector: string) => {
+      if (selector === '[data-load-github-repositories]') return loadButton;
+      if (selector === '[data-next-github-page]') return nextButton;
+      if (selector === '[data-github-message]') return message;
+      if (selector === '[data-github-repositories]') return list;
+      if (selector === '[data-github-target-project]') return targetProject;
+      return { addEventListener: () => undefined, textContent: '' };
+    },
+    querySelectorAll: () => [],
+  };
+  let calls = 0;
+  const window = {
+    CompanyApi: {
+      session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
+      projects: async () => ({
+        projects: [{
+          id: 'project-1',
+          version: 1,
+          mode: 'SOFTWARE_PROJECT',
+          status: 'PLANNING',
+          tenantId: null,
+          environments: ['DEVELOPMENT', 'STAGING'],
+          name: 'Synthetic project',
+          summary: '',
+          team: [],
+          repository: { status: 'NOT_CONNECTED' },
+          customerName: 'Synthetic customer',
+          pendingChanges: 0,
+        }],
+        changes: [],
+        deployments: [],
+      }),
+      projectCustomers: async () => ({ customers: [] }),
+      projectTemplates: async () => ({ templates: [] }),
+      projectTeamOptions: async () => ({ staff: [] }),
+      githubRepositories: async (page: number) => {
+        calls += 1;
+        expect(page).toBe(1);
+        return {
+          repositories: [{
+            id: 1,
+            name: 'private-test',
+            fullName: '<script>synthetic</script>/private-test',
+            url: 'https://github.com/synthetic/private-test',
+            private: true,
+            defaultBranch: 'main',
+          }],
+          page: 1,
+          hasMore: false,
+        };
+      },
+      newOperationId: () => 'synthetic-operation-id',
+      linkProjectRepository: async (_projectId: string, input: Record<string, unknown>) => {
+        linkedInput = input;
+      },
+    },
+    JourneyApi: { restoreSession: async () => true },
+  };
+
+  runInNewContext(readFileSync('public/projects/app.js', 'utf8'), {
+    document: { getElementById: () => app },
+    window,
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  expect(app.innerHTML).toContain('تحميل المستودعات');
+  expect(app.innerHTML).toContain('قراءة فقط');
+  expect(calls).toBe(0);
+  expect(loadRepositories).toBeTypeOf('function');
+  await loadRepositories?.();
+  expect(calls).toBe(1);
+  expect(list.innerHTML).toContain('&lt;script&gt;synthetic&lt;/script&gt;');
+  expect(list.innerHTML).not.toContain('<script>');
+  expect(message.textContent).toContain('مستودعًا');
+  expect(list.innerHTML).toContain('data-link-github-repo');
+  expect(linkRepository).toBeTypeOf('function');
+  await linkRepository?.({ target: { closest: () => repositoryButton } });
+  expect(linkedInput).toMatchObject({
+    operationId: 'synthetic-operation-id',
+    projectVersion: 1,
+    repositoryId: 1,
+    fullName: '<script>synthetic</script>/private-test',
+  });
+});

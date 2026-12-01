@@ -78,6 +78,10 @@ export class ConfigService {
     return this.config.get('JWT_ACCESS_SECRET', { infer: true });
   }
 
+  get githubPersonalAccessToken(): string {
+    return this.config.get('GITHUB_PERSONAL_ACCESS_TOKEN', { infer: true });
+  }
+
   get accessTokenTtlMinutes(): number {
     return this.config.get('AUTH_ACCESS_TOKEN_TTL_MINUTES', { infer: true });
   }

@@ -14,6 +14,7 @@ import {
   changeTransitionSchema,
   createChangeRequestSchema,
   createProjectSchema,
+  linkProjectRepositorySchema,
   safeChangeRequest,
   safeDeployment,
   safeProject,
@@ -27,6 +28,7 @@ import {
 import { CUSTOMER_PROJECT_TEMPLATES, findCustomerProjectTemplate } from './projects.templates';
 import { findProjectTemplateSource } from './projects.template-sources';
 import { createProjectTemplateArchive } from './projects.template-archive';
+import type { VerifiedGitHubRepository } from './github-repositories.service';
 
 interface CustomerAccountReference {
   _id: string;
@@ -61,7 +63,9 @@ type TransactionResult<T> =
         | 'APPROVAL_REQUIRES_VERIFIED_TESTS'
         | 'PROJECT_TEMPLATE_NOT_FOUND'
         | 'PROJECT_TEMPLATE_MODE_MISMATCH'
-        | 'PROJECT_TEAM_MEMBER_UNAVAILABLE';
+        | 'PROJECT_TEAM_MEMBER_UNAVAILABLE'
+        | 'REPOSITORY_ALREADY_LINKED'
+        | 'REPOSITORY_ALREADY_ASSIGNED';
     };
 
 interface CompanyEmployeeReference extends Document {
@@ -355,6 +359,119 @@ export class CustomerProjectsService {
     };
   }
 
+  async assertProjectManagementAccess(actor: AuthenticatedPlatformUser): Promise<void> {
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+  }
+
+  async linkProjectRepository(
+    actor: AuthenticatedPlatformUser,
+    projectId: string,
+    input: unknown,
+    repository: VerifiedGitHubRepository,
+  ) {
+    const parsed = linkProjectRepositorySchema.safeParse(input);
+    if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_REPOSITORY' });
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+    if (
+      repository.id !== parsed.data.repositoryId ||
+      repository.fullName.toLowerCase() !== parsed.data.fullName.toLowerCase() ||
+      !repository.private
+    ) {
+      throw new ForbiddenException({ code: 'GITHUB_REPOSITORY_NOT_AVAILABLE' });
+    }
+
+    const db = await this.mongo.getDatabase();
+    const operationFingerprint = fingerprint({
+      projectId,
+      projectVersion: parsed.data.projectVersion,
+      repositoryId: repository.id,
+      fullName: repository.fullName,
+    });
+    const result = await this.mongo.withTransaction(async (mongoSession) => {
+      const projects = db.collection<CustomerProjectDocument>('customer_projects');
+      const events = db.collection<ProjectEventDocument>('project_events');
+      const priorEvent = await events.findOne(
+        { actorUserId: actor.userId, operationId: parsed.data.operationId },
+        { session: mongoSession },
+      );
+      if (priorEvent) {
+        if (priorEvent.operationFingerprint !== operationFingerprint) {
+          return { ok: false as const, code: 'OPERATION_CONFLICT' as const };
+        }
+        const priorProject = await projects.findOne({ _id: projectId }, { session: mongoSession });
+        return priorProject
+          ? { ok: true as const, value: priorProject }
+          : { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      }
+
+      const project = await projects.findOne(
+        { _id: projectId, status: { $ne: 'ARCHIVED' } },
+        { session: mongoSession },
+      );
+      if (!project) return { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      if (project.version !== parsed.data.projectVersion) {
+        return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      }
+      if (project.repository.id === repository.id) {
+        return { ok: false as const, code: 'REPOSITORY_ALREADY_LINKED' as const };
+      }
+      const assignedProject = await projects.findOne(
+        { 'repository.id': repository.id, _id: { $ne: projectId } },
+        { session: mongoSession, projection: { _id: 1 } },
+      );
+      if (assignedProject) {
+        return { ok: false as const, code: 'REPOSITORY_ALREADY_ASSIGNED' as const };
+      }
+
+      const now = new Date();
+      const updated = await projects.findOneAndUpdate(
+        { _id: projectId, version: project.version },
+        {
+          $set: {
+            repository: {
+              provider: 'GITHUB',
+              status: 'PENDING_VERIFICATION',
+              id: repository.id,
+              fullName: repository.fullName,
+              url: repository.url,
+              defaultBranch: repository.defaultBranch,
+              verifiedAt: null,
+            },
+            version: project.version + 1,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: 'after', session: mongoSession },
+      );
+      if (!updated) return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      await this.insertEvent(
+        events,
+        {
+          projectId,
+          changeRequestId: null,
+          actorUserId: actor.userId,
+          operationId: parsed.data.operationId,
+          operationFingerprint,
+          eventType: 'PROJECT_REPOSITORY_LINKED',
+          fromStatus: 'NOT_CONNECTED',
+          toStatus: 'PENDING_VERIFICATION',
+          note: `تم ربط المستودع الخاص ${repository.fullName}؛ بانتظار إعداد CI والتحقق من نسخة المصدر.`,
+          createdAt: now,
+        },
+        mongoSession,
+      );
+      return { ok: true as const, value: updated };
+    });
+    this.throwResultError(result);
+    return { project: safeProject(result.value) };
+  }
+
   async downloadProjectTemplate(actor: AuthenticatedPlatformUser, id: string, version: string) {
     const session = await this.companySession(actor.userId);
     if (!session.isRoot && !session.permissions.includes('requests.manage')) {
@@ -500,8 +617,10 @@ export class CustomerProjectsService {
         repository: {
           provider: 'GITHUB',
           status: 'NOT_CONNECTED',
+          id: null,
           fullName: null,
           url: null,
+          defaultBranch: null,
           verifiedAt: null,
         },
         operationId: parsed.data.operationId,
@@ -821,6 +940,10 @@ export class CustomerProjectsService {
         throw new ConflictException({ code: 'PROJECT_TEMPLATE_MODE_MISMATCH' });
       case 'PROJECT_TEAM_MEMBER_UNAVAILABLE':
         throw new ConflictException({ code: 'PROJECT_TEAM_MEMBER_UNAVAILABLE' });
+      case 'REPOSITORY_ALREADY_LINKED':
+        throw new ConflictException({ code: 'PROJECT_REPOSITORY_ALREADY_LINKED' });
+      case 'REPOSITORY_ALREADY_ASSIGNED':
+        throw new ConflictException({ code: 'PROJECT_REPOSITORY_ALREADY_ASSIGNED' });
     }
   }
 }

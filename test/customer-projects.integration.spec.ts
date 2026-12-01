@@ -224,6 +224,13 @@ suite('Customer projects on isolated MongoDB', () => {
   });
 
   it('uses versioned project setup templates and assigns only active company staff', async () => {
+    await expect(projects.assertProjectManagementAccess(actor(ctoId))).resolves.toBeUndefined();
+    await expect(projects.assertProjectManagementAccess(actor(employeeId))).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(projects.assertProjectManagementAccess(actor(customerAId))).rejects.toMatchObject({
+      status: 403,
+    });
     const templates = await projects.projectTemplates(actor(ctoId));
     expect(templates.templates).toContainEqual(
       expect.objectContaining({
@@ -308,6 +315,59 @@ suite('Customer projects on isolated MongoDB', () => {
     ]);
     const timeline = await deployments.internalTimeline(actor(ctoId), project.project.id);
     expect(timeline.events.map((event) => event.eventType)).toContain('PROJECT_TEAM_UPDATED');
+  });
+
+  it('links only a verified private GitHub repository and records the action', async () => {
+    const first = await createProject(accountAId);
+    const second = await createProject(accountAId);
+    const repository = {
+      id: 81001,
+      name: 'synthetic-private-clinic',
+      fullName: 'synthetic-owner/synthetic-private-clinic',
+      url: 'https://github.com/synthetic-owner/synthetic-private-clinic',
+      private: true,
+      defaultBranch: 'main',
+    };
+    const input = {
+      operationId: randomUUID(),
+      projectVersion: first.project.version,
+      repositoryId: repository.id,
+      fullName: repository.fullName,
+    };
+
+    const linked = await projects.linkProjectRepository(
+      actor(ctoId),
+      first.project.id,
+      input,
+      repository,
+    );
+    expect(linked.project.repository).toMatchObject({
+      id: repository.id,
+      status: 'PENDING_VERIFICATION',
+      fullName: repository.fullName,
+      defaultBranch: 'main',
+    });
+    expect(linked.project.version).toBe(first.project.version + 1);
+    await expect(
+      projects.linkProjectRepository(actor(ctoId), second.project.id, {
+        ...input,
+        operationId: randomUUID(),
+        projectVersion: second.project.version,
+      }, repository),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      projects.linkProjectRepository(actor(employeeId), second.project.id, {
+        ...input,
+        operationId: randomUUID(),
+        projectVersion: second.project.version,
+      }, repository),
+    ).rejects.toMatchObject({ status: 403 });
+
+    const event = await db.collection('project_events').findOne({
+      projectId: first.project.id,
+      eventType: 'PROJECT_REPOSITORY_LINKED',
+    });
+    expect(event?.note).toContain(repository.fullName);
   });
 
   it('is idempotent for the same change request and rejects reused operation IDs', async () => {

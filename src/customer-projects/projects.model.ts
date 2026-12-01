@@ -39,6 +39,19 @@ export const updateProjectTeamSchema = z
   })
   .strict();
 
+export const linkProjectRepositorySchema = z
+  .object({
+    operationId: operationIdSchema,
+    projectVersion: z.number().int().positive(),
+    repositoryId: z.number().int().positive(),
+    fullName: z
+      .string()
+      .min(3)
+      .max(140)
+      .regex(/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/u),
+  })
+  .strict();
+
 export const createChangeRequestSchema = z
   .object({
     operationId: operationIdSchema,
@@ -103,10 +116,12 @@ export interface CustomerProjectDocument {
     assignedAt: Date;
   }>;
   repository: {
+    id?: number | null;
     provider: 'GITHUB';
     status: 'NOT_CONNECTED' | 'PENDING_VERIFICATION' | 'VERIFIED';
     fullName: string | null;
     url: string | null;
+    defaultBranch?: string | null;
     verifiedAt: Date | null;
   };
   operationId: string;
@@ -148,6 +163,7 @@ export interface ProjectEventDocument {
   eventType:
     | 'PROJECT_CREATED'
     | 'PROJECT_TEAM_UPDATED'
+    | 'PROJECT_REPOSITORY_LINKED'
     | 'CHANGE_REQUESTED'
     | 'CHANGE_TRIAGED'
     | 'CHANGE_STARTED'
@@ -200,8 +216,10 @@ export function safeProject(document: CustomerProjectDocument) {
     repository: {
       provider: document.repository.provider,
       status: document.repository.status,
+      id: document.repository.id ?? null,
       fullName: document.repository.fullName,
       url: document.repository.url,
+      defaultBranch: document.repository.defaultBranch ?? null,
     },
     version: document.version,
     createdAt: document.createdAt,

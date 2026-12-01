@@ -51,18 +51,29 @@ it('packages the static clinic website source without runtime dependencies', () 
   expect(source).toBeDefined();
   const files = readTarArchive(createProjectTemplateArchive('clinic-site-basic', '1.0.0', source!));
   expect([...files.keys()].sort()).toEqual([
+    'clinic-site-basic-1.0.0/.github/workflows/ci.yml',
     'clinic-site-basic-1.0.0/README.md',
     'clinic-site-basic-1.0.0/package.json',
     'clinic-site-basic-1.0.0/public/app.js',
     'clinic-site-basic-1.0.0/public/index.html',
     'clinic-site-basic-1.0.0/public/styles.css',
+    'clinic-site-basic-1.0.0/test/site.test.mjs',
   ]);
   expect(files.get('clinic-site-basic-1.0.0/public/index.html')).toContain('lang="ar" dir="rtl"');
   expect(files.get('clinic-site-basic-1.0.0/README.md')).toContain('لا تجمع بيانات صحية');
+  const siteWorkflow = files.get('clinic-site-basic-1.0.0/.github/workflows/ci.yml');
+  expect(siteWorkflow).toContain('contents: read');
+  expect(siteWorkflow).toContain('timeout-minutes: 5');
+  expect(siteWorkflow).toContain('cancel-in-progress: true');
+  expect(siteWorkflow).not.toContain('deploy');
   const directory = extractFiles(files);
   try {
     execFileSync(process.execPath, ['--check', 'clinic-site-basic-1.0.0/public/app.js'], {
       cwd: directory,
+      stdio: 'pipe',
+    });
+    execFileSync(process.execPath, ['--test'], {
+      cwd: join(directory, 'clinic-site-basic-1.0.0'),
       stdio: 'pipe',
     });
   } finally {
@@ -79,8 +90,17 @@ it('packages a runnable health-only Node.js starter with a passing local test', 
   expect(files.get('clinic-software-foundation-1.0.0/README.md')).toContain(
     'لا يتعامل مع المرضى أو المواعيد',
   );
+  const workflow = files.get('clinic-software-foundation-1.0.0/.github/workflows/ci.yml');
+  expect(workflow).toContain('contents: read');
+  expect(workflow).toContain('timeout-minutes: 5');
+  expect(workflow).toContain('node --check src/server.mjs');
+  expect(workflow).not.toContain('deploy');
   const directory = extractFiles(files);
   try {
+    execFileSync(process.execPath, ['--check', 'src/server.mjs'], {
+      cwd: join(directory, 'clinic-software-foundation-1.0.0'),
+      stdio: 'pipe',
+    });
     execFileSync(process.execPath, ['--test'], {
       cwd: join(directory, 'clinic-software-foundation-1.0.0'),
       stdio: 'pipe',

@@ -256,6 +256,20 @@ in production. The current authentication foundation does not use
 | `PLATFORM_MONGO_DATABASE` | Central platform database name |
 | `JWT_ACCESS_SECRET` | Secret signing key, at least 32 characters |
 
+### Optional GitHub project discovery
+
+`GITHUB_PERSONAL_ACCESS_TOKEN` is an optional Replit Secret used only by the
+authenticated company-projects endpoint to list repository metadata from
+GitHub. The endpoint is read-only, limited to company project managers, and
+filters to repositories where GitHub reports the account has push access. The
+token is never returned to the browser, stored in MongoDB, or logged. A separate
+explicit project action can record a repository as pending verification after a
+fresh private/push-access check; it does not write to GitHub. No repository
+creation, source push, deployment, or rollback is performed. Downloadable
+starter archives include a read-only GitHub Actions workflow for basic checks;
+it is not installed or run on an external repository until a user selects and
+uses one there.
+
 ### Non-secret env vars (already set)
 
 | Variable | Value |

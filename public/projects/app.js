@@ -17,6 +17,7 @@
     NOT_CONNECTED: 'GitHub غير مربوط', PENDING_VERIFICATION: 'بانتظار التحقق', VERIFIED: 'تم التحقق',
     PROJECT_CREATED: 'تم تسجيل المشروع', CHANGE_REQUESTED: 'أُرسل طلب تعديل',
     PROJECT_TEAM_UPDATED: 'تم تحديث فريق المشروع',
+    PROJECT_REPOSITORY_LINKED: 'تم ربط مستودع GitHub',
     CHANGE_TRIAGED: 'استُلم الطلب', CHANGE_STARTED: 'بدأ العمل',
     CHANGE_REVIEWED: 'تمت مراجعة الطلب', CHANGE_APPROVED: 'اعتماد التغيير',
     CHANGE_REJECTED: 'رُفض الطلب', DEPLOYMENT_BLOCKED: 'توقفت محاولة النشر',
@@ -159,10 +160,17 @@
     const teamMarkup = team.length
       ? `<p class="small muted">${team.map((member) => `${esc(member.name)} · ${esc(teamRoleLabels[member.role] || member.role)}${member.active ? '' : ' · غير نشط'}`).join('، ')}</p>`
       : '<p class="small muted">لم يُسند فريق لهذا المشروع بعد.</p>';
+    const repositoryMarkup = project.repository.fullName
+      ? `<p class="small">مستودع GitHub: <a href="${esc(project.repository.url)}" target="_blank" rel="noopener noreferrer">${esc(project.repository.fullName)}</a> · ${esc(labels[project.repository.status] || project.repository.status)}</p>`
+      : '';
     const templateMarkup = project.template
       ? `<p class="small">قالب المصدر: ${esc(template?.name || project.template.id)} · ${esc(project.template.version)}</p>${template?.sourceStatus === 'DOWNLOADABLE_SOURCE' ? `<button class="btn" data-template-download="${esc(template.id)}" data-template-version="${esc(template.version)}">تنزيل ملفات القالب</button>` : ''}`
       : '<p class="small muted">لم يُحدد قالب للمشروع.</p>';
-    return `<article class="card"><div class="meta-row"><span class="pill">${esc(labels[project.mode] || project.mode)}</span><span class="pill">${esc(labels[project.status] || project.status)}</span><span class="pill ${statusClass(project.repository.status)}">${esc(labels[project.repository.status] || project.repository.status)}</span><span class="pill">${project.tenantId ? 'منشأة مرتبطة' : 'بدون منشأة مرتبطة'}</span><span class="pill">${esc(project.environments.join('، '))}</span></div><h3>${esc(project.name)}</h3><p class="muted">${esc(project.customerName)} · ${project.pendingChanges} طلبات مفتوحة</p><p>${esc(project.summary || 'لا يوجد وصف إضافي.')}</p>${templateMarkup}${teamMarkup}${canManage ? teamEditorMarkup(project, staff) : ''}<button class="btn" data-history-project="${esc(project.id)}">سجل المشروع</button></article>`;
+    return `<article class="card"><div class="meta-row"><span class="pill">${esc(labels[project.mode] || project.mode)}</span><span class="pill">${esc(labels[project.status] || project.status)}</span><span class="pill ${statusClass(project.repository.status)}">${esc(labels[project.repository.status] || project.repository.status)}</span><span class="pill">${project.tenantId ? 'منشأة مرتبطة' : 'بدون منشأة مرتبطة'}</span><span class="pill">${esc(project.environments.join('، '))}</span></div><h3>${esc(project.name)}</h3><p class="muted">${esc(project.customerName)} · ${project.pendingChanges} طلبات مفتوحة</p><p>${esc(project.summary || 'لا يوجد وصف إضافي.')}</p>${repositoryMarkup}${templateMarkup}${teamMarkup}${canManage ? teamEditorMarkup(project, staff) : ''}<button class="btn" data-history-project="${esc(project.id)}">سجل المشروع</button></article>`;
+  }
+
+  function githubRepositoryMarkup(repository) {
+    return `<article class="change-item"><div class="meta-row"><span class="pill">خاص</span><span class="pill">للحساب صلاحية دفع</span></div><a href="${esc(repository.url)}" target="_blank" rel="noopener noreferrer">${esc(repository.fullName)}</a><p class="small muted">الفرع الافتراضي: ${esc(repository.defaultBranch || 'غير محدد')}</p><button class="btn" data-link-github-repo data-repository-id="${esc(repository.id)}" data-repository-full-name="${esc(repository.fullName)}">ربط بالمشروع المختار</button></article>`;
   }
 
   async function customerPage() {
@@ -229,9 +237,76 @@
       session.permissions?.includes('requests.manage') &&
       session.permissions?.includes('requests.approve')
     );
-    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>GitHub والنشر غير متصلين بعد</strong>الطلبات محفوظة داخليًا فقط. لا يوجد مستودع متحقق منه أو بيئة نشر؛ لذلك لا يمكن اعتماد تغيير أو نشره الآن. لن تُستخدم صلاحية GitHub قبل تحديد مستودع الاختبار.</div>${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session)).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
+    const linkableProjects = board.projects.filter(
+      (project) => ['NOT_CONNECTED', 'PENDING_VERIFICATION'].includes(project.repository.status),
+    );
+    const githubProjectOptions = linkableProjects
+      .map((project) => `<option value="${esc(project.id)}">${esc(project.name)}</option>`)
+      .join('');
+    const githubPanel = canCreate
+      ? `<section class="panel" style="margin-bottom:18px"><div class="section-head"><h2>مستودعات GitHub</h2></div><p class="small muted">يستخدم الخادم التوكن لطلب قراءة فقط، ويعرض المستودعات الخاصة التي يملك حساب GitHub صلاحية الدفع إليها. اختيار المستودع يربطه بهذا المشروع داخل ثنارة فقط؛ لا يرفع ملفات ولا يغيّر GitHub.</p><div class="field"><label for="github-target-project">المشروع الذي تريد ربطه</label><select id="github-target-project" data-github-target-project ${linkableProjects.length ? '' : 'disabled'}><option value="">اختر مشروعًا</option>${githubProjectOptions}</select></div><button class="btn" data-load-github-repositories>تحميل المستودعات</button><p class="small" data-github-message></p><div class="change-list" data-github-repositories></div><button class="btn" data-next-github-page hidden>عرض المزيد</button></section>`
+      : '';
+    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}<div class="notice"><strong>لا يوجد مستودع مرتبط بالمشروع بعد</strong>الطلبات محفوظة داخليًا فقط. يمكنك الآن عرض المستودعات الخاصة وربط المستودع المختار بسجل المشروع. لا يوجد إعداد CI أو بيئة نشر؛ لذلك لن يُرفع مصدر أو يُنشر تغيير.</div>${githubPanel}${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session)).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
     app.querySelector('[data-refresh]').addEventListener('click', () => staffPage(session));
     app.querySelector('[data-logout]').addEventListener('click', async () => { await company.logout(); loginPage(); });
+    const githubLoadButton = app.querySelector('[data-load-github-repositories]');
+    const githubNextButton = app.querySelector('[data-next-github-page]');
+    const githubMessage = app.querySelector('[data-github-message]');
+    const githubList = app.querySelector('[data-github-repositories]');
+    const githubTargetProject = app.querySelector('[data-github-target-project]');
+    const loadGithubRepositories = async (page, append) => {
+      const button = append ? githubNextButton : githubLoadButton;
+      button.disabled = true;
+      githubMessage.className = 'small';
+      githubMessage.textContent = 'جارٍ تحميل قائمة المستودعات…';
+      try {
+        const result = await company.githubRepositories(page);
+        const entries = result.repositories.map(githubRepositoryMarkup).join('');
+        if (append) githubList.insertAdjacentHTML('beforeend', entries);
+        else githubList.innerHTML = entries;
+        githubMessage.textContent = result.repositories.length
+          ? `تم عرض ${result.repositories.length} مستودعًا يملك الحساب صلاحية الدفع إليها.`
+          : result.hasMore
+            ? 'لا توجد مستودعات قابلة للكتابة في هذه الصفحة؛ يمكنك عرض الصفحة التالية.'
+            : 'لا توجد مستودعات قابلة للكتابة لهذا التوكن.';
+        githubNextButton.hidden = !result.hasMore || result.page >= 20;
+        githubNextButton.dataset.page = String(result.page + 1);
+      } catch (error) {
+        githubMessage.className = 'small error';
+        githubMessage.textContent = error.message || 'تعذّر تحميل المستودعات.';
+      } finally {
+        button.disabled = false;
+      }
+    };
+    githubLoadButton?.addEventListener('click', () => loadGithubRepositories(1, false));
+    githubNextButton?.addEventListener('click', () =>
+      loadGithubRepositories(Number(githubNextButton.dataset.page), true));
+    githubList?.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-link-github-repo]');
+      if (!button) return;
+      const project = board.projects.find((item) => item.id === githubTargetProject.value);
+      if (!project) {
+        githubMessage.className = 'small error';
+        githubMessage.textContent = 'اختر مشروعًا قبل ربط المستودع.';
+        return;
+      }
+      button.disabled = true;
+      githubMessage.className = 'small';
+      githubMessage.textContent = 'جارٍ التحقق من المستودع وحفظ الربط…';
+      try {
+        await company.linkProjectRepository(project.id, {
+          operationId: company.newOperationId(),
+          projectVersion: project.version,
+          repositoryId: Number(button.dataset.repositoryId),
+          fullName: button.dataset.repositoryFullName,
+        });
+        await staffPage(session);
+      } catch (error) {
+        githubMessage.className = 'small error';
+        githubMessage.textContent = error.message || 'تعذّر ربط المستودع.';
+        button.disabled = false;
+      }
+    });
     app.querySelector('#customer-id')?.addEventListener('change', (event) => {
       const tenantSelect = app.querySelector('#tenant-id');
       const selected = customerResult.customers.find((customer) => customer.id === event.target.value);

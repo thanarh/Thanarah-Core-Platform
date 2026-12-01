@@ -14,6 +14,8 @@ const sources: Record<string, readonly ProjectTemplateSourceFile[]> = {
 ## التشغيل محليًا
 
 افتح \`public/index.html\` في متصفح حديث. لا يوجد خادم أو إرسال بيانات في هذا القالب.
+شغّل \`npm run check\` و\`npm test\` قبل أي تعديل. يوجد سير عمل GitHub Actions
+للفحص عند الدفع أو فتح طلب مراجعة؛ لا ينفذ نشرًا.
 
 ## قبل أي استخدام
 
@@ -31,12 +33,38 @@ const sources: Record<string, readonly ProjectTemplateSourceFile[]> = {
           version: '1.0.0',
           private: true,
           description: 'Static clinic website starter with no runtime dependencies',
-          scripts: { check: 'node --check public/app.js' },
+          scripts: { check: 'node --check public/app.js', test: 'node --test' },
           engines: { node: '>=22' },
         },
         null,
         2,
       ) + '\n',
+    },
+    {
+      path: '.github/workflows/ci.yml',
+      content: `name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check
+      - run: npm test
+`,
     },
     {
       path: 'public/index.html',
@@ -141,6 +169,22 @@ footer { display: flex; justify-content: space-between; gap: 1rem; padding: 1.25
 document.getElementById('year').textContent = String(new Date().getFullYear());
 `,
     },
+    {
+      path: 'test/site.test.mjs',
+      content: `import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+test('clinic site stays Arabic, accessible, and does not collect patient information', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<html lang="ar" dir="rtl">/u);
+  assert.match(html, /class="skip-link" href="#main"/u);
+  assert.match(html, /<main id="main">/u);
+  assert.doesNotMatch(html, /<form\\b/iu);
+  assert.doesNotMatch(html, /name=["'](?:patient|diagnosis|medical-history)["']/iu);
+});
+`,
+    },
   ],
   'clinic-software-foundation@1.0.0': [
     {
@@ -152,6 +196,8 @@ document.getElementById('year').textContent = String(new Date().getFullYear());
 ## التشغيل
 
 \`npm test\` يشغل الاختبار المضمن. \`npm start\` يشغل الخادم على المنفذ 3000 افتراضيًا؛ يمكن تغييره عبر \`PORT\`.
+يتحقق GitHub Actions من المصدر والاختبارات عند الدفع أو فتح طلب مراجعة؛
+السير لا يملك صلاحية كتابة ولا ينشر تلقائيًا.
 
 ## حدود القالب
 
@@ -175,6 +221,32 @@ document.getElementById('year').textContent = String(new Date().getFullYear());
         null,
         2,
       ) + '\n',
+    },
+    {
+      path: '.github/workflows/ci.yml',
+      content: `name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check src/server.mjs
+      - run: npm test
+`,
     },
     {
       path: 'src/server.mjs',

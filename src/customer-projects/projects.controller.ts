@@ -6,17 +6,20 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { z } from 'zod';
 import type { FastifyReply } from 'fastify';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
-import { projectIdSchema } from './projects.model';
+import { linkProjectRepositorySchema, projectIdSchema } from './projects.model';
 import { CustomerProjectDeploymentsService } from './projects-deployments.service';
+import { GitHubRepositoriesService } from './github-repositories.service';
 import { CustomerProjectsService } from './projects.service';
 
 function parseProjectId(value: string): string {
@@ -75,6 +78,7 @@ export class InternalProjectsController {
   constructor(
     private readonly projects: CustomerProjectsService,
     private readonly deployments: CustomerProjectDeploymentsService,
+    private readonly github: GitHubRepositoriesService,
   ) {}
 
   @Get('customers')
@@ -85,6 +89,40 @@ export class InternalProjectsController {
   @Get('templates')
   templates(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
     return this.projects.projectTemplates(actor);
+  }
+
+  @Get('github/repositories')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async githubRepositories(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Query('page') rawPage?: string,
+  ) {
+    await this.projects.assertProjectManagementAccess(actor);
+    const parsed = z.coerce.number().int().min(1).max(20).safeParse(rawPage ?? '1');
+    if (!parsed.success) throw new BadRequestException({ code: 'GITHUB_PAGE_INVALID' });
+    return this.github.listWritableRepositories(parsed.data);
+  }
+
+  @Patch(':projectId/repository')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async linkRepository(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Body() body: unknown,
+  ) {
+    const parsed = linkProjectRepositorySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException({ code: 'INVALID_PROJECT_REPOSITORY' });
+    await this.projects.assertProjectManagementAccess(actor);
+    const repository = await this.github.verifyPrivateWritableRepository(
+      parsed.data.repositoryId,
+      parsed.data.fullName,
+    );
+    return this.projects.linkProjectRepository(
+      actor,
+      parseProjectId(projectId),
+      parsed.data,
+      repository,
+    );
   }
 
   @Get('templates/:templateId/:version/archive')
