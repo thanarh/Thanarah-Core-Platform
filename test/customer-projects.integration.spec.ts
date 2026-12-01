@@ -40,6 +40,8 @@ const customerBId = randomUUID();
 const ctoId = randomUUID();
 const employeeId = randomUUID();
 const ceoId = randomUUID();
+const managerId = randomUUID();
+const directorId = randomUUID();
 const accountAId = randomUUID();
 const accountBId = randomUUID();
 const manager = new PlatformMongoClientManager(
@@ -146,7 +148,9 @@ suite('Customer projects on isolated MongoDB', () => {
     await db
       .collection('platform_users')
       .insertMany(
-        [adminId, customerAId, customerBId, ctoId, employeeId, ceoId].map(platformUser) as never,
+        [adminId, customerAId, customerBId, ctoId, employeeId, ceoId, managerId, directorId].map(
+          platformUser,
+        ) as never,
       );
     const rootRoleId = randomUUID();
     await db.collection('platform_roles').insertOne({
@@ -167,6 +171,8 @@ suite('Customer projects on isolated MongoDB', () => {
     await createEmployee(ctoId, ['CTO']);
     await createEmployee(employeeId, ['CUSTOMER_SERVICE']);
     await createEmployee(ceoId, ['CEO']);
+    await createEmployee(managerId, ['EMPLOYEE']);
+    await createEmployee(directorId, ['GENERAL_DIRECTOR']);
   });
 
   afterAll(async () => {
@@ -248,6 +254,11 @@ suite('Customer projects on isolated MongoDB', () => {
 
     await expect(projects.ctoBoard(actor(employeeId))).rejects.toMatchObject({ status: 403 });
     expect((await projects.ctoBoard(actor(ctoId))).changes).toHaveLength(1);
+    expect((await projects.ctoBoard(actor(managerId))).projects).toHaveLength(1);
+    expect((await projects.ctoBoard(actor(directorId))).projects).toHaveLength(1);
+    await expect(
+      deployments.internalTimeline(actor(directorId), project.project.id),
+    ).resolves.toMatchObject({ project: { id: project.project.id } });
     await expect(
       projects.transitionChange(actor(ctoId), project.project.id, requested.changeRequest.id, {
         operationId: randomUUID(),
@@ -290,7 +301,7 @@ suite('Customer projects on isolated MongoDB', () => {
       },
     );
     await expect(
-      projects.transitionChange(actor(ceoId), project.project.id, requested.changeRequest.id, {
+      projects.transitionChange(actor(directorId), project.project.id, requested.changeRequest.id, {
         operationId: randomUUID(),
         version: inReview.changeRequest.version,
         status: 'APPROVED',
@@ -305,7 +316,7 @@ suite('Customer projects on isolated MongoDB', () => {
         { $set: { checks: { headSha: sha, status: 'PASSED', completedAt: new Date() } } },
       );
     const approved = await projects.transitionChange(
-      actor(ceoId),
+      actor(directorId),
       project.project.id,
       requested.changeRequest.id,
       {

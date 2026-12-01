@@ -93,7 +93,12 @@ export class CustomerProjectDeploymentsService {
 
   async internalTimeline(actor: AuthenticatedPlatformUser, projectId: string) {
     const session = await this.operations.session(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('dashboard.cto')) {
+    const canViewBoard =
+      session.isRoot ||
+      session.permissions.some((permission) =>
+        ['dashboard.cto', 'requests.manage', 'requests.approve'].includes(permission),
+      );
+    if (!canViewBoard) {
       throw new ForbiddenException({ code: 'PROJECT_DASHBOARD_FORBIDDEN' });
     }
     const db = await this.mongo.getDatabase();

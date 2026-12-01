@@ -58,7 +58,12 @@
   async function routeAuthenticated() {
     try {
       const session = await company.session();
-      if (session.isRoot || session.permissions?.includes('dashboard.cto')) {
+      if (
+        session.isRoot ||
+        ['dashboard.cto', 'requests.manage', 'requests.approve'].some((permission) =>
+          session.permissions?.includes(permission),
+        )
+      ) {
         await staffPage(session);
         return;
       }
