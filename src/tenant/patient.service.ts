@@ -321,6 +321,9 @@ export class PatientService {
       portalClaim: _portalClaim,
       ...publicRecord
     } = record;
+    void _portalAccountUserId;
+    void _portalLinkedAt;
+    void _portalClaim;
     return {
       ...publicRecord,
       dateOfBirth: publicRecord.dateOfBirth?.toISOString().slice(0, 10) ?? null,

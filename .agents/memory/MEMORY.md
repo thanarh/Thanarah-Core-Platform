@@ -13,7 +13,6 @@
 - [Failure-injection isolation](failure-injection-isolation.md) — bound injected-failure requests and always clear server failpoints so timed-out tests cannot contaminate later cases.
 - [Disposable integration fixtures](disposable-integration-fixtures.md) — integration tests selected with `-t` must provision their own fixture data, not rely on state seeded by earlier tests.
 - [Optional Vitest suites](vitest-skipped-suite-initialization.md) — skipped suite callbacks still run to register tests; guard external client construction inside the callback.
-- [Vitest NODE_ENV](vitest-node-env.md) — run full tests with `NODE_ENV=development` because Nest’s environment schema rejects Vitest’s default `test`.
 - [Mongo initializer shell environment](mongo-initializer-shell-env.md) — ordinary shell runs may not inherit the app workflow's `NODE_ENV`; set development explicitly for the guarded initializer.
 - [Encounter uncertain-mutation UI](encounter-uncertain-mutation-ui.md) — every clinical mutation error path must preserve the operation reference as well as the draft so status recovery remains available.
 - [Tenant storage readiness](tenant-storage-readiness.md) — probe the shared storage adapter, not every tenant target, and keep provider health behind a neutral contract.

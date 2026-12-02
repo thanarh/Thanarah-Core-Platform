@@ -25,7 +25,7 @@ import { JourneyDocuments } from '../src/customer-journey/journey.documents';
 import { JourneyAdmin } from '../src/customer-journey/journey.admin';
 import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
-import { defaultCatalog, type Account, type Order } from '../src/customer-journey/journey.model';
+import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
 
 const expected = 'mongodb://127.0.0.1:45271,127.0.0.1:45272,127.0.0.1:45273/?replicaSet=rs0&retryWrites=true';
 if (process.env.CUSTOMER_TEST_MONGO_URI && process.env.CUSTOMER_TEST_MONGO_URI !== expected)
@@ -134,7 +134,7 @@ async function approved() {
   });
   return { ...data, order };
 }
-async function prepared(account: Account, order: Order) {
+async function prepared(account: Account) {
   // Explicit synthetic verification fixture for testing guards AFTER the missing
   // provider gate. There is no application endpoint that grants this state.
   await db.collection('customer_accounts').updateOne({ _id: account._id } as never, { $set: {
@@ -172,7 +172,7 @@ async function prepared(account: Account, order: Order) {
 }
 async function active() {
   const data = await approved();
-  const links = await prepared(data.account, data.order);
+  const links = await prepared(data.account);
   const order = await admin.action(root, data.order._id, { ...op(), version: data.order.version,
     action: 'activate', reason: 'Synthetic activation after guard fixture',
     tenantId: links.tenantId, subscriptionId: links.subscriptionId });

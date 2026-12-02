@@ -213,7 +213,7 @@ describe('clinic owner overview', () => {
         planName: 'Synthetic Pro',
         status: 'ACTIVE',
         startsAt: '2026-01-01T00:00:00.000Z',
-        endsAt: '2026-12-01T00:00:00.000Z',
+        endsAt: '2099-12-01T00:00:00.000Z',
       },
       bankTransfer: {
         enabled: true,

@@ -2,7 +2,10 @@ import { TenantStorageProvider, TenantStorageTargetStatus } from '@prisma/client
 import type { Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 import type { CreatePatientInput } from '../src/tenant/patient.dto';
-import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
+import type {
+  TrustedPatientPortalContext,
+  TrustedTenantContext,
+} from '../src/tenant/tenant-context.contract';
 import { PATIENT_DIRECTORY_SEARCH_FIELDS, PatientStatus } from '../src/tenant/patient.model';
 import { MongoTenantPatientStorage } from '../src/tenant/mongo-tenant-patient.storage';
 import type { TenantMongoClientManager } from '../src/tenant/tenant-mongo-client.manager';
@@ -219,7 +222,7 @@ describe('MongoTenantPatientStorage', () => {
     const portalContext = {
       tenantId,
       platformUserId: context.platformUserId,
-    } as import('../src/tenant/tenant-context.contract').TrustedPatientPortalContext;
+    } as TrustedPatientPortalContext;
     const patientId = '66666666-6666-4666-8666-666666666666';
     const now = new Date('2026-11-16T12:00:00.000Z');
     const claim = {

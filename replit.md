@@ -137,10 +137,11 @@ rules when their definitions and deployment topology support those guarantees;
 the list indexes support the current status/creation-time order.
 
 Platform audit logs and security events are central-platform records stored in
-the Prisma/MySQL database. They are platform-scoped, append-oriented, and keep
-security-event resolution separate from the original event evidence. Their
-metadata is constrained to safe scalar values; authentication credentials and
-raw internal errors are never persisted.
+MongoDB collections `platform_audit_logs` and `platform_security_events`. They
+are platform-scoped, append-oriented, and keep security-event resolution
+separate from the original event evidence. Their metadata is constrained to
+safe scalar values; authentication credentials and raw internal errors are
+never persisted.
 
 ## Thanarah AI Platform Boundaries
 

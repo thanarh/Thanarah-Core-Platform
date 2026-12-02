@@ -103,23 +103,25 @@ async function renderReviewerChange(
         permissions: ['requests.approve'],
       }),
       projects: async () => ({
-        projects: [{
-          id: 'project-1',
-          version: 1,
-          mode: 'SOFTWARE_PROJECT',
-          status: 'ACTIVE',
-          tenantId: null,
-          environments: [],
-          name: 'Synthetic project',
-          summary: '',
-          template: null,
-          team: assignedReviewer
-            ? [{ userId: 'reviewer-1', role: 'REVIEWER', active: true }]
-            : [],
-          repository: { status: 'NOT_CONNECTED', fullName: null, url: null },
-          customerName: 'Synthetic customer',
-          pendingChanges: 1,
-        }],
+        projects: [
+          {
+            id: 'project-1',
+            version: 1,
+            mode: 'SOFTWARE_PROJECT',
+            status: 'ACTIVE',
+            tenantId: null,
+            environments: [],
+            name: 'Synthetic project',
+            summary: '',
+            template: null,
+            team: assignedReviewer
+              ? [{ userId: 'reviewer-1', role: 'REVIEWER', active: true }]
+              : [],
+            repository: { status: 'NOT_CONNECTED', fullName: null, url: null },
+            customerName: 'Synthetic customer',
+            pendingChanges: 1,
+          },
+        ],
         changes: [change],
         deployments: [],
       }),
@@ -169,18 +171,21 @@ it('offers change approval only when passing checks match the reviewed commit', 
 
 it('hides project review actions from a user not assigned as the project reviewer', async () => {
   const headSha = 'a'.repeat(40);
-  const html = await renderReviewerChange({
-    id: 'change-1',
-    projectId: 'project-1',
-    title: 'Synthetic reviewer change',
-    description: 'Synthetic change for approval gating.',
-    changeType: 'FEATURE',
-    status: 'IN_REVIEW',
-    version: 3,
-    reviewNote: '',
-    pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
-    checks: { headSha, status: 'PASSED', completedAt: new Date().toISOString() },
-  }, false);
+  const html = await renderReviewerChange(
+    {
+      id: 'change-1',
+      projectId: 'project-1',
+      title: 'Synthetic reviewer change',
+      description: 'Synthetic change for approval gating.',
+      changeType: 'FEATURE',
+      status: 'IN_REVIEW',
+      version: 3,
+      reviewNote: '',
+      pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
+      checks: { headSha, status: 'PASSED', completedAt: new Date().toISOString() },
+    },
+    false,
+  );
   expect(html).not.toContain('data-transition="APPROVED"');
   expect(html).not.toContain('data-transition="REJECTED"');
   expect(html).toContain('المراجع المعيّن للمشروع فقط');
@@ -196,38 +201,44 @@ it('renders versioned setup templates and permission-gated project team controls
     CompanyApi: {
       session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
       projects: async () => ({
-        projects: [{
-          id: 'project-1',
-          version: 4,
-          mode: 'ISOLATED_SITE',
-          status: 'PLANNING',
-          repository: { status: 'NOT_CONNECTED' },
-          tenantId: null,
-          environments: ['DEVELOPMENT', 'STAGING'],
-          name: 'Synthetic project',
-          summary: '',
-          template: { id: 'clinic-site-basic', version: '1.0.0' },
-          team: [{
-            userId: 'owner-1',
-            role: 'PROJECT_OWNER',
-            name: 'Synthetic owner',
-            active: true,
-          }],
-          customerName: 'Synthetic customer',
-          pendingChanges: 0,
-        }],
+        projects: [
+          {
+            id: 'project-1',
+            version: 4,
+            mode: 'ISOLATED_SITE',
+            status: 'PLANNING',
+            repository: { status: 'NOT_CONNECTED' },
+            tenantId: null,
+            environments: ['DEVELOPMENT', 'STAGING'],
+            name: 'Synthetic project',
+            summary: '',
+            template: { id: 'clinic-site-basic', version: '1.0.0' },
+            team: [
+              {
+                userId: 'owner-1',
+                role: 'PROJECT_OWNER',
+                name: 'Synthetic owner',
+                active: true,
+              },
+            ],
+            customerName: 'Synthetic customer',
+            pendingChanges: 0,
+          },
+        ],
         changes: [],
         deployments: [],
       }),
       projectCustomers: async () => ({ customers: [] }),
       projectTemplates: async () => ({
-        templates: [{
-          id: 'clinic-site-basic',
-          version: '1.0.0',
-          name: 'موقع عيادة أساسي',
-          mode: 'ISOLATED_SITE',
-          sourceStatus: 'DOWNLOADABLE_SOURCE',
-        }],
+        templates: [
+          {
+            id: 'clinic-site-basic',
+            version: '1.0.0',
+            name: 'موقع عيادة أساسي',
+            mode: 'ISOLATED_SITE',
+            sourceStatus: 'DOWNLOADABLE_SOURCE',
+          },
+        ],
       }),
       projectTeamOptions: async () => ({
         staff: [{ userId: 'owner-1', name: 'Synthetic owner', jobTitle: 'CTO' }],
@@ -295,24 +306,36 @@ it('loads GitHub repository metadata only after a manager requests the read-only
     querySelectorAll: () => [],
   };
   let calls = 0;
+  let repositoryStatus = 'NOT_CONNECTED';
   const window = {
     CompanyApi: {
       session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
       projects: async () => ({
-        projects: [{
-          id: 'project-1',
-          version: 1,
-          mode: 'SOFTWARE_PROJECT',
-          status: 'PLANNING',
-          tenantId: null,
-          environments: ['DEVELOPMENT', 'STAGING'],
-          name: 'Synthetic project',
-          summary: '',
-          team: [],
-          repository: { status: 'NOT_CONNECTED' },
-          customerName: 'Synthetic customer',
-          pendingChanges: 0,
-        }],
+        projects: [
+          {
+            id: 'project-1',
+            version: 1,
+            mode: 'SOFTWARE_PROJECT',
+            status: 'PLANNING',
+            tenantId: null,
+            environments: ['DEVELOPMENT', 'STAGING'],
+            name: 'Synthetic project',
+            summary: '',
+            team: [],
+            repository: {
+              status: repositoryStatus,
+              id: repositoryStatus === 'PENDING_VERIFICATION' ? 1 : null,
+              fullName:
+                repositoryStatus === 'PENDING_VERIFICATION' ? 'synthetic/private-test' : null,
+              url:
+                repositoryStatus === 'PENDING_VERIFICATION'
+                  ? 'https://github.com/synthetic/private-test'
+                  : null,
+            },
+            customerName: 'Synthetic customer',
+            pendingChanges: 0,
+          },
+        ],
         changes: [],
         deployments: [],
       }),
@@ -323,20 +346,23 @@ it('loads GitHub repository metadata only after a manager requests the read-only
         calls += 1;
         expect(page).toBe(1);
         return {
-          repositories: [{
-            id: 1,
-            name: 'private-test',
-            fullName: '<script>synthetic</script>/private-test',
-            url: 'https://github.com/synthetic/private-test',
-            private: true,
-            defaultBranch: 'main',
-          }],
+          repositories: [
+            {
+              id: 1,
+              name: 'private-test',
+              fullName: '<script>synthetic</script>/private-test',
+              url: 'https://github.com/synthetic/private-test',
+              private: true,
+              defaultBranch: 'main',
+            },
+          ],
           page: 1,
           hasMore: false,
         };
       },
       newOperationId: () => 'synthetic-operation-id',
       linkProjectRepository: async (_projectId: string, input: Record<string, unknown>) => {
+        repositoryStatus = 'PENDING_VERIFICATION';
         linkedInput = input;
       },
     },
@@ -350,6 +376,7 @@ it('loads GitHub repository metadata only after a manager requests the read-only
   await new Promise<void>((resolve) => setImmediate(resolve));
 
   expect(app.innerHTML).toContain('تحميل المستودعات');
+  expect(app.innerHTML).toContain('لا يوجد مستودع مرتبط بأي مشروع حتى الآن.');
   expect(app.innerHTML).toContain('قراءة فقط');
   expect(calls).toBe(0);
   expect(loadRepositories).toBeTypeOf('function');
@@ -367,4 +394,6 @@ it('loads GitHub repository metadata only after a manager requests the read-only
     repositoryId: 1,
     fullName: '<script>synthetic</script>/private-test',
   });
+  expect(app.innerHTML).toContain('تم تسجيل 1 مستودع بانتظار التحقق');
+  expect(app.innerHTML).not.toContain('لا يوجد مستودع مرتبط بأي مشروع حتى الآن.');
 });
