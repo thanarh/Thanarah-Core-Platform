@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { MongoClient, Binary, type Db } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import { PlatformMongoClientManager, OfficialPlatformMongoClientFactory } from '../src/platform-mongo/platform-mongo.client.manager';
 import { provisionPlatformMongoIndexes } from '../src/platform-mongo/platform-mongo.indexes';
@@ -46,6 +46,19 @@ const journeyConfig = {
   whatsappOtpHmacSecret: '',
 } as ConfigService;
 const integrations = new JourneyIntegrations(store, journeyConfig);
+const syntheticOtpSecret = 'synthetic-customer-journey-otp-secret-do-not-use-outside-tests';
+const syntheticGateway = new JourneyIntegrations(store, {
+  ...journeyConfig,
+  thanarahApiBaseUrl: 'https://whatsapp.synthetic.test',
+  thanarahApiKey: 'synthetic-test-only-api-key',
+  whatsappOtpHmacSecret: syntheticOtpSecret,
+} as ConfigService);
+const syntheticVerifiedAccounts = new JourneyAccounts(
+  store,
+  new PasswordHasherService(),
+  new PasswordPolicyService(),
+  syntheticGateway,
+);
 const accounts = new JourneyAccounts(
   store,
   new PasswordHasherService(),
@@ -112,6 +125,36 @@ async function draft() {
 const fileBytes = Buffer.from('%PDF-1.4\nSynthetic document, not real customer data.\n%%EOF');
 const file = { bytes: fileBytes, fileName: 'synthetic.pdf', mimeType: 'application/pdf' as const,
   sha256: createHash('sha256').update(fileBytes).digest('hex') };
+async function verifySyntheticPhone(account: Account) {
+  let sentText = '';
+  const provider = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
+    expect(new URL(String(input)).origin).toBe('https://whatsapp.synthetic.test');
+    expect((init?.headers as Record<string, string>)['x-api-key']).toBe('synthetic-test-only-api-key');
+    const body = JSON.parse(String(init?.body)) as { to: string; text: string };
+    expect(body.to).toBe(profile.phoneE164);
+    sentText = body.text;
+    return new Response(JSON.stringify({ requestId: `synthetic-${randomUUID()}` }), { status: 202 });
+  });
+  vi.stubGlobal('fetch', provider);
+  const challenge = await syntheticVerifiedAccounts.sendWhatsApp(account.userId, {
+    operationId: randomUUID(),
+    consentAccepted: true,
+  });
+  const code = sentText.match(/\b\d{6}\b/u)?.[0];
+  expect(code).toBeDefined();
+  await expect(
+    syntheticVerifiedAccounts.verifyWhatsApp(account.userId, {
+      operationId: randomUUID(),
+      challengeId: challenge.challengeId,
+      code,
+    }),
+  ).resolves.toEqual({ verified: true });
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect((await accounts.me(account.userId)).account.phoneVerification).toMatchObject({
+    status: 'VERIFIED',
+    phoneE164: profile.phoneE164,
+  });
+}
 async function submitted() {
   const { account, order } = await draft();
   const doc = await documents.upload(account.userId, order._id, file, {
@@ -135,11 +178,9 @@ async function approved() {
   return { ...data, order };
 }
 async function prepared(account: Account) {
-  // Explicit synthetic verification fixture for testing guards AFTER the missing
-  // provider gate. There is no application endpoint that grants this state.
-  await db.collection('customer_accounts').updateOne({ _id: account._id } as never, { $set: {
-    phoneVerification: { status: 'VERIFIED', phoneE164: profile.phoneE164, verifiedAt: new Date() },
-  } });
+  // Queue through a synthetic loopback-free provider stub, then use the real
+  // challenge verifier. Never write VERIFIED directly in a test fixture.
+  await verifySyntheticPhone(account);
   const tenantId = randomUUID(), membershipId = randomUUID(), roleId = randomUUID(), subscriptionId = randomUUID();
   const common = { ...documentTimestamps(), schemaVersion: 1 };
   await db.collection('tenants').insertOne(tenantSchema.parse({
@@ -219,6 +260,7 @@ suite('Customer journey isolated business acceptance', () => {
       'tenant_membership_roles', 'tenant_storage_targets'])
       await db.collection(name).deleteMany({});
   });
+  afterEach(() => vi.unstubAllGlobals());
   afterAll(async () => {
     await manager.onApplicationShutdown();
     if (db && /^phase65_platform_cj_[a-f0-9]{32}$/u.test(database)) await db.dropDatabase();

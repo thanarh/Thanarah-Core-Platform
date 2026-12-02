@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { createHmac } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { mkdtemp, readFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -25,6 +26,10 @@ module.exports = async function verifyMongoBrowser({
   clinicalWorkRecords,
   projectBrowserActors,
   projectBrowserRecords,
+  customerJourneyActors,
+  customerJourneyRecords,
+  customerJourneyPrepareTenant,
+  customerJourneyOtpSecret,
 }) {
   const parsedOrigin = new URL(origin);
   const isLoopbackOrigin =
@@ -40,7 +45,7 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects', 'customer-journey'].includes(
       mode,
     ),
   );
@@ -59,6 +64,18 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(projectBrowserRecords?.projectId);
     assert.ok(projectBrowserRecords?.projectName);
     assert.ok(projectBrowserRecords?.changeTitle);
+  }
+  if (mode === 'customer-journey') {
+    for (const role of ['manager', 'reviewer']) {
+      const actor = customerJourneyActors?.[role];
+      assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} email must be available`);
+      assert.ok(actor.refreshCookie, `Synthetic ${role} refresh cookie must be available`);
+    }
+    assert.ok(customerJourneyActors?.customer?.email?.endsWith('@example.test'));
+    assert.ok(customerJourneyActors?.customer?.password);
+    assert.ok(customerJourneyRecords?.managerId);
+    assert.equal(typeof customerJourneyPrepareTenant, 'function');
+    assert.ok(customerJourneyOtpSecret?.length >= 32);
   }
   if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
   if (mode === 'public-site') assert.ok(expectedSiteName);
@@ -112,7 +129,7 @@ module.exports = async function verifyMongoBrowser({
           const { url, status } = response.params.response;
           const anonymousRefresh = status === 401 && /\/api\/v1\/auth\/refresh$/u.test(url);
           const expectedProjectRoleFallback =
-            mode === 'customer-projects' &&
+            ['customer-projects', 'customer-journey'].includes(mode) &&
             ((status >= 401 && status <= 403 && /\/api\/v1\/internal\/session$/u.test(url)) ||
               (status >= 401 && status <= 404 && /\/api\/v1\/customer\/me$/u.test(url)));
           const expectedWebsiteDraftConflict =
@@ -222,6 +239,22 @@ module.exports = async function verifyMongoBrowser({
       await send('Network.clearBrowserCookies');
       await installRefreshCookie(actor.refreshCookie);
       await navigate('/projects/');
+    }
+    async function signInAsJourneyStaff(actor, label) {
+      assert.ok(actor?.email && actor.refreshCookie, `${label} synthetic staff session must exist`);
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous customer journey role page did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(actor.refreshCookie);
+      await navigate('/customer-admin/');
+      await waitFor(
+        `!!document.querySelector('#workspace') &&
+          !!document.querySelector('.service-nav [data-tab="orders"]')`,
+        `${label} customer service workspace did not load`,
+      );
     }
     async function click(selector, label) {
       const clicked = await evaluate(
@@ -629,6 +662,296 @@ module.exports = async function verifyMongoBrowser({
           .map(entry => ({ path: new URL(entry.name).pathname, ms: Math.round(entry.duration) }))`,
       );
       console.log(`MONGO_BROWSER_PLATFORM_ADMIN_TIMINGS ${JSON.stringify(apiTimings)}`);
+    } else if (mode === 'customer-journey') {
+      const customer = customerJourneyActors.customer;
+      const profile = {
+        legalName: 'Synthetic Browser Clinic',
+        displayName: 'Synthetic Browser Clinic',
+        registrationNumber: 'TEST-BROWSER-ONLY',
+        taxNumber: 'TEST-ONLY',
+        city: 'Test city',
+        address: 'Synthetic browser test address',
+        contactName: 'Synthetic contact',
+        phoneE164: '+966500000001',
+      };
+
+      await navigate('/customer/?mode=register');
+      await waitFor(
+        `!!document.querySelector('#auth-form input[name="email"]')`,
+        'Customer registration form did not load',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('#auth-form');
+        form.elements.fullName.value = 'Synthetic Browser Customer';
+        form.elements.email.value = ${JSON.stringify(customer.email)};
+        form.elements.password.value = ${JSON.stringify(customer.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('#profile-form') &&
+          document.querySelector('.customer-dashboard-summary')`,
+        'Customer registration did not open the signed-in portal',
+      );
+
+      await evaluate(`(() => {
+        const profile = ${JSON.stringify(profile)};
+        const form = document.querySelector('#profile-form');
+        for (const [key, value] of Object.entries(profile)) form.elements[key].value = value;
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.me().then(data =>
+          data.account.profile?.legalName === ${JSON.stringify(profile.legalName)} &&
+          data.account.phoneVerification?.status === 'UNVERIFIED')`,
+        'Customer profile did not save before phone verification',
+      );
+      const customerMe = await evaluate('window.JourneyApi.me()');
+      assert.ok(customerMe?.account?.userId, 'The registered customer identity must be present');
+
+      await evaluate(`(() => {
+        const original = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+          const response = await original(...args);
+          const url = new URL(typeof args[0] === 'string' ? args[0] : args[0].url, location.href);
+          if (url.pathname === '/api/v1/customer/whatsapp/send') {
+            window.__syntheticOtpChallenge = await response.clone().json();
+          }
+          return response;
+        };
+        const consent = document.querySelector('#wa-consent');
+        consent.checked = true;
+        consent.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelector('#whatsapp').click();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('#wa-verify-form') &&
+          !!window.__syntheticOtpChallenge?.challengeId`,
+        'The isolated WhatsApp queue did not produce a verification challenge',
+      );
+      const challenge = await evaluate('window.__syntheticOtpChallenge');
+      const otp = String(
+        createHmac('sha256', customerJourneyOtpSecret)
+          .update(
+            `thanarah:customer-whatsapp-otp:v1:${customerMe.account.userId}:${challenge.challengeId}:${profile.phoneE164}`,
+          )
+          .digest()
+          .readUInt32BE(0) % 1_000_000,
+      ).padStart(6, '0');
+      await evaluate(`(() => {
+        const form = document.querySelector('#wa-verify-form');
+        form.elements.code.value = ${JSON.stringify(otp)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.me().then(data =>
+          data.account.phoneVerification?.status === 'VERIFIED' &&
+          data.account.phoneVerification?.phoneE164 === ${JSON.stringify(profile.phoneE164)})`,
+        'The actual OTP challenge did not verify the customer phone',
+      );
+
+      const clinic = await customerJourneyPrepareTenant({
+        userId: customerMe.account.userId,
+        profile,
+      });
+      Object.assign(customerJourneyRecords, clinic);
+
+      await click('#new-order', 'Customer must be able to start a request from the portal');
+      await waitFor(
+        `!!document.querySelector('#create-order input[name="packageCode"]')`,
+        'Published packages did not appear in the customer request form',
+      );
+      await evaluate(`document.querySelector('#create-order').requestSubmit(); true`);
+      await waitFor(
+        `!!document.querySelector('#upload-doc') &&
+          !!document.querySelector('#terms-check')`,
+        'Customer package selection did not create an editable request',
+      );
+      const customerOrderId = await evaluate(
+        `window.JourneyApi.me().then(data => data.orders[0]?._id || null)`,
+      );
+      assert.ok(customerOrderId, 'The customer UI must persist its new request');
+      customerJourneyRecords.orderId = customerOrderId;
+
+      const fileInstalled = await evaluate(`(() => {
+        const input = document.querySelector('#upload-receipt');
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(
+          ['%PDF-1.4\\nSynthetic browser document only.\\n%%EOF'],
+          'synthetic-license.pdf',
+          { type: 'application/pdf' },
+        ));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelector('#upload-doc').requestSubmit();
+        return true;
+      })()`);
+      assert.equal(fileInstalled, true, 'The browser must attach the synthetic required document');
+      await waitFor(
+        `window.JourneyApi.order(${JSON.stringify(customerOrderId)}).then(data =>
+          data.documents?.some(document => document.status === 'PENDING'))`,
+        'Customer document upload did not persist',
+      );
+      await evaluate(`(() => {
+        document.querySelector('#terms-check').checked = true;
+        document.querySelector('#submit-order').click();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.order(${JSON.stringify(customerOrderId)}).then(data =>
+          data.order.status === 'SUBMITTED')`,
+        'Customer request did not reach the review queue',
+      );
+
+      await signInAsJourneyStaff(customerJourneyActors.reviewer, 'Reviewer');
+      await waitFor(
+        `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
+        'Reviewer did not see the submitted customer request',
+      );
+      await click(
+        `.queue-order-card [data-id="${customerOrderId}"]`,
+        'Reviewer must be able to open the submitted request',
+      );
+      await waitFor(
+        `!!document.querySelector('#admin-detail #action-form') &&
+          !!document.querySelector('#admin-detail [data-review][data-decision="APPROVED"]')`,
+        'Reviewer did not receive document and request review actions',
+      );
+
+      await evaluate(`(() => {
+        const form = document.querySelector('#admin-detail #action-form');
+        form.elements.action.value = 'assign';
+        form.elements.reason.value = 'Synthetic browser assignment';
+        form.elements.managerId.value = ${JSON.stringify(customerJourneyRecords.managerId)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
+          data.order.managerId === ${JSON.stringify(customerJourneyRecords.managerId)})`,
+        'Reviewer assignment did not persist',
+      );
+
+      await signInAsJourneyStaff(customerJourneyActors.manager, 'Account manager');
+      await waitFor(
+        `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
+        'The assigned manager did not see the request in their queue',
+      );
+      await click(
+        `.queue-order-card [data-id="${customerOrderId}"]`,
+        'Assigned manager must be able to open the customer request',
+      );
+      const managerAccess = await evaluate(`({
+        customerVisible: document.querySelector('#admin-detail')?.innerText.includes('Synthetic Browser Clinic') || false,
+        hasReviewActions: !!document.querySelector('#admin-detail [data-review]'),
+        hasActivationForm: !!document.querySelector('#admin-detail #action-form')
+      })`);
+      assert.equal(managerAccess.customerVisible, true, 'Assigned manager must see the assigned request');
+      assert.equal(managerAccess.hasReviewActions, false, 'Account manager must not receive review authority');
+      assert.equal(managerAccess.hasActivationForm, false, 'Account manager must not receive activation authority');
+
+      await signInAsJourneyStaff(customerJourneyActors.reviewer, 'Reviewer');
+      await waitFor(
+        `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
+        'Reviewer could not return to the customer request',
+      );
+      await click(
+        `.queue-order-card [data-id="${customerOrderId}"]`,
+        'Reviewer must reopen the customer request',
+      );
+      await waitFor(
+        `!!document.querySelector('#admin-detail [data-review][data-decision="APPROVED"]')`,
+        'Reviewer document approval action did not load',
+      );
+      await click(
+        '#admin-detail [data-review][data-decision="APPROVED"]',
+        'Reviewer must be able to approve the current synthetic document',
+      );
+      await waitFor(
+        `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
+          data.documents?.some(document => document.status === 'APPROVED'))`,
+        'Reviewer document decision did not persist',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('#admin-detail #action-form');
+        form.elements.action.value = 'approve';
+        form.elements.reason.value = 'Synthetic browser review completed';
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
+          data.order.status === 'APPROVED')`,
+        'Reviewer approval did not persist',
+      );
+
+      await waitFor(
+        `!!document.querySelector('#admin-detail #action-form')`,
+        'Activation form did not remain available after approval',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('#admin-detail #action-form');
+        form.elements.action.value = 'activate';
+        form.elements.reason.value = 'Synthetic tenant setup verified by browser acceptance';
+        form.elements.tenantId.value = ${JSON.stringify(customerJourneyRecords.tenantId)};
+        form.elements.subscriptionId.value = ${JSON.stringify(customerJourneyRecords.subscriptionId)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
+          data.order.status === 'ACTIVE')`,
+        'Reviewer activation did not pass the real tenant, subscription, ownership, and storage checks',
+      );
+
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Reviewer page did not unload before customer return',
+      );
+      await send('Network.clearBrowserCookies');
+      await navigate('/customer/?mode=login');
+      await waitFor(
+        `!!document.querySelector('#auth-form input[name="email"]')`,
+        'Customer login form did not load for account handoff',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('#auth-form');
+        form.elements.email.value = ${JSON.stringify(customer.email)};
+        form.elements.password.value = ${JSON.stringify(customer.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('.customer-dashboard-summary')`,
+        'Customer could not log back in to review the activated account',
+      );
+      await click(
+        `[data-open="${customerOrderId}"]`,
+        'Customer must be able to reopen the activated request',
+      );
+      await waitFor(
+        `!!document.querySelector('#acknowledge') &&
+          document.querySelector('#order-view')?.innerText.includes('حساب العيادة')`,
+        'Customer handoff details and receipt acknowledgement did not load',
+      );
+      await click('#acknowledge', 'Customer must explicitly acknowledge account receipt');
+      await waitFor(
+        `window.JourneyApi.order(${JSON.stringify(customerOrderId)}).then(data =>
+          data.order.status === 'DELIVERED')`,
+        'Customer receipt acknowledgement did not close the handoff',
+      );
+      assert.equal(
+        await evaluate(`!document.querySelector('#acknowledge')`),
+        true,
+        'The receipt action must disappear after handoff completion',
+      );
+      console.log(
+        'CUSTOMER_JOURNEY_BROWSER_STEPS_PASSED registration, profile, real OTP verification, request, document review, assignment, activation, and customer receipt',
+      );
     } else if (mode === 'customer-projects') {
       const actors = projectBrowserActors;
       const records = projectBrowserRecords;
@@ -869,7 +1192,9 @@ module.exports = async function verifyMongoBrowser({
     }
     assert.deepEqual(browserErrors, [], 'Browser workflows must not produce unexpected errors');
     console.log(
-      mode === 'customer-projects'
+      mode === 'customer-journey'
+        ? 'MONGO_BROWSER_CUSTOMER_JOURNEY_PASSED'
+        : mode === 'customer-projects'
         ? 'MONGO_BROWSER_CUSTOMER_PROJECTS_PASSED'
         : mode === 'clinical-roles'
         ? 'MONGO_BROWSER_CLINICAL_ROLES_PASSED'
