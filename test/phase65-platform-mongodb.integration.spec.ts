@@ -638,6 +638,7 @@ integration('Phase 65 isolated platform MongoDB foundation', () => {
       status: 'ACTIVE',
       tokenVersion: 7,
     });
+    await expect(users.findEmailById(id)).resolves.toBe(email);
     await expect(users.findLoginRecordByEmail(email.toUpperCase())).resolves.toMatchObject({
       id,
       email,

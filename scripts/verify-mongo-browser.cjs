@@ -31,6 +31,11 @@ module.exports = async function verifyMongoBrowser({
   customerJourneyPrepareTenant,
   customerJourneyLoginActor,
   customerJourneyOtpSecret,
+  patientPortalActors,
+  patientPortalRecords,
+  patientPortalOtpSecret,
+  patientPortalOperationId,
+  patientPortalChangeEmail,
 }) {
   const parsedOrigin = new URL(origin);
   const isLoopbackOrigin =
@@ -46,7 +51,7 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects', 'customer-journey'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects', 'customer-journey', 'patient-portal'].includes(
       mode,
     ),
   );
@@ -78,6 +83,27 @@ module.exports = async function verifyMongoBrowser({
     assert.equal(typeof customerJourneyPrepareTenant, 'function');
     assert.equal(typeof customerJourneyLoginActor, 'function');
     assert.ok(customerJourneyOtpSecret?.length >= 32);
+  }
+  if (mode === 'patient-portal') {
+    for (const role of ['alpha', 'beta']) {
+      const actor = patientPortalActors?.[role];
+      assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} account must exist`);
+      assert.ok(actor?.refreshCookie, `Synthetic ${role} session cookie must exist`);
+      assert.ok(actor?.userId, `Synthetic ${role} user ID must exist`);
+    }
+    for (const key of [
+      'tenantAId',
+      'tenantBId',
+      'patientAId',
+      'invoiceAId',
+      'invoiceAOtherPatientId',
+      'invoiceBId',
+    ]) {
+      assert.ok(patientPortalRecords?.[key], `Synthetic patient-portal ${key} must exist`);
+    }
+    assert.ok(patientPortalOtpSecret?.length >= 32);
+    assert.ok(patientPortalOperationId);
+    assert.equal(typeof patientPortalChangeEmail, 'function');
   }
   if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
   if (mode === 'public-site') assert.ok(expectedSiteName);
@@ -138,11 +164,24 @@ module.exports = async function verifyMongoBrowser({
             mode === 'website-builder' &&
             status === 409 &&
             /\/clinic-website\/draft$/u.test(new URL(url).pathname);
+          const patientPortalPath = `/api/v1/patient-portal/tenants/`;
+          const path = new URL(url).pathname;
+          const expectedPatientPortalDenial =
+            mode === 'patient-portal' &&
+            ((status === 400 && path.endsWith('/claim/verify')) ||
+              (status === 403 &&
+                (path === `${patientPortalPath}${patientPortalRecords.tenantAId}/invoices` ||
+                  path === `${patientPortalPath}${patientPortalRecords.tenantBId}/invoices`)) ||
+              (status === 404 &&
+                path.startsWith(`${patientPortalPath}${patientPortalRecords.tenantAId}/invoices/`) &&
+                [patientPortalRecords.invoiceAOtherPatientId, patientPortalRecords.invoiceBId]
+                  .some((invoiceId) => path.endsWith(`/${invoiceId}`))));
           if (
             status >= 400 &&
             !anonymousRefresh &&
             !expectedProjectRoleFallback &&
-            !expectedWebsiteDraftConflict
+            !expectedWebsiteDraftConflict &&
+            !expectedPatientPortalDenial
           ) {
             browserErrors.push(`Unexpected HTTP ${status}: ${url}`);
           }
@@ -969,6 +1008,201 @@ module.exports = async function verifyMongoBrowser({
       console.log(
         'CUSTOMER_JOURNEY_BROWSER_STEPS_PASSED registration, profile, real OTP verification, request, document review, assignment, activation, and customer receipt',
       );
+    } else if (mode === 'patient-portal') {
+      const actor = patientPortalActors.alpha;
+      const records = patientPortalRecords;
+      const operationId = patientPortalOperationId;
+      const portalPath = `/patient-portal/?tenantId=${encodeURIComponent(records.tenantAId)}`;
+
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous browser page did not unload before patient sign-in',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(actor.refreshCookie);
+      await navigate(portalPath);
+      await waitFor(
+        `!!document.querySelector('form[data-form="claim"]')`,
+        'Unlinked patient must see the generic record-claim page',
+      );
+      assert.equal(
+        await evaluate(`!document.body.innerText.includes(${JSON.stringify(actor.email)}) &&
+          !document.body.innerText.includes('0501234567') &&
+          !document.body.innerText.includes(${JSON.stringify(records.invoiceAId)})`),
+        true,
+        'The patient claim screen must not expose account, phone, or invoice identity',
+      );
+      assert.equal(
+        await evaluate(`(() => {
+          Object.defineProperty(window.crypto, 'randomUUID', {
+            configurable: true,
+            value: () => ${JSON.stringify(operationId)},
+          });
+          return window.crypto.randomUUID() === ${JSON.stringify(operationId)};
+        })()`),
+        true,
+        'Patient portal claim must use the known synthetic operation ID',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('form[data-form="claim"]');
+        form.elements.consent.checked = true;
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('form[data-form="verify"]')`,
+        'Patient portal did not open the verification form',
+      );
+
+      const validOtp = String(
+        createHmac('sha256', patientPortalOtpSecret)
+          .update(
+            `thanarah:patient-portal-otp:v1:${actor.userId}:${records.tenantAId}:${records.patientAId}:${operationId}:+966501234567`,
+          )
+          .digest()
+          .readUInt32BE(0) % 1_000_000,
+      ).padStart(6, '0');
+      const wrongOtp = validOtp === '000000' ? '000001' : '000000';
+      await evaluate(`(() => {
+        const form = document.querySelector('form[data-form="verify"]');
+        form.elements.code.value = ${JSON.stringify(wrongOtp)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `document.querySelector('[role="alert"]')?.innerText.includes('تعذر التحقق')`,
+        'Wrong patient OTP must show a generic verification error',
+      );
+      assert.equal(
+        await evaluate(`!document.querySelector('.portal-invoice')`),
+        true,
+        'A failed OTP must not reveal any invoice',
+      );
+
+      await evaluate(`(() => {
+        const form = document.querySelector('form[data-form="verify"]');
+        form.elements.code.value = ${JSON.stringify(validOtp)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `document.querySelector('.portal-heading h1')?.innerText.includes('فواتير العيادة') &&
+          document.querySelectorAll('.portal-invoice').length === 1`,
+        'Verified patient did not see only the linked invoice',
+      );
+      const visibleInvoices = await evaluate(
+        `Array.from(document.querySelectorAll('.portal-invoice')).map((invoice) => invoice.innerText)`,
+      );
+      assert.equal(visibleInvoices.length, 1, 'The patient must see only one linked issued invoice');
+      assert.ok(
+        visibleInvoices[0]?.includes('TEST-ALPHA-001'),
+        'The linked patient invoice must be shown',
+      );
+      assert.ok(
+        !visibleInvoices[0]?.includes('TEST-ALPHA-002') &&
+          !visibleInvoices[0]?.includes('TEST-BETA-001'),
+        'Invoices for another patient or clinic must remain hidden',
+      );
+
+      const swappedInvoiceStatuses = await evaluate(`Promise.all([
+        window.ThanarahApi.getPatientPortalInvoice(
+          ${JSON.stringify(records.tenantAId)},
+          ${JSON.stringify(records.invoiceAOtherPatientId)}
+        ).then(() => 200, error => error.status),
+        window.ThanarahApi.getPatientPortalInvoice(
+          ${JSON.stringify(records.tenantAId)},
+          ${JSON.stringify(records.invoiceBId)}
+        ).then(() => 200, error => error.status),
+      ])`);
+      assert.deepEqual(
+        swappedInvoiceStatuses,
+        [404, 404],
+        'Changing patient or clinic invoice IDs must not expose another invoice',
+      );
+
+      const crossClinicInvoiceStatus = await evaluate(`window.ThanarahApi.listPatientPortalInvoices(
+        ${JSON.stringify(records.tenantBId)}
+      ).then(() => 200, error => error.status)`);
+      assert.equal(
+        crossClinicInvoiceStatus,
+        403,
+        'A verified account from another clinic must remain unlinked',
+      );
+      assert.equal(
+        await evaluate(`document.querySelectorAll('.portal-invoice').length === 1 &&
+          !document.body.innerText.includes('TEST-BETA-001')`),
+        true,
+        'Switching the clinic ID must not expose the other clinic invoice',
+      );
+
+      await click(
+        `[data-action="open-invoice"][data-id="${records.invoiceAId}"]`,
+        'Patient must be able to open their own invoice',
+      );
+      await waitFor(
+        `!!document.querySelector('.portal-detail form[data-form="transfer"]')`,
+        'Configured bank transfer should allow a receipt for manual review',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('.portal-detail form[data-form="transfer"]');
+        const input = form?.querySelector('input[name="receipt"]');
+        if (!form || !input) return false;
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(
+          ['%PDF-1.4\\nSynthetic transfer receipt for manual review only.\\n%%EOF'],
+          'synthetic-transfer-receipt.pdf',
+          { type: 'application/pdf' },
+        ));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('.portal-invoice-list') &&
+          !document.querySelector('.portal-detail')`,
+        'Patient receipt upload did not return to the invoice list',
+      );
+      const transferState = await evaluate(`window.ThanarahApi.listPatientPortalInvoices(
+        ${JSON.stringify(records.tenantAId)}
+      ).then(result => result.items.find(invoice => invoice.id === ${JSON.stringify(records.invoiceAId)})?.transferStatus?.status)`);
+      assert.equal(
+        transferState,
+        'PENDING_REVIEW',
+        'A patient receipt must remain pending clinic review',
+      );
+      await click(
+        `[data-action="open-invoice"][data-id="${records.invoiceAId}"]`,
+        'Patient must be able to reopen invoice receipt status',
+      );
+      await waitFor(
+        `document.querySelector('.portal-detail [data-status="PENDING_REVIEW"]')`,
+        'Invoice must display the receipt as pending review',
+      );
+      assert.equal(
+        await evaluate(`document.body.innerText.includes('لا يوجد دفع إلكتروني مفعّل')`),
+        true,
+        'The portal must not present a live electronic payment action',
+      );
+
+      await patientPortalChangeEmail();
+      await click(
+        '[data-action="refresh"]',
+        'Patient must be able to refresh access after a contact change',
+      );
+      await waitFor(
+        `!!document.querySelector('form[data-form="claim"]')`,
+        'Changing patient email must revoke invoice access',
+      );
+      assert.equal(
+        await evaluate(`!document.querySelector('.portal-invoice')`),
+        true,
+        'A changed email must hide linked invoices until the account is re-verified',
+      );
+      console.log(
+        'PATIENT_PORTAL_BROWSER_STEPS_PASSED generic claim, OTP, tenant and invoice isolation, manual receipt, and link revocation',
+      );
     } else if (mode === 'customer-projects') {
       const actors = projectBrowserActors;
       const records = projectBrowserRecords;
@@ -1213,6 +1447,8 @@ module.exports = async function verifyMongoBrowser({
         ? 'MONGO_BROWSER_CUSTOMER_JOURNEY_PASSED'
         : mode === 'customer-projects'
         ? 'MONGO_BROWSER_CUSTOMER_PROJECTS_PASSED'
+        : mode === 'patient-portal'
+        ? 'MONGO_BROWSER_PATIENT_PORTAL_PASSED'
         : mode === 'clinical-roles'
         ? 'MONGO_BROWSER_CLINICAL_ROLES_PASSED'
         : mode === 'public-booking'

@@ -146,7 +146,7 @@ export class PatientPortalService {
       digest,
       new Date(),
     );
-    if (result !== 'linked' && result !== 'already-linked') {
+    if (result !== 'linked') {
       throw new PatientPortalVerificationError();
     }
     if (result === 'linked') {

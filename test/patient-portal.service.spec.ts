@@ -146,6 +146,45 @@ describe('PatientPortalService', () => {
     expect(patients.startPortalClaim).not.toHaveBeenCalled();
   });
 
+  it('returns the same generic response when an email matches more than one patient', async () => {
+    const { service, patients } = fixture([
+      patient,
+      { ...patient, id: '77777777-7777-4777-8777-777777777777' },
+    ]);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await service.startClaim(
+      tenantId,
+      { operationId, consentAccepted: true },
+      actor,
+    );
+
+    expect(response).toEqual({
+      status: 'CHECK_PHONE',
+      challengeId: operationId,
+      expiresInSeconds: 300,
+      message:
+        'إذا كان البريد مطابقًا لسجل العيادة، فسيُرسل رمز إلى الجوال المسجل. إن لم يصلك، تواصل مع العيادة.',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(patients.startPortalClaim).not.toHaveBeenCalled();
+  });
+
+  it('rejects reuse of a verification challenge after the patient link already exists', async () => {
+    const { service, patients } = fixture();
+    patients.verifyPortalClaim.mockResolvedValue('already-linked');
+
+    await expect(
+      service.verifyClaim(tenantId, { challengeId: operationId, code: '123456' }, actor),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'PATIENT_PORTAL_VERIFICATION_FAILED',
+        message: 'تعذر التحقق من الرمز. ابدأ طلبًا جديدًا أو تواصل مع العيادة.',
+      },
+    });
+  });
+
   it('fails closed when the approved message channel is not configured', async () => {
     const fixtureState = fixture();
     fixtureState.config.thanarahApiKey = '';

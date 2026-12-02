@@ -32,6 +32,7 @@
     "test:customer-journey": "bash scripts/test-customer-journey.sh",
     "test:customer-journey:integration": "bash scripts/test-customer-journey.sh --integration-only",
     "test:customer-journey:browser": "bash scripts/test-customer-journey.sh --browser-only",
+    "test:patient-portal": "bash scripts/test-customer-journey.sh --patient-portal-only",
     "test:customer-projects": "bash scripts/test-customer-projects.sh",
     "test:customer-projects:browser": "npm run build && bash scripts/test-customer-projects.sh --browser",
     "test:subscription-portal:mongo": "bash scripts/test-phase65-replica-set.sh --subscription-portal-only",

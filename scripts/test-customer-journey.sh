@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 MODE="${1:-all}"
-if [[ "$MODE" != "all" && "$MODE" != "--integration-only" && "$MODE" != "--browser-only" ]]; then
-  echo "Usage: $0 [--integration-only|--browser-only]" >&2
+if [[ "$MODE" != "all" && "$MODE" != "--integration-only" && "$MODE" != "--browser-only" && "$MODE" != "--patient-portal-only" ]]; then
+  echo "Usage: $0 [--integration-only|--browser-only|--patient-portal-only]" >&2
   exit 1
 fi
 
@@ -124,12 +124,25 @@ const ports = [45271, 45272, 45273];
 NODE
 
 cd "$ROOT"
-if [[ "$MODE" != "--browser-only" ]]; then
+if [[ "$MODE" == "--patient-portal-only" ]]; then
+  CUSTOMER_TEST_MONGO_URI="$URI" \
+    npx vitest run \
+      test/patient-portal.service.spec.ts \
+      test/patient-portal.mongo.integration.spec.ts \
+      --reporter=verbose
+elif [[ "$MODE" != "--browser-only" ]]; then
   CUSTOMER_TEST_MONGO_URI="$URI" \
     npx vitest run test/customer-journey.integration.spec.ts --reporter=verbose
 fi
 
-if [[ "$MODE" != "--integration-only" ]]; then
+if [[ "$MODE" == "--patient-portal-only" ]]; then
+  npm run build
+  PATIENT_PORTAL_BROWSER_FIXTURE=true CUSTOMER_BROWSER_PORT=5018 \
+    node scripts/patient-portal-browser-fixture.cjs &
+  APP_PID="$!"
+  wait "$APP_PID"
+  APP_PID=""
+elif [[ "$MODE" != "--integration-only" ]]; then
   npm run build
   CUSTOMER_BROWSER_FIXTURE=true CUSTOMER_BROWSER_PORT=5018 node scripts/company-browser-fixture.cjs &
   APP_PID="$!"

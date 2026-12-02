@@ -13,6 +13,10 @@ import { PlatformMongoClientManager } from './platform-mongo.client.manager';
 import { platformUserSchema } from './platform-mongo.models';
 import type { PlatformUserDocument } from './platform-mongo.models';
 
+const platformUserEmailProjectionSchema = platformUserSchema
+  .pick({ _id: true, email: true })
+  .strict();
+
 @Injectable()
 export class MongoPlatformUserRepository implements PlatformUserPersistencePort {
   constructor(private readonly manager: PlatformMongoClientManager) {}
@@ -30,7 +34,9 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
     return this.read(async (collection) => {
       const document = await collection.findOne({ _id: id }, { projection: { email: 1 } });
       if (!document) return null;
-      return this.parse(document).email;
+      const parsed = platformUserEmailProjectionSchema.safeParse(document);
+      if (!parsed.success || parsed.data._id !== id) throw new PlatformDocumentValidationError();
+      return parsed.data.email;
     });
   }
 
