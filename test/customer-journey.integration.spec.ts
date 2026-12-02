@@ -72,7 +72,7 @@ const access = new JourneyAccess({
 } as unknown as TenantMongoClientManager);
 const orders = new JourneyOrders(store, access), documents = new JourneyDocuments(store);
 const admin = new JourneyAdmin(store, orders, access), billing = new JourneyBilling(store);
-const root = randomUUID(), reviewer = randomUUID(), tech = randomUUID(), accountManager = randomUUID();
+const root = randomUUID(), reviewer = randomUUID(), billingClerk = randomUUID(), tech = randomUUID(), accountManager = randomUUID();
 let db: Db, client: MongoClient, planId: string, managerId: string;
 const op = () => ({ operationId: randomUUID() });
 const password = 'Synthetic-Customer-Only!2026';
@@ -160,7 +160,7 @@ async function submitted() {
   const doc = await documents.upload(account.userId, order._id, file, {
     ...op(), key: 'license', version: order.version,
   });
-  const assigned = await admin.action(root, order._id, {
+  const assigned = await admin.action(reviewer, order._id, {
     ...op(), version: order.version + 1, action: 'assign', managerId, reason: 'Synthetic assignment',
   });
   const current = await orders.action(account.userId, order._id, {
@@ -214,7 +214,7 @@ async function prepared(account: Account) {
 async function active() {
   const data = await approved();
   const links = await prepared(data.account);
-  const order = await admin.action(root, data.order._id, { ...op(), version: data.order.version,
+  const order = await admin.action(reviewer, data.order._id, { ...op(), version: data.order.version,
     action: 'activate', reason: 'Synthetic activation after guard fixture',
     tenantId: links.tenantId, subscriptionId: links.subscriptionId });
   return { ...data, order, links };
@@ -227,20 +227,25 @@ suite('Customer journey isolated business acceptance', () => {
     try { await session.withTransaction(() => initializeMongoReferenceData(db, session)); }
     finally { await session.endSession(); }
     const role = await db.collection('platform_roles').findOne({ code: 'SUPER_ADMIN' });
-    for (const userId of [root, reviewer, tech, accountManager]) {
+    for (const userId of [root, reviewer, billingClerk, tech, accountManager]) {
       await db.collection('platform_users').insertOne(platformUserSchema.parse({
         _id: userId, ...documentTimestamps(), schemaVersion: 1, email: `${userId}@example.test`,
         fullName: 'Synthetic operator', passwordHash: 'synthetic-test-only',
         status: 'ACTIVE', tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
       }) as never);
-      if (userId === root || userId === reviewer) await db.collection('platform_user_roles').insertOne({
+      if (userId === root) await db.collection('platform_user_roles').insertOne({
         _id: stableAssignmentId(userId, String(role!._id)), userId, roleId: role!._id,
       } as never);
     }
     const unit = await records.write(root, 'units', { ...op(), data: {
       name: 'Synthetic company', unitType: 'COMPANY', parentId: null, status: 'ACTIVE',
     } });
-    for (const [userId, roleId] of [[tech, 'CTO'], [accountManager, 'ACCOUNT_MANAGER']]) {
+    for (const [userId, roleId] of [
+      [tech, 'CTO'],
+      [accountManager, 'ACCOUNT_MANAGER'],
+      [reviewer, 'CEO'],
+      [billingClerk, 'CEO'],
+    ]) {
       const employee = await records.write(root, 'employees', { ...op(), data: {
         name: 'Synthetic employee', userId, unitId: unit._id, jobTitle: roleId,
         roleIds: [roleId], status: 'ACTIVE',
@@ -428,7 +433,7 @@ suite('Customer journey isolated business acceptance', () => {
     await expect(accounts.sendWhatsApp(a.userId, {
       operationId: randomUUID(), consentAccepted: true,
     })).rejects.toMatchObject({ code: 'CUSTOMER_WHATSAPP_UNAVAILABLE', status: 503 });
-    await expect(admin.action(root, o._id, { ...op(), version: o.version, action: 'activate',
+    await expect(admin.action(reviewer, o._id, { ...op(), version: o.version, action: 'activate',
       reason: 'Must not bypass verification', tenantId: randomUUID(), subscriptionId: randomUUID() }))
       .rejects.toMatchObject({ code: 'CUSTOMER_PHONE_NOT_VERIFIED' });
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
@@ -438,7 +443,7 @@ suite('Customer journey isolated business acceptance', () => {
     const { account: a, order: o } = await approved(), links = await prepared(a, o);
     await db.collection('tenant_memberships').updateOne({ _id: links.membershipId } as never,
       { $set: { platformUserId: randomUUID() } });
-    await expect(admin.action(root, o._id, { ...op(), version: o.version, action: 'activate',
+    await expect(admin.action(reviewer, o._id, { ...op(), version: o.version, action: 'activate',
       reason: 'Wrong owner synthetic check', tenantId: links.tenantId,
       subscriptionId: links.subscriptionId })).rejects.toMatchObject({ code: 'CUSTOMER_TENANT_NOT_READY' });
   });
@@ -470,10 +475,10 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('calculates invoice totals in integers and independently issues an immutable number', async () => {
     const { order: o } = await active();
-    const invoice = await billing.create(root, o._id, { ...op(), subtotalMinor: '10005',
+    const invoice = await billing.create(billingClerk, o._id, { ...op(), subtotalMinor: '10005',
       taxMinor: '1', description: 'Synthetic invoice', dueDate: '2026-12-01' });
     expect(invoice.totalMinor).toBe('10006');
-    await expect(billing.action(root, invoice._id, { ...op(), version: 1, action: 'issue', reason: 'Self issue' }))
+    await expect(billing.action(billingClerk, invoice._id, { ...op(), version: 1, action: 'issue', reason: 'Self issue' }))
       .rejects.toMatchObject({ code: 'CUSTOMER_INDEPENDENT_REVIEW_REQUIRED' });
     const issued = await billing.action(reviewer, invoice._id, { ...op(), version: 1, action: 'issue', reason: 'Synthetic independent issue' });
     expect(issued.number).toMatch(/^TEST-\d{4}-000001$/u); expect(issued.status).toBe('ISSUED');
@@ -482,7 +487,7 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('settles invoices only against exact, approved existing subscription transfers', async () => {
     const { order: o } = await active();
-    const draft = await billing.create(root, o._id, { ...op(), subtotalMinor: '10005',
+    const draft = await billing.create(billingClerk, o._id, { ...op(), subtotalMinor: '10005',
       taxMinor: '0', description: 'Synthetic invoice evidence', dueDate: '2026-12-01' });
     const invoice = await billing.action(reviewer, draft._id, { ...op(), version: 1, action: 'issue', reason: 'Synthetic issue' });
     const transferId = randomUUID();
@@ -506,7 +511,7 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('fails closed without duplicating invoice numbers if the sequence counter is lost', async () => {
     const { order: o } = await active();
-    const make = () => billing.create(root, o._id, { ...op(), subtotalMinor: '100', taxMinor: '0',
+    const make = () => billing.create(billingClerk, o._id, { ...op(), subtotalMinor: '100', taxMinor: '0',
       description: 'Synthetic numbering fault', dueDate: '2026-12-01' });
     const first = await make();
     const issued = await billing.action(reviewer, first._id, { ...op(), version: 1, action: 'issue', reason: 'First issue' });

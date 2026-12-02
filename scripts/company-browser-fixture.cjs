@@ -32,6 +32,9 @@ if (customerBrowserFixture) {
         headers: { 'content-type': 'application/json' },
       });
     }
+    if (!['127.0.0.1', 'localhost', '::1'].includes(endpoint.hostname)) {
+      throw new Error('Unexpected external request in the isolated customer browser fixture.');
+    }
     return liveFetch(input, init);
   };
 }
@@ -87,7 +90,7 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
       });
       users[label] = user._id;
       await db.collection('platform_users').insertOne(user);
-      if (label === 'maker' || label === 'reviewer') await db.collection('platform_user_roles').insertOne({
+      if (label === 'maker') await db.collection('platform_user_roles').insertOne({
         _id: stableAssignmentId(user._id, role._id), userId: user._id, roleId: role._id,
       });
     }
@@ -98,6 +101,8 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
     await create('employees', { name: 'مسؤول التقنية التجريبي', userId: users.cto, unitId: unit._id, jobTitle: 'CTO', roleIds: ['CTO'], status: 'ACTIVE' });
     await create('employees', { name: 'موظف استحقاق تجريبي', userId: null, unitId: unit._id, jobTitle: 'Specialist', roleIds: [], status: 'ACTIVE' });
     let journeyManagerId = null;
+    let journeyLoginActor = null;
+    let journeyPrepareTenant = null;
     if (customerBrowserFixture) {
       const { JourneyAdmin } = require('../dist/customer-journey/journey.admin');
       const {
@@ -108,6 +113,14 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
         tenantRoleSchema,
         tenantMembershipRoleSchema,
       } = require('../dist/platform-mongo/platform-mongo.models');
+      await create('employees', {
+        name: 'مراجع مستقل لاختبار الرحلة',
+        userId: users.reviewer,
+        unitId: unit._id,
+        jobTitle: 'Customer journey reviewer',
+        roleIds: ['CEO'],
+        status: 'ACTIVE',
+      });
       const manager = await create('employees', { name: 'مدير حساب اختبار الرحلة', userId: users.accountManager, unitId: unit._id, jobTitle: 'Account manager', roleIds: ['ACCOUNT_MANAGER'], status: 'ACTIVE' });
       journeyManagerId = manager._id;
       const plan = platformPlanSchema.parse({
@@ -131,7 +144,7 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
         },
       });
       await admin.publish(users.reviewer, { operationId: randomUUID(), version: catalog.version, reason: 'Synthetic isolated browser acceptance only' });
-      const loginActor = async label => {
+      journeyLoginActor = async label => {
         const response = await app.inject({
           method: 'POST',
           url: '/api/v1/auth/login',
@@ -142,7 +155,7 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
         if (!refreshCookie) throw new Error(`Synthetic ${label} session cookie was missing`);
         return { email: `company-${label === 'accountManager' ? 'account-manager' : label}@example.test`, refreshCookie };
       };
-      const prepareTenant = async ({ userId, profile }) => {
+      journeyPrepareTenant = async ({ userId, profile }) => {
         const tenantId = randomUUID();
         const membershipId = randomUUID();
         const ownerRoleId = randomUUID();
@@ -223,21 +236,26 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
         origin: `http://127.0.0.1:${browserPort}`,
         mode: 'customer-journey',
         customerJourneyActors: {
-          manager: await loginActor('accountManager'),
-          reviewer: await loginActor('reviewer'),
+          manager: await journeyLoginActor('accountManager'),
+          reviewer: await journeyLoginActor('reviewer'),
           customer: {
             email: `synthetic-customer-${randomUUID()}@example.test`,
             password: 'Synthetic-Customer-Browser!2026',
           },
         },
         customerJourneyRecords: { managerId: journeyManagerId },
-        customerJourneyPrepareTenant: prepareTenant,
+        customerJourneyPrepareTenant: journeyPrepareTenant,
+        customerJourneyLoginActor: async role =>
+          journeyLoginActor(role === 'manager' ? 'accountManager' : 'reviewer'),
         customerJourneyOtpSecret: syntheticOtpSecret,
       });
       await cleanup();
     }
-  } catch {
-    console.error('Disposable company browser fixture failed; no credentials printed.');
+  } catch (error) {
+    console.error(
+      'Disposable company browser fixture failed; no credentials printed.',
+      error instanceof Error ? error.message : 'Unknown test fixture error.',
+    );
     await cleanup(1);
   }
 })();

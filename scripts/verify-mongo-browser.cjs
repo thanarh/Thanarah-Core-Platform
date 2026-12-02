@@ -29,6 +29,7 @@ module.exports = async function verifyMongoBrowser({
   customerJourneyActors,
   customerJourneyRecords,
   customerJourneyPrepareTenant,
+  customerJourneyLoginActor,
   customerJourneyOtpSecret,
 }) {
   const parsedOrigin = new URL(origin);
@@ -75,6 +76,7 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(customerJourneyActors?.customer?.password);
     assert.ok(customerJourneyRecords?.managerId);
     assert.equal(typeof customerJourneyPrepareTenant, 'function');
+    assert.equal(typeof customerJourneyLoginActor, 'function');
     assert.ok(customerJourneyOtpSecret?.length >= 32);
   }
   if (mode === 'public-site' || mode === 'public-booking') assert.ok(clinicWebsiteSlug);
@@ -240,7 +242,8 @@ module.exports = async function verifyMongoBrowser({
       await installRefreshCookie(actor.refreshCookie);
       await navigate('/projects/');
     }
-    async function signInAsJourneyStaff(actor, label) {
+    async function signInAsJourneyStaff(role, label) {
+      const actor = await customerJourneyLoginActor(role);
       assert.ok(actor?.email && actor.refreshCookie, `${label} synthetic staff session must exist`);
       await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
@@ -806,7 +809,7 @@ module.exports = async function verifyMongoBrowser({
         'Customer request did not reach the review queue',
       );
 
-      await signInAsJourneyStaff(customerJourneyActors.reviewer, 'Reviewer');
+      await signInAsJourneyStaff('reviewer', 'Reviewer');
       await waitFor(
         `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
         'Reviewer did not see the submitted customer request',
@@ -835,7 +838,7 @@ module.exports = async function verifyMongoBrowser({
         'Reviewer assignment did not persist',
       );
 
-      await signInAsJourneyStaff(customerJourneyActors.manager, 'Account manager');
+      await signInAsJourneyStaff('manager', 'Account manager');
       await waitFor(
         `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
         'The assigned manager did not see the request in their queue',
@@ -843,6 +846,10 @@ module.exports = async function verifyMongoBrowser({
       await click(
         `.queue-order-card [data-id="${customerOrderId}"]`,
         'Assigned manager must be able to open the customer request',
+      );
+      await waitFor(
+        `document.querySelector('#admin-detail')?.innerText.includes('Synthetic Browser Clinic')`,
+        'Assigned manager request details did not finish loading',
       );
       const managerAccess = await evaluate(`({
         customerVisible: document.querySelector('#admin-detail')?.innerText.includes('Synthetic Browser Clinic') || false,
@@ -853,7 +860,17 @@ module.exports = async function verifyMongoBrowser({
       assert.equal(managerAccess.hasReviewActions, false, 'Account manager must not receive review authority');
       assert.equal(managerAccess.hasActivationForm, false, 'Account manager must not receive activation authority');
 
-      await signInAsJourneyStaff(customerJourneyActors.reviewer, 'Reviewer');
+      await signInAsJourneyStaff('reviewer', 'Reviewer');
+      await waitFor(
+        `!!document.querySelector('#queue-filter')`,
+        'Reviewer order queue did not load after returning',
+      );
+      await evaluate(`(() => {
+        const filter = document.querySelector('#queue-filter');
+        filter.value = 'all';
+        filter.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`);
       await waitFor(
         `!!document.querySelector('.queue-order-card [data-id="${customerOrderId}"]')`,
         'Reviewer could not return to the customer request',
