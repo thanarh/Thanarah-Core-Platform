@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 MODE="${1:-all}"
-if [[ "$MODE" != "all" && "$MODE" != "--integration-only" && "$MODE" != "--browser-only" && "$MODE" != "--patient-portal-only" ]]; then
-  echo "Usage: $0 [--integration-only|--browser-only|--patient-portal-only]" >&2
+if [[ "$MODE" != "all" && "$MODE" != "--integration-only" && "$MODE" != "--browser-only" && "$MODE" != "--patient-portal-only" && "$MODE" != "--website-builder-only" ]]; then
+  echo "Usage: $0 [--integration-only|--browser-only|--patient-portal-only|--website-builder-only]" >&2
   exit 1
 fi
 
@@ -16,6 +16,7 @@ URI="mongodb://127.0.0.1:45271,127.0.0.1:45272,127.0.0.1:45273/?replicaSet=rs0&r
 WORK_DIR="$(mktemp -d "$ROOT/generated-artifacts/customer-journey.XXXXXX")"
 PIDS=()
 APP_PID=""
+PHASE65_DATABASE="phase65_platform_$(date +%s)_$$"
 
 cleanup() {
   local status=$?
@@ -130,7 +131,7 @@ if [[ "$MODE" == "--patient-portal-only" ]]; then
       test/patient-portal.service.spec.ts \
       test/patient-portal.mongo.integration.spec.ts \
       --reporter=verbose
-elif [[ "$MODE" != "--browser-only" ]]; then
+elif [[ "$MODE" != "--browser-only" && "$MODE" != "--website-builder-only" ]]; then
   CUSTOMER_TEST_MONGO_URI="$URI" \
     npx vitest run test/customer-journey.integration.spec.ts --reporter=verbose
 fi
@@ -142,6 +143,11 @@ if [[ "$MODE" == "--patient-portal-only" ]]; then
   APP_PID="$!"
   wait "$APP_PID"
   APP_PID=""
+elif [[ "$MODE" == "--website-builder-only" ]]; then
+  npm run build
+  PHASE65_PLATFORM_MONGO_URI="$URI" \
+  PHASE65_PLATFORM_MONGO_DATABASE="$PHASE65_DATABASE" \
+    npx vitest run test/mongo-only-runtime.integration.spec.ts --reporter=verbose
 elif [[ "$MODE" != "--integration-only" ]]; then
   npm run build
   CUSTOMER_BROWSER_FIXTURE=true CUSTOMER_BROWSER_PORT=5018 node scripts/company-browser-fixture.cjs &

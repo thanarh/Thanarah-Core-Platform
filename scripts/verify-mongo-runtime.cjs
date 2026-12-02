@@ -593,6 +593,7 @@ async function main() {
         serviceId: appointment.serviceId,
         patientId: patient.id,
         occupiedAppointment: appointment,
+        unauthorizedTenantAuth: () => smartClinicActors.DOCTOR.auth(),
         verifyPublicBookingBrowser: async (bookingSelection) => {
           await require('./verify-mongo-browser.cjs')({
             origin,
