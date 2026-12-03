@@ -44,6 +44,7 @@ export async function requestThanarahLocalEngine(
 ): Promise<AiInferenceResult> {
   const response = await fetcher('http://127.0.0.1:11434/api/chat', {
     method: 'POST',
+    redirect: 'error',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: input.model,

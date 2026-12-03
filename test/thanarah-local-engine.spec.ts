@@ -18,15 +18,16 @@ describe('Thanarah local AI engine adapter', () => {
   });
 
   it('sends bounded inference to loopback only and returns sanitized token counts', async () => {
-    const fetcher: typeof fetch = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          message: { content: 'Synthetic response' },
-          prompt_eval_count: 12,
-          eval_count: 7,
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ),
+    const fetcher: typeof fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            message: { content: 'Synthetic response' },
+            prompt_eval_count: 12,
+            eval_count: 7,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
     ) as never;
 
     const result = await requestThanarahLocalEngine(
@@ -42,6 +43,7 @@ describe('Thanarah local AI engine adapter', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     const [url, request] = vi.mocked(fetcher).mock.calls[0]!;
     expect(url).toBe('http://127.0.0.1:11434/api/chat');
+    expect(request?.redirect).toBe('error');
     const body = JSON.parse(String(request?.body)) as {
       model: string;
       options: { num_predict: number };
@@ -76,10 +78,10 @@ describe('Thanarah local AI engine adapter', () => {
     const unavailable: typeof fetch = vi.fn(async () => new Response('', { status: 503 })) as never;
     const oversized: typeof fetch = vi.fn(
       async () =>
-        new Response(
-          JSON.stringify({ message: { content: 'x'.repeat(24_001) } }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
+        new Response(JSON.stringify({ message: { content: 'x'.repeat(24_001) } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
     ) as never;
 
     await expect(requestThanarahLocalEngine(input, unavailable)).rejects.toThrow(

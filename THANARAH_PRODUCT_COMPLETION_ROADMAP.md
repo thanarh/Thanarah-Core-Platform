@@ -1,6 +1,6 @@
 # Thanarah Product Inventory and Completion Roadmap
 
-**Assessment basis:** the main inventory reflects Phase 47–54 reports and is a historical snapshot. Use the dated update in Section 12 for newer evidence; it supersedes older rows where the implementation has changed.
+**Assessment basis:** the main inventory reflects Phase 47–54 reports and is a historical snapshot. Use the dated update in Section 11 for newer evidence; it supersedes older rows where the implementation has changed.
 **Purpose:** evidence-based inventory and proposed release sequencing. This is not an owner-approved product specification, regulatory assessment, production certification, or claim that features outside the evidence are complete.
 
 ## 1. Executive summary
@@ -284,3 +284,25 @@ The latest platform administration acceptance run recorded:
 - No production database, schema change, migration, or deployment was used.
 
 Phase 55 did not access production, run migrations, deploy, stage, or commit. Repository tests do not establish production provider approval, backup recoverability, legal compliance, performance capacity, or commercial acceptance. This document should be revised when the owner resolves scope decisions and new implementation evidence exists.
+
+## 11. Latest local acceptance — 2026-12-03
+
+This section supersedes historical inventory rows above where capabilities have
+since been implemented. The owner approved local acceptance and explicitly
+deferred publishing and external approval blockers. Local acceptance is not
+production or commercial acceptance, and no defensible product-wide completion
+percentage is established by these tests.
+
+| Area | Current evidence | Remaining boundary |
+|---|---|---|
+| Internal company operations | Configurable policies, independent financial approval, scoped roles and audit exist. The isolated local Mongo replica-set suite passed 23/23 cases. | Actual company policies, accounts and amounts require authorized setup and independent approval; no real postings or payments were made. |
+| Smart Clinic | Prescriptions/sign/dispense, laboratory orders/results, imaging orders/reports, and insurance authorization review exist. Five focused files passed 18/18 cases. The compiled Mongo-only journey also passed authenticated Chromium and persistence checks across process restart. | No drug safety/interaction or inventory system, external laboratory/PACS/payer integration, real claims, clinical validation or regulatory certification. See `docs/PHASE_04_SMART_CLINIC_LOCAL_ACCEPTANCE.md`. |
+| Website Builder | Local draft/publish/restore, public catalog and booking queue passed the disposable MongoDB and authenticated/public Chromium journey via `npm run test:website-builder`. | No public deployment, custom-domain verification or DNS change; these remain explicitly deferred. |
+| Customer projects | Local project/change/reviewer flows passed six Mongo integration tests and authenticated Chromium via `npm run test:customer-projects:browser`. GitHub responses in this acceptance are synthetic. | Real private-repository PR/Actions, external CI and staging/deployment/rollback remain unproven. See `docs/PHASE_06_PROJECTS_GITHUB_ACCEPTANCE.md`. |
+| Thanarah AI engine | The selected source's bilingual response profile and local Ollama request contract are adapted behind the existing process-isolated worker. Focused AI tests passed 22/22, including a fixed loopback destination with redirects rejected. The platform retains identity, tenant authorization, knowledge and budgets. | No Ollama runtime or model is installed; inference remains disabled. This is a narrow adapter integration, not the full upstream platform or proof of model quality. Patient-portal linkage and hosted models remain deferred. |
+| Live development data | No Atlas connection, role migration or real-patient processing was performed in this acceptance. All integration data was disposable and synthetic. | A rotated, approved connection and populated development clinics are still required for the separate saved-role migration. |
+
+Remaining operational work includes approved OTP delivery, tax/payment policies,
+private GitHub validation, staging deployment/recovery, recovery objectives and
+live AI model selection. Existing dedicated tasks track these dependencies;
+none is silently marked complete by local test success.
