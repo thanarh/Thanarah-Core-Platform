@@ -10,6 +10,9 @@
   const READ = 'tenant.patients.read';
   const MANAGE = 'tenant.patients.manage';
   const PAGE_SIZE = 20;
+  const LAST_WORKSPACE_KEY = 'thanarah.last-workspace';
+  let workspacePrefetch = null;
+  let workspacePrefetchTenantId = null;
   const state = {
     screen: 'boot', workspaces: [], workspace: null, view: 'directory',
     items: [], total: 0, offset: 0, hasNext: false, search: '', status: '',
@@ -47,6 +50,13 @@
 
   async function loadWorkspaces() {
     state.screen = 'workspace-loading'; render();
+    const candidate = readLastWorkspace();
+    workspacePrefetchTenantId = candidate;
+    workspacePrefetch = candidate
+      ? api.listPatients(candidate, { limit: PAGE_SIZE, offset: 0 })
+          .then((response) => ({ tenantId: candidate, response }))
+          .catch(() => null)
+      : null;
     try {
       state.workspaces = itemsOf(await api.listWorkspaces());
       if (!state.workspaces.length) state.screen = 'no-workspaces';
@@ -65,11 +75,55 @@
     }
     clearPatientState();
     state.workspace = workspace;
+    try {
+      if (workspace.permissionCodes.includes(READ)) {
+        window.sessionStorage.setItem(LAST_WORKSPACE_KEY, workspace.tenantId);
+      } else {
+        window.sessionStorage.removeItem(LAST_WORKSPACE_KEY);
+      }
+    } catch (_) {
+      /* Workspace persistence is an optional navigation hint only. */
+    }
     window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
     state.screen = 'workspace';
     state.view = hasRead() ? 'directory' : 'no-access';
+    state.loading = hasRead() &&
+      workspacePrefetchTenantId === workspace.tenantId &&
+      !!workspacePrefetch;
     render();
-    if (hasRead()) await loadPatients();
+    if (hasRead()) {
+      const prefetched = workspacePrefetchTenantId === workspace.tenantId && workspacePrefetch
+        ? await workspacePrefetch
+        : null;
+      if (prefetched && prefetched.tenantId === workspace.tenantId) {
+        applyPatientPage(prefetched.response);
+        render();
+      } else {
+        await loadPatients();
+      }
+    }
+  }
+
+  function readLastWorkspace() {
+    try {
+      const candidate = window.sessionStorage.getItem(LAST_WORKSPACE_KEY) || '';
+      return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(candidate)
+        ? candidate
+        : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function applyPatientPage(response) {
+    state.items = itemsOf(response);
+    state.total = Number.isFinite(response.total) ? response.total : state.items.length;
+    state.offset = Number.isFinite(response.offset)
+      ? Math.min(100000, Math.max(0, response.offset))
+      : state.offset;
+    state.hasNext = !!response.hasNext;
+    state.loading = false;
+    state.error = null;
   }
 
   function clearPatientState() {
@@ -99,11 +153,7 @@
         offset: Math.min(100000, Math.max(0, state.offset)),
       });
       if (requestId !== state.requestId) return;
-      state.items = itemsOf(response);
-      state.total = Number.isFinite(response.total) ? response.total : state.items.length;
-      state.offset = Number.isFinite(response.offset) ? Math.min(100000, Math.max(0, response.offset)) : state.offset;
-      state.hasNext = !!response.hasNext;
-      state.loading = false;
+      applyPatientPage(response);
     } catch (error) {
       if (requestId !== state.requestId) return;
       if (error && error.status === 401) { expireSession(); return; }
@@ -295,6 +345,9 @@
     if (action === 'choose-workspace') { await chooseWorkspace(state.workspaces[Number(button.dataset.index)]); return; }
     if (action === 'logout') { await logout(); return; }
     if (action === 'switch-workspace') {
+      workspacePrefetch = null;
+      workspacePrefetchTenantId = null;
+      try { window.sessionStorage.removeItem(LAST_WORKSPACE_KEY); } catch (_) {}
       clearPatientState(); state.workspace = null;
       if (state.workspaces.length > 1) { state.screen = 'workspace-select'; render(); }
       else await loadWorkspaces();
@@ -338,6 +391,9 @@
 
   async function logout() {
     try { await api.logout(); } catch (_) { /* Session is cleared by the API client. */ }
+    workspacePrefetch = null;
+    workspacePrefetchTenantId = null;
+    try { window.sessionStorage.removeItem(LAST_WORKSPACE_KEY); } catch (_) {}
     clearPatientState(); state.workspace = null; state.workspaces = []; state.screen = 'signin'; state.screenMessage = ''; render();
   }
 

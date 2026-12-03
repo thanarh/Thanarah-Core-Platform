@@ -40,6 +40,7 @@ integration('Mongo tenant role assignment contracts on a disposable replica set'
   let policies: MongoFacilitySchedulingPolicyRepository;
   const authorizationReads: Array<{
     collection: string;
+    command: string;
     session: string;
     transaction: string;
     autocommit: unknown;
@@ -108,9 +109,13 @@ integration('Mongo tenant role assignment contracts on a disposable replica set'
       override create(value: string, options: MongoClientOptions): MongoClient {
         const connection = new MongoClient(value, { ...options, monitorCommands: true });
         connection.on('commandStarted', (event) => {
-          if (event.commandName === 'find' && event.databaseName === databaseName) {
+          if (
+            (event.commandName === 'find' || event.commandName === 'aggregate') &&
+            event.databaseName === databaseName
+          ) {
             authorizationReads.push({
-              collection: String(event.command.find),
+              collection: String(event.command.find || event.command.aggregate),
+              command: event.commandName,
               session: JSON.stringify(event.command.lsid),
               transaction: String(event.command.txnNumber),
               autocommit: event.command.autocommit,
@@ -446,7 +451,7 @@ integration('Mongo tenant role assignment contracts on a disposable replica set'
     );
   });
 
-  it('reads the membership, staff, role and permission graph in one snapshot transaction', async () => {
+  it('reads the membership, staff, role and permission graph in one snapshot aggregate', async () => {
     await memberships.assign(assignMembership());
     await staffRoles.assign(assignStaff());
     authorizationReads.length = 0;
@@ -457,17 +462,10 @@ integration('Mongo tenant role assignment contracts on a disposable replica set'
     expect(new Set(authorizationReads.map((read) => read.session)).size).toBe(1);
     expect(new Set(authorizationReads.map((read) => read.transaction)).size).toBe(1);
     expect(authorizationReads.every((read) => read.autocommit === false)).toBe(true);
+    expect(authorizationReads).toHaveLength(1);
+    expect(authorizationReads[0].command).toBe('aggregate');
     expect(new Set(authorizationReads.map((read) => read.collection))).toEqual(
-      new Set([
-        'tenant_memberships',
-        'tenants',
-        'tenant_staff',
-        'tenant_membership_roles',
-        'tenant_staff_roles',
-        'tenant_roles',
-        'tenant_role_permissions',
-        'tenant_permissions',
-      ]),
+      new Set(['tenant_memberships']),
     );
   });
 

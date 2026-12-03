@@ -26,20 +26,9 @@ export class MongoTenantMembershipRoleRepository implements TenantMembershipRole
     membershipId: string;
     platformUserId: string;
   }): Promise<string[]> {
-    return Context.run(this.manager, async (tx) => {
-      const codes = new Set<string>();
-      for (const id of await tx.roleIds(
-        context.tenantId,
-        context.membershipId,
-        context.platformUserId,
-      )) {
-        const role = await tx.role(context.tenantId, id);
-        if (!role) throw new PlatformMongoUnavailableError();
-        const record = await tx.roleRecord(role);
-        for (const item of record.permissions) codes.add(item.permission.code);
-      }
-      return [...codes].sort();
-    });
+    return Context.run(this.manager, (tx) =>
+      tx.permissionCodes(context.tenantId, context.membershipId, context.platformUserId),
+    );
   }
 
   hasRoleCode(tenantId: string, membershipId: string, roleCode: string): Promise<boolean> {

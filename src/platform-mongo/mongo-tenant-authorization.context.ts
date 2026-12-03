@@ -10,6 +10,7 @@ import {
   tenantMembershipSchema,
   tenantRoleSchema,
   tenantStaffSchema,
+  tenantSchema,
   tenantPermissionSchema,
   tenantRolePermissionSchema,
   tenantMembershipRoleSchema,
@@ -187,6 +188,259 @@ export class MongoTenantAuthorizationContext {
         roleIds.push(parseMongoDocument(tenantStaffRoleSchema, row).tenantRoleId);
     }
     return [...new Set(roleIds)];
+  }
+
+  /**
+   * Resolve the full effective permission graph in one aggregate command. The
+   * surrounding snapshot transaction remains mandatory: using one DB round trip
+   * must not turn a role revoke into a partially observed authorization decision.
+   */
+  async permissionCodes(tenantId: string, membershipId: string, userId: string): Promise<string[]> {
+    const rows = await this.db
+      .collection<Document & { _id: string }>('tenant_memberships')
+      .aggregate<Document & Record<string, unknown>>(
+        [
+          {
+            $match: {
+              _id: membershipId,
+              tenantId,
+              platformUserId: userId,
+              status: 'ACTIVE',
+            },
+          },
+          { $set: { membership: '$$ROOT' } },
+          {
+            $lookup: {
+              from: 'tenants',
+              let: { tenant: '$tenantId' },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$_id', '$$tenant'] },
+                        { $eq: ['$status', 'ACTIVE'] },
+                      ],
+                    },
+                  },
+                },
+              ],
+              as: 'activeTenants',
+            },
+          },
+          { $unwind: '$activeTenants' },
+          {
+            $lookup: {
+              from: 'tenant_staff',
+              let: { tenant: '$tenantId', membership: '$_id' },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$tenantId', '$$tenant'] },
+                        { $eq: ['$membershipId', '$$membership'] },
+                      ],
+                    },
+                  },
+                },
+              ],
+              as: 'staff',
+            },
+          },
+          {
+            $lookup: {
+              from: 'tenant_membership_roles',
+              let: { tenant: '$tenantId', membership: '$_id' },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$tenantId', '$$tenant'] },
+                        { $eq: ['$membershipId', '$$membership'] },
+                      ],
+                    },
+                  },
+                },
+              ],
+              as: 'membershipRoles',
+            },
+          },
+          {
+            $lookup: {
+              from: 'tenant_staff_roles',
+              let: {
+                tenant: '$tenantId',
+                activeStaff: {
+                  $map: {
+                    input: {
+                      $filter: {
+                        input: '$staff',
+                        as: 'staffRow',
+                        cond: { $eq: ['$$staffRow.status', 'ACTIVE'] },
+                      },
+                    },
+                    as: 'staffRow',
+                    in: '$$staffRow._id',
+                  },
+                },
+              },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$tenantId', '$$tenant'] },
+                        { $in: ['$staffId', '$$activeStaff'] },
+                      ],
+                    },
+                  },
+                },
+              ],
+              as: 'staffRoles',
+            },
+          },
+          {
+            $set: {
+              effectiveRoleIds: {
+                $setUnion: [
+                  {
+                    $map: {
+                      input: '$membershipRoles',
+                      as: 'assignment',
+                      in: '$$assignment.tenantRoleId',
+                    },
+                  },
+                  {
+                    $map: {
+                      input: '$staffRoles',
+                      as: 'assignment',
+                      in: '$$assignment.tenantRoleId',
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          {
+            $lookup: {
+              from: 'tenant_roles',
+              let: { tenant: '$tenantId', roleIds: '$effectiveRoleIds' },
+              pipeline: [
+                {
+                  $match: {
+                    $expr: {
+                      $and: [
+                        { $eq: ['$tenantId', '$$tenant'] },
+                        { $in: ['$_id', '$$roleIds'] },
+                      ],
+                    },
+                  },
+                },
+              ],
+              as: 'roles',
+            },
+          },
+          {
+            $lookup: {
+              from: 'tenant_role_permissions',
+              let: {
+                roleIds: {
+                  $map: { input: '$roles', as: 'role', in: '$$role._id' },
+                },
+              },
+              pipeline: [
+                { $match: { $expr: { $in: ['$tenantRoleId', '$$roleIds'] } } },
+              ],
+              as: 'rolePermissionAssignments',
+            },
+          },
+          {
+            $lookup: {
+              from: 'tenant_permissions',
+              localField: 'rolePermissionAssignments.tenantPermissionId',
+              foreignField: '_id',
+              as: 'permissionDocuments',
+            },
+          },
+          {
+            $project: {
+              membership: '$membership',
+              tenant: '$activeTenants',
+              staff: 1,
+              membershipRoles: 1,
+              staffRoles: 1,
+              effectiveRoleIds: 1,
+              roles: 1,
+              rolePermissionAssignments: 1,
+              permissionDocuments: 1,
+            },
+          },
+        ],
+        { session: this.session },
+      )
+      .toArray();
+    const row = rows[0];
+    if (!row) return [];
+
+    const membership = parseMongoDocument(tenantMembershipSchema, row.membership);
+    parseMongoDocument(tenantSchema, row.tenant);
+    const staffRows = Array.isArray(row.staff) ? row.staff : [];
+    if (staffRows.length > 1) throw new PlatformMongoUnavailableError();
+    const staff = staffRows[0]
+      ? parseMongoDocument(tenantStaffSchema, staffRows[0])
+      : null;
+    if (membership.platformUserId !== userId) throw new PlatformMongoUnavailableError();
+    if (staff && staff.userId !== membership.platformUserId) {
+      throw new PlatformMongoUnavailableError();
+    }
+    if (staff && staff.status !== 'ACTIVE') return [];
+
+    const membershipRoleRows = Array.isArray(row.membershipRoles) ? row.membershipRoles : [];
+    const staffRoleRows = Array.isArray(row.staffRoles) ? row.staffRoles : [];
+    const roleIds = [
+      ...new Set([
+        ...membershipRoleRows.map((value) =>
+          parseMongoDocument(tenantMembershipRoleSchema, value).tenantRoleId,
+        ),
+        ...staffRoleRows.map((value) =>
+          parseMongoDocument(tenantStaffRoleSchema, value).tenantRoleId,
+        ),
+      ]),
+    ];
+    const roles = (Array.isArray(row.roles) ? row.roles : []).map((value) =>
+      parseMongoDocument(tenantRoleSchema, value),
+    );
+    const rolesById = new Map(roles.map((role) => [role._id, role]));
+    if (roleIds.some((id) => !rolesById.has(id))) {
+      throw new PlatformMongoUnavailableError();
+    }
+    const rolePermissionRows = Array.isArray(row.rolePermissionAssignments)
+      ? row.rolePermissionAssignments
+      : [];
+    const rolePermissions = rolePermissionRows.map((value) =>
+      parseMongoDocument(tenantRolePermissionSchema, value),
+    );
+    const permissionRows = Array.isArray(row.permissionDocuments)
+      ? row.permissionDocuments
+      : [];
+    const permissionById = new Map(
+      permissionRows.map((value) => {
+        const permission = parseMongoDocument(tenantPermissionSchema, value);
+        return [permission._id, permission] as const;
+      }),
+    );
+    const codes = new Set<string>();
+    for (const assignment of rolePermissions) {
+      if (!rolesById.has(assignment.tenantRoleId)) {
+        throw new PlatformMongoUnavailableError();
+      }
+      const permission = permissionById.get(assignment.tenantPermissionId);
+      if (!permission) throw new PlatformMongoUnavailableError();
+      codes.add(permission.code);
+    }
+    return [...codes].sort();
   }
 
   async hasRoleCode(

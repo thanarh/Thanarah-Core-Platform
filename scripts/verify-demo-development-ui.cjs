@@ -83,7 +83,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       })
     }).then(response => response.status)`);
     assert.equal(loginStatus, 200, 'Demo owner login must succeed');
-    async function visit(path, expected) {
+    async function visit(path, expected, requireParallelPatientLoad = false) {
       await send('Page.navigate', { url: `${origin}${path}` });
       let found = false;
       for (let i = 0; i < 120; i++) {
@@ -106,6 +106,30 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         })`) }));
       }
       assert.ok(found, `Seeded demo content must render on ${path}`);
+      if (process.argv.includes('--timings')) {
+        const timing = await evaluate(`(() => {
+          const nav = performance.getEntriesByType('navigation')[0];
+          return {
+            path: location.pathname,
+            navigationMs: nav ? Math.round(nav.loadEventEnd - nav.startTime) : null,
+            api: performance.getEntriesByType('resource')
+              .filter(entry => new URL(entry.name).pathname.startsWith('/api/v1/'))
+              .map(entry => ({
+                path: new URL(entry.name).pathname,
+                startMs: Math.round(entry.startTime),
+                durationMs: Math.round(entry.duration),
+              })),
+          };
+        })()`);
+        console.log(JSON.stringify({ browserPageTiming: timing }));
+        if (requireParallelPatientLoad) {
+          const workspaceRequest = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
+          const patientRequest = timing.api.find(entry => /\/patients$/u.test(entry.path));
+          assert.ok(workspaceRequest && patientRequest, 'Warm workspace loading must issue both authorized reads');
+          assert.ok(Math.abs(workspaceRequest.startMs - patientRequest.startMs) < 250,
+            'Warm patient and workspace requests must overlap');
+        }
+      }
     }
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
       document.body.innerText.includes('عيادة ثنارة التجريبية')`);
@@ -149,6 +173,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     if (process.argv.includes('--capture-refined')) await capture('patients-refined-mobile');
     await visit('/appointments/', `!!document.querySelector('.app-frame') &&
       document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+    await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`, true);
     if (process.argv.includes('--capture-refined')) await capture('appointments-refined-mobile');
     console.log(JSON.stringify({ demoUiVerified: true, ownerSignedIn: true,
       syntheticPatientsVisible: true, clinicWorkspaceVisible: true, mobileWidth: 402 }));
