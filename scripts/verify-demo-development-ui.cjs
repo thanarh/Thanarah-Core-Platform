@@ -1,0 +1,134 @@
+// Read-only authenticated browser check of the seeded DEVELOPMENT fixture.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { mkdtemp, readFile, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { assertTarget } = require('./seed-demo-development.cjs');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+(async () => {
+  assertTarget(process.env);
+  const origin = `https://${process.env.REPLIT_DEV_DOMAIN}`;
+  assert.ok(new URL(origin).hostname.endsWith('.replit.dev'));
+  const profile = await mkdtemp(join(tmpdir(), 'thanarah-demo-browser-'));
+  let browser;
+  let socket;
+  const pending = new Map();
+  let sequence = 0;
+  try {
+    browser = spawn(process.env.CHROMIUM_PATH || '/repl/tools/bin/chromium', [
+      '--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
+      '--disable-background-networking', '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
+    ], { detached: true, stdio: 'ignore' });
+    let port;
+    for (let i = 0; i < 100 && !port; i++) {
+      try { port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]); } catch {}
+      if (!port) await delay(100);
+    }
+    assert.ok(port, 'Chromium must start');
+    const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    socket = new WebSocket(pages.find(p => p.type === 'page').webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = () => reject(new Error('Browser connection failed'));
+    });
+    socket.onmessage = event => {
+      const message = JSON.parse(String(event.data));
+      const callbacks = pending.get(message.id);
+      if (callbacks) {
+        pending.delete(message.id);
+        if (message.error) callbacks.reject(new Error('Browser command failed'));
+        else callbacks.resolve(message.result);
+      }
+    };
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('Browser command timed out')); }, 60000);
+      pending.set(id, {
+        resolve: result => { clearTimeout(timer); resolve(result); },
+        reject: error => { clearTimeout(timer); reject(error); },
+      });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+    const evaluate = async expression => {
+      const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      assert.ok(!result.exceptionDetails, 'Browser evaluation must succeed');
+      return result.result.value;
+    };
+    await send('Network.enable');
+    await send('Page.enable');
+    await send('Runtime.enable');
+    // Let Chromium receive the real login cookie, including its preview partition.
+    // Manually installing an unpartitioned cookie would leave a stale duplicate
+    // when the first refresh response rotates it into a partitioned cookie.
+    await send('Page.navigate', { url: `${origin}/health` });
+    for (let i = 0; i < 100; i++) {
+      try {
+        if (await evaluate(`location.origin === ${JSON.stringify(origin)} &&
+          location.pathname === '/health' && document.readyState === 'complete'`)) break;
+      } catch {}
+      await delay(100);
+    }
+    const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
+      method: 'POST', credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'demo-owner@example.test',
+        password: ${JSON.stringify(process.env.BOOTSTRAP_PASSWORD)}
+      })
+    }).then(response => response.status)`);
+    assert.equal(loginStatus, 200, 'Demo owner login must succeed');
+    async function visit(path, expected) {
+      await send('Page.navigate', { url: `${origin}${path}` });
+      let found = false;
+      for (let i = 0; i < 120; i++) {
+        try {
+          found = await evaluate(`location.pathname === ${JSON.stringify(path)} && ${expected}`);
+        } catch {
+          // Navigation briefly replaces the JavaScript execution context.
+          found = false;
+        }
+        if (found) break;
+        await delay(500);
+      }
+      if (!found) {
+        console.log(JSON.stringify({ demoPageDiagnostic: await evaluate(`({
+          path: location.pathname,
+          headings: Array.from(document.querySelectorAll('h1,h2')).map(el => el.textContent),
+          alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(el => el.textContent),
+          hasFrame: !!document.querySelector('.app-frame'),
+          hasLogin: !!document.querySelector('input[type="password"]')
+        })`) }));
+      }
+      assert.ok(found, `Seeded demo content must render on ${path}`);
+    }
+    await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
+    });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+      'Demo patient list must fit on mobile');
+    await visit('/appointments/', `!!document.querySelector('.app-frame') &&
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+    console.log(JSON.stringify({ demoUiVerified: true, ownerSignedIn: true,
+      syntheticPatientsVisible: true, clinicWorkspaceVisible: true, mobileWidth: 402 }));
+  } finally {
+    if (socket) socket.close();
+    if (browser?.pid) {
+      try { process.kill(-browser.pid, 'SIGTERM'); } catch {}
+      await Promise.race([
+        new Promise(resolve => browser.once('exit', resolve)),
+        delay(3000),
+      ]);
+      try { process.kill(-browser.pid, 'SIGKILL'); } catch {}
+    }
+    await rm(profile, { recursive: true, force: true });
+  }
+})().catch(error => {
+  console.error(JSON.stringify({ demoUiVerified: false,
+    safeReason: error.code === 'ERR_ASSERTION' ? error.message : 'Browser check failed; no credentials printed' }));
+  process.exitCode = 1;
+});
