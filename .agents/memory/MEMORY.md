@@ -16,6 +16,7 @@
 - [Mongo initializer shell environment](mongo-initializer-shell-env.md) — ordinary shell runs may not inherit the app workflow's `NODE_ENV`; set development explicitly for the guarded initializer.
 - [Encounter uncertain-mutation UI](encounter-uncertain-mutation-ui.md) — every clinical mutation error path must preserve the operation reference as well as the draft so status recovery remains available.
 - [Tenant storage readiness](tenant-storage-readiness.md) — probe the shared storage adapter, not every tenant target, and keep provider health behind a neutral contract.
+- [Tenant storage routing reads](tenant-storage-routing-reads.md) — routing metadata queries over one registry collection need no snapshot transaction; keep writes and cross-collection authorization transactional.
 - [Docker exec restrictions](docker-exec-restrictions.md) — when Testcontainers exec cannot start processes, run disposable tools as helper containers and transfer data through container copy APIs.
 - [MongoDB local test networking](mongodb-local-test-networking.md) — nested Docker bridge DNS can work while peer TCP is blocked; host-loopback replica-set tests require sequential startup.
 - [Mongo test-container quota](mongo-test-container-quota.md) — when Docker storage blocks disposable Mongo tests, use a checksum-verified temporary local binary instead of Atlas or unrelated-volume cleanup.

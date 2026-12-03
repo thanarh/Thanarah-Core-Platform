@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import type { Db } from 'mongodb';
 import type { TrustedTenantStorageContext } from '../tenant/tenant-context.contract';
 import {
   isWellFormedTrustedTenantStorageContext,
@@ -53,12 +54,11 @@ export class MongoTenantStorageRegistryService
     context: TrustedTenantStorageContext,
   ): Promise<readonly TenantStoragePlacement[]> {
     this.assertContext(context);
-    return this.run(async (tx) => {
-      const targets = await tx.db
+    return this.read(async (db) => {
+      const targets = await db
         .collection<MongoStorageTarget>('tenant_storage_targets')
         .find(
           { tenantId: context.tenantId, provider: 'MONGODB', status: 'ACTIVE', isPrimary: true },
-          { session: tx.session },
         )
         .sort({ createdAt: 1, _id: 1 })
         .limit(2)
@@ -75,8 +75,8 @@ export class MongoTenantStorageRegistryService
   ): Promise<TenantStorageTargetRecord | null> {
     this.assertContext(context);
     if (!z.string().uuid().safeParse(placementId).success) return null;
-    return this.run(async (tx) => {
-      const row = await tx.db.collection<MongoStorageTarget>('tenant_storage_targets').findOne(
+    return this.read(async (db) => {
+      const row = await db.collection<MongoStorageTarget>('tenant_storage_targets').findOne(
         {
           _id: placementId,
           tenantId: context.tenantId,
@@ -84,7 +84,6 @@ export class MongoTenantStorageRegistryService
           status: 'ACTIVE',
           isPrimary: true,
         },
-        { session: tx.session },
       );
       return row ? storageTargetRecord(row) : null;
     });
@@ -130,6 +129,21 @@ export class MongoTenantStorageRegistryService
   private async run<T>(operation: (tx: Context) => Promise<T>): Promise<T> {
     try {
       return await mongoBusinessTransaction(this.manager, operation);
+    } catch (error) {
+      if (error instanceof TenantStorageUnavailableError) throw error;
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  /**
+   * Routing reads each inspect one registry collection and do not make a
+   * cross-document authorization decision. A single atomic MongoDB query is
+   * enough; opening a snapshot transaction for each lookup adds round trips to
+   * every tenant data request.
+   */
+  private async read<T>(operation: (db: Db) => Promise<T>): Promise<T> {
+    try {
+      return await operation(await this.manager.getDatabase());
     } catch (error) {
       if (error instanceof TenantStorageUnavailableError) throw error;
       throw new TenantStorageUnavailableError();
