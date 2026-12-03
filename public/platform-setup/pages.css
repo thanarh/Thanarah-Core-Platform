@@ -136,27 +136,6 @@
   background: var(--pw-paper);
 }
 
-#app .platform-workspace .topbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 68px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--pw-line);
-  background: transparent;
-}
-
-#app .platform-workspace .breadcrumbs {
-  color: #89928a;
-  font-size: 12px;
-}
-
-#app .platform-workspace .breadcrumbs strong {
-  color: var(--pw-ink);
-}
-
 #app .platform-workspace .platform-signout {
   border: 1px solid var(--pw-line);
   border-radius: 8px;
@@ -591,9 +570,6 @@
   }
   #app .platform-workspace .main-area {
     padding: 0 14px 32px;
-  }
-  #app .platform-workspace .topbar {
-    min-height: 52px;
   }
   #app .platform-workspace .platform-signout {
     min-height: 32px;

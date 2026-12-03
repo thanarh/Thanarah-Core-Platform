@@ -670,6 +670,15 @@ module.exports = async function verifyMongoBrowser({
       );
       assert.equal(
         await evaluate(
+          `document.querySelectorAll('header.thanarah-shell-header').length === 1 &&
+            !document.querySelector('#app .topbar') &&
+            document.querySelector('.thanarah-shell-header .thanarah-platform-nav-toggle')?.hidden === false`,
+        ),
+        true,
+        'Platform navigation and language must share one authenticated header',
+      );
+      assert.equal(
+        await evaluate(
           `!document.querySelector('.platform-workspace')?.innerText.includes('Synthetic Patient')`,
         ),
         true,
@@ -681,10 +690,10 @@ module.exports = async function verifyMongoBrowser({
         'Platform overview must not overflow horizontally on mobile',
       );
 
-      await click('.mobile-nav-toggle', 'Platform administrator must have a mobile navigation toggle');
+      await click('.thanarah-platform-nav-toggle', 'Platform administrator must have a mobile navigation toggle');
       await waitFor(
         `document.body.classList.contains('platform-nav-open') &&
-          document.querySelector('.mobile-nav-toggle')?.getAttribute('aria-expanded') === 'true'`,
+          document.querySelector('.thanarah-platform-nav-toggle')?.getAttribute('aria-expanded') === 'true'`,
         'Platform mobile navigation did not open accessibly',
       );
       await click('.side-nav .nav-item[href="#/clinics"]', 'Platform administrator must open the clinic directory');

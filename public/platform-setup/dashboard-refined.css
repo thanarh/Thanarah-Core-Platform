@@ -59,14 +59,46 @@ body.platform-setup-refined .thanarah-shell-brand small {
 body.platform-setup-refined .thanarah-shell-language {
   border-radius: 9px;
 }
+body.platform-setup-refined .thanarah-shell-actions {
+  gap: 10px;
+}
 
-/* The shared shell is the sole brand/language control. Keep the actual
-   operator navigation and topbar sign-out intact. */
+/* Keep the shared header as the only header; workspace navigation stays in
+   the sidebar and its mobile toggle moves into the shared header. */
 body.platform-setup-refined .app-frame > .sidebar .brand {
   display: none;
 }
-body.platform-setup-refined .topbar .locale-switch {
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 11px;
+  border: 1px solid #d4d9cf;
+  border-radius: 8px;
+  color: #294d3c;
+  background: #fbfaf5;
+  font: 700 12px/1.2 'Tajawal', 'Noto Sans Arabic', sans-serif;
+  cursor: pointer;
+}
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle[hidden] {
   display: none !important;
+}
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle:hover,
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle:focus-visible {
+  outline: 2px solid #a8b7a2;
+  outline-offset: 2px;
+}
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle .platform-menu-glyph {
+  display: grid;
+  gap: 4px;
+}
+body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle .platform-menu-glyph i {
+  display: block;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
 body.platform-setup-refined .app-frame {
@@ -135,19 +167,6 @@ body.platform-setup-refined .side-actions button:hover {
 body.platform-setup-refined .main-area {
   padding: 0 36px 48px;
   background: var(--paper);
-}
-body.platform-setup-refined .topbar {
-  min-height: 64px;
-  border-bottom-color: #dddbd0;
-  background: transparent;
-}
-body.platform-setup-refined .breadcrumbs {
-  color: #687469;
-  font-size: 12px;
-}
-body.platform-setup-refined .breadcrumbs strong {
-  color: #344b3d;
-  font-weight: 700;
 }
 body.platform-setup-refined .platform-signout {
   min-height: 38px;
@@ -474,13 +493,6 @@ body.platform-setup-refined .platform-page > .platform-muted:last-child {
 @media (max-width: 760px) {
   body.platform-setup-refined .main-area {
     padding: 0 17px calc(132px + env(safe-area-inset-bottom));
-  }
-  body.platform-setup-refined .topbar {
-    min-height: 54px;
-    gap: 9px;
-  }
-  body.platform-setup-refined .breadcrumbs {
-    font-size: 11px;
   }
   body.platform-setup-refined .platform-signout {
     min-height: 36px;

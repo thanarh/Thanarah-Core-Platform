@@ -165,12 +165,6 @@
     padding: 0 17px 34px !important;
   }
 
-  #app .platform-workspace .topbar {
-    justify-content: flex-start;
-    gap: 12px;
-    min-height: 58px;
-  }
-
   #app .platform-workspace .pw-permission-row {
     align-items: flex-start;
     flex-direction: column;

@@ -310,19 +310,25 @@
     if (state.screen === 'workspace') void activateCurrentPage();
   }
 
-  function setNavigationOpen(open, restoreFocus = false) {
+  function setNavigationOpen(open, restoreFocus = false, focusNavigation = true) {
     state.navigationOpen = open;
     const compact = isCompactViewport();
     document.body?.classList?.toggle('platform-nav-open', open && compact);
     document.body?.classList?.toggle('platform-nav-collapsed', !open && !compact);
-    const toggle = app.querySelector('.mobile-nav-toggle');
+    const toggle = document.querySelector('.thanarah-platform-nav-toggle');
     if (toggle) {
       toggle.setAttribute('aria-expanded', String(open));
-      toggle.setAttribute('aria-label', open ? 'إغلاق قائمة إدارة المنصة' : 'فتح قائمة إدارة المنصة');
+      const english = document.documentElement.lang === 'en';
+      toggle.setAttribute(
+        'aria-label',
+        english
+          ? `${open ? 'Close' : 'Open'} platform navigation`
+          : `${open ? 'إغلاق' : 'فتح'} قائمة إدارة المنصة`,
+      );
       if (!open && restoreFocus) toggle.focus({ preventScroll: true });
     }
     app.querySelector('.sidebar-backdrop')?.classList?.toggle('is-visible', open && compact);
-    if (open) app.querySelector('.side-nav .nav-item')?.focus({ preventScroll: true });
+    if (open && focusNavigation) app.querySelector('.side-nav .nav-item')?.focus({ preventScroll: true });
   }
 
   function onNavigationKeydown(event) {
@@ -515,10 +521,6 @@
       </aside>
       <button class="sidebar-backdrop ${navOpen ? 'is-visible' : ''}" type="button" data-action="close-nav" aria-label="إغلاق القائمة"></button>
       <section class="main-area">
-        <header class="topbar">
-          <button class="mobile-nav-toggle" type="button" data-action="toggle-nav" aria-controls="platform-sidebar" aria-expanded="${navOpen}" aria-label="${navOpen ? 'إغلاق قائمة إدارة المنصة' : 'فتح قائمة إدارة المنصة'}"><span class="platform-menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span><span>القائمة</span></button>
-          <div class="breadcrumbs"><span>إدارة المنصة</span><span aria-hidden="true"> / </span><strong>${title}</strong></div>
-        </header>
         <div class="page-content">
           ${state.error ? `<div class="platform-alert error" role="alert">${esc(state.error)}</div>` : ''}
           ${state.success ? `<div class="platform-success" role="status">${esc(state.success)}</div>` : ''}
@@ -526,6 +528,7 @@
         </div>
       </section>
     </div>`;
+    setNavigationOpen(navOpen, false, false);
   }
 
   function renderWorkspacePage() {

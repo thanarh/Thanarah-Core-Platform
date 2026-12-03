@@ -26,6 +26,7 @@
   var workspaceLocaleKey = 'thanarah.ui-language';
   var path = (root.location.pathname.replace(/\/+$/, '') || '/');
   var customerPage = path === '/customer';
+  var platformSetupPage = path === '/platform-setup';
   var language = 'ar';
   var authenticatedAudience = '';
   var publicRoutes = [
@@ -269,10 +270,17 @@
       return '<a href="' + item[0] + '"' + (activeNav(item) ? ' aria-current="page"' : '') +
         '>' + item[1] + '</a>';
     }).join('');
-    var brand = isStaffRoute || customerPage ? '' :
+    var brand = (isStaffRoute && !platformSetupPage) || customerPage ? '' :
       '<a class="thanarah-shell-brand" href="/" aria-label="' +
       (ar ? 'ثنارة | الرئيسية' : 'Thanarah | Home') + '"><img src="/assets/logo-mark.svg" width="39" height="39" alt="">' +
       '<span>' + (ar ? 'ثنارة' : 'Thanarah') + '<small>' + pageName(ar) + '</small></span></a>';
+    var platformNavigationControl = platformSetupPage
+      ? '<button class="mobile-nav-toggle thanarah-platform-nav-toggle" type="button" data-action="toggle-nav" ' +
+        'aria-controls="platform-sidebar" aria-expanded="false" aria-label="' +
+        (ar ? 'فتح قائمة إدارة المنصة' : 'Open platform navigation') + '" hidden>' +
+        '<span class="platform-menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span>' +
+        '<span class="thanarah-platform-nav-label">' + (ar ? 'القائمة' : 'Menu') + '</span></button>'
+      : '';
     var workspaceActions = isStaffRoute || customerPage ? '' :
       '<span class="thanarah-shell-auth-actions">' + authControlsMarkup(ar) + '</span>';
     var shellHeaderClass = isStaffRoute
@@ -289,6 +297,7 @@
       (showGlobalNavigation ? '<nav class="thanarah-shell-nav" id="thanarah-main-navigation" aria-label="' +
       (ar ? 'التنقل الرئيسي' : 'Main navigation') + '">' + links + '</nav>' : '') +
       '<div class="thanarah-shell-actions">' +
+      platformNavigationControl +
       languageControl(ar, customerPage ? 'thanarah-customer-language' : '') +
       workspaceActions +
       (showGlobalNavigation ? '<button class="thanarah-shell-menu" type="button" aria-expanded="false" aria-controls="thanarah-main-navigation" ' +
@@ -667,6 +676,16 @@
     var menu = document.querySelector('.thanarah-shell-menu');
     var actions = document.querySelector('.thanarah-shell-auth-actions');
     var shellHeader = document.querySelector('.thanarah-shell-header');
+    var platformNavToggle = document.querySelector('.thanarah-platform-nav-toggle');
+    if (platformNavToggle) {
+      platformNavToggle.hidden = authStatus !== 'authenticated';
+      var platformNavExpanded = platformNavToggle.getAttribute('aria-expanded') === 'true';
+      platformNavToggle.setAttribute('aria-label', ar
+        ? (platformNavExpanded ? 'إغلاق قائمة إدارة المنصة' : 'فتح قائمة إدارة المنصة')
+        : (platformNavExpanded ? 'Close platform navigation' : 'Open platform navigation'));
+      var platformNavLabel = platformNavToggle.querySelector('.thanarah-platform-nav-label');
+      if (platformNavLabel) platformNavLabel.textContent = ar ? 'القائمة' : 'Menu';
+    }
     if (shellHeader) {
       if (isProtectedWorkspaceAudience() && isStaffRoute) {
         shellHeader.setAttribute('data-shell-actions-hidden', 'true');
@@ -729,6 +748,7 @@
     authenticatedAudience = audience;
     authStatus = 'authenticated';
     var ar = language === 'ar';
+    setLocaleUI(ar);
     var actions = document.querySelector('.thanarah-shell-auth-actions');
     if (!actions) return;
     if (isProtectedWorkspaceAudience() && isStaffRoute) {
