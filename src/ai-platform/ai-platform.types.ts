@@ -1,4 +1,5 @@
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import type { TenantPermissionCode } from '../tenant/tenant-authorization.constants';
 
 export type AiProviderId = 'openai-compatible' | 'ollama';
 export type AiAgentStatus = 'ACTIVE' | 'INACTIVE';
@@ -6,10 +7,22 @@ export type AiKnowledgeSourceStatus = 'ACTIVE' | 'ARCHIVED';
 export type AiKnowledgeSourceKind = 'FAQ' | 'TEXT';
 export type AiUsageStatus = 'SUCCEEDED' | 'FAILED' | 'REJECTED';
 export type AiToolId = 'knowledge.search';
+export const AI_ASSISTANT_TYPES = ['ACCOUNT_MANAGER', 'TECH_SUPPORT', 'CLINIC', 'PATIENT'] as const;
+export type AiAssistantType = (typeof AI_ASSISTANT_TYPES)[number];
+export const AI_KNOWLEDGE_AUDIENCES = [...AI_ASSISTANT_TYPES, 'SHARED'] as const;
+export type AiKnowledgeAudience = (typeof AI_KNOWLEDGE_AUDIENCES)[number];
+
+export const AI_ASSISTANT_RUN_PERMISSIONS: Record<AiAssistantType, TenantPermissionCode> = {
+  ACCOUNT_MANAGER: 'tenant.ai.assistant.account-manager.run',
+  TECH_SUPPORT: 'tenant.ai.assistant.support.run',
+  CLINIC: 'tenant.ai.assistant.clinic.run',
+  PATIENT: 'tenant.ai.assistant.patient.run',
+};
 
 export interface AiAgent {
   id: string;
   tenantId: string;
+  assistantType: AiAssistantType;
   name: string;
   description: string;
   instructions: string;
@@ -24,6 +37,7 @@ export interface AiAgent {
 export interface AiKnowledgeSource {
   id: string;
   tenantId: string;
+  audience: AiKnowledgeAudience;
   title: string;
   kind: AiKnowledgeSourceKind;
   content: string;
@@ -51,10 +65,12 @@ export interface AiUsageRecord {
   id: string;
   tenantId: string;
   agentId: string;
+  assistantType?: AiAssistantType;
   provider: AiProviderId;
   model: string;
   inputTokenEstimate: number;
   outputTokenEstimate: number;
+  durationMs?: number;
   status: AiUsageStatus;
   occurredAt: string;
 }
@@ -109,6 +125,7 @@ export interface AiTenantStore {
     context: TrustedTenantContext,
     query: string,
     limit: number,
+    audience?: AiKnowledgeAudience,
   ): Promise<AiKnowledgeSource[]>;
   getBudget(context: TrustedTenantContext): Promise<AiBudget>;
   saveBudget(

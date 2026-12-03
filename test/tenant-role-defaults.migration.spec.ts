@@ -183,6 +183,10 @@ describe('tenant built-in role defaults migration', () => {
     expect(grantsByCode.get('RECEPTIONIST')?.grants).toContain('tenant.appointments.create');
     expect(grantsByCode.get('FINANCE_PREPARER')?.grants).not.toContain('tenant.finance.issue');
     expect(grantsByCode.get('FINANCE_APPROVER')?.grants).not.toContain('tenant.finance.manage');
+    expect(grantsByCode.get('AI_OPERATOR')?.grants).toContain('tenant.ai.assistant.clinic.run');
+    expect(grantsByCode.get('AI_OPERATOR')?.grants).not.toContain(
+      'tenant.ai.assistant.patient.run',
+    );
     expect(db.collection('platform_audit_logs').documents.length).toBeGreaterThan(0);
 
     const second = await migrateTenantRoleDefaults(db as never, {} as never, tenantId);

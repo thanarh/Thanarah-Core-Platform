@@ -13,6 +13,18 @@
     budgetManage: 'tenant.ai.budget.manage',
     run: 'tenant.ai.run',
   };
+  const assistantRunPermissions = {
+    ACCOUNT_MANAGER: 'tenant.ai.assistant.account-manager.run',
+    TECH_SUPPORT: 'tenant.ai.assistant.support.run',
+    CLINIC: 'tenant.ai.assistant.clinic.run',
+    PATIENT: 'tenant.ai.assistant.patient.run',
+  };
+  const assistantTypeLabels = {
+    ACCOUNT_MANAGER: 'مدير الحساب',
+    TECH_SUPPORT: 'الدعم الفني',
+    CLINIC: 'العيادة',
+    PATIENT: 'المريض',
+  };
   const state = {
     screen: 'boot', workspaces: [], workspace: null, tab: 'overview',
     providers: [], tools: [], agents: [], knowledge: [], budget: null,
@@ -29,6 +41,18 @@
     const codes = state.workspace?.permissionCodes || [];
     return codes.includes(P[key]);
   };
+  const canRunAgent = (agent) => {
+    const codes = state.workspace?.permissionCodes || [];
+    const hasRunPermission = codes.includes(P.run);
+    const hasTypePermission = codes.includes(assistantRunPermissions[agent.assistantType]);
+    const adminOverride = hasRunPermission && codes.includes(P.agentsManage);
+    const legacyClinicGrant = agent.assistantType === 'CLINIC' && hasRunPermission;
+    return hasRunPermission && (hasTypePermission || adminOverride || legacyClinicGrant);
+  };
+  const assistantTypeLabel = (type) => assistantTypeLabels[type] || 'غير محدد';
+  const knowledgeAudienceLabel = (audience) => audience === 'SHARED'
+    ? 'مشترك داخل العيادة'
+    : assistantTypeLabel(audience);
   const rows = (result) => Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : [];
   const val = (value) => value == null || value === '' ? '—' : value;
   const providerName = (id) => state.providers.find((item) => item.id === id)?.label || id || '—';
@@ -288,7 +312,7 @@
   function agentCard(agent) {
     const provider = state.providers.find((item) => item.id === agent.provider);
     const unavailable = !provider || provider.configured !== true || provider.enabled !== true;
-    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(agent.name)}</h3><span class="ai-status ${statusClass(agent.status)}">${esc(statusLabel(agent.status))}</span></div>${agent.description ? `<p class="ai-item-copy">${esc(agent.description)}</p>` : ''}<div class="ai-meta"><span>المزوّد: ${esc(providerName(agent.provider))}</span><span>النموذج: <code>${esc(val(agent.model))}</code></span><span>الأدوات: ${fmtNum((agent.allowedTools || []).length)}</span><span>آخر تحديث: ${dateLabel(agent.updatedAt)}</span></div>${unavailable ? '<div class="ai-alert warning" style="margin-top:10px">المزوّد غير متاح لهذه المساحة لعدم اكتمال الإعداد أو تعطيله.</div>' : ''}<div class="ai-item-actions">${allowed('agentsManage') ? `<button class="ai-btn ai-btn-secondary ai-btn-small" type="button" data-action="edit-agent" data-id="${esc(agent.id)}">تعديل الإعداد</button>` : ''}${allowed('run') && agent.status === 'ACTIVE' && !unavailable ? `<button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="test-agent" data-id="${esc(agent.id)}">اختبار اصطناعي</button>` : ''}</div>${state.testAgentId === agent.id ? testForm(agent) : ''}</article>`;
+    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(agent.name)}</h3><span class="ai-status ${statusClass(agent.status)}">${esc(statusLabel(agent.status))}</span></div>${agent.description ? `<p class="ai-item-copy">${esc(agent.description)}</p>` : ''}<div class="ai-meta"><span>نوع المساعد: ${esc(assistantTypeLabel(agent.assistantType))}</span><span>المزوّد: ${esc(providerName(agent.provider))}</span><span>النموذج: <code>${esc(val(agent.model))}</code></span><span>الأدوات: ${fmtNum((agent.allowedTools || []).length)}</span><span>آخر تحديث: ${dateLabel(agent.updatedAt)}</span></div>${unavailable ? '<div class="ai-alert warning" style="margin-top:10px">المزوّد غير متاح لهذه المساحة لعدم اكتمال الإعداد أو تعطيله.</div>' : ''}<div class="ai-item-actions">${allowed('agentsManage') ? `<button class="ai-btn ai-btn-secondary ai-btn-small" type="button" data-action="edit-agent" data-id="${esc(agent.id)}">تعديل الإعداد</button>` : ''}${canRunAgent(agent) && agent.status === 'ACTIVE' && !unavailable ? `<button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="test-agent" data-id="${esc(agent.id)}">اختبار اصطناعي</button>` : ''}</div>${state.testAgentId === agent.id ? testForm(agent) : ''}</article>`;
   }
 
   function agentsPage() {
@@ -310,7 +334,7 @@
     const form = state.agentForm;
     const agent = form.agent;
     const selectedTools = agent?.allowedTools || [];
-    return `<section class="ai-form-panel" aria-label="${form.id ? 'تعديل مساعد' : 'مساعد جديد'}"><h3>${form.id ? 'تعديل إعداد المساعد' : 'إعداد مساعد جديد'}</h3>${form.error ? `<div class="ai-alert" role="alert">${esc(form.error)}</div>` : ''}<form class="ai-inline-form" data-form="agent"><div class="ai-form-row"><label class="ai-field">اسم المساعد *<input name="name" required maxlength="191" value="${esc(agent?.name || '')}"></label><label class="ai-field">المزوّد *<select name="provider" required><option value="">اختر موفرًا مهيأ</option>${providerOptions(agent?.provider)}</select></label></div><div class="ai-form-row"><label class="ai-field">النموذج *<input name="model" required maxlength="191" dir="ltr" value="${esc(agent?.model || '')}"></label><label class="ai-field">الحالة<select name="status"><option value="ACTIVE" ${agent?.status === 'ACTIVE' || !agent ? 'selected' : ''}>نشط</option><option value="INACTIVE" ${agent?.status === 'INACTIVE' ? 'selected' : ''}>غير نشط</option></select></label></div><label class="ai-field">وصف موجز<textarea name="description" maxlength="1000">${esc(agent?.description || '')}</textarea></label><label class="ai-field">تعليمات المساعد *<textarea name="instructions" required maxlength="10000">${esc(agent?.instructions || '')}</textarea></label><div class="ai-field"><span>الأدوات المسموح بها</span>${state.tools.length ? `<div class="ai-checkbox-grid">${state.tools.map((tool) => `<label class="ai-check"><input type="checkbox" name="allowedTools" value="${esc(tool.id)}" ${selectedTools.includes(tool.id) ? 'checked' : ''}><span>${esc(tool.label || tool.id)}</span></label>`).join('')}</div>` : '<div class="ai-alert warning">لا توجد أدوات معروضة لهذه المساحة. يمكن حفظ المساعد دون أدوات إذا سمحت السياسة.</div>'}</div><div class="ai-item-actions"><button class="ai-btn ai-btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'حفظ إعداد المساعد'}</button><button class="ai-btn ai-btn-quiet" type="button" data-action="cancel-agent">إلغاء</button></div></form></section>`;
+    return `<section class="ai-form-panel" aria-label="${form.id ? 'تعديل مساعد' : 'مساعد جديد'}"><h3>${form.id ? 'تعديل إعداد المساعد' : 'إعداد مساعد جديد'}</h3>${form.error ? `<div class="ai-alert" role="alert">${esc(form.error)}</div>` : ''}<form class="ai-inline-form" data-form="agent"><div class="ai-form-row"><label class="ai-field">اسم المساعد *<input name="name" required maxlength="191" value="${esc(agent?.name || '')}"></label><label class="ai-field">نوع المساعد *<select name="assistantType" required>${Object.entries(assistantTypeLabels).map(([type, label]) => `<option value="${type}" ${(agent?.assistantType || 'CLINIC') === type ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div><div class="ai-form-row"><label class="ai-field">المزوّد *<select name="provider" required><option value="">اختر موفرًا مهيأ</option>${providerOptions(agent?.provider)}</select></label><label class="ai-field">النموذج *<input name="model" required maxlength="191" dir="ltr" value="${esc(agent?.model || '')}"></label></div><div class="ai-form-row"><label class="ai-field">الحالة<select name="status"><option value="ACTIVE" ${agent?.status === 'ACTIVE' || !agent ? 'selected' : ''}>نشط</option><option value="INACTIVE" ${agent?.status === 'INACTIVE' ? 'selected' : ''}>غير نشط</option></select></label><label class="ai-field">وصف موجز<textarea name="description" maxlength="1000">${esc(agent?.description || '')}</textarea></label></div><label class="ai-field">تعليمات المساعد *<textarea name="instructions" required maxlength="10000">${esc(agent?.instructions || '')}</textarea></label><div class="ai-field"><span>الأدوات المسموح بها</span>${state.tools.length ? `<div class="ai-checkbox-grid">${state.tools.map((tool) => `<label class="ai-check"><input type="checkbox" name="allowedTools" value="${esc(tool.id)}" ${selectedTools.includes(tool.id) ? 'checked' : ''}><span>${esc(tool.label || tool.id)}</span></label>`).join('')}</div>` : '<div class="ai-alert warning">لا توجد أدوات معروضة لهذه المساحة. يمكن حفظ المساعد دون أدوات إذا سمحت السياسة.</div>'}</div><div class="ai-item-actions"><button class="ai-btn ai-btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'حفظ إعداد المساعد'}</button><button class="ai-btn ai-btn-quiet" type="button" data-action="cancel-agent">إلغاء</button></div></form></section>`;
   }
 
   function testForm(agent) {
@@ -327,7 +351,7 @@
   }
 
   function knowledgeCard(item) {
-    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(item.title)}</h3><span class="ai-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span></div><div class="ai-meta"><span>النوع: ${esc(item.kind)}</span><span>أُنشئ: ${dateLabel(item.createdAt)}</span><span>آخر تحديث: ${dateLabel(item.updatedAt)}</span></div><p class="ai-item-copy">${esc(item.content)}</p>${allowed('knowledgeManage') ? `<div class="ai-item-actions"><button class="ai-btn ai-btn-danger ai-btn-small" type="button" data-action="delete-knowledge" data-id="${esc(item.id)}">حذف المصدر</button></div>` : ''}</article>`;
+    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(item.title)}</h3><span class="ai-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span></div><div class="ai-meta"><span>مخصص لـ: ${esc(knowledgeAudienceLabel(item.audience))}</span><span>النوع: ${esc(item.kind)}</span><span>أُنشئ: ${dateLabel(item.createdAt)}</span><span>آخر تحديث: ${dateLabel(item.updatedAt)}</span></div><p class="ai-item-copy">${esc(item.content)}</p>${allowed('knowledgeManage') ? `<div class="ai-item-actions"><button class="ai-btn ai-btn-danger ai-btn-small" type="button" data-action="delete-knowledge" data-id="${esc(item.id)}">حذف المصدر</button></div>` : ''}</article>`;
   }
 
   function knowledgePage() {
@@ -335,7 +359,7 @@
   }
 
   function knowledgeFormMarkup() {
-    return `<section class="ai-form-panel"><h3>مصدر معرفة جديد</h3>${state.errors.knowledgeCreate ? `<div class="ai-alert" role="alert">${esc(state.errors.knowledgeCreate)}</div>` : ''}<form class="ai-inline-form" data-form="knowledge"><div class="ai-form-row"><label class="ai-field">عنوان المصدر *<input name="title" required maxlength="191"></label><label class="ai-field">النوع *<input name="kind" required maxlength="64" placeholder="سياسة أو دليل عام"></label></div><label class="ai-field">المحتوى *<textarea name="content" required maxlength="20000"></textarea></label><div class="ai-alert warning">لا تُدخل بيانات مرضى أو بيانات شخصية. الإضافة تحفظ المصدر ضمن مساحة العمل الحالية.</div><div class="ai-item-actions"><button class="ai-btn ai-btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'حفظ المصدر'}</button><button class="ai-btn ai-btn-quiet" type="button" data-action="cancel-knowledge">إلغاء</button></div></form></section>`;
+    return `<section class="ai-form-panel"><h3>مصدر معرفة جديد</h3>${state.errors.knowledgeCreate ? `<div class="ai-alert" role="alert">${esc(state.errors.knowledgeCreate)}</div>` : ''}<form class="ai-inline-form" data-form="knowledge"><div class="ai-form-row"><label class="ai-field">عنوان المصدر *<input name="title" required maxlength="191"></label><label class="ai-field">نوع المحتوى *<select name="kind" required><option value="FAQ">سؤال شائع</option><option value="TEXT">نص مرجعي</option></select></label></div><label class="ai-field">الجمهور المسموح *<select name="audience" required>${Object.entries(assistantTypeLabels).map(([type, label]) => `<option value="${type}" ${type === 'CLINIC' ? 'selected' : ''}>${label}</option>`).join('')}<option value="SHARED">مشترك داخل العيادة</option></select></label><label class="ai-field">المحتوى *<textarea name="content" required maxlength="20000"></textarea></label><div class="ai-alert warning">لا تُدخل بيانات مرضى أو بيانات شخصية. لا يظهر المصدر إلا للمساعد المحدد أو للمساعدين الذين اخترت لهم المحتوى المشترك داخل هذه العيادة.</div><div class="ai-item-actions"><button class="ai-btn ai-btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'حفظ المصدر'}</button><button class="ai-btn ai-btn-quiet" type="button" data-action="cancel-knowledge">إلغاء</button></div></form></section>`;
   }
 
   function budgetPage() {
@@ -349,7 +373,7 @@
     if (state.loading.usage && !state.usage) return skeleton();
     if (state.errors.usage) return sectionError('usage', 'الاستخدام');
     if (!items.length) return empty('لا توجد سجلات استخدام', 'لا تتوفر عناصر استخدام لهذه الفترة.');
-    return `<div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>المساعد</th><th>المزوّد</th><th>النموذج</th><th>مدخلات تقديرية</th><th>مخرجات تقديرية</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>${items.map((item) => `<tr><td><code>${esc(item.agentId)}</code></td><td>${esc(providerName(item.provider))}</td><td><code>${esc(item.model)}</code></td><td>${fmtNum(item.inputTokenEstimate)}</td><td>${fmtNum(item.outputTokenEstimate)}</td><td><span class="ai-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span></td><td>${dateLabel(item.occurredAt)}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="ai-alert warning">تعرض هذه البيانات تقديرات الرموز وزمن النموذج فقط؛ لا توجد تكلفة مالية محسوبة دون أسعار معتمدة.</div><div class="ai-table-wrap"><table class="ai-table"><thead><tr><th>نوع المساعد</th><th>المساعد</th><th>المزوّد</th><th>النموذج</th><th>مدخلات تقديرية</th><th>مخرجات تقديرية</th><th>زمن النموذج</th><th>الحالة</th><th>التاريخ</th></tr></thead><tbody>${items.map((item) => `<tr><td>${esc(assistantTypeLabel(item.assistantType))}</td><td><code>${esc(item.agentId)}</code></td><td>${esc(providerName(item.provider))}</td><td><code>${esc(item.model)}</code></td><td>${fmtNum(item.inputTokenEstimate)}</td><td>${fmtNum(item.outputTokenEstimate)}</td><td>${item.durationMs == null ? '—' : `${fmtNum(item.durationMs)} ms`}</td><td><span class="ai-status ${statusClass(item.status)}">${esc(statusLabel(item.status))}</span></td><td>${dateLabel(item.occurredAt)}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function auditPage() {
@@ -390,6 +414,7 @@
         if (!allowed('agentsManage')) throw new Error('يتطلب إنشاء المساعد أو تعديله صلاحية tenant.ai.manage.');
         const input = {
           name: get('name'), description: get('description'),
+          assistantType: get('assistantType'),
           instructions: get('instructions'), provider: get('provider'), model: get('model'),
           status: get('status'), allowedTools: fd.getAll('allowedTools').map(String),
         };
@@ -401,7 +426,9 @@
         if (epoch === state.epoch) setSuccess('تم حفظ إعداد المساعد.');
       } else if (type === 'knowledge') {
         if (!allowed('knowledgeManage')) throw new Error('يتطلب حفظ مصادر المعرفة صلاحية tenant.ai.knowledge.manage.');
-        await api.createAiKnowledge(tenantId, { title: get('title'), kind: get('kind'), content: get('content') });
+        await api.createAiKnowledge(tenantId, {
+          title: get('title'), kind: get('kind'), audience: get('audience'), content: get('content'),
+        });
         if (epoch !== state.epoch) return;
         state.knowledgeForm = false;
         await loadTenantData();
@@ -417,7 +444,10 @@
         await loadTenantData();
         if (epoch === state.epoch) setSuccess('تم حفظ حدود الميزانية.');
       } else if (type === 'run') {
-        if (!allowed('run')) throw new Error('يتطلب تشغيل الاختبار الاصطناعي صلاحية tenant.ai.run.');
+        const agent = state.agents.find((item) => item.id === form.dataset.id);
+        if (!agent || !canRunAgent(agent)) {
+          throw new Error('لا تملك صلاحية تشغيل هذا النوع من المساعدين.');
+        }
         const prompt = get('prompt');
         if (!prompt.startsWith('[SYNTHETIC]')) throw new Error('يجب أن تبدأ المطالبة بـ [SYNTHETIC]. لا تُدخل بيانات مرضى أو بيانات شخصية.');
         const response = await api.runAiAgent(tenantId, form.dataset.id, prompt);
@@ -491,7 +521,7 @@
       if (!window.confirm('حذف مصدر المعرفة من مساحة العمل؟ لا يمكن التراجع عن هذا الإجراء.')) return;
       return mutate('knowledge', async () => api.deleteAiKnowledge(state.workspace.tenantId, id), 'تم حذف مصدر المعرفة.');
     }
-    if (action === 'test-agent' && allowed('run')) {
+     if (action === 'test-agent' && state.agents.some((agent) => agent.id === id && canRunAgent(agent))) {
       state.testAgentId = id; state.errors.run = ''; render(); return;
     }
     if (action === 'cancel-test') { state.testAgentId = ''; state.errors.run = ''; render(); return; }

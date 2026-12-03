@@ -87,6 +87,10 @@ export const TENANT_PERMISSION_CODES = [
   'tenant.ai.knowledge.manage',
   'tenant.ai.budget.manage',
   'tenant.ai.run',
+  'tenant.ai.assistant.account-manager.run',
+  'tenant.ai.assistant.support.run',
+  'tenant.ai.assistant.clinic.run',
+  'tenant.ai.assistant.patient.run',
   'tenant.communications.read',
   'tenant.communications.manage',
   'tenant.communications.consent.manage',
@@ -332,6 +336,22 @@ export const TENANT_PERMISSION_DEFINITIONS: ReadonlyArray<{
   },
   { code: 'tenant.ai.budget.manage', description: 'Configure tenant AI token budgets and limits' },
   { code: 'tenant.ai.run', description: 'Run tenant AI agents within approved token limits' },
+  {
+    code: 'tenant.ai.assistant.account-manager.run',
+    description: 'Run the account-manager assistant with tenant-approved knowledge',
+  },
+  {
+    code: 'tenant.ai.assistant.support.run',
+    description: 'Run the technical-support assistant with tenant-approved knowledge',
+  },
+  {
+    code: 'tenant.ai.assistant.clinic.run',
+    description: 'Run the clinic assistant with tenant-approved knowledge',
+  },
+  {
+    code: 'tenant.ai.assistant.patient.run',
+    description: 'Run the patient assistant with tenant-approved non-clinical knowledge',
+  },
   {
     code: 'tenant.communications.read',
     description: 'View tenant communication policies, consents, providers, and delivery status',
@@ -583,8 +603,8 @@ export const DEFAULT_TENANT_ROLES = [
   {
     code: 'AI_OPERATOR',
     name: 'AI Operator',
-    description: 'Run approved tenant AI agents without changing their configuration',
-    permissionCodes: ['tenant.ai.read', 'tenant.ai.run'],
+    description: 'Run the approved clinic assistant without changing its configuration',
+    permissionCodes: ['tenant.ai.read', 'tenant.ai.run', 'tenant.ai.assistant.clinic.run'],
   },
   {
     code: 'WEBSITE_EDITOR',

@@ -233,9 +233,13 @@ describe('TenantRoleRepository', () => {
       .map((name) => readFileSync(`prisma/migrations/${name}/migration.sql`, 'utf8'))
       .join('\n');
 
-    // Website and clinical workflow permissions are provisioned through the active Mongo permission catalog.
+    // Website, clinical workflow, and assistant-audience permissions use the active Mongo permission catalog.
     const mongoOnlyPermissions = new Set([
       'tenant.websites.manage',
+      'tenant.ai.assistant.account-manager.run',
+      'tenant.ai.assistant.support.run',
+      'tenant.ai.assistant.clinic.run',
+      'tenant.ai.assistant.patient.run',
       ...TENANT_PERMISSION_DEFINITIONS.filter(({ code }) =>
         /tenant\.(prescriptions|labs|imaging|insurance)\./u.test(code),
       ).map(({ code }) => code),

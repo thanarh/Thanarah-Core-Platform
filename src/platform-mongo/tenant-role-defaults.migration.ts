@@ -25,7 +25,7 @@ import type {
   TenantRolePermissionDocument,
 } from './platform-mongo.models';
 
-export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v3';
+export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v4';
 
 export type TenantRoleDefaultsMigrationResult = {
   tenantId: string;
@@ -91,7 +91,7 @@ export async function migrateTenantRoleDefaults(
       sessionId: null,
       requestId: TENANT_ROLE_DEFAULTS_MIGRATION_ID,
       ipAddress: null,
-      userAgent: 'migration:tenant-role-defaults-v3',
+      userAgent: `migration:${TENANT_ROLE_DEFAULTS_MIGRATION_ID}`,
       occurredAt: now,
       metadata: {
         migrationId: TENANT_ROLE_DEFAULTS_MIGRATION_ID,

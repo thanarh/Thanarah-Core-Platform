@@ -6,7 +6,7 @@ const {
 } = require('../dist/tenant/tenant-authorization.constants');
 const { initializeMongoReferenceData } = require('../dist/platform-mongo/platform-mongo.initialize');
 
-const confirmationFlag = '--apply-tenant-role-defaults-v3';
+const confirmationFlag = '--apply-tenant-role-defaults-v4';
 let completedTenantTransactions = 0;
 let changedTenants = 0;
 let createdRoles = 0;
@@ -109,7 +109,7 @@ async function main() {
 
     console.log(
       JSON.stringify({
-        migration: 'tenant-role-defaults-v3',
+        migration: 'tenant-role-defaults-v4',
         tenantsScanned: tenants.length,
         tenantsChanged: changedTenants,
         rolesCreated: createdRoles,

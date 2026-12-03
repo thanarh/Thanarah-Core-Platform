@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import type { AiInferenceRuntime, AiProviderId } from '../src/ai-platform/ai-platform.types';
+import {
+  AI_ASSISTANT_RUN_PERMISSIONS,
+  AI_ASSISTANT_TYPES,
+} from '../src/ai-platform/ai-platform.types';
 import { AiPlatformController } from '../src/ai-platform/ai-platform.controller';
 import { AiPlatformService } from '../src/ai-platform/ai-platform.service';
 import {
@@ -11,7 +16,9 @@ import {
   AiProviderUnavailableError,
   AiSyntheticInputRequiredError,
 } from '../src/ai-platform/ai-platform.errors';
+import { TenantPermissionDeniedError } from '../src/tenant/tenant-authorization.errors';
 import { InMemoryAiTenantStore, MongoAiTenantStore } from '../src/ai-platform/ai-tenant-store';
+import { createAiAgentSchema } from '../src/ai-platform/ai-platform.dto';
 import { TENANT_REQUIRED_PERMISSIONS } from '../src/tenant/tenant-require-permissions.decorator';
 import {
   DEFAULT_TENANT_ROLES,
@@ -34,6 +41,7 @@ function tenantContext(tenantId: string): TrustedTenantContext {
 function activeAgent(provider: AiProviderId = 'ollama') {
   return {
     id: '55555555-5555-4555-8555-555555555555',
+    assistantType: 'CLINIC' as const,
     name: 'Synthetic clinic helper',
     description: 'Synthetic test agent',
     instructions: 'Answer using only approved reference text.',
@@ -51,6 +59,7 @@ function makeService(
     externalEnabled?: boolean;
     apiKey?: string;
     ollamaEnabled?: boolean;
+    permissions?: string[];
   } = {},
 ) {
   const store = options.store ?? new InMemoryAiTenantStore();
@@ -65,7 +74,23 @@ function makeService(
     aiOpenAiBaseUrl: 'https://api.openai.com/v1',
     aiOllamaEnabled: options.ollamaEnabled ?? false,
   } as ConfigService;
-  return { service: new AiPlatformService(store, runtime, config), store, runtime };
+  const effectivePermissions = options.permissions ?? [
+    'tenant.ai.run',
+    'tenant.ai.assistant.clinic.run',
+    ...Object.values(AI_ASSISTANT_RUN_PERMISSIONS),
+  ];
+  const authorization = {
+    getEffectivePermissionCodes: vi.fn().mockResolvedValue(effectivePermissions),
+    authorize: vi.fn(async (_context: TrustedTenantContext, permissionCode: string) => {
+      if (!effectivePermissions.includes(permissionCode)) throw new TenantPermissionDeniedError();
+    }),
+  };
+  return {
+    service: new AiPlatformService(store, runtime, config, authorization as never),
+    store,
+    runtime,
+    authorization,
+  };
 }
 
 describe('Thanarah tenant AI platform', () => {
@@ -77,16 +102,24 @@ describe('Thanarah tenant AI platform', () => {
       'tenant.ai.budget.manage',
       'tenant.ai.run',
     ] as const;
+    const assistantRunPermissions = Object.values(AI_ASSISTANT_RUN_PERMISSIONS);
     for (const code of required) expect(TENANT_PERMISSION_CODES).toContain(code);
+    for (const code of assistantRunPermissions) expect(TENANT_PERMISSION_CODES).toContain(code);
     const owner = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'OWNER');
     const admin = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'ADMIN');
     const member = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'MEMBER');
     const aiAdmin = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'AI_ADMIN');
     const aiOperator = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'AI_OPERATOR');
-    for (const code of required) expect(owner?.permissionCodes).toContain(code);
+    for (const code of [...required, ...assistantRunPermissions]) {
+      expect(owner?.permissionCodes).toContain(code);
+    }
     for (const code of required.slice(0, 4)) expect(aiAdmin?.permissionCodes).toContain(code);
     expect(aiAdmin?.permissionCodes).not.toContain('tenant.ai.run');
-    expect(aiOperator?.permissionCodes).toEqual(['tenant.ai.read', 'tenant.ai.run']);
+    expect(aiOperator?.permissionCodes).toEqual([
+      'tenant.ai.read',
+      'tenant.ai.run',
+      'tenant.ai.assistant.clinic.run',
+    ]);
     expect(admin?.permissionCodes).not.toContain('tenant.ai.read');
     expect(member?.permissionCodes).not.toContain('tenant.ai.read');
     expect(
@@ -122,6 +155,7 @@ describe('Thanarah tenant AI platform', () => {
     const agent = await store.saveAgent(tenantA, activeAgent());
     await store.createKnowledge(tenantA, {
       id: '66666666-6666-4666-8666-666666666666',
+      audience: 'CLINIC',
       title: 'Clinic hours',
       kind: 'FAQ',
       content: 'The clinic opens in the morning.',
@@ -131,6 +165,62 @@ describe('Thanarah tenant AI platform', () => {
     expect(await store.findAgent(tenantB, agent.id)).toBeNull();
     expect(await store.listKnowledge(tenantB)).toEqual([]);
     expect(await store.searchKnowledge(tenantB, 'clinic hours', 5)).toEqual([]);
+  });
+
+  it('hides other assistant configurations, knowledge, and usage from the AI Operator', async () => {
+    const store = new InMemoryAiTenantStore();
+    const context = tenantContext(TENANT_A);
+    const aiOperator = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'AI_OPERATOR');
+
+    for (const assistantType of AI_ASSISTANT_TYPES) {
+      const agent = await store.saveAgent(context, {
+        ...activeAgent(),
+        id: randomUUID(),
+        assistantType,
+      });
+      await store.createKnowledge(context, {
+        id: randomUUID(),
+        audience: assistantType,
+        title: `${assistantType} reference`,
+        kind: 'FAQ',
+        content: 'Synthetic approved reference text.',
+        status: 'ACTIVE',
+      });
+      await store.recordUsage(context, {
+        id: randomUUID(),
+        agentId: agent.id,
+        assistantType,
+        provider: 'ollama',
+        model: 'synthetic-test-model',
+        inputTokenEstimate: 10,
+        outputTokenEstimate: 5,
+        status: 'SUCCEEDED',
+        occurredAt: new Date().toISOString(),
+      });
+    }
+    await store.createKnowledge(context, {
+      id: randomUUID(),
+      audience: 'SHARED',
+      title: 'Shared clinic reference',
+      kind: 'FAQ',
+      content: 'Synthetic clinic-approved shared text.',
+      status: 'ACTIVE',
+    });
+    const { service } = makeService({
+      store,
+      permissions: aiOperator?.permissionCodes,
+    });
+
+    expect((await service.listAgents(context)).map((agent) => agent.assistantType)).toEqual([
+      'CLINIC',
+    ]);
+    expect((await service.listKnowledge(context)).map((source) => source.audience)).toEqual([
+      'CLINIC',
+      'SHARED',
+    ]);
+    expect((await service.getUsage(context)).items.map((item) => item.assistantType)).toEqual([
+      'CLINIC',
+    ]);
   });
 
   it('constrains Mongo-backed AI reads to the validated tenant and placement', async () => {
@@ -158,10 +248,16 @@ describe('Thanarah tenant AI platform', () => {
     const store = new MongoAiTenantStore(routes as never, targets as never, clients as never);
 
     await store.listAgents(context);
+    await store.searchKnowledge(context, 'synthetic clinic hours', 4, 'PATIENT');
 
     expect(routes.resolve).toHaveBeenCalledWith(context);
     expect(targets.findActivePrimaryTarget).toHaveBeenCalledWith(context, placementId);
     expect(agents.find).toHaveBeenCalledWith({ _tenantId: TENANT_A });
+    expect(agents.find).toHaveBeenNthCalledWith(2, {
+      _tenantId: TENANT_A,
+      status: 'ACTIVE',
+      $or: [{ audience: 'PATIENT' }, { audience: 'SHARED' }, { audience: { $exists: false } }],
+    });
   });
 
   it('continues atomic monthly budget reservation after a concurrent first-use insert', async () => {
@@ -274,6 +370,75 @@ describe('Thanarah tenant AI platform', () => {
         context.platformUserId,
       ),
     ).rejects.toBeInstanceOf(AiBudgetNotConfiguredError);
+  });
+
+  it('limits the AI Operator to the clinic assistant and denies other personas', async () => {
+    const store = new InMemoryAiTenantStore();
+    const context = tenantContext(TENANT_A);
+    const aiOperator = DEFAULT_TENANT_ROLES.find(({ code }) => code === 'AI_OPERATOR');
+    const { service, runtime } = makeService({
+      store,
+      ollamaEnabled: true,
+      permissions: aiOperator?.permissionCodes,
+    });
+    for (const assistantType of ['ACCOUNT_MANAGER', 'TECH_SUPPORT', 'PATIENT'] as const) {
+      const agent = {
+        ...activeAgent(),
+        id: randomUUID(),
+        assistantType,
+      };
+      await store.saveAgent(context, agent);
+      await expect(
+        service.runAgent(
+          context,
+          agent.id,
+          { prompt: '[SYNTHETIC] account process example' },
+          context.platformUserId,
+        ),
+      ).rejects.toBeInstanceOf(TenantPermissionDeniedError);
+    }
+    expect(runtime.generate).not.toHaveBeenCalled();
+
+    const clinicAgent = { ...activeAgent(), id: '77777777-7777-4777-8777-777777777777' };
+    await store.saveAgent(context, clinicAgent);
+    await store.saveBudget(context, {
+      monthlyTokenLimit: 1000,
+      maxInputTokens: 100,
+      maxOutputTokens: 20,
+    });
+    await expect(
+      service.runAgent(
+        context,
+        clinicAgent.id,
+        { prompt: '[SYNTHETIC] clinic hours example' },
+        context.platformUserId,
+      ),
+    ).resolves.toMatchObject({ text: 'Synthetic answer' });
+  });
+
+  it('uses a manager permission pair as the explicit override for persona tests', async () => {
+    const store = new InMemoryAiTenantStore();
+    const context = tenantContext(TENANT_A);
+    const agent = { ...activeAgent(), assistantType: 'TECH_SUPPORT' as const };
+    await store.saveAgent(context, agent);
+    await store.saveBudget(context, {
+      monthlyTokenLimit: 1000,
+      maxInputTokens: 100,
+      maxOutputTokens: 20,
+    });
+    const { service } = makeService({
+      store,
+      ollamaEnabled: true,
+      permissions: ['tenant.ai.run', 'tenant.ai.manage'],
+    });
+    await expect(
+      service.runAgent(
+        context,
+        agent.id,
+        { prompt: '[SYNTHETIC] browser support example' },
+        context.platformUserId,
+      ),
+    ).resolves.toMatchObject({ text: 'Synthetic answer' });
   });
 
   it('selects the configured provider, enforces a monthly budget, and stores redacted telemetry', async () => {
@@ -408,5 +573,15 @@ describe('Thanarah tenant AI platform', () => {
     expect(service.listTools()).toEqual([
       { id: 'knowledge.search', label: 'Search tenant-approved knowledge' },
     ]);
+    expect(
+      createAiAgentSchema.safeParse({
+        name: 'Unsafe test agent',
+        description: '',
+        instructions: 'Use only approved references.',
+        provider: 'ollama',
+        model: 'synthetic-test-model',
+        allowedTools: ['database.query'],
+      }).success,
+    ).toBe(false);
   });
 });

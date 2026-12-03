@@ -25,6 +25,27 @@ contracts.
   authorized Thanarah service is registered as a narrowly scoped tool.
 - SQL, MongoDB, arbitrary query, and free-form webhook tools are never exposed.
 
+## Assistant audiences and permissions
+
+- Agents have one server-validated type: account manager, technical support,
+  clinic, or patient. Knowledge sources are scoped to one tenant and assigned
+  either to one assistant type or explicitly shared within that same tenant.
+- Retrieval filters by both trusted tenant ID and assistant audience. Existing
+  agent records without a type are treated as clinic agents; existing knowledge
+  records without an audience remain shared to preserve their previous
+  tenant-local behavior.
+- Running an agent requires the general `tenant.ai.run` permission and a
+  matching assistant-specific permission. The `AI_OPERATOR` default is limited
+  to the clinic assistant. Existing generic run grants remain clinic-only for
+  compatibility. A user with both `tenant.ai.manage` and `tenant.ai.run` has an
+  explicit administrative override for synthetic tests.
+- The patient assistant is currently a synthetic-only persona in the clinic AI
+  workspace; it is not connected to the patient portal and cannot use patient
+  records. Patient access requires a separate authenticated portal integration
+  and privacy review.
+- The tool registry still exposes knowledge search only. No assistant can
+  perform clinical, financial, scheduling, or account mutations.
+
 ## Model providers and privacy
 
 - Provider selection is represented by an adapter contract. OpenAI-compatible
@@ -32,11 +53,12 @@ contracts.
 - Both adapters are inactive unless their server-side enablement and required
   secret configuration are present. Provider credentials are never stored in
   tenant records, returned by APIs, or written to logs.
-- No provider is selected or enabled by this change. No real patient data is
-  used. The admin interface and API warn against entering patient information.
+- No live provider is selected or enabled by this change. Synthetic acceptance
+  tests use a deterministic test runtime, not a live model. No real patient data
+  is used. The admin interface and API warn against entering patient information.
 - Telemetry records only tenant, agent, provider/model identifiers, token
-  estimates, status, and timestamps; prompts, completions, and knowledge text
-  are excluded.
+  estimates, assistant type, inference duration, status, and timestamps;
+  prompts, completions, and knowledge text are excluded.
 
 ## Knowledge retrieval and budgets
 
@@ -47,6 +69,11 @@ contracts.
   configured. An unconfigured or exhausted budget rejects inference.
 - Provider errors fail closed, release reserved budget, and produce only
   redacted operational telemetry.
+- Synthetic acceptance cases verify the expected tenant/audience source for all
+  four assistant types, record input/output token estimates and model duration,
+  and deny unauthorized personas. Token estimates are not a monetary cost;
+  financial cost remains unavailable until an approved provider/model and its
+  pricing are configured.
 
 ## Deferred boundary
 

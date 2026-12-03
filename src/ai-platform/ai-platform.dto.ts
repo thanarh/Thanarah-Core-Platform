@@ -1,12 +1,16 @@
 import { z } from 'zod';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AI_ASSISTANT_TYPES, AI_KNOWLEDGE_AUDIENCES } from './ai-platform.types';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/u;
 
 export const aiProviderSchema = z.enum(['openai-compatible', 'ollama']);
+export const aiAssistantTypeSchema = z.enum(AI_ASSISTANT_TYPES);
+export const aiKnowledgeAudienceSchema = z.enum(AI_KNOWLEDGE_AUDIENCES);
 
 export const createAiAgentSchema = z.object({
+  assistantType: aiAssistantTypeSchema.default('CLINIC'),
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(240).default(''),
   instructions: z.string().trim().min(1).max(4000),
@@ -22,6 +26,7 @@ export const updateAiAgentSchema = createAiAgentSchema
 
 export const aiAgentIdSchema = z.string().regex(uuidPattern);
 export const createAiKnowledgeSchema = z.object({
+  audience: aiKnowledgeAudienceSchema.default('CLINIC'),
   title: z.string().trim().min(2).max(120),
   kind: z.enum(['FAQ', 'TEXT']),
   content: z.string().trim().min(5).max(12000),
@@ -43,15 +48,17 @@ export const runAiAgentSchema = z.object({
     .refine((value) => value.startsWith('[SYNTHETIC]')),
 });
 
-export type CreateAiAgentInput = z.infer<typeof createAiAgentSchema>;
+export type CreateAiAgentInput = z.input<typeof createAiAgentSchema>;
 export type UpdateAiAgentInput = z.infer<typeof updateAiAgentSchema>;
-export type CreateAiKnowledgeInput = z.infer<typeof createAiKnowledgeSchema>;
+export type CreateAiKnowledgeInput = z.input<typeof createAiKnowledgeSchema>;
 export type SaveAiBudgetInput = z.infer<typeof saveAiBudgetSchema>;
 export type RunAiAgentInput = z.infer<typeof runAiAgentSchema>;
 
 export class AiAgentDto {
   @ApiProperty({ type: String, format: 'uuid' })
   id!: string;
+  @ApiProperty({ enum: AI_ASSISTANT_TYPES })
+  assistantType!: string;
   @ApiProperty({ type: String })
   name!: string;
   @ApiProperty({ type: String })
@@ -80,6 +87,8 @@ export class AiAgentListDto {
 export class AiKnowledgeDto {
   @ApiProperty({ type: String, format: 'uuid' })
   id!: string;
+  @ApiProperty({ enum: AI_KNOWLEDGE_AUDIENCES })
+  audience!: string;
   @ApiProperty({ type: String })
   title!: string;
   @ApiProperty({ enum: ['FAQ', 'TEXT'] })

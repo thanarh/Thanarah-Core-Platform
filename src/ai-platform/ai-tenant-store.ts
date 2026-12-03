@@ -20,9 +20,11 @@ import {
 } from '../tenant/tenant-storage.registry.contract';
 import type {
   AiAgent,
+  AiAssistantType,
   AiAuditRecord,
   AiBudget,
   AiKnowledgeSource,
+  AiKnowledgeAudience,
   AiMonthlyUsage,
   AiTenantStore,
   AiUsageRecord,
@@ -96,6 +98,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     const document: AgentDocument = {
       _id: input.id,
       _tenantId: context.tenantId,
+      assistantType: input.assistantType,
       name: input.name,
       description: input.description,
       instructions: input.instructions,
@@ -131,6 +134,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     const document: KnowledgeDocument = {
       _id: input.id,
       _tenantId: context.tenantId,
+      audience: input.audience,
       title: input.title,
       kind: input.kind,
       content: input.content,
@@ -156,12 +160,17 @@ export class MongoAiTenantStore implements AiTenantStore {
     context: TrustedTenantContext,
     query: string,
     limit: number,
+    audience: AiKnowledgeAudience = 'CLINIC',
   ): Promise<AiKnowledgeSource[]> {
     const terms = tokenize(query);
     if (terms.length === 0) return [];
     const collection = await this.collection<KnowledgeDocument>(context, KNOWLEDGE);
     const candidates = await collection
-      .find({ _tenantId: context.tenantId, status: 'ACTIVE' })
+      .find({
+        _tenantId: context.tenantId,
+        status: 'ACTIVE',
+        $or: [{ audience }, { audience: 'SHARED' }, { audience: { $exists: false } }],
+      })
       .limit(500)
       .toArray();
     return candidates
@@ -458,10 +467,15 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     context: TrustedTenantContext,
     query: string,
     limit: number,
+    audience: AiKnowledgeAudience = 'CLINIC',
   ): Promise<AiKnowledgeSource[]> {
     const terms = tokenize(query);
     return [...this.partition(this.knowledge, context).values()]
-      .filter((source) => source.status === 'ACTIVE')
+      .filter(
+        (source) =>
+          source.status === 'ACTIVE' &&
+          (source.audience === audience || source.audience === 'SHARED'),
+      )
       .map((source) => ({
         source,
         score: lexicalScore(terms, `${source.title} ${source.content}`),
@@ -677,6 +691,7 @@ function agentFromDocument(tenantId: string, value: AgentDocument): AiAgent {
   return {
     id: value._id,
     tenantId,
+    assistantType: isAiAssistantType(value.assistantType) ? value.assistantType : 'CLINIC',
     name: value.name,
     description: value.description,
     instructions: value.instructions,
@@ -692,6 +707,7 @@ function knowledgeFromDocument(tenantId: string, value: KnowledgeDocument): AiKn
   return {
     id: value._id,
     tenantId,
+    audience: isAiKnowledgeAudience(value.audience) ? value.audience : 'SHARED',
     title: value.title,
     kind: value.kind,
     content: value.content,
@@ -714,10 +730,12 @@ function usageFromDocument(tenantId: string, value: UsageDocument): AiUsageRecor
     id: value._id,
     tenantId,
     agentId: value.agentId,
+    assistantType: isAiAssistantType(value.assistantType) ? value.assistantType : undefined,
     provider: value.provider,
     model: value.model,
     inputTokenEstimate: value.inputTokenEstimate,
     outputTokenEstimate: value.outputTokenEstimate,
+    durationMs: value.durationMs,
     status: value.status,
     occurredAt: value.occurredAt,
   };
@@ -727,6 +745,17 @@ function cloneAgent(agent: AiAgent): AiAgent {
 }
 function cloneKnowledge(source: AiKnowledgeSource): AiKnowledgeSource {
   return { ...source };
+}
+function isAiAssistantType(value: unknown): value is AiAssistantType {
+  return (
+    value === 'ACCOUNT_MANAGER' ||
+    value === 'TECH_SUPPORT' ||
+    value === 'CLINIC' ||
+    value === 'PATIENT'
+  );
+}
+function isAiKnowledgeAudience(value: unknown): value is AiKnowledgeAudience {
+  return value === 'SHARED' || isAiAssistantType(value);
 }
 function tokenize(value: string): string[] {
   return value.toLocaleLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
