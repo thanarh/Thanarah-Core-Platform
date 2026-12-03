@@ -1,70 +1,34 @@
-.thanarah-auth {
-  box-sizing: border-box;
-  width: min(480px, calc(100% - 32px));
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 26px;
-  overflow-y: auto;
-  border: 1px solid #cfcfc3;
-  border-radius: 14px;
-  background: #f8f6f0;
-  color: #243b31;
-  font: 16px/1.65 'Tajawal', sans-serif;
-  text-align: start;
-  overscroll-behavior: contain;
-}
-.thanarah-auth::backdrop { background: rgb(15 32 25 / 65%); }
-.thanarah-auth .ta-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.thanarah-auth .ta-brand { display: inline-flex; align-items: center; gap: 10px; color: #214e3d; font-size: 23px; font-weight: 700; text-decoration: none; }
-.thanarah-auth .ta-close { width: 44px; height: 44px; padding: 0; font-size: 28px; background: transparent; }
-.thanarah-auth h2 { margin: 22px 0 8px; font-size: 28px; color: #214e3d; }
-.thanarah-auth p { margin: 8px 0 14px; }
-.thanarah-auth .ta-description, .thanarah-auth .ta-help { color: #596456; font-size: 14px; }
-.thanarah-auth .ta-tabs { display: flex; gap: 8px; margin: 16px 0; }
-.thanarah-auth button, .thanarah-auth input { box-sizing: border-box; font: inherit; border: 1px solid #cbd1c2; border-radius: 7px; min-height: 44px; color: inherit; }
-.thanarah-auth button { padding: 8px 14px; cursor: pointer; background: #eeeee5; }
-.thanarah-auth .ta-tabs button { flex: 1; }
-.thanarah-auth .ta-tabs button[aria-pressed="true"] { background: #214e3d; color: #fff; border-color: #214e3d; }
-.thanarah-auth form, .thanarah-auth .ta-phone { display: grid; gap: 8px; }
-.thanarah-auth input { width: 100%; padding: 10px 12px; background: #fffefb; }
-.thanarah-auth .ta-submit { margin-top: 12px; color: #fff; background: #214e3d; border-color: #214e3d; font-weight: 700; width: 100%; }
-.thanarah-auth button:disabled { cursor: not-allowed; opacity: .65; }
-.thanarah-auth input[readonly] { background: #efeee7; }
-.thanarah-auth .ta-message { color: #8e382c; font-size: 14px; overflow-wrap: anywhere; }
-.thanarah-auth .ta-message[role="status"] { color: #365c45; }
-.thanarah-auth [hidden] { display: none !important; }
 .thanarah-legacy-auth { display: none !important; }
 body.thanarah-needs-auth #app { min-height: 0; }
 .thanarah-auth-gate { display: none; }
-body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh; padding: 60px 24px; text-align: center; color: #243b31; background: #f8f6f0; }
-.thanarah-auth-gate button { font: inherit; min-height: 44px; padding: 10px 24px; border: 1px solid #214e3d; border-radius: 7px; background: #214e3d; color: #fff; cursor: pointer; }
+body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh; padding: 60px 24px; text-align: center; color: #26372f; background: #f3f6f2; }
+.thanarah-auth-gate button { font: inherit; min-height: 44px; padding: 10px 24px; border: 1px solid #1d5039; border-radius: 7px; background: #1d5039; color: #fffefa; cursor: pointer; }
 @media (max-width: 520px) {
   .thanarah-auth { padding: 20px; max-height: calc(100dvh - 24px); }
   .thanarah-auth h2 { font-size: 25px; }
 }
 
-/* A quieter, more deliberate account panel: one clear title, light-touch
-   segmented controls, and generous form rhythm in the existing dialog. */
+/* A clear, light account panel with the shared Thanarah green and readable ink. */
 .thanarah-auth {
   width: min(456px, calc(100% - 28px));
   max-height: calc(100dvh - 28px);
   padding: clamp(22px, 5vw, 34px);
-  border: 1px solid #c9c7b9;
-  border-radius: 3px;
-  background: #f5f0e9;
-  color: #292c25;
+  border: 1px solid #d9e2db;
+  border-radius: 12px;
+  background: #fffefa;
+  color: #26372f;
   font-family: 'Tajawal', 'Manrope', sans-serif;
   line-height: 1.65;
 }
-.thanarah-auth::backdrop { background: rgb(77 68 54 / 20%); }
+.thanarah-auth::backdrop { background: rgb(21 40 30 / 42%); }
 .thanarah-auth .ta-head {
   min-height: 42px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #d8d0c7;
+  border-bottom: 1px solid #d9e2db;
 }
 .thanarah-auth .ta-brand {
   gap: 9px;
-  color: #183c2b;
+  color: #1d5039;
   font-size: 18px;
   font-weight: 800;
 }
@@ -72,39 +36,39 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 .thanarah-auth .ta-close {
   width: 40px;
   height: 40px;
-  border: 1px solid #d8d0c7;
+  border: 1px solid #d9e2db;
   border-radius: 50%;
-  color: #292c25;
+  color: #26372f;
   font-size: 23px;
   line-height: 1;
 }
-.thanarah-auth .ta-close:hover { background: #e8e2d9; }
+.thanarah-auth .ta-close:hover { background: #e9f0e9; }
 .thanarah-auth h2 {
   margin: 22px 0 4px;
-  color: #183c2b;
+  color: #1d5039;
   font-size: clamp(25px, 6vw, 31px);
   font-weight: 800;
   line-height: 1.35;
 }
 .thanarah-auth p { margin: 7px 0 13px; }
 .thanarah-auth .ta-description,
-.thanarah-auth .ta-help { color: #66675f; font-size: 14px; line-height: 1.7; }
+.thanarah-auth .ta-help { color: #52645a; font-size: 14px; line-height: 1.7; }
 .thanarah-auth .ta-tabs {
   display: flex;
   gap: 0;
   margin: 18px 0;
-  border-bottom: 1px solid #c9c7b9;
+  border-bottom: 1px solid #d9e2db;
 }
 .thanarah-auth button,
 .thanarah-auth input {
   box-sizing: border-box;
   min-height: 46px;
-  border: 1px solid #c9c7b9;
-  border-radius: 2px;
-  color: #292c25;
+  border: 1px solid #c8d5cb;
+  border-radius: 7px;
+  color: #26372f;
   font: inherit;
 }
-.thanarah-auth button { padding: 9px 13px; background: #eee9e1; cursor: pointer; }
+.thanarah-auth button { padding: 9px 13px; background: #f2f6f2; cursor: pointer; }
 .thanarah-auth .ta-tabs button {
   position: relative;
   flex: 1 1 0;
@@ -113,14 +77,14 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   padding: 7px 8px;
   border: 0;
   border-radius: 0;
-  color: #66675f;
+  color: #52645a;
   background: transparent;
   font-size: 14px;
   font-weight: 700;
 }
 .thanarah-auth .ta-tabs button[aria-pressed="true"] {
-  color: #183c2b;
-  background: #e9e9df;
+  color: #1d5039;
+  background: #e8f0e9;
 }
 .thanarah-auth .ta-tabs button[aria-pressed="true"]::after {
   position: absolute;
@@ -128,7 +92,7 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   bottom: -1px;
   left: 12px;
   height: 2px;
-  background: #183c2b;
+   background: #1d5039;
   content: '';
 }
 .thanarah-auth .ta-password-control {
@@ -143,10 +107,10 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   min-height: 32px;
   padding: 3px 9px;
   transform: translateY(-50%);
-  border: 1px solid #c9c7b9;
+  border: 1px solid #d9e2db;
   border-radius: 4px;
-  color: #45574b;
-  background: #f5f0e9;
+   color: #42564a;
+   background: #f3f6f2;
   font-size: 12px;
   font-weight: 700;
 }
@@ -154,48 +118,48 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 .thanarah-auth[dir="ltr"] .ta-password-control input { padding-right: 76px; }
 .thanarah-auth form,
 .thanarah-auth .ta-phone { display: grid; gap: 8px; }
-.thanarah-auth label { color: #45574b; font-size: 13px; font-weight: 700; }
+.thanarah-auth label { color: #42564a; font-size: 13px; font-weight: 700; }
 .thanarah-auth input {
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
-  background: #fbf9f4;
+  background: #fffefa;
 }
 .thanarah-auth input:focus-visible,
 .thanarah-auth button:focus-visible {
-  outline: 2px solid #183c2b;
+  outline: 3px solid #52765c;
   outline-offset: 2px;
 }
 .thanarah-auth .ta-submit {
   width: 100%;
   min-height: 49px;
   margin-top: 10px;
-  border-color: #183c2b;
-  color: #f5f0e9;
-  background: #183c2b;
+  border-color: #1d5039;
+  color: #fffefa;
+  background: #1d5039;
   font-weight: 800;
 }
-.thanarah-auth .ta-submit:hover:not(:disabled) { background: #294631; }
+.thanarah-auth .ta-submit:hover:not(:disabled) { background: #285b41; }
 .thanarah-auth button:disabled { cursor: not-allowed; opacity: .62; }
-.thanarah-auth input[readonly] { background: #e8e2d9; }
+.thanarah-auth input[readonly] { background: #edf2ee; }
 .thanarah-auth .ta-phone [role="status"] {
   margin: 4px 0;
   padding: 11px 13px;
-  border-inline-start: 2px solid #8a7656;
-  color: #4e574d;
-  background: #e9e8df;
+  border-inline-start: 2px solid #52765c;
+  color: #42564a;
+  background: #edf3ed;
   font-size: 13px;
   line-height: 1.65;
 }
 .thanarah-auth .ta-phone button:disabled {
   width: 100%;
-  border-color: #c9c7b9;
-  color: #66675f;
-  background: #e8e2d9;
+  border-color: #d9e2db;
+  color: #52645a;
+  background: #edf2ee;
   font-size: 13px;
 }
 .thanarah-auth .ta-message { color: #853f32; font-size: 14px; overflow-wrap: anywhere; }
-.thanarah-auth .ta-message[role="status"] { color: #365c45; }
+.thanarah-auth .ta-message[role="status"] { color: #1d5039; }
 .thanarah-auth [hidden] { display: none !important; }
 .thanarah-auth input { font-size: 16px; }
 
@@ -219,12 +183,12 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   margin-block: 14px 18px;
   padding: 4px;
   gap: 4px;
-  border: 1px solid #d8d0c7;
+  border: 1px solid #d9e2db;
   border-radius: 9px;
-  background: #e9e8df;
+  background: #e8f0e9;
 }
 .thanarah-auth .ta-method-tabs button { min-height: 40px; border: 1px solid transparent; border-radius: 6px; }
-.thanarah-auth .ta-method-tabs button[aria-pressed="true"] { border-color: #c9c7b9; background: #fffdf7; }
+.thanarah-auth .ta-method-tabs button[aria-pressed="true"] { border-color: #b7c8bb; background: #fffefa; color: #1d5039; }
 .thanarah-auth .ta-method-tabs button[aria-pressed="true"]::after { display: none; }
 .thanarah-auth input, .thanarah-auth .ta-submit { border-radius: 7px; }
 .thanarah-auth .ta-description { font-size: 13px; }
@@ -243,18 +207,18 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   gap: 10px;
   min-height: 48px;
   padding: 8px 12px;
-  border-color: #c9c7b9;
+  border-color: #c8d5cb;
   border-radius: 7px;
-  background: #fbf9f4;
+  background: #fffefa;
   text-align: start;
 }
 .thanarah-auth .ta-country-trigger-code {
   flex: 0 0 auto;
-  color: #183c2b;
+  color: #1d5039;
   font-weight: 800;
 }
 .thanarah-auth .ta-country-chevron {
-  color: #66675f;
+  color: #52645a;
   font-size: 18px;
   line-height: 1;
 }
@@ -266,10 +230,9 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   display: grid;
   gap: 7px;
   padding: 8px;
-  border: 1px solid #c9c7b9;
+  border: 1px solid #c8d5cb;
   border-radius: 9px;
-  background: #fbf9f4;
-  box-shadow: 0 8px 24px rgb(41 44 37 / 14%);
+  background: #fffefa;
 }
 .thanarah-auth .ta-country-panel input {
   min-height: 42px;
@@ -288,14 +251,14 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
   gap: 12px;
   padding: 6px 9px;
   border-radius: 5px;
-  color: #292c25;
+  color: #26372f;
   cursor: pointer;
 }
 .thanarah-auth .ta-country-options [role="option"]:hover,
 .thanarah-auth .ta-country-options [role="option"].is-active,
 .thanarah-auth .ta-country-options [role="option"][aria-selected="true"] {
-  color: #183c2b;
-  background: #e9e8df;
+  color: #1d5039;
+  background: #e8f0e9;
 }
 .thanarah-auth .ta-country-option-names {
   display: grid;
@@ -304,7 +267,7 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 }
 .thanarah-auth .ta-country-option-names small {
   overflow: hidden;
-  color: #66675f;
+  color: #52645a;
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -316,7 +279,7 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 .thanarah-auth .ta-country-empty {
   margin: 4px 0;
   padding: 8px;
-  color: #66675f;
+  color: #52645a;
   font-size: 13px;
 }
 .thanarah-auth .ta-visually-hidden {
@@ -331,7 +294,7 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 }
 .thanarah-auth .ta-phone-preview {
   margin: 0;
-  color: #45574b;
+  color: #42564a;
   font-size: 12px;
   line-height: 1.5;
 }

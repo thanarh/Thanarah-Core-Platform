@@ -3,13 +3,13 @@ body.thanarah-workspace-route,
 body.thanarah-customer-workspace-route,
 body.customer-admin-workspace,
 body.platform-user-setup-workspace {
-  --workspace-foundation-canvas: #f2f4f0;
-  --workspace-foundation-surface: #fff;
-  --workspace-foundation-line: #dce4dd;
-  --workspace-foundation-ink: #28372f;
-  --workspace-foundation-muted: #65736a;
-  --workspace-foundation-accent: #285640;
-  --workspace-foundation-accent-soft: #eaf1eb;
+  --workspace-foundation-canvas: #f3f6f2;
+  --workspace-foundation-surface: #fffefa;
+  --workspace-foundation-line: #d9e2db;
+  --workspace-foundation-ink: #26372f;
+  --workspace-foundation-muted: #52645a;
+  --workspace-foundation-accent: #1d5039;
+  --workspace-foundation-accent-soft: #e8f0e9;
   --workspace-foundation-radius: 8px;
   color: var(--workspace-foundation-ink);
   font-family: 'Tajawal', 'Manrope', sans-serif;
@@ -49,7 +49,7 @@ body.thanarah-workspace-route #app :is(
 body.thanarah-customer-workspace-route #app .page-title h1,
 body.customer-admin-workspace #app :is(.page-title h1, .service-page-title h1),
 body.platform-user-setup-workspace .setup-content h1 {
-  color: #263d31;
+  color: #26372f;
   font-weight: 800;
   line-height: 1.35;
   text-wrap: balance;
@@ -111,7 +111,7 @@ body.thanarah-customer-workspace-route #app :is(input, select, textarea),
 body.customer-admin-workspace #app :is(input, select, textarea),
 body.platform-user-setup-workspace :is(input, select, textarea) {
   max-width: 100%;
-  border-color: #cfd9d1;
+  border-color: #c8d5cb;
   border-radius: 9px;
   color: var(--workspace-foundation-ink);
   background-color: #fff;
@@ -121,7 +121,7 @@ body.thanarah-workspace-route #app :is(button, a, input, select, textarea, [tabi
 body.thanarah-customer-workspace-route #app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
 body.customer-admin-workspace #app :is(button, a, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible,
 body.platform-user-setup-workspace :is(button, a, input, select, textarea):focus-visible {
-  outline: 3px solid #88a993;
+  outline: 3px solid #547b61;
   outline-offset: 2px;
 }
 
@@ -301,7 +301,7 @@ body.thanarah-workspace-route #app :is(
 body.customer-admin-workspace #app .service-sidebar {
   color: var(--workspace-foundation-ink);
   border-color: var(--workspace-foundation-line);
-  background: #eee9de;
+  background: #edf2ee;
   box-shadow: none;
 }
 
@@ -324,7 +324,7 @@ body.thanarah-workspace-route #app :is(
 
 body.thanarah-workspace-route #app :is(.side-kicker, .ai-side-kicker, .nav-label, .ai-side-kicker),
 body.customer-admin-workspace #app .service-sidebar .eyebrow {
-  color: #7a725f;
+  color: #52645a;
   letter-spacing: normal;
 }
 
@@ -333,7 +333,7 @@ body.thanarah-workspace-route #app :is(
   .thanarah-tenant-workspace-links a
 ),
 body.customer-admin-workspace #app .service-nav .tab {
-  color: #526257;
+  color: #42564a;
   border-radius: 8px;
   text-decoration: none;
 }
@@ -343,8 +343,8 @@ body.thanarah-workspace-route #app :is(
   .thanarah-tenant-workspace-links a:hover
 ),
 body.customer-admin-workspace #app .service-nav .tab:hover {
-  color: #244b38;
-  background: #e4e9df;
+  color: #194b35;
+  background: #edf3ee;
 }
 
 body.thanarah-workspace-route #app :is(
@@ -352,9 +352,9 @@ body.thanarah-workspace-route #app :is(
   .ai-nav button[aria-current="page"], .thanarah-tenant-workspace-links a[aria-current="page"]
 ),
 body.customer-admin-workspace #app .service-nav .tab.active {
-  color: #244b38;
-  background: #e1e9df;
-  box-shadow: inset -3px 0 #54745d;
+  color: #194b35;
+  background: #e5eee7;
+  box-shadow: inset -3px 0 #285b41;
   font-weight: 800;
 }
 
@@ -371,11 +371,26 @@ body.customer-admin-workspace #app .service-sidebar-note {
   color: var(--workspace-foundation-muted);
 }
 
+body.thanarah-workspace-route #app :is(.workspace-name, .scope-note strong) {
+  color: var(--workspace-foundation-accent);
+}
+
+body.thanarah-workspace-route #app :is(.side-actions button, .sidebar-actions button) {
+  border-color: var(--workspace-foundation-line);
+  color: var(--workspace-foundation-accent);
+  background: var(--workspace-foundation-surface);
+}
+
+body.thanarah-workspace-route #app :is(.side-actions button, .sidebar-actions button):hover {
+  border-color: #9eafa1;
+  background: var(--workspace-foundation-accent-soft);
+}
+
 body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .appbar),
 body.customer-admin-workspace #app :is(.appbar, .topbar) {
   color: var(--workspace-foundation-ink);
   border-color: var(--workspace-foundation-line);
-  background: #f7f3eb;
+  background: #f8faf7;
 }
 
 body.thanarah-workspace-route #app :is(

@@ -1,7 +1,7 @@
 // Read-only authenticated browser check of the seeded DEVELOPMENT fixture.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { mkdtemp, readFile, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, rm, writeFile, mkdir } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { assertTarget } = require('./seed-demo-development.cjs');
@@ -60,6 +60,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await send('Network.enable');
     await send('Page.enable');
     await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1366, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
     // Let Chromium receive the real login cookie, including its preview partition.
     // Manually installing an unpartitioned cookie would leave a stale duplicate
     // when the first refresh response rotates it into a partitioned cookie.
@@ -106,13 +109,47 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     }
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
       document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+    // Let the batched shell observer settle after the route's final render.
+    await delay(200);
+    assert.equal(await evaluate('document.querySelectorAll("#thanarah-generated-workspace-nav").length'),
+      0, 'The native patient sidebar must replace the temporary navigation');
+    assert.equal(await evaluate('document.querySelectorAll(".side-nav .nav-item[aria-current=\\"page\\"], .side-nav a[href=\\"/patients/\\"]").length'),
+      1, 'The current patient destination must not be duplicated');
+    async function capture(name) {
+      const dir = 'generated-artifacts/workspace-repair';
+      await mkdir(dir, { recursive: true });
+      const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
+      await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
+    }
+    if (process.argv.includes('--capture-design') || process.argv.includes('--capture-refined')) {
+      const html = await evaluate(`(() => {
+        const copy = document.documentElement.cloneNode(true);
+        copy.querySelectorAll('script, .thanarah-auth, input[type="password"]').forEach(el => el.remove());
+        copy.querySelectorAll('link[rel="stylesheet"], style').forEach(el => el.remove());
+        const style = document.createElement('style');
+        style.textContent = Array.from(document.styleSheets).map(sheet => {
+          try { return Array.from(sheet.cssRules).map(rule => rule.cssText).join('\\n'); }
+          catch { return ''; }
+        }).join('\\n');
+        copy.querySelector('head').appendChild(style);
+        return '<!doctype html>' + copy.outerHTML;
+      })()`);
+      const dir = 'artifacts/mockup-sandbox/public/preview/workspace-repair';
+      await mkdir(dir, { recursive: true });
+      const name = process.argv.includes('--capture-refined') ? 'Refined' : 'Current';
+      await writeFile(join(dir, `${name}.html`), html);
+      await capture(`patients-${name.toLowerCase()}-desktop`);
+      console.log(JSON.stringify({ extractedUi: name }));
+    }
     await send('Emulation.setDeviceMetricsOverride', {
       width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
     });
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
       'Demo patient list must fit on mobile');
+    if (process.argv.includes('--capture-refined')) await capture('patients-refined-mobile');
     await visit('/appointments/', `!!document.querySelector('.app-frame') &&
       document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+    if (process.argv.includes('--capture-refined')) await capture('appointments-refined-mobile');
     console.log(JSON.stringify({ demoUiVerified: true, ownerSignedIn: true,
       syntheticPatientsVisible: true, clinicWorkspaceVisible: true, mobileWidth: 402 }));
   } finally {

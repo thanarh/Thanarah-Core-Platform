@@ -66,6 +66,37 @@ function setupWorkspaceObserver(customerPage: boolean) {
 }
 
 describe('workspace shell mutation handling', () => {
+  it('retires temporary navigation when the real workspace sidebar arrives', () => {
+    const start = source.indexOf('  function enhanceWorkspaceNavigation()');
+    const end = source.indexOf('\n  function escapeHtml', start);
+    const native = { id: 'native-sidebar' };
+    const generated = { remove: vi.fn() };
+    const toggle = { setAttribute: vi.fn() };
+    const backdrop = { setAttribute: vi.fn(), tabIndex: 0 };
+    const body = { classList: { toggle: vi.fn(), add: vi.fn(), remove: vi.fn() } };
+    const app = {};
+    runInNewContext(`(${source.slice(start, end)})()`, {
+      document: {
+        body,
+        querySelector: (selector: string) => selector.includes('#app >') ? native : null,
+        getElementById: (id: string) => ({
+          app,
+          'thanarah-generated-workspace-nav': generated,
+          'thanarah-workspace-menu-toggle': toggle,
+          'thanarah-workspace-menu-backdrop': backdrop,
+        } as Record<string, unknown>)[id],
+      },
+      root: { ThanarahWorkspaceNavigation: { getItems: () => [{ path: '/patients/' }] } },
+      isStaffRoute: true,
+      isTenantWorkspaceRoute: true,
+      customerPage: false,
+      language: 'ar',
+    });
+    expect(generated.remove).toHaveBeenCalledOnce();
+    expect(body.classList.remove).toHaveBeenCalledWith('thanarah-generated-nav');
+    expect(toggle.setAttribute).toHaveBeenCalledWith('aria-controls', 'native-sidebar');
+  });
+
   it('batches repeated workspace mutations into one animation-frame pass', () => {
     const {
       frames,

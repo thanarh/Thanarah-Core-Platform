@@ -410,6 +410,7 @@
     document.querySelectorAll('.sidebar .side-nav').forEach(function (nav) {
       tenantNavigation.forEach(function (item) {
         var target = item.path + '/';
+        if (item.path === path && nav.querySelector('.nav-item[aria-current="page"]:not(a[href])')) return;
         var exists = Array.from(nav.querySelectorAll('a[href]')).some(function (link) {
           var href = (link.getAttribute('href') || '').split(/[?#]/u)[0].replace(/\/+$/u, '');
           return href === item.path;
@@ -569,8 +570,11 @@
             '>' + escapeHtml(item.label) + '</a>';
         }).join('') + '</nav>';
       }
-    } else if (!tenantItems.length && generatedNav) {
+    } else if (generatedNav) {
+      // Authentication can finish before the route renders its real sidebar.
+      // Retire the temporary navigation once that sidebar arrives.
       generatedNav.remove();
+      generatedNav = null;
       document.body.classList.remove('thanarah-generated-nav');
     }
 

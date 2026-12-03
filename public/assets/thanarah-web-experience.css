@@ -5,11 +5,11 @@
  */
 
 :root {
-  --thanarah-focus: #77966c;
-  --thanarah-focus-wash: rgb(119 150 108 / 18%);
-  --thanarah-control-hover: #aebdaf;
-  --thanarah-surface-raised: #fdfdf9;
-  --thanarah-border-strong: #bdcbbd;
+  --thanarah-focus: #52765c;
+  --thanarah-focus-wash: rgb(82 118 92 / 16%);
+  --thanarah-control-hover: #9eafa1;
+  --thanarah-surface-raised: #fffefa;
+  --thanarah-border-strong: #aab9ad;
   --thanarah-motion: 160ms;
   --thanarah-radius-control: 8px;
 }
@@ -459,17 +459,9 @@ html:lang(ar) body * {
   background: var(--surface, #f5f2ec);
 }
 
-.rh-clinic,
-.rh-why,
-.rh-solutions,
 .section-tone,
 .page-intro {
-  background: #f5f2ec !important;
-}
-
-.rh-why {
-  grid-template-columns: 1fr;
-  padding-inline: max(6.2vw, 20px);
+  background: #f3f6f2 !important;
 }
 
 .page-intro,
@@ -494,21 +486,6 @@ html:lang(ar) body * {
 .statement {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-}
-
-.rh-packages {
-  color: #292c25;
-  background: #f5f2ec;
-}
-
-.rh-packages .rh-eyebrow,
-.rh-packages-inner > p,
-.rh-packages-inner > small {
-  color: #555e52;
-}
-
-.rh-package-curve {
-  background: #f5f2ec;
 }
 
 .page-intro::after,

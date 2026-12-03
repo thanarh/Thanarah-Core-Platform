@@ -3,8 +3,8 @@
 body.clinic-workspace > .thanarah-shell-header {
   position: relative;
   border: 0;
-  border-bottom: 1px solid #e0ded5;
-  background: #f6f3ec;
+  border-bottom: 1px solid #d9e2db;
+  background: #f8faf7;
   box-shadow: none;
 }
 
@@ -33,7 +33,7 @@ body.clinic-workspace > .thanarah-shell-header .thanarah-shell-actions {
 
 body.clinic-workspace > .thanarah-shell-header .thanarah-shell-language {
   min-height: 38px;
-  border-color: #e0ded5;
+  border-color: #d9e2db;
   background: #fffefa;
 }
 

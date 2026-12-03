@@ -121,15 +121,30 @@ export class MongoTenantAuthorizationContext {
       .collection('tenant_role_permissions')
       .find({ tenantRoleId: role._id }, { session: this.session })
       .toArray();
+    const parsedJoins = joins.map((row) => parseMongoDocument(tenantRolePermissionSchema, row));
+    // A clinic owner can hold almost a hundred permissions. Read the referenced
+    // catalog in one round trip, while preserving the same snapshot/session and
+    // strict validation of every assignment and referenced document.
+    const permissionRows = parsedJoins.length
+      ? await this.db
+          .collection<Document & { _id: string }>('tenant_permissions')
+          .find(
+            { _id: { $in: [...new Set(parsedJoins.map((join) => join.tenantPermissionId))] } },
+            { session: this.session },
+          )
+          .toArray()
+      : [];
+    const permissionById = new Map(
+      permissionRows.map((row) => {
+        const permission = parseMongoDocument(tenantPermissionSchema, row);
+        return [permission._id, permission] as const;
+      }),
+    );
     const permissions: TenantRoleRecord['permissions'] = [];
-    for (const row of joins) {
-      const join = parseMongoDocument(tenantRolePermissionSchema, row);
-      const permission = await this.db
-        .collection<Document & { _id: string }>('tenant_permissions')
-        .findOne({ _id: join.tenantPermissionId }, { session: this.session });
+    for (const join of parsedJoins) {
+      const permission = permissionById.get(join.tenantPermissionId);
       if (!permission) throw new PlatformMongoUnavailableError();
-      const parsed = parseMongoDocument(tenantPermissionSchema, permission);
-      permissions.push({ permission: { code: parsed.code } });
+      permissions.push({ permission: { code: permission.code } });
     }
     permissions.sort((a, b) => a.permission.code.localeCompare(b.permission.code));
     return {

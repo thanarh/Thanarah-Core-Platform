@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--platform-admin-only" && "${1:-}" != "--tenant-workspace-only" && "${1:-}" != "--session-rotation-only" ]]; then
-  echo "Usage: $0 [--runtime-only|--subscription-portal-only|--platform-admin-only|--tenant-workspace-only|--session-rotation-only]" >&2
+if [[ "${1:-}" != "" && "${1:-}" != "--runtime-only" && "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--platform-admin-only" && "${1:-}" != "--tenant-workspace-only" && "${1:-}" != "--session-rotation-only" && "${1:-}" != "--tenant-authorization-only" ]]; then
+  echo "Usage: $0 [--runtime-only|--subscription-portal-only|--platform-admin-only|--tenant-workspace-only|--session-rotation-only|--tenant-authorization-only]" >&2
   exit 1
 fi
 
@@ -67,7 +67,21 @@ for index in "${!ports[@]}"; do
   fi
 done
 
-if [[ "${1:-}" == "--platform-admin-only" ]]; then
+if [[ "${1:-}" == "--tenant-authorization-only" ]]; then
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
+    -t 'provisions and verifies exact index keys/options including identity collation' --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+PHASE65_PLATFORM_MONGO_URI="$uri" \
+PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
+  npx vitest run test/mongo-tenant-role-assignments.integration.spec.ts test/mongo-tenant-permission-batching.spec.ts --reporter=verbose &
+test_pid=$!
+wait "$test_pid"
+test_pid=""
+elif [[ "${1:-}" == "--platform-admin-only" ]]; then
 PHASE65_PLATFORM_MONGO_URI="$uri" \
 PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \
   npx vitest run test/phase65-platform-mongodb.integration.spec.ts \
@@ -157,7 +171,7 @@ wait "$test_pid"
 test_pid=""
 fi
 
-if [[ "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--tenant-workspace-only" ]]; then
+if [[ "${1:-}" != "--subscription-portal-only" && "${1:-}" != "--tenant-workspace-only" && "${1:-}" != "--tenant-authorization-only" ]]; then
   npm run build
   PHASE65_PLATFORM_MONGO_URI="$uri" \
   PHASE65_PLATFORM_MONGO_DATABASE="$database_name" \

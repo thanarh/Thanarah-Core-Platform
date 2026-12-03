@@ -3,20 +3,20 @@
 /* Thanarah platform operations: warm mineral surfaces, clear green authority,
    and restrained brass for states that need review. */
 body.platform-setup-refined {
-  --ink: #2a352e;
-  --muted: #687469;
-  --paper: #f2f0e8;
-  --surface: #fbfaf5;
-  --surface-raised: #f7f5ee;
-  --line: #d9d8cb;
-  --deep: #234a3c;
-  --teal: #416a55;
-  --sage: #a8b7a2;
-  --citrus: #b88b4e;
-  --soft: #e9eee4;
-  --warn: #795c2e;
-  --warn-bg: #f3ead5;
-  --danger: #8b4d40;
+  --ink: #26372f;
+  --muted: #52645a;
+  --paper: #f3f6f2;
+  --surface: #fffefa;
+  --surface-raised: #f8faf7;
+  --line: #d9e2db;
+  --deep: #1d5039;
+  --teal: #285b41;
+  --sage: #9eafa1;
+  --citrus: #997044;
+  --soft: #e8f0e9;
+  --warn: #684e29;
+  --warn-bg: #f4ecdb;
+  --danger: #8b433a;
   min-height: 100dvh;
   overflow-x: clip;
   color: var(--ink);
@@ -47,7 +47,7 @@ body.platform-setup-refined .platform-preview-warning {
 }
 
 body.platform-setup-refined .thanarah-shell-header {
-  background: #eeeae0;
+  background: #f8faf7;
 }
 body.platform-setup-refined .thanarah-shell-inner {
   width: min(1280px, calc(100% - 64px));
@@ -74,10 +74,10 @@ body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle
   gap: 8px;
   min-height: 38px;
   padding: 6px 11px;
-  border: 1px solid #d4d9cf;
+  border: 1px solid #c8d5cb;
   border-radius: 8px;
-  color: #294d3c;
-  background: #fbfaf5;
+  color: #1d5039;
+  background: #fffefa;
   font: 700 12px/1.2 'Tajawal', 'Noto Sans Arabic', sans-serif;
   cursor: pointer;
 }
@@ -86,7 +86,7 @@ body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle
 }
 body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle:hover,
 body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle:focus-visible {
-  outline: 2px solid #a8b7a2;
+  outline: 2px solid #52765c;
   outline-offset: 2px;
 }
 body.platform-setup-refined .thanarah-shell-header .thanarah-platform-nav-toggle .platform-menu-glyph {
@@ -107,13 +107,13 @@ body.platform-setup-refined .app-frame {
 }
 body.platform-setup-refined .sidebar {
   padding: 24px 17px 19px;
-  border-left: 1px solid #355542;
-  background: #234a3c;
+  border-left: 1px solid #2c5b43;
+  background: #1d5039;
   color: #f4f3eb;
 }
 body.platform-setup-refined .side-kicker {
   padding: 9px 12px 13px;
-  color: #c0c9b4;
+  color: #d4e1d5;
   font-size: 12px;
   letter-spacing: normal;
 }
@@ -124,12 +124,12 @@ body.platform-setup-refined .sidebar .nav-item {
   min-height: 45px;
   padding-inline: 13px;
   border-radius: 8px;
-  color: #e0e7dc;
+  color: #e4ede5;
   font-size: 14px;
 }
 body.platform-setup-refined .sidebar .nav-item.active {
   color: #fffdf6;
-  background: #315d49;
+  background: #285b41;
   box-shadow: inset -3px 0 #c5c99d;
   font-weight: 700;
 }
@@ -139,23 +139,23 @@ body.platform-setup-refined .sidebar .nav-item:not(.active):hover {
 body.platform-setup-refined .scope-note {
   padding: 14px 8px 0;
   border-color: rgb(255 255 255 / 18%);
-  color: #c4d0c3;
+  color: #d0ded2;
   font-size: 12px;
   line-height: 1.75;
 }
 body.platform-setup-refined .scope-dot {
-  background: #c3c99e;
+  background: #a9c69d;
 }
 body.platform-setup-refined .workspace-name {
   margin-top: 4px;
-  color: #f4f3eb;
+  color: #f5faf5;
   font-weight: 700;
 }
 body.platform-setup-refined .side-actions button {
   min-height: 36px;
   border-color: rgb(255 255 255 / 25%);
   border-radius: 7px;
-  color: #f3f1e8;
+  color: #f5faf5;
   background: transparent;
   cursor: pointer;
 }
@@ -171,18 +171,18 @@ body.platform-setup-refined .main-area {
 body.platform-setup-refined .platform-signout {
   min-height: 38px;
   padding: 7px 14px;
-  border-color: #d4d2c5;
+  border-color: var(--line);
   border-radius: 8px;
-  color: #344b3d;
-  background: #fbfaf5;
+  color: var(--deep);
+  background: var(--surface);
   font-family: 'Tajawal', 'Noto Sans Arabic', sans-serif;
   font-size: 13px;
   font-weight: 700;
   line-height: 1.4;
 }
 body.platform-setup-refined .platform-signout:hover {
-  border-color: #8da08e;
-  background: #f0f1e9;
+  border-color: var(--sage);
+  background: var(--soft);
 }
 body.platform-setup-refined .page-content {
   max-width: 1320px;
@@ -199,7 +199,7 @@ body.platform-setup-refined .platform-head {
 body.platform-setup-refined .platform-head .eyebrow {
   display: inline-block;
   margin-bottom: 3px;
-  color: #8a6d43;
+  color: #705331;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: normal;
@@ -213,7 +213,7 @@ body.platform-setup-refined .platform-head h1 {
 body.platform-setup-refined .platform-head p,
 body.platform-setup-refined .platform-muted {
   margin-bottom: 0;
-  color: #687469;
+  color: #52645a;
   font-size: 13px;
   line-height: 1.8;
 }
@@ -224,9 +224,9 @@ body.platform-setup-refined .platform-grid {
 }
 body.platform-setup-refined .platform-card {
   padding: 17px;
-  border: 1px solid #dcdbcf;
+  border: 1px solid #d9e2db;
   border-radius: 10px;
-  background: #fbfaf5;
+  background: #fffefa;
 }
 body.platform-setup-refined .platform-card h2 {
   margin: 0;
@@ -238,7 +238,7 @@ body.platform-setup-refined .platform-card-head {
   gap: 12px;
   margin-bottom: 13px;
   padding-bottom: 11px;
-  border-bottom: 1px solid #e7e5da;
+  border-bottom: 1px solid #e5ebe6;
 }
 body.platform-setup-refined .platform-card-head .platform-muted {
   margin-top: 2px;
@@ -249,7 +249,7 @@ body.platform-setup-refined .platform-form {
 }
 body.platform-setup-refined .platform-form .field {
   gap: 5px;
-  color: #5f6d61;
+  color: #42564a;
   font-size: 12px;
   font-weight: 700;
 }
@@ -257,20 +257,20 @@ body.platform-setup-refined .platform-form input,
 body.platform-setup-refined .platform-filter select {
   min-height: 43px;
   padding: 9px 11px;
-  border: 1px solid #d9d9ce;
+  border: 1px solid #c8d5cb;
   border-radius: 7px;
-  color: #33483a;
-  background: #f8f7f1;
+  color: #26372f;
+  background: #fffefa;
   font: 13px/1.5 'Tajawal', 'Noto Sans Arabic', sans-serif;
 }
 body.platform-setup-refined .platform-form input::placeholder {
-  color: #8c9286;
+  color: #65766b;
   opacity: 1;
 }
 body.platform-setup-refined .platform-form input:focus-visible {
-  border-color: #718b73;
-  outline: 3px solid rgb(65 106 85 / 13%);
-  outline-offset: 1px;
+  border-color: #52765c;
+  outline: 2px solid #52765c;
+  outline-offset: 2px;
 }
 
 body.platform-setup-refined .btn {
@@ -284,24 +284,24 @@ body.platform-setup-refined .btn:hover {
   transform: none;
 }
 body.platform-setup-refined .btn-primary {
-  border-color: #234a3c;
-  color: #fbfaf5;
-  background: #234a3c;
+  border-color: var(--deep);
+  color: var(--surface);
+  background: var(--deep);
 }
 body.platform-setup-refined .btn-primary:hover:not(:disabled) {
-  border-color: #315d49;
-  background: #315d49;
+  border-color: var(--teal);
+  background: var(--teal);
 }
 body.platform-setup-refined .btn-secondary,
 body.platform-setup-refined .btn-quiet {
-  border-color: #d4d2c5;
-  color: #344b3d;
-  background: #fbfaf5;
+  border-color: var(--line);
+  color: var(--deep);
+  background: var(--surface);
 }
 body.platform-setup-refined .btn-secondary:hover:not(:disabled),
 body.platform-setup-refined .btn-quiet:hover:not(:disabled) {
-  border-color: #8da08e;
-  background: #f0f1e9;
+  border-color: var(--sage);
+  background: var(--soft);
 }
 body.platform-setup-refined .platform-actions {
   gap: 6px;
@@ -320,20 +320,20 @@ body.platform-setup-refined .platform-list {
 }
 body.platform-setup-refined .platform-item {
   padding: 12px 13px;
-  border: 1px solid #e3e2d8;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8f7f1;
+  background: var(--surface-raised);
 }
 body.platform-setup-refined .platform-item.selected {
-  border-color: #7e9984;
-  background: #f1f3eb;
+  border-color: var(--sage);
+  background: var(--soft);
 }
 body.platform-setup-refined .platform-item-main {
   align-items: center;
   gap: 10px;
 }
 body.platform-setup-refined .platform-item-select {
-  color: #304a3a;
+  color: var(--deep);
   text-align: start;
 }
 body.platform-setup-refined .platform-item-select strong {
@@ -342,7 +342,7 @@ body.platform-setup-refined .platform-item-select strong {
 }
 body.platform-setup-refined .platform-item-select small {
   margin-top: 3px;
-  color: #687469;
+  color: var(--muted);
   font: 11px/1.5 'IBM Plex Mono', 'Tajawal', sans-serif;
   text-align: start;
 }
@@ -352,8 +352,8 @@ body.platform-setup-refined .platform-status {
   min-height: 26px;
   padding: 4px 9px;
   border-radius: 999px;
-  color: #345b43;
-  background: #e8eee5;
+  color: #28543a;
+  background: #e8f0e9;
   font-size: 11px;
   font-weight: 700;
   line-height: 1.4;
@@ -361,12 +361,12 @@ body.platform-setup-refined .platform-status {
 }
 body.platform-setup-refined .platform-status.suspended,
 body.platform-setup-refined .platform-status.invited {
-  color: #795c2e;
-  background: #f3ead5;
+  color: var(--warn);
+  background: var(--warn-bg);
 }
 body.platform-setup-refined .platform-status.deactivated,
 body.platform-setup-refined .platform-status.removed {
-  color: #8b4d40;
+  color: var(--danger);
   background: #f3e3dc;
 }
 
@@ -374,12 +374,12 @@ body.platform-setup-refined .platform-storage-card {
   gap: 9px;
   margin-top: 14px;
   padding: 17px 18px;
-  border-inline-start: 3px solid #8da08e;
-  background: #f8f7f1;
+  border-inline-start: 3px solid var(--sage);
+  background: var(--surface-raised);
 }
 body.platform-setup-refined .platform-storage-card > p {
   margin: 0;
-  color: #4f6053;
+  color: #42564a;
   font-size: 13px;
   line-height: 1.8;
 }
@@ -388,10 +388,10 @@ body.platform-setup-refined .platform-storage-card .platform-card-head {
 }
 body.platform-setup-refined .platform-storage-note {
   padding: 10px 12px;
-  border: 1px solid #e1dfd2;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  color: #5f6259 !important;
-  background: #f1f0e8;
+  color: var(--muted) !important;
+  background: var(--soft);
   font-size: 12px !important;
   line-height: 1.8 !important;
 }
@@ -423,8 +423,8 @@ body.platform-setup-refined .platform-empty {
   padding: 22px 13px;
   border: 1px dashed #d3d5c9;
   border-radius: 8px;
-  color: #687469;
-  background: #f7f6ef;
+  color: var(--muted);
+  background: var(--surface-raised);
   font-size: 13px;
   line-height: 1.8;
 }
@@ -437,8 +437,8 @@ body.platform-setup-refined .platform-member {
   min-width: 0;
   gap: 12px;
   padding: 12px 0 9px;
-  border-top-color: #e6e4da;
-  color: #3c4c40;
+  border-top-color: var(--line);
+  color: var(--ink);
   font-size: 13px;
 }
 body.platform-setup-refined .platform-member > div:first-child {
@@ -447,10 +447,10 @@ body.platform-setup-refined .platform-member > div:first-child {
 body.platform-setup-refined .platform-member strong {
   display: inline-block;
   margin-bottom: 4px;
-  color: #304a3a;
+  color: var(--deep);
 }
 body.platform-setup-refined .platform-member code {
-  color: #687469;
+  color: var(--muted);
   font: 11px/1.6 'IBM Plex Mono', 'Tajawal', sans-serif;
   unicode-bidi: isolate;
   overflow-wrap: anywhere;
@@ -463,9 +463,9 @@ body.platform-setup-refined .platform-page > .platform-muted:last-child {
   max-width: 94ch;
   margin: 16px 0 0;
   padding: 12px 14px;
-  border: 1px solid #e1dfd2;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f7f5ee;
+  background: var(--surface-raised);
   font-size: 12px;
 }
 
@@ -678,8 +678,8 @@ body.platform-setup-refined .platform-catalog-status {
   padding: 10px 12px;
   border: 1px solid #d6dfd2;
   border-radius: 9px;
-  color: #34513f;
-  background: #edf2e9;
+  color: #28543a;
+  background: #e8f0e9;
 }
 body.platform-setup-refined .platform-catalog-group {
   display: grid;
@@ -704,11 +704,11 @@ body.platform-setup-refined .platform-catalog-actions {
 body.platform-setup-refined .platform-catalog-section textarea {
   width: 100%;
   min-height: 88px;
-  border: 1px solid #d9e0d7;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 9px 10px;
-  color: #1c3028;
-  background: #fff;
+  color: var(--ink);
+  background: var(--surface);
   font: inherit;
 }
 body.platform-setup-refined .platform-catalog-section small {
@@ -726,9 +726,9 @@ body.platform-setup-refined .overview-stat,
 body.platform-setup-refined .overview-permissions {
   min-width: 0;
   padding: 16px 18px;
-  border: 1px solid #d9d8cb;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #e9eee4;
+  background: var(--soft);
 }
 body.platform-setup-refined .overview-stat {
   display: grid;
@@ -737,16 +737,16 @@ body.platform-setup-refined .overview-stat {
 }
 body.platform-setup-refined .overview-stat span,
 body.platform-setup-refined .overview-label {
-  color: #687469;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
 body.platform-setup-refined .overview-stat strong {
-  color: #234a3c;
+  color: var(--deep);
   font: 800 30px/1.2 'Tajawal', sans-serif;
 }
 body.platform-setup-refined .overview-stat small {
-  color: #687469;
+  color: var(--muted);
   font-size: 11px;
 }
 body.platform-setup-refined .overview-permissions > div:first-child {
@@ -756,7 +756,7 @@ body.platform-setup-refined .overview-permissions > div:first-child {
   gap: 12px;
 }
 body.platform-setup-refined .overview-permissions > div:first-child strong {
-  color: #304a3a;
+  color: var(--deep);
   font-size: 13px;
 }
 body.platform-setup-refined .permission-codes {
@@ -766,7 +766,7 @@ body.platform-setup-refined .permission-codes {
   margin-top: 10px;
 }
 body.platform-setup-refined .permission-codes code {
-  color: #34513f;
+  color: var(--deep);
   font: 11px/1.5 'IBM Plex Mono', monospace;
   unicode-bidi: isolate;
 }
@@ -775,12 +775,12 @@ body.platform-setup-refined .permission-entry {
   gap: 3px;
   min-width: 0;
   padding: 7px 9px;
-  border: 1px solid #d3d9cf;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: #f7f6ef;
+  background: var(--surface-raised);
 }
 body.platform-setup-refined .permission-entry strong {
-  color: #34513f;
+  color: var(--deep);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -789,17 +789,17 @@ body.platform-setup-refined .subscription-search {
   display: grid;
   gap: 5px;
   margin: 0 0 10px;
-  color: #687469;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }
 body.platform-setup-refined .tenant-search input {
   min-height: 42px;
   padding: 8px 11px;
-  border: 1px solid #d9d9ce;
+  border: 1px solid #c8d5cb;
   border-radius: 7px;
-  color: #33483a;
-  background: #f8f7f1;
+  color: var(--ink);
+  background: var(--surface);
   font: 13px/1.5 'Tajawal', sans-serif;
 }
 body.platform-setup-refined .overview-subscriptions {
@@ -817,25 +817,25 @@ body.platform-setup-refined .active-subscription {
   gap: 12px;
   min-width: 0;
   padding: 11px 12px;
-  border: 1px solid #e3e2d8;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: #f8f7f1;
+  background: var(--surface-raised);
 }
 body.platform-setup-refined .active-subscription > div {
   display: grid;
   min-width: 0;
 }
 body.platform-setup-refined .active-subscription strong {
-  color: #304a3a;
+  color: var(--deep);
   overflow-wrap: anywhere;
 }
 body.platform-setup-refined .active-subscription small {
-  color: #687469;
+  color: var(--muted);
   font-size: 12px;
 }
 body.platform-setup-refined .subscription-details-link {
   flex: 0 0 auto;
-  color: #345b43;
+  color: var(--deep);
   font-size: 12px;
   font-weight: 700;
   text-decoration: underline;
