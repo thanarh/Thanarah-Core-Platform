@@ -27,3 +27,7 @@ The existing repository recovery report records a historical disposable MySQL 8.
 Approve and provide an isolated replica-set source and separate clean restore target, plus a server-version-compatible backup/restore method, encrypted isolated backup storage, least-privilege test identities, and synthetic test data. Define the required integrity comparison and recovery-time criteria. No production data or credentials may be used. Record commands, topology/version, counts, index definitions, integrity evidence, elapsed time, and limitations after an authorized test.
 
 Migration readiness remains **NO-GO**.
+
+## Later evidence reference
+
+On 2026-12-03, a separate synthetic local acceptance restored data between two disposable standalone MongoDB processes. See `PHASE_63_DISPOSABLE_MONGO_RECOVERY_ACCEPTANCE.md`. That later run does not change this report's historical result or establish replica-set or production-equivalent recovery.

@@ -14,7 +14,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 export type BackupState = 'complete' | 'partial' | 'failed' | 'verified';
 
 export interface BackupSource {
-  kind: 'central-mysql' | 'tenant-mongodb';
+  kind: 'central-mongodb' | 'tenant-mongodb';
   sourceIdentity: string;
   capturedAt: string;
   tenantId?: string;

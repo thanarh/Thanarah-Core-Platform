@@ -12,8 +12,8 @@ import {
 
 const roots: string[] = [];
 const centralSource: BackupSource = {
-  kind: 'central-mysql',
-  sourceIdentity: 'mysql:disposable-platform',
+  kind: 'central-mongodb',
+  sourceIdentity: 'mongodb:disposable-platform',
   capturedAt: '2026-10-25T00:00:00.000Z',
   result: 'captured',
 };

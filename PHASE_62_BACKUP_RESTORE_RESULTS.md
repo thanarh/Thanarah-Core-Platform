@@ -19,3 +19,7 @@ The required three-member replica set could not be initialized because its membe
 The historical Phase 49 standalone-fixture restore is not evidence for this Phase 62 replica-set backup/restore requirement.
 
 **Next requirement:** provide an isolated replica set with working private member connectivity and a separate clean restore target; rerun using synthetic data and record measured durations.
+
+## Later evidence reference
+
+On 2026-12-03, a separate synthetic local acceptance restored data between two disposable standalone MongoDB processes. See `PHASE_63_DISPOSABLE_MONGO_RECOVERY_ACCEPTANCE.md`. The Phase 62 replica-set test remains **NOT RUN**; the later run does not establish replica-set or production-equivalent recovery.
