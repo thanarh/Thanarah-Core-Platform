@@ -28,6 +28,7 @@ interface MongoSnapshot {
 }
 
 const enabled = process.env.DISPOSABLE_MONGO_RECOVERY_TEST === '1';
+const replicaSetMode = process.env.DISPOSABLE_MONGO_RECOVERY_REPLICA_SET === '1';
 const run = randomUUID().replaceAll('-', '').slice(0, 12);
 const platformDatabaseName = `thanarah_recovery_platform_${run}`;
 const tenantDatabaseName = `thanarah_recovery_tenant_${run}`;
@@ -115,6 +116,30 @@ async function waitForPrimary(client: MongoClient): Promise<void> {
   throw new Error('Disposable MongoDB replica set did not elect a primary');
 }
 
+async function waitForHealthyReplicaSet(client: MongoClient): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    try {
+      const status = await client.db('admin').command({ replSetGetStatus: 1 });
+      const members = Array.isArray(status.members) ? status.members : [];
+      if (
+        members.length === 3 &&
+        members.filter((member) => member.stateStr === 'PRIMARY').length === 1 &&
+        members.filter((member) => member.stateStr === 'SECONDARY').length === 2 &&
+        members.every((member) => member.health === 1)
+      ) {
+        return;
+      }
+    } catch {
+      // Wait until all three local members report a stable state.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(
+    'Disposable MongoDB replica set did not reach one primary and two healthy secondaries',
+  );
+}
+
 function normaliseIndex(index: Document): SnapshotIndex {
   const excluded = new Set(['name', 'key', 'ns', 'v', 'background']);
   const options = Object.fromEntries(
@@ -129,8 +154,7 @@ async function captureDatabase(database: Db, session?: ClientSession): Promise<M
 
   for (const definition of definitions.filter((entry) => entry.type === 'collection')) {
     const collection = database.collection(definition.name);
-    const cursor = collection.find({});
-    if (session) cursor.session(session);
+    const cursor = session ? collection.find({}, { session }) : collection.find({});
     const documents = await cursor.sort({ _id: 1 }).toArray();
     const indexes = (await collection.indexes())
       .map(normaliseIndex)
@@ -233,20 +257,34 @@ const recoverySuite = describe.skipIf(!enabled);
 
 recoverySuite('disposable MongoDB backup and restore acceptance', () => {
   beforeAll(async () => {
-    const source = getReplicaSetUri('DISPOSABLE_MONGO_RECOVERY_SOURCE_URI');
     const target = getLoopbackUri('DISPOSABLE_MONGO_RECOVERY_TARGET_URI');
-    if (source.ports.includes(Number(target.port))) {
-      throw new Error('Source replica-set members and restore target must use separate ports');
+    let sourceUri: string;
+    let sourcePorts: number[];
+    if (replicaSetMode) {
+      const source = getReplicaSetUri('DISPOSABLE_MONGO_RECOVERY_SOURCE_URI');
+      sourceUri = source.uri;
+      sourcePorts = source.ports;
+    } else {
+      const source = getLoopbackUri('DISPOSABLE_MONGO_RECOVERY_SOURCE_URI');
+      sourceUri = source.uri;
+      sourcePorts = [Number(source.port)];
     }
 
-    await initializeReplicaSet(source.ports);
-    sourceClient = new MongoClient(source.uri, { serverSelectionTimeoutMS: 30_000 });
+    if (sourcePorts.includes(Number(target.port))) {
+      throw new Error('Source and restore target must use separate local MongoDB ports');
+    }
+
+    if (replicaSetMode) await initializeReplicaSet(sourcePorts);
+    sourceClient = new MongoClient(sourceUri, { serverSelectionTimeoutMS: 30_000 });
     targetClient = new MongoClient(target.uri, { serverSelectionTimeoutMS: 5_000 });
     await Promise.all([sourceClient.connect(), targetClient.connect()]);
-    await waitForPrimary(sourceClient);
-    const configuration = await sourceClient.db('admin').command({ replSetGetConfig: 1 });
-    if (configuration.config.members.length !== 3) {
-      throw new Error('Disposable MongoDB replica set must have exactly three members');
+    if (replicaSetMode) {
+      await waitForPrimary(sourceClient);
+      await waitForHealthyReplicaSet(sourceClient);
+      const configuration = await sourceClient.db('admin').command({ replSetGetConfig: 1 });
+      if (configuration.config.members.length !== 3) {
+        throw new Error('Disposable MongoDB replica set must have exactly three members');
+      }
     }
   }, 60_000);
 
@@ -319,60 +357,79 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
         { tenantId: 1, patientId: 1 },
         { name: 'tenant_appointment_patient' },
       );
-      await sourcePlatform.collection('snapshot_markers').insertOne({
-        _id: 'generation',
-        version: 0,
-      });
-      await sourceTenant.collection('snapshot_markers').insertOne({
-        _id: 'generation',
-        version: 0,
-      });
+      if (replicaSetMode) {
+        await sourcePlatform.collection('snapshot_markers').insertOne({
+          _id: 'generation',
+          version: 0,
+        });
+        await sourceTenant.collection('snapshot_markers').insertOne({
+          _id: 'generation',
+          version: 0,
+        });
+      }
 
       expect(await targetPlatform.listCollections().toArray()).toHaveLength(0);
       expect(await targetTenant.listCollections().toArray()).toHaveLength(0);
 
       const backupStartedAt = performance.now();
-      let concurrentWriteCommittedBetweenReads = false;
-      const { platform: platformSnapshot, tenant: tenantSnapshot } =
-        await captureConsistentDatabasePair(sourceClient, sourcePlatform, sourceTenant, async () => {
-          const writerSession = sourceClient.startSession();
-          try {
-            await writerSession.withTransaction(
-              async () => {
-                await sourcePlatform
-                  .collection('snapshot_markers')
-                  .updateOne(
-                    { _id: 'generation' },
-                    { $set: { version: 1 } },
-                    { session: writerSession },
-                  );
-                await sourceTenant
-                  .collection('snapshot_markers')
-                  .updateOne(
-                    { _id: 'generation' },
-                    { $set: { version: 1 } },
-                    { session: writerSession },
-                  );
-              },
-              {
-                readPreference: 'primary',
-                writeConcern: { w: 'majority' },
-              },
-            );
-            concurrentWriteCommittedBetweenReads = true;
-          } finally {
-            await writerSession.endSession();
-          }
-        });
-      expect(concurrentWriteCommittedBetweenReads).toBe(true);
-      expect(findSnapshotDocument(platformSnapshot, 'snapshot_markers', 'generation').version).toBe(0);
-      expect(findSnapshotDocument(tenantSnapshot, 'snapshot_markers', 'generation').version).toBe(0);
-      await expect(
-        sourcePlatform.collection('snapshot_markers').findOne({ _id: 'generation' }),
-      ).resolves.toMatchObject({ version: 1 });
-      await expect(
-        sourceTenant.collection('snapshot_markers').findOne({ _id: 'generation' }),
-      ).resolves.toMatchObject({ version: 1 });
+      let concurrentWriteCommittedBetweenSnapshotReads = false;
+      let platformSnapshot: MongoSnapshot;
+      let tenantSnapshot: MongoSnapshot;
+      if (replicaSetMode) {
+        const snapshots = await captureConsistentDatabasePair(
+          sourceClient,
+          sourcePlatform,
+          sourceTenant,
+          async () => {
+            const writerSession = sourceClient.startSession();
+            try {
+              await writerSession.withTransaction(
+                async () => {
+                  await sourcePlatform
+                    .collection('snapshot_markers')
+                    .updateOne(
+                      { _id: 'generation' },
+                      { $set: { version: 1 } },
+                      { session: writerSession },
+                    );
+                  await sourceTenant
+                    .collection('snapshot_markers')
+                    .updateOne(
+                      { _id: 'generation' },
+                      { $set: { version: 1 } },
+                      { session: writerSession },
+                    );
+                },
+                {
+                  readPreference: 'primary',
+                  writeConcern: { w: 'majority' },
+                },
+              );
+              concurrentWriteCommittedBetweenSnapshotReads = true;
+            } finally {
+              await writerSession.endSession();
+            }
+          },
+        );
+        platformSnapshot = snapshots.platform;
+        tenantSnapshot = snapshots.tenant;
+        expect(concurrentWriteCommittedBetweenSnapshotReads).toBe(true);
+        expect(
+          findSnapshotDocument(platformSnapshot, 'snapshot_markers', 'generation').version,
+        ).toBe(0);
+        expect(
+          findSnapshotDocument(tenantSnapshot, 'snapshot_markers', 'generation').version,
+        ).toBe(0);
+        await expect(
+          sourcePlatform.collection('snapshot_markers').findOne({ _id: 'generation' }),
+        ).resolves.toMatchObject({ version: 1 });
+        await expect(
+          sourceTenant.collection('snapshot_markers').findOne({ _id: 'generation' }),
+        ).resolves.toMatchObject({ version: 1 });
+      } else {
+        platformSnapshot = await captureDatabase(sourcePlatform);
+        tenantSnapshot = await captureDatabase(sourceTenant);
+      }
       const platformPayload = encodeSnapshot(platformSnapshot);
       const tenantPayload = encodeSnapshot(tenantSnapshot);
       const encryptionKey = randomBytes(32);
@@ -520,8 +577,12 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
         [
           `Restored ${allDocumentCount} synthetic documents across 2 databases`,
           `${allIndexCount} source index definitions matched the restore`,
-          'Snapshot transaction kept both database generation markers at version 0',
-          'A majority transaction committed version 1 between the two database reads',
+          ...(replicaSetMode
+            ? [
+                'Snapshot transaction kept both database generation markers at version 0',
+                'A majority transaction committed version 1 between the two database reads',
+              ]
+            : []),
           'Source database data and indexes remained unchanged during restore',
           'Tenant-filtered patient lookup returned only the matching synthetic record',
           `Measured locally: backup ${backupDurationMs.toFixed(2)} ms; restore ${restoreDurationMs.toFixed(2)} ms`,
@@ -533,7 +594,9 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
       console.info(
         `DISPOSABLE_MONGO_RECOVERY_RESULT ${JSON.stringify({
           mongodbVersion: '7.0.17',
-          sourceTopology: 'three-member loopback rs0 with snapshot transaction',
+          sourceTopology: replicaSetMode
+            ? 'three-member loopback rs0 with snapshot transaction'
+            : 'loopback standalone process',
           targetTopology: 'separate loopback standalone process',
           databasesRestored: 2,
           documentsRestored: allDocumentCount,
@@ -546,8 +609,8 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
           sourceUnchanged: true,
           tenantIsolationCompared: true,
           concurrentWriteCommittedBetweenSnapshotReads,
-          snapshotGeneration: 0,
-          liveGenerationAfterWriter: 1,
+          snapshotGeneration: replicaSetMode ? 0 : null,
+          liveGenerationAfterWriter: replicaSetMode ? 1 : null,
         })}`,
       );
     },

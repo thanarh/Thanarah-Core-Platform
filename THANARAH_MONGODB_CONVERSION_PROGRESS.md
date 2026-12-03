@@ -92,6 +92,10 @@ or connection details were printed.
 
 ## Acceptance boundary and remaining operational work
 
+- Local disposable recovery evidence now includes both a standalone restore and
+  a three-member replica-set snapshot transaction during a concurrent majority
+  write. See `PHASE_63_DISPOSABLE_MONGO_RECOVERY_ACCEPTANCE.md`; this does not
+  establish production recovery, separate-cluster atomicity, or RPO/RTO.
 - Existing business data has not been migrated. Any production or existing-data
   cutover needs a source/target inventory, backup/restore proof, reconciliation,
   security review and separate approval.

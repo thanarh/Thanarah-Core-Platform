@@ -26,6 +26,7 @@
 - [Mongo cross-port locks](mongo-cross-port-locking.md) — a candidate lock document only serializes writers that share that lock; it does not reproduce MySQL parent-row locking across adapters.
 - [Mongo runtime boundary](mongodb-runtime-boundary.md) — absence of a Prisma provider does not prove SQL independence; legacy DI tokens and enum imports can still load the SQL client.
 - [Mongo transaction operation order](mongo-transaction-operation-order.md) — execute operations serially within a driver transaction; parallel collection calls can fail and be hidden by sanitized transaction errors.
+- [MongoDB cursor sessions](mongo-cursor-session-options.md) — attach transaction sessions in `find` options; this project's cursor has no `.session()` setter.
 - [Shared Mongo collection identities](shared-mongo-collection-identities.md) — `_id` uniqueness applies across the whole collection, so tenant-isolation tests need distinct document IDs.
 - [Thanarah MongoDB-only direction](thanarah-mongodb-direction.md) — the user requires MongoDB for the entire platform, including identity and subscriptions; this supersedes the hybrid decision.
 - [Tenant payment settings access](tenant-payment-settings-access.md) — keep bank details behind payment-specific permissions and endpoints, separate from invoice settings.

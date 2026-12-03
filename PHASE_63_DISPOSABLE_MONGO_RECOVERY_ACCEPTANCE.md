@@ -47,4 +47,43 @@ The measurements cover only this small local fixture, including logical snapshot
 - The test-only restore helper is not a production backup service or runbook. Its one-run in-memory keys and temporary encrypted artifact are not a production key-management design.
 - No production RPO/RTO, recovery guarantee, or deployment readiness is claimed. Production provider/topology, transaction profile, recovery objectives, security review, and a separately approved restore target remain open.
 
-The historical Phase 61 and Phase 62 reports remain accurate for their respective dates. This local result does not replace the replica-set or production-equivalent acceptance they describe.
+The historical Phase 61 and Phase 62 reports remain accurate for their respective dates. The original standalone acceptance above did not test transaction snapshots; the follow-up below adds local replica-set snapshot evidence but still does not provide production-equivalent acceptance.
+
+## Follow-up: Replica-set snapshot recovery
+
+**Date:** 2026-12-03
+**Result:** Local transaction-snapshot backup and restore acceptance **PASSED**
+**Boundary:** Synthetic data only; no external MongoDB URI, production service, or production data was used.
+
+### Setup
+
+- Started three disposable MongoDB 7.0.17 source members on separate loopback ports as `rs0`, plus a separate loopback standalone restore target.
+- Used the existing local host-network test topology with each MongoDB listener bound to `127.0.0.1`; no ports were published and every member used a fresh container `tmpfs`.
+- Read the synthetic platform and tenant databases in one MongoDB snapshot transaction. After reading the platform database, a second session committed a majority-acknowledged transaction that changed version markers in both databases before the tenant read.
+- The capture contained collection documents and index definitions. Index metadata was inspected outside the read transaction; no index or collection-definition changes were made during the test.
+- Generated the artifact encryption and signing keys in memory. The runner removed the source members, target process, synthetic databases, and temporary artifact on exit.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Replica-set topology | **PASSED** — one primary and two healthy local secondaries |
+| Concurrent cross-database write | **PASSED** — majority transaction committed version 1 between the two database reads |
+| Snapshot consistency | **PASSED** — both captured version markers remained at 0; live source markers were 1 |
+| Restore target | **PASSED** — separate loopback MongoDB process |
+| Restored content | **PASSED** — 8 synthetic documents and 9 index definitions matched |
+| Tenant isolation | **PASSED** — tenant-filtered lookup returned only its tenant’s synthetic patient |
+| Source preservation | **PASSED** — source data and index hashes were unchanged by restore |
+| Damaged/incomplete artifacts | **PASSED** — both were rejected before successful restore |
+| Artifact size | **3,250 bytes** |
+| Measured backup time | **52.27 ms** |
+| Measured restore time | **64.67 ms** |
+
+`npm run test:recovery:replicaset` passed 1/1 integration test. The existing standalone compatibility runner, `npm run test:recovery:mongo`, also passed 1/1 after the extension.
+
+### Limits and next gate
+
+- This verifies the local backup-capture and restore fixture against a three-member replica set; it is not an application-wide transaction audit, a production backup service, or a production-equivalent restore.
+- The read transaction covered document data across two databases on one replica set. It does not make separate MongoDB clusters atomic. Index and collection metadata were not read in the transaction, and concurrent DDL was not tested.
+- The test does not cover failover during capture/restore, interrupted acknowledgements, sharding, point-in-time recovery, large data volumes, independent backup storage, retention, alerts, operational ownership, or managed-service behavior.
+- These local measurements do not set RPO/RTO or establish production readiness. The owner still needs to decide recovery objectives, coverage, retention, key custody, alerting, and restore authorization before production recovery can be accepted.

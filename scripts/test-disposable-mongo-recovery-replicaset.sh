@@ -19,7 +19,7 @@ cleanup() {
   if [[ "$status" != 0 ]]; then
     for container in "${containers[@]}"; do
       echo "MongoDB diagnostics from ${container}:" >&2
-      docker logs --tail 120 "$container" >&2 || true
+      docker logs --tail 20 "$container" >&2 || true
     done
   fi
   for container in "${containers[@]}"; do
@@ -92,6 +92,7 @@ source_uri="mongodb://127.0.0.1:${source_ports[0]},127.0.0.1:${source_ports[1]},
 target_uri="mongodb://127.0.0.1:${target_port}/?directConnection=true"
 echo "Running synthetic recovery with a three-member MongoDB 7.0.17 replica set and a separate local target."
 DISPOSABLE_MONGO_RECOVERY_TEST=1 \
+DISPOSABLE_MONGO_RECOVERY_REPLICA_SET=1 \
 DISPOSABLE_MONGO_RECOVERY_SOURCE_URI="$source_uri" \
 DISPOSABLE_MONGO_RECOVERY_TARGET_URI="$target_uri" \
   npx vitest run test/disposable-mongo-backup-restore.integration.spec.ts --reporter=verbose &
