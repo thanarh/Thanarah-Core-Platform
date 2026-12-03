@@ -187,6 +187,17 @@ describe('tenant built-in role defaults migration', () => {
     expect(grantsByCode.get('AI_OPERATOR')?.grants).not.toContain(
       'tenant.ai.assistant.patient.run',
     );
+    const aiAdminGrants = grantsByCode.get('AI_ADMIN')?.grants ?? [];
+    expect(
+      aiAdminGrants.filter(
+        (code) =>
+          code === 'tenant.ai.run' ||
+          (code.startsWith('tenant.ai.assistant.') && code.endsWith('.run')),
+      ),
+    ).toEqual([]);
+    expect([...new Set(grantsByCode.get('AI_OPERATOR')?.grants ?? [])].sort()).toEqual(
+      ['tenant.ai.assistant.clinic.run', 'tenant.ai.read', 'tenant.ai.run'].sort(),
+    );
     expect(db.collection('platform_audit_logs').documents.length).toBeGreaterThan(0);
 
     const second = await migrateTenantRoleDefaults(db as never, {} as never, tenantId);
