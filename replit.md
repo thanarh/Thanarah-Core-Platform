@@ -172,9 +172,16 @@ repository access. See `docs/ai-platform-boundaries.md`.
   permissions, budgets, and tenant-scoped knowledge. The engine may receive
   only bounded inference input and must not receive platform MongoDB
   credentials or clinical repository access.
+- The current local adapter reuses only the source engine's bilingual style
+  profile and Ollama `/api/chat` request shape through the existing isolated
+  child process. It does not import the source FastAPI service, its database,
+  web search, memory, voice, or Core adapter.
 - Keep hosted and external providers disabled by default. The initial target is
   local inference only, and requests must fail closed when its local model is
   unavailable.
+- `AI_OLLAMA_ENABLED` remains false unless an operator explicitly enables a
+  local runtime. Ollama and a model are not installed in the current workspace,
+  so this is an adapter integration, not proof of live inference.
 - Do not expose the engine's HTTP port publicly. Any runtime bridge must remain
   process-local or use an authenticated private channel.
 

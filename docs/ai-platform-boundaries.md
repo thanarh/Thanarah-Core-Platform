@@ -53,6 +53,17 @@ contracts.
 - Both adapters are inactive unless their server-side enablement and required
   secret configuration are present. Provider credentials are never stored in
   tenant records, returned by APIs, or written to logs.
+- The selected source is `thanarh/ai-platformcore-thanarahsystem`. Only its
+  bilingual response profile and local Ollama `/api/chat` contract are adapted
+  through the existing isolated runtime. The standalone FastAPI application,
+  its database, web search, memory, voice, hosted-provider registry, and
+  Thanarah Core adapter are not imported.
+- The Ollama destination is fixed to `127.0.0.1:11434`; callers cannot select
+  another host. Platform instructions remain ahead of the source style profile.
+- The adapter is opt-in and fails closed. This workspace has no Ollama binary
+  or model installed, so local inference has not been demonstrated. Adapter
+  tests use synthetic inputs and a mocked local response; they do not claim live
+  model output.
 - No live provider is selected or enabled by this change. Synthetic acceptance
   tests use a deterministic test runtime, not a live model. No real patient data
   is used. The admin interface and API warn against entering patient information.

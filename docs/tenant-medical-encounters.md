@@ -1,8 +1,13 @@
 # Tenant Medical Encounters
 
-Phase 41 adds a tenant-scoped encounter and clinical documentation module. It
-does not add a central clinical-content table, prescriptions, orders, referrals,
-insurance claims, billing, or an assumed diagnosis code system.
+Phase 41 documents the tenant-scoped encounter and clinical-documentation
+foundation. That phase did not add prescriptions, orders, or insurance workflows.
+A separate local Smart Clinic clinical-work module now covers prescription
+draft/sign/dispense, laboratory orders/results, imaging orders/reports, and
+insurance authorization review. Its current synthetic acceptance evidence and
+limits are in `docs/PHASE_04_SMART_CLINIC_LOCAL_ACCEPTANCE.md`. It does not add
+referrals, payer or pharmacy integrations, insurance claims/adjudication,
+billing side effects, or an assumed diagnosis code system.
 
 ## Storage and consistency
 

@@ -1,6 +1,6 @@
 # Thanarah Product Inventory and Completion Roadmap
 
-**Assessment basis:** current repository, documentation, available automated tests, and Phase 47–54 reports.
+**Assessment basis:** the main inventory reflects Phase 47–54 reports and is a historical snapshot. Use the dated update in Section 12 for newer evidence; it supersedes older rows where the implementation has changed.
 **Purpose:** evidence-based inventory and proposed release sequencing. This is not an owner-approved product specification, regulatory assessment, production certification, or claim that features outside the evidence are complete.
 
 ## 1. Executive summary

@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import type { AiInferenceResult, AiProviderId } from './ai-platform.types';
+import { requestThanarahLocalEngine } from './thanarah-local-engine';
 
 interface RuntimeMessage {
   id: string;
@@ -48,7 +49,7 @@ async function handle(message: RuntimeMessage): Promise<AiInferenceResult> {
   }
   if (message.input.provider === 'ollama') {
     if (process.env.AI_OLLAMA_ENABLED !== 'true') throw new ProviderDisabledError();
-    return requestOllama(message.input);
+    return requestThanarahLocalEngine(message.input);
   }
   throw new ProviderDisabledError();
 }
@@ -83,36 +84,6 @@ async function requestOpenAiCompatible(input: RuntimeMessage['input']): Promise<
     text,
     inputTokens: finiteTokenCount(body.usage?.prompt_tokens),
     outputTokens: finiteTokenCount(body.usage?.completion_tokens),
-  };
-}
-
-async function requestOllama(input: RuntimeMessage['input']): Promise<AiInferenceResult> {
-  const response = await fetch('http://127.0.0.1:11434/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      model: input.model,
-      stream: false,
-      messages: [
-        { role: 'system', content: input.instructions },
-        { role: 'user', content: input.prompt },
-      ],
-      options: { num_predict: input.maxOutputTokens },
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new Error('Provider request failed');
-  const body = (await response.json()) as {
-    message?: { content?: unknown };
-    prompt_eval_count?: unknown;
-    eval_count?: unknown;
-  };
-  const text = body.message?.content;
-  if (typeof text !== 'string' || text.length > 24000) throw new Error('Provider response invalid');
-  return {
-    text,
-    inputTokens: finiteTokenCount(body.prompt_eval_count),
-    outputTokens: finiteTokenCount(body.eval_count),
   };
 }
 
