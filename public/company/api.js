@@ -44,12 +44,19 @@
     GITHUB_TOKEN_SCOPE_INSUFFICIENT: 'التوكن لا يملك صلاحية قراءة بيانات المستودعات.',
     GITHUB_PAGE_INVALID: 'رقم صفحة المستودعات غير صالح.',
     GITHUB_REPOSITORY_NOT_AVAILABLE: 'المستودع غير خاص أو لا يملك الحساب صلاحية الدفع إليه.',
+    GITHUB_PULL_REQUEST_NOT_AVAILABLE: 'طلب المراجعة غير مفتوح أو لا يخص المستودع والفرع الأساسي المرتبطين.',
+    GITHUB_ACTIONS_RESULTS_INCOMPLETE: 'لم تصل جميع نتائج GitHub Actions؛ لا يمكن إثبات نجاح الاختبارات.',
     INVALID_PROJECT_REPOSITORY: 'بيانات المستودع غير مكتملة.',
     PROJECT_REPOSITORY_ALREADY_LINKED: 'هذا المستودع مرتبط بالمشروع بالفعل.',
     PROJECT_REPOSITORY_ALREADY_ASSIGNED: 'هذا المستودع مرتبط بمشروع آخر.',
+    PROJECT_GITHUB_NOT_VERIFIED: 'تعذّر التحقق من المستودع المرتبط بهذا المشروع.',
+    PROJECT_GITHUB_SYNC_INVALID_STATE: 'لا يمكن مزامنة GitHub في حالة طلب التغيير الحالية.',
+    PROJECT_GITHUB_PULL_REQUEST_ALREADY_LINKED: 'طلب المراجعة مرتبط بطلب تغيير آخر في هذا المشروع.',
+    PROJECT_APPROVAL_REQUIRES_REVIEW_OF_NEW_COMMIT: 'تغيّر commit منذ آخر مراجعة؛ راجع النسخة والفحوص الجديدة ثم أعد الاعتماد.',
+    PROJECT_APPROVAL_REQUIRES_MATCHING_PASSED_TESTS: 'لا يمكن الاعتماد قبل قراءة فحوص ناجحة مطابقة لنسخة PR الحالية.',
     GITHUB_API_RATE_LIMITED: 'وصل GitHub إلى حد الطلبات المؤقت. أعد المحاولة لاحقًا.',
     GITHUB_API_UNAVAILABLE: 'تعذّر الوصول إلى GitHub مؤقتًا.',
-    GITHUB_RESPONSE_INVALID: 'تعذّر التحقق من بيانات المستودعات القادمة من GitHub.',
+    GITHUB_RESPONSE_INVALID: 'تعذّر التحقق من البيانات القادمة من GitHub.',
   };
   async function read(response) {
     if (response.status === 204) return null;
@@ -200,6 +207,14 @@
       return mutation(
         `/internal/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}`,
         'PATCH',
+        input,
+        input.operationId,
+      );
+    },
+    syncProjectChangeGitHub(projectId, changeId, input) {
+      return mutation(
+        `/internal/projects/${encodeURIComponent(projectId)}/changes/${encodeURIComponent(changeId)}/github/sync`,
+        'POST',
         input,
         input.operationId,
       );

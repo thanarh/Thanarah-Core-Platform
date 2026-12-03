@@ -178,6 +178,7 @@ export class InternalProjectsController {
   }
 
   @Patch(':projectId/changes/:changeId')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   transition(
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
     @Param('projectId') projectId: string,
@@ -185,6 +186,22 @@ export class InternalProjectsController {
     @Body() body: unknown,
   ) {
     return this.projects.transitionChange(
+      actor,
+      parseProjectId(projectId),
+      parseProjectId(changeId),
+      body,
+    );
+  }
+
+  @Post(':projectId/changes/:changeId/github/sync')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  syncChangeGitHub(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('projectId') projectId: string,
+    @Param('changeId') changeId: string,
+    @Body() body: unknown,
+  ): ReturnType<CustomerProjectsService['syncChangeGitHub']> {
+    return this.projects.syncChangeGitHub(
       actor,
       parseProjectId(projectId),
       parseProjectId(changeId),

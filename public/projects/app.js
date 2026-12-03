@@ -21,7 +21,9 @@
     CHANGE_TRIAGED: 'استُلم الطلب', CHANGE_STARTED: 'بدأ العمل',
     CHANGE_REVIEWED: 'تمت مراجعة الطلب', CHANGE_APPROVED: 'اعتماد التغيير',
     CHANGE_REJECTED: 'رُفض الطلب', DEPLOYMENT_BLOCKED: 'توقفت محاولة النشر',
+    CHANGE_GITHUB_SYNCED: 'تم تحديث بيانات GitHub',
     ROLLBACK_BLOCKED: 'توقفت محاولة الاسترجاع', BLOCKED: 'متوقف قبل النشر',
+    PASSED: 'اجتازت', FAILED: 'فشلت', PENDING: 'قيد الانتظار',
   };
   const reasonLabels = {
     PRODUCTION_REQUIRES_SEPARATE_APPROVAL: 'نشر الإنتاج غير مفعّل ضمن هذه المرحلة.',
@@ -83,7 +85,8 @@
     const checksMatch = Boolean(
       change.pullRequest?.headSha &&
       change.checks?.status === 'PASSED' &&
-      change.checks.headSha === change.pullRequest.headSha,
+      change.checks.headSha === change.pullRequest.headSha &&
+      change.checks.workflowRunCount > 0,
     );
     if (staffSession?.permissions?.includes('requests.manage')) {
       if (change.status === 'REQUESTED') actions.push(['TRIAGED', 'استلام الطلب']);
@@ -110,7 +113,24 @@
       : change.checks.status !== 'PASSED'
         ? 'لا يمكن اعتماد التغيير قبل اجتياز الاختبارات.'
         : 'نتيجة الاختبار لا تطابق النسخة الحالية من طلب التغيير.';
-    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${change.pullRequest ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}</p>` : ''}${change.checks ? `<p class="small">الاختبارات: ${esc(change.checks.status)} · ${esc(change.checks.headSha)}</p>` : ''}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && (!checksMatch || (mayReview && !assignedReviewer)) ? `<p class="small error">${esc(approvalMessage)}</p>` : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
+    const mayManage = staffSession?.isRoot || staffSession?.permissions?.includes('requests.manage');
+    const repositoryReady =
+      ['PENDING_VERIFICATION', 'VERIFIED'].includes(project?.repository?.status) &&
+      Boolean(project?.repository?.id);
+    const canSyncGitHub =
+      mayManage &&
+      repositoryReady &&
+      ['IN_PROGRESS', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'].includes(change.status);
+    const pullRequestMarkup = change.pullRequest
+      ? `<p class="small"><a href="${esc(change.pullRequest.url)}" target="_blank" rel="noopener noreferrer">فتح طلب التغيير</a> · ${esc(change.pullRequest.headSha)}${change.sourceBranch ? ` · الفرع ${esc(change.sourceBranch)}` : ''}</p>`
+      : '';
+    const checksMarkup = change.checks
+      ? `<p class="small">GitHub Actions: ${esc(labels[change.checks.status] || change.checks.status)} · ${esc(change.checks.headSha)} · ${Number(change.checks.workflowRunCount) || 0} تشغيل</p>${change.checks.detailsUrl ? `<p class="small"><a href="${esc(change.checks.detailsUrl)}" target="_blank" rel="noopener noreferrer">فتح نتائج Actions</a></p>` : ''}`
+      : '';
+    const syncMarkup = canSyncGitHub
+      ? `<form class="github-sync-form" data-sync-github data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}"><label for="github-pr-${esc(change.id)}">رقم PR في GitHub</label><div class="actions"><input id="github-pr-${esc(change.id)}" name="pullRequestNumber" type="number" min="1" max="1000000" value="${change.pullRequest?.number || ''}" required><button class="btn" type="submit">قراءة PR وActions</button></div><p class="small muted">يقرأ الخادم المستودع المرتبط؛ لا يرفع ملفات ولا يقبل نتيجة فحص من المتصفح.</p></form>`
+      : '';
+    return `<article class="change-item"><div class="meta-row"><span class="pill ${statusClass(change.status)}">${esc(labels[change.status] || change.status)}</span><span class="pill">${esc(labels[change.changeType] || change.changeType)}</span></div><h4>${esc(change.title)}</h4><p>${esc(change.description)}</p>${pullRequestMarkup}${checksMarkup}${syncMarkup}${change.reviewNote ? `<p class="small muted">ملاحظة المراجعة: ${esc(change.reviewNote)}</p>` : ''}${change.status === 'IN_REVIEW' && (!checksMatch || (mayReview && !assignedReviewer)) ? `<p class="small error">${esc(approvalMessage)}</p>` : ''}${actions.length ? `<div class="actions">${actions.map(([status, title]) => status === 'DEPLOY_STAGING' ? `<button class="btn" data-deploy-change="${esc(change.id)}" data-project="${esc(change.projectId)}">${esc(title)}</button>` : `<button class="btn" data-transition="${esc(status)}" data-change="${esc(change.id)}" data-project="${esc(change.projectId)}" data-version="${change.version}">${esc(title)}</button>`).join('')}</div>` : ''}</article>`;
   }
 
   function timelineMarkup(timeline) {
@@ -433,6 +453,30 @@
         }
       });
     });
+    app.querySelectorAll('[data-sync-github]').forEach((form) => {
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const input = form.querySelector('[name="pullRequestNumber"]');
+        const button = form.querySelector('button');
+        const pullRequestNumber = Number(input.value);
+        if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1) {
+          window.alert('أدخل رقم PR صحيحًا.');
+          return;
+        }
+        button.disabled = true;
+        try {
+          await company.syncProjectChangeGitHub(form.dataset.project, form.dataset.change, {
+            operationId: company.newOperationId(),
+            version: Number(form.dataset.version),
+            pullRequestNumber,
+          });
+          await staffPage(session);
+        } catch (error) {
+          window.alert(error.message || 'تعذّرت قراءة طلب المراجعة ونتائج Actions.');
+          button.disabled = false;
+        }
+      });
+    });
     app.querySelectorAll('[data-transition]').forEach((button) => {
       button.addEventListener('click', async () => {
         button.disabled = true;
@@ -445,7 +489,13 @@
           });
           await staffPage(session);
         } catch (error) {
-          window.alert(error.message || 'تعذّر تحديث الطلب.');
+          let message = error.message || 'تعذّر تحديث الطلب.';
+          try {
+            await staffPage(session);
+          } catch (refreshError) {
+            message += ` تعذّر تحديث العرض: ${refreshError.message || 'خطأ غير معروف.'}`;
+          }
+          window.alert(message);
           button.disabled = false;
         }
       });

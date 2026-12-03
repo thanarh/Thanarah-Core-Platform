@@ -151,7 +151,14 @@ it('offers change approval only when passing checks match the reviewed commit', 
   const matchingHtml = await renderReviewerChange({
     ...baseChange,
     pullRequest: { number: 1, url: 'https://github.com/example/project/pull/1', headSha },
-    checks: { headSha, status: 'PASSED', completedAt: new Date().toISOString() },
+    checks: {
+      headSha,
+      status: 'PASSED',
+      completedAt: new Date().toISOString(),
+      observedAt: new Date().toISOString(),
+      detailsUrl: 'https://github.com/example/project/actions/runs/1',
+      workflowRunCount: 1,
+    },
   });
   expect(matchingHtml).toContain('data-transition="APPROVED"');
   expect(matchingHtml).not.toContain('لا يمكن اعتماد التغيير');
@@ -163,6 +170,9 @@ it('offers change approval only when passing checks match the reviewed commit', 
       headSha: 'b'.repeat(40),
       status: 'PASSED',
       completedAt: new Date().toISOString(),
+      observedAt: new Date().toISOString(),
+      detailsUrl: 'https://github.com/example/project/actions/runs/1',
+      workflowRunCount: 1,
     },
   });
   expect(mismatchedHtml).not.toContain('data-transition="APPROVED"');
@@ -396,4 +406,116 @@ it('loads GitHub repository metadata only after a manager requests the read-only
   });
   expect(app.innerHTML).toContain('تم تسجيل 1 مستودع بانتظار التحقق');
   expect(app.innerHTML).not.toContain('لا يوجد مستودع مرتبط بأي مشروع حتى الآن.');
+});
+
+it('offers server-side PR and Actions sync for a linked project change', async () => {
+  let submitSync: ((event: { preventDefault: () => void }) => Promise<void>) | undefined;
+  let syncInput: Record<string, unknown> | undefined;
+  const input = { value: '2' };
+  const button = { disabled: false };
+  const form = {
+    dataset: { project: 'project-1', change: 'change-1', version: '3' },
+    addEventListener: (
+      event: string,
+      listener: (event: { preventDefault: () => void }) => Promise<void>,
+    ) => {
+      if (event === 'submit') submitSync = listener;
+    },
+    querySelector: (selector: string) => (selector.includes('pullRequestNumber') ? input : button),
+  };
+  const app = {
+    innerHTML: '',
+    querySelector: () => ({ addEventListener: () => undefined }),
+    querySelectorAll: (selector: string) => (selector === '[data-sync-github]' ? [form] : []),
+  };
+  const change = {
+    id: 'change-1',
+    projectId: 'project-1',
+    title: 'Synthetic PR sync',
+    description: 'Read a private pull request and its Actions state.',
+    changeType: 'FEATURE',
+    status: 'IN_PROGRESS',
+    version: 3,
+    sourceBranch: 'feature/opening-hours',
+    pullRequest: {
+      number: 2,
+      url: 'https://github.com/synthetic/private-test/pull/2',
+      headSha: 'a'.repeat(40),
+    },
+    checks: {
+      headSha: 'a'.repeat(40),
+      status: 'PASSED',
+      completedAt: new Date().toISOString(),
+      observedAt: new Date().toISOString(),
+      detailsUrl: 'https://github.com/synthetic/private-test/actions/runs/2',
+      workflowRunCount: 1,
+    },
+    reviewNote: '',
+  };
+  const window = {
+    CompanyApi: {
+      session: async () => ({
+        isRoot: false,
+        userId: 'manager-1',
+        permissions: ['requests.manage'],
+      }),
+      projects: async () => ({
+        projects: [
+          {
+            id: 'project-1',
+            version: 4,
+            mode: 'SOFTWARE_PROJECT',
+            status: 'ACTIVE',
+            tenantId: null,
+            environments: ['DEVELOPMENT', 'STAGING'],
+            name: 'Synthetic project',
+            summary: '',
+            template: null,
+            team: [],
+            repository: {
+              id: 1,
+              status: 'VERIFIED',
+              fullName: 'synthetic/private-test',
+              url: 'https://github.com/synthetic/private-test',
+            },
+            customerName: 'Synthetic customer',
+            pendingChanges: 1,
+          },
+        ],
+        changes: [change],
+        deployments: [],
+      }),
+      projectCustomers: async () => ({ customers: [] }),
+      projectTemplates: async () => ({ templates: [] }),
+      projectTeamOptions: async () => ({ staff: [] }),
+      newOperationId: () => 'synthetic-sync-operation',
+      syncProjectChangeGitHub: async (
+        projectId: string,
+        changeId: string,
+        value: Record<string, unknown>,
+      ) => {
+        syncInput = { projectId, changeId, ...value };
+        return { changeRequest: change };
+      },
+    },
+    JourneyApi: { restoreSession: async () => true },
+  };
+
+  runInNewContext(readFileSync('public/projects/app.js', 'utf8'), {
+    document: { getElementById: () => app },
+    window,
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(app.innerHTML).toContain('feature/opening-hours');
+  expect(app.innerHTML).toContain('فتح نتائج Actions');
+  expect(app.innerHTML).toContain('data-sync-github');
+  expect(submitSync).toBeTypeOf('function');
+  await submitSync?.({ preventDefault: () => undefined });
+  expect(syncInput).toEqual({
+    projectId: 'project-1',
+    changeId: 'change-1',
+    operationId: 'synthetic-sync-operation',
+    version: 3,
+    pullRequestNumber: 2,
+  });
 });

@@ -163,3 +163,196 @@ it('rejects a repository that is not private and writable by the GitHub account'
     response: { code: 'GITHUB_REPOSITORY_NOT_AVAILABLE' },
   });
 });
+
+it('reads a pull request and the latest GitHub Actions run from the selected private repository', async () => {
+  const repository = {
+    id: 301,
+    name: 'clinic-project',
+    full_name: 'synthetic-owner/clinic-project',
+    html_url: 'https://github.com/synthetic-owner/clinic-project',
+    private: true,
+    archived: false,
+    default_branch: 'main',
+    permissions: { push: true },
+  };
+  const headSha = 'a'.repeat(40);
+  const responses = [
+    new Response(JSON.stringify(repository), { status: 200 }),
+    new Response(
+      JSON.stringify({
+        number: 17,
+        state: 'open',
+        html_url: 'https://github.com/synthetic-owner/clinic-project/pull/17',
+        head: { sha: headSha, ref: 'feature/clinic-copy' },
+        base: { ref: 'main', repo: { id: repository.id } },
+      }),
+      { status: 200 },
+    ),
+    new Response(
+      JSON.stringify({
+        total_count: 2,
+        workflow_runs: [
+          {
+            id: 4101,
+            workflow_id: 99,
+            run_attempt: 1,
+            head_sha: headSha,
+            status: 'completed',
+            conclusion: 'failure',
+            html_url: 'https://github.com/synthetic-owner/clinic-project/actions/runs/4101',
+            updated_at: '2026-12-02T09:00:00.000Z',
+          },
+          {
+            id: 4102,
+            workflow_id: 99,
+            run_attempt: 2,
+            head_sha: headSha,
+            status: 'completed',
+            conclusion: 'success',
+            html_url: 'https://github.com/synthetic-owner/clinic-project/actions/runs/4102',
+            updated_at: '2026-12-02T09:05:00.000Z',
+          },
+        ],
+      }),
+      { status: 200 },
+    ),
+  ];
+  const fetchMock = vi.fn(() => Promise.resolve(responses.shift()!));
+  vi.stubGlobal('fetch', fetchMock);
+  const service = new GitHubRepositoriesService({
+    githubPersonalAccessToken: 'synthetic-test-token',
+  } as ConfigService);
+
+  const snapshot = await service.readPullRequestAndActions(repository.id, repository.full_name, 17);
+
+  expect(snapshot).toMatchObject({
+    sourceBranch: 'feature/clinic-copy',
+    pullRequest: {
+      number: 17,
+      url: 'https://github.com/synthetic-owner/clinic-project/pull/17',
+      headSha,
+    },
+    checks: {
+      headSha,
+      status: 'PASSED',
+      workflowRunCount: 1,
+      detailsUrl: 'https://github.com/synthetic-owner/clinic-project/actions/runs/4102',
+    },
+    repositoryVerified: true,
+  });
+  expect(snapshot.checks.completedAt).toEqual(new Date('2026-12-02T09:05:00.000Z'));
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(String(fetchMock.mock.calls[2][0])).toContain(`/actions/runs?head_sha=${headSha}`);
+  for (const [, options] of fetchMock.mock.calls) {
+    expect((options as RequestInit).redirect).toBe('error');
+    expect(new Headers((options as RequestInit).headers).get('authorization')).toBe(
+      'Bearer synthetic-test-token',
+    );
+  }
+  expect(JSON.stringify(snapshot)).not.toContain('synthetic-test-token');
+});
+
+it('does not verify a repository without Actions runs and rejects PRs targeting another repository', async () => {
+  const repository = {
+    id: 302,
+    name: 'clinic-project',
+    full_name: 'synthetic-owner/clinic-project',
+    html_url: 'https://github.com/synthetic-owner/clinic-project',
+    private: true,
+    archived: false,
+    default_branch: 'main',
+    permissions: { push: true },
+  };
+  const headSha = 'c'.repeat(40);
+  const responses = [
+    new Response(JSON.stringify(repository), { status: 200 }),
+    new Response(
+      JSON.stringify({
+        number: 3,
+        state: 'open',
+        html_url: 'https://github.com/synthetic-owner/clinic-project/pull/3',
+        head: { sha: headSha, ref: 'feature/no-actions' },
+        base: { ref: 'main', repo: { id: repository.id } },
+      }),
+      { status: 200 },
+    ),
+    new Response(JSON.stringify({ total_count: 0, workflow_runs: [] }), { status: 200 }),
+  ];
+  const fetchMock = vi.fn(() => Promise.resolve(responses.shift()!));
+  vi.stubGlobal('fetch', fetchMock);
+  const service = new GitHubRepositoriesService({
+    githubPersonalAccessToken: 'synthetic-test-token',
+  } as ConfigService);
+
+  const snapshot = await service.readPullRequestAndActions(repository.id, repository.full_name, 3);
+  expect(snapshot.checks.status).toBe('PENDING');
+  expect(snapshot.checks.workflowRunCount).toBe(0);
+  expect(snapshot.repositoryVerified).toBe(false);
+
+  const mismatchFetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(repository), { status: 200 }))
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          number: 4,
+          state: 'open',
+          html_url: 'https://github.com/synthetic-owner/clinic-project/pull/4',
+          head: { sha: headSha, ref: 'feature/wrong-base' },
+          base: { ref: 'main', repo: { id: repository.id + 1 } },
+        }),
+        { status: 200 },
+      ),
+    );
+  vi.stubGlobal('fetch', mismatchFetch);
+  await expect(
+    service.readPullRequestAndActions(repository.id, repository.full_name, 4),
+  ).rejects.toMatchObject({
+    status: 403,
+    response: { code: 'GITHUB_PULL_REQUEST_NOT_AVAILABLE' },
+  });
+  expect(mismatchFetch).toHaveBeenCalledTimes(2);
+
+  const incompleteFetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(repository), { status: 200 }))
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          number: 5,
+          state: 'open',
+          html_url: 'https://github.com/synthetic-owner/clinic-project/pull/5',
+          head: { sha: headSha, ref: 'feature/too-many-runs' },
+          base: { ref: 'main', repo: { id: repository.id } },
+        }),
+        { status: 200 },
+      ),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          total_count: 101,
+          workflow_runs: [
+            {
+              id: 5101,
+              workflow_id: 501,
+              run_attempt: 1,
+              head_sha: headSha,
+              status: 'completed',
+              conclusion: 'success',
+              html_url: 'https://github.com/synthetic-owner/clinic-project/actions/runs/5101',
+              updated_at: '2026-12-02T09:00:00.000Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+  vi.stubGlobal('fetch', incompleteFetch);
+  await expect(
+    service.readPullRequestAndActions(repository.id, repository.full_name, 5),
+  ).rejects.toMatchObject({
+    status: 503,
+    response: { code: 'GITHUB_ACTIONS_RESULTS_INCOMPLETE' },
+  });
+});

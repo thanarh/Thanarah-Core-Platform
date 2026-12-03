@@ -18,6 +18,7 @@ import {
   safeChangeRequest,
   safeDeployment,
   safeProject,
+  syncProjectChangeGitHubSchema,
   updateProjectTeamSchema,
   type ChangeStatus,
   type CustomerProjectDocument,
@@ -28,7 +29,11 @@ import {
 import { CUSTOMER_PROJECT_TEMPLATES, findCustomerProjectTemplate } from './projects.templates';
 import { findProjectTemplateSource } from './projects.template-sources';
 import { createProjectTemplateArchive } from './projects.template-archive';
-import type { VerifiedGitHubRepository } from './github-repositories.service';
+import {
+  GitHubRepositoriesService,
+  type GitHubPullRequestSnapshot,
+  type VerifiedGitHubRepository,
+} from './github-repositories.service';
 
 interface CustomerAccountReference {
   _id: string;
@@ -61,6 +66,9 @@ type TransactionResult<T> =
         | 'OPERATION_CONFLICT'
         | 'INVALID_TRANSITION'
         | 'APPROVAL_REQUIRES_VERIFIED_TESTS'
+        | 'APPROVAL_REQUIRES_REVIEW'
+        | 'GITHUB_NOT_CONNECTED'
+        | 'GITHUB_PULL_REQUEST_ALREADY_LINKED'
         | 'PROJECT_TEMPLATE_NOT_FOUND'
         | 'PROJECT_TEMPLATE_MODE_MISMATCH'
         | 'PROJECT_TEAM_MEMBER_UNAVAILABLE'
@@ -100,6 +108,7 @@ export class CustomerProjectsService {
   constructor(
     private readonly mongo: PlatformMongoClientManager,
     private readonly operations: OperationsService,
+    private readonly github: GitHubRepositoriesService,
   ) {}
 
   async listForCustomer(actor: AuthenticatedPlatformUser) {
@@ -365,6 +374,189 @@ export class CustomerProjectsService {
     if (!session.isRoot && !session.permissions.includes('requests.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
+  }
+
+  async syncChangeGitHub(
+    actor: AuthenticatedPlatformUser,
+    projectId: string,
+    changeId: string,
+    input: unknown,
+  ): Promise<{ changeRequest: ReturnType<typeof safeChangeRequest> }> {
+    const parsed = syncProjectChangeGitHubSchema.safeParse(input);
+    if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_GITHUB_SYNC' });
+    const session = await this.companySession(actor.userId);
+    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+      throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
+    }
+
+    const db = await this.mongo.getDatabase();
+    const operationFingerprint = fingerprint({
+      projectId,
+      changeId,
+      version: parsed.data.version,
+      pullRequestNumber: parsed.data.pullRequestNumber,
+    });
+    const requests = db.collection<ProjectChangeRequestDocument>('project_change_requests');
+    const events = db.collection<ProjectEventDocument>('project_events');
+    const priorEvent = await events.findOne({
+      actorUserId: actor.userId,
+      operationId: parsed.data.operationId,
+    });
+    if (priorEvent) {
+      if (priorEvent.operationFingerprint !== operationFingerprint) {
+        throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+      }
+      const priorRequest = await requests.findOne({ _id: changeId, projectId });
+      if (!priorRequest) throw new NotFoundException({ code: 'PROJECT_CHANGE_NOT_FOUND' });
+      return { changeRequest: safeChangeRequest(priorRequest) };
+    }
+
+    const project = await db.collection<CustomerProjectDocument>('customer_projects').findOne({
+      _id: projectId,
+      status: { $ne: 'ARCHIVED' },
+    });
+    if (!project) throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+    const request = await requests.findOne({ _id: changeId, projectId });
+    if (!request) throw new NotFoundException({ code: 'PROJECT_CHANGE_NOT_FOUND' });
+    if (request.version !== parsed.data.version) {
+      throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+    }
+    if (!['IN_PROGRESS', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'].includes(request.status)) {
+      throw new ConflictException({ code: 'PROJECT_GITHUB_SYNC_INVALID_STATE' });
+    }
+    if (
+      !project.repository.id ||
+      !project.repository.fullName ||
+      !['PENDING_VERIFICATION', 'VERIFIED'].includes(project.repository.status)
+    ) {
+      throw new ConflictException({ code: 'PROJECT_GITHUB_NOT_CONNECTED' });
+    }
+
+    const snapshot = await this.github.readPullRequestAndActions(
+      project.repository.id,
+      project.repository.fullName,
+      parsed.data.pullRequestNumber,
+    );
+    const result = await this.mongo.withTransaction(async (mongoSession) => {
+      const transactionProjects = db.collection<CustomerProjectDocument>('customer_projects');
+      const transactionRequests =
+        db.collection<ProjectChangeRequestDocument>('project_change_requests');
+      const transactionEvents = db.collection<ProjectEventDocument>('project_events');
+      const previousEvent = await transactionEvents.findOne(
+        { actorUserId: actor.userId, operationId: parsed.data.operationId },
+        { session: mongoSession },
+      );
+      if (previousEvent) {
+        if (previousEvent.operationFingerprint !== operationFingerprint) {
+          return { ok: false as const, code: 'OPERATION_CONFLICT' as const };
+        }
+        const previousRequest = await transactionRequests.findOne(
+          { _id: changeId, projectId },
+          { session: mongoSession },
+        );
+        return previousRequest
+          ? { ok: true as const, value: previousRequest }
+          : { ok: false as const, code: 'CHANGE_NOT_FOUND' as const };
+      }
+      const currentProject = await transactionProjects.findOne(
+        { _id: projectId, status: { $ne: 'ARCHIVED' } },
+        { session: mongoSession },
+      );
+      if (!currentProject) return { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      const currentRequest = await transactionRequests.findOne(
+        { _id: changeId, projectId },
+        { session: mongoSession },
+      );
+      if (!currentRequest) return { ok: false as const, code: 'CHANGE_NOT_FOUND' as const };
+      if (currentRequest.version !== parsed.data.version) {
+        return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      }
+      if (
+        !['IN_PROGRESS', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'].includes(
+          currentRequest.status,
+        )
+      ) {
+        return { ok: false as const, code: 'INVALID_TRANSITION' as const };
+      }
+      if (
+        currentProject.repository.id !== project.repository.id ||
+        currentProject.repository.fullName !== project.repository.fullName ||
+        !['PENDING_VERIFICATION', 'VERIFIED'].includes(currentProject.repository.status)
+      ) {
+        return { ok: false as const, code: 'GITHUB_NOT_CONNECTED' as const };
+      }
+      const duplicatePullRequest = await transactionRequests.findOne(
+        {
+          projectId,
+          _id: { $ne: changeId },
+          'pullRequest.number': parsed.data.pullRequestNumber,
+        },
+        { session: mongoSession, projection: { _id: 1 } },
+      );
+      if (duplicatePullRequest) {
+        return { ok: false as const, code: 'GITHUB_PULL_REQUEST_ALREADY_LINKED' as const };
+      }
+
+      const now = new Date();
+      const approvalNoLongerCurrent =
+        currentRequest.status === 'APPROVED' &&
+        (currentRequest.approval?.headSha !== snapshot.pullRequest.headSha ||
+          snapshot.checks.status !== 'PASSED' ||
+          snapshot.checks.workflowRunCount < 1);
+      const nextStatus = approvalNoLongerCurrent ? 'IN_REVIEW' : currentRequest.status;
+      if (snapshot.repositoryVerified && currentProject.repository.status !== 'VERIFIED') {
+        const verifiedProject = await transactionProjects.findOneAndUpdate(
+          { _id: projectId, version: currentProject.version },
+          {
+            $set: {
+              'repository.status': 'VERIFIED',
+              'repository.verifiedAt': snapshot.checks.observedAt,
+              updatedAt: now,
+            },
+            $inc: { version: 1 },
+          },
+          { returnDocument: 'after', session: mongoSession },
+        );
+        if (!verifiedProject) return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+      }
+      const updated = await transactionRequests.findOneAndUpdate(
+        { _id: changeId, projectId, version: currentRequest.version },
+        {
+          $set: {
+            sourceBranch: snapshot.sourceBranch,
+            pullRequest: snapshot.pullRequest,
+            checks: snapshot.checks,
+            status: nextStatus,
+            ...(approvalNoLongerCurrent ? { approval: null } : {}),
+            version: currentRequest.version + 1,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: 'after', session: mongoSession },
+      );
+      if (!updated) throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+      await this.insertEvent(
+        transactionEvents,
+        {
+          projectId,
+          changeRequestId: changeId,
+          actorUserId: actor.userId,
+          operationId: parsed.data.operationId,
+          operationFingerprint,
+          eventType: 'CHANGE_GITHUB_SYNCED',
+          fromStatus: currentRequest.status,
+          toStatus: nextStatus,
+          note: approvalNoLongerCurrent
+            ? `تغيرت النسخة المعتمدة أو لم تعد فحوص Actions ناجحة؛ عاد الطلب للمراجعة على ${snapshot.pullRequest.headSha}.`
+            : `تمت قراءة PR #${snapshot.pullRequest.number} وGitHub Actions للنسخة ${snapshot.pullRequest.headSha}؛ الحالة ${snapshot.checks.status}.`,
+          createdAt: now,
+        },
+        mongoSession,
+      );
+      return { ok: true as const, value: updated };
+    });
+    this.throwResultError(result);
+    return { changeRequest: safeChangeRequest(result.value) };
   }
 
   async linkProjectRepository(
@@ -769,6 +961,69 @@ export class CustomerProjectsService {
       status: parsed.data.status,
       note: parsed.data.note,
     });
+    const priorEvent = await db.collection<ProjectEventDocument>('project_events').findOne({
+      actorUserId: actor.userId,
+      operationId: parsed.data.operationId,
+    });
+    if (priorEvent) {
+      if (priorEvent.operationFingerprint !== operationFingerprint) {
+        throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+      }
+      const priorRequest = await db
+        .collection<ProjectChangeRequestDocument>('project_change_requests')
+        .findOne({ _id: changeId, projectId });
+      if (!priorRequest) throw new NotFoundException({ code: 'PROJECT_CHANGE_NOT_FOUND' });
+      return { changeRequest: safeChangeRequest(priorRequest) };
+    }
+
+    let approvalSnapshot: GitHubPullRequestSnapshot | null = null;
+    let approvalRepositoryId: number | null = null;
+    let approvalRepositoryFullName: string | null = null;
+    if (parsed.data.status === 'APPROVED') {
+      const approvalProject = await db
+        .collection<CustomerProjectDocument>('customer_projects')
+        .findOne({ _id: projectId, status: { $ne: 'ARCHIVED' } });
+      if (!approvalProject) throw new NotFoundException({ code: 'PROJECT_NOT_FOUND' });
+      const approvalRequest = await db
+        .collection<ProjectChangeRequestDocument>('project_change_requests')
+        .findOne({ _id: changeId, projectId });
+      if (!approvalRequest) throw new NotFoundException({ code: 'PROJECT_CHANGE_NOT_FOUND' });
+      if (approvalRequest.version !== parsed.data.version) {
+        throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+      }
+      if (
+        !allowedTransitions[approvalRequest.status].includes('APPROVED') ||
+        !approvalRequest.pullRequest?.number
+      ) {
+        throw new ConflictException({
+          code: 'PROJECT_APPROVAL_REQUIRES_MATCHING_PASSED_TESTS',
+        });
+      }
+      const assignedReviewer = (approvalProject.team || []).some(
+        (member) => member.userId === actor.userId && member.role === 'REVIEWER',
+      );
+      if (
+        !assignedReviewer ||
+        !(await this.activeTeamMemberIds(db, [actor.userId])).has(actor.userId)
+      ) {
+        throw new ForbiddenException({ code: 'PROJECT_REVIEWER_REQUIRED' });
+      }
+      if (
+        approvalProject.repository.status !== 'VERIFIED' ||
+        !approvalProject.repository.id ||
+        !approvalProject.repository.fullName
+      ) {
+        throw new ConflictException({ code: 'PROJECT_GITHUB_NOT_VERIFIED' });
+      }
+      approvalRepositoryId = approvalProject.repository.id;
+      approvalRepositoryFullName = approvalProject.repository.fullName;
+      approvalSnapshot = await this.github.readPullRequestAndActions(
+        approvalProject.repository.id,
+        approvalProject.repository.fullName,
+        approvalRequest.pullRequest.number,
+      );
+    }
+
     const result = await this.mongo.withTransaction(async (mongoSession) => {
       const projects = db.collection<CustomerProjectDocument>('customer_projects');
       const requests = db.collection<ProjectChangeRequestDocument>('project_change_requests');
@@ -794,6 +1049,13 @@ export class CustomerProjectsService {
         { session: mongoSession },
       );
       if (!project) return { ok: false as const, code: 'PROJECT_NOT_FOUND' as const };
+      if (
+        parsed.data.status === 'APPROVED' &&
+        (project.repository.id !== approvalRepositoryId ||
+          project.repository.fullName !== approvalRepositoryFullName)
+      ) {
+        return { ok: false as const, code: 'GITHUB_NOT_CONNECTED' as const };
+      }
       const request = await requests.findOne(
         { _id: changeId, projectId },
         { session: mongoSession },
@@ -818,16 +1080,65 @@ export class CustomerProjectsService {
           return { ok: false as const, code: 'PROJECT_REVIEWER_REQUIRED' as const };
         }
       }
-      if (
-        parsed.data.status === 'APPROVED' &&
-        (!request.pullRequest?.headSha ||
-          !request.checks ||
-          request.checks.status !== 'PASSED' ||
-          request.checks.headSha !== request.pullRequest.headSha)
-      ) {
+      if (parsed.data.status === 'APPROVED' && !approvalSnapshot) {
         return { ok: false as const, code: 'APPROVAL_REQUIRES_VERIFIED_TESTS' as const };
       }
       const now = new Date();
+      if (parsed.data.status === 'APPROVED' && approvalSnapshot) {
+        const headChanged =
+          request.pullRequest?.number !== approvalSnapshot.pullRequest.number ||
+          request.pullRequest?.headSha !== approvalSnapshot.pullRequest.headSha;
+        const checksPassed =
+          approvalSnapshot.checks.status === 'PASSED' &&
+          approvalSnapshot.checks.workflowRunCount > 0 &&
+          approvalSnapshot.checks.headSha === approvalSnapshot.pullRequest.headSha;
+        if (headChanged || !checksPassed) {
+          const refreshed = await requests.findOneAndUpdate(
+            { _id: changeId, projectId, version: request.version },
+            {
+              $set: {
+                sourceBranch: approvalSnapshot.sourceBranch,
+                pullRequest: approvalSnapshot.pullRequest,
+                checks: approvalSnapshot.checks,
+                version: request.version + 1,
+                updatedAt: now,
+              },
+            },
+            { returnDocument: 'after', session: mongoSession },
+          );
+          if (!refreshed) return { ok: false as const, code: 'VERSION_CONFLICT' as const };
+          await this.insertEvent(
+            events,
+            {
+              projectId,
+              changeRequestId: changeId,
+              actorUserId: actor.userId,
+              operationId: randomUUID(),
+              operationFingerprint: fingerprint({
+                projectId,
+                changeId,
+                headSha: approvalSnapshot.pullRequest.headSha,
+                checksStatus: approvalSnapshot.checks.status,
+                observedAt: approvalSnapshot.checks.observedAt.toISOString(),
+              }),
+              eventType: 'CHANGE_GITHUB_SYNCED',
+              fromStatus: request.status,
+              toStatus: request.status,
+              note: headChanged
+                ? 'تغيرت بصمة طلب المراجعة؛ حُدّثت الحالة ويلزم أن يراجع المسؤول النسخة الجديدة.'
+                : `لم تجتز GitHub Actions الفحص الحالي (${approvalSnapshot.checks.status})؛ لم يُعتمد التغيير.`,
+              createdAt: now,
+            },
+            mongoSession,
+          );
+          return {
+            ok: false as const,
+            code: headChanged
+              ? ('APPROVAL_REQUIRES_REVIEW' as const)
+              : ('APPROVAL_REQUIRES_VERIFIED_TESTS' as const),
+          };
+        }
+      }
       if (approvalDecision) {
         const lockedProject = await projects.findOneAndUpdate(
           { _id: projectId, version: project.version },
@@ -843,8 +1154,11 @@ export class CustomerProjectsService {
         updatedAt: now,
         ...(parsed.data.status === 'APPROVED'
           ? {
+              sourceBranch: approvalSnapshot!.sourceBranch,
+              pullRequest: approvalSnapshot!.pullRequest,
+              checks: approvalSnapshot!.checks,
               approval: {
-                headSha: request.pullRequest!.headSha,
+                headSha: approvalSnapshot!.pullRequest.headSha,
                 approvedBy: actor.userId,
                 approvedAt: now,
               },
@@ -895,7 +1209,7 @@ export class CustomerProjectsService {
   private async activeTeamMemberIds(
     db: Awaited<ReturnType<PlatformMongoClientManager['getDatabase']>>,
     userIds: string[],
-    session: ClientSession,
+    session?: ClientSession,
   ): Promise<Set<string>> {
     if (!userIds.length) return new Set();
     const employeeRecords = await db
@@ -906,7 +1220,7 @@ export class CustomerProjectsService {
           'data.status': 'ACTIVE',
           'data.userId': { $in: userIds },
         },
-        { projection: { 'data.userId': 1 }, session },
+        { projection: { 'data.userId': 1 }, ...(session ? { session } : {}) },
       )
       .toArray();
     const employeeUserIds = [
@@ -921,7 +1235,7 @@ export class CustomerProjectsService {
       .collection<Document & { _id: string }>('platform_users')
       .find(
         { _id: { $in: employeeUserIds }, status: 'ACTIVE' },
-        { projection: { _id: 1 }, session },
+        { projection: { _id: 1 }, ...(session ? { session } : {}) },
       )
       .toArray();
     return new Set(activeUsers.map((user) => user._id));
@@ -958,6 +1272,12 @@ export class CustomerProjectsService {
         throw new ConflictException({ code: 'PROJECT_CHANGE_TRANSITION_INVALID' });
       case 'APPROVAL_REQUIRES_VERIFIED_TESTS':
         throw new ConflictException({ code: 'PROJECT_APPROVAL_REQUIRES_MATCHING_PASSED_TESTS' });
+      case 'APPROVAL_REQUIRES_REVIEW':
+        throw new ConflictException({ code: 'PROJECT_APPROVAL_REQUIRES_REVIEW_OF_NEW_COMMIT' });
+      case 'GITHUB_NOT_CONNECTED':
+        throw new ConflictException({ code: 'PROJECT_GITHUB_NOT_VERIFIED' });
+      case 'GITHUB_PULL_REQUEST_ALREADY_LINKED':
+        throw new ConflictException({ code: 'PROJECT_GITHUB_PULL_REQUEST_ALREADY_LINKED' });
       case 'PROJECT_TEMPLATE_NOT_FOUND':
         throw new ConflictException({ code: 'PROJECT_TEMPLATE_NOT_FOUND' });
       case 'PROJECT_TEMPLATE_MODE_MISMATCH':

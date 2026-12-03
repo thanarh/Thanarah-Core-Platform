@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MongoClient, type Db } from 'mongodb';
 import type { ConfigService } from '../src/config/config.service';
 import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
@@ -18,6 +18,7 @@ import {
   platformUserSchema,
 } from '../src/platform-mongo/platform-mongo.models';
 import { CustomerProjectDeploymentsService } from '../src/customer-projects/projects-deployments.service';
+import { GitHubRepositoriesService } from '../src/customer-projects/github-repositories.service';
 import { CustomerProjectsService } from '../src/customer-projects/projects.service';
 import type {
   CreateChangeRequestInput,
@@ -52,10 +53,96 @@ const operationsStore = new OperationsStore(manager);
 const operationsRecords = new OperationsRecords(operationsStore);
 const operationsFinance = new OperationsFinance(operationsStore, operationsRecords);
 const operations = new OperationsService(operationsStore, operationsRecords, operationsFinance);
-const projects = new CustomerProjectsService(manager, operations);
-const deployments = new CustomerProjectDeploymentsService(manager, operations);
+const github = new GitHubRepositoriesService({
+  githubPersonalAccessToken: 'synthetic-github-test-token',
+} as ConfigService);
+const projects = new CustomerProjectsService(manager, operations, github);
+const deployments = new CustomerProjectDeploymentsService(manager, operations, projects);
 let client: MongoClient;
 let db: Db;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function stubGitHubProject(
+  headSha: string,
+  status: 'completed' | 'in_progress' = 'completed',
+  conclusion: string | null = 'success',
+) {
+  let currentSha = headSha;
+  let currentStatus = status;
+  let currentConclusion = conclusion;
+  const repository = {
+    id: 81001,
+    name: 'synthetic-private-clinic',
+    full_name: 'synthetic-owner/synthetic-private-clinic',
+    html_url: 'https://github.com/synthetic-owner/synthetic-private-clinic',
+    private: true,
+    archived: false,
+    default_branch: 'main',
+    permissions: { push: true },
+  };
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(input.toString());
+    if (url.pathname === '/repos/synthetic-owner/synthetic-private-clinic') {
+      return new Response(JSON.stringify(repository), { status: 200 });
+    }
+    if (url.pathname === '/repos/synthetic-owner/synthetic-private-clinic/pulls/1') {
+      return new Response(
+        JSON.stringify({
+          number: 1,
+          state: 'open',
+          html_url: 'https://github.com/synthetic-owner/synthetic-private-clinic/pull/1',
+          head: { sha: currentSha, ref: 'feature/opening-hours' },
+          base: {
+            ref: 'main',
+            repo: { id: repository.id },
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.pathname === '/repos/synthetic-owner/synthetic-private-clinic/actions/runs') {
+      return new Response(
+        JSON.stringify({
+          total_count: 1,
+          workflow_runs: [
+            {
+              id: 9001,
+              workflow_id: 7001,
+              run_attempt: 1,
+              head_sha: currentSha,
+              status: currentStatus,
+              conclusion: currentStatus === 'completed' ? currentConclusion : null,
+              html_url:
+                'https://github.com/synthetic-owner/synthetic-private-clinic/actions/runs/9001',
+              updated_at: '2026-12-03T00:00:00.000Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ message: 'Unexpected synthetic GitHub endpoint.' }), {
+      status: 404,
+    });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return {
+    fetchMock,
+    setState(next: {
+      headSha?: string;
+      status?: 'completed' | 'in_progress';
+      conclusion?: string | null;
+    }) {
+      if (next.headSha) currentSha = next.headSha;
+      if (next.status) currentStatus = next.status;
+      if (next.conclusion !== undefined) currentConclusion = next.conclusion;
+    },
+  };
+}
 
 function platformUser(_id: string) {
   return platformUserSchema.parse({
@@ -391,6 +478,9 @@ suite('Customer projects on isolated MongoDB', () => {
   });
 
   it('separates CTO triage from approval and binds approval to matching passed tests', async () => {
+    const initialSha = 'a'.repeat(40);
+    const nextSha = 'b'.repeat(40);
+    const githubFixture = stubGitHubProject(initialSha);
     const project = await createProject(accountAId);
     const requested = await projects.requestChange(actor(customerAId), project.project.id, {
       operationId: randomUUID(),
@@ -446,52 +536,112 @@ suite('Customer projects on isolated MongoDB', () => {
       teamMembers: [{ userId: directorId, role: 'REVIEWER' }],
     });
 
-    const sha = 'a'.repeat(40);
-    await db.collection('project_change_requests').updateOne(
-      { _id: requested.changeRequest.id, projectId: project.project.id },
-      {
-        $set: {
-          pullRequest: {
-            number: 1,
-            url: 'https://github.com/example/test/pull/1',
-            headSha: sha,
-          },
-          checks: { headSha: 'b'.repeat(40), status: 'PASSED', completedAt: new Date() },
-        },
-      },
+    const verifiedRepository = await github.verifyPrivateWritableRepository(
+      81001,
+      'synthetic-owner/synthetic-private-clinic',
     );
-    await expect(
-      projects.transitionChange(actor(directorId), project.project.id, requested.changeRequest.id, {
+    await projects.linkProjectRepository(
+      actor(ctoId),
+      project.project.id,
+      {
         operationId: randomUUID(),
-        version: inReview.changeRequest.version,
-        status: 'APPROVED',
-        note: 'Synthetic approval attempt with mismatched test revision.',
+        projectVersion: 2,
+        repositoryId: verifiedRepository.id,
+        fullName: verifiedRepository.fullName,
+      },
+      verifiedRepository,
+    );
+    const syncInput = {
+      operationId: randomUUID(),
+      version: inReview.changeRequest.version,
+      pullRequestNumber: 1,
+    };
+    await expect(
+      projects.syncChangeGitHub(actor(employeeId), project.project.id, requested.changeRequest.id, {
+        ...syncInput,
+        operationId: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      projects.syncChangeGitHub(actor(ctoId), project.project.id, requested.changeRequest.id, {
+        ...syncInput,
+        operationId: randomUUID(),
+        checks: { status: 'PASSED', headSha: initialSha },
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    await db
+    const synced = await projects.syncChangeGitHub(
+      actor(ctoId),
+      project.project.id,
+      requested.changeRequest.id,
+      syncInput,
+    );
+    expect(synced.changeRequest).toMatchObject({
+      sourceBranch: 'feature/opening-hours',
+      pullRequest: {
+        number: 1,
+        headSha: initialSha,
+        url: 'https://github.com/synthetic-owner/synthetic-private-clinic/pull/1',
+      },
+      checks: { headSha: initialSha, status: 'PASSED', workflowRunCount: 1 },
+    });
+    expect(
+      (await db.collection('customer_projects').findOne({ _id: project.project.id }))?.repository
+        .status,
+    ).toBe('VERIFIED');
+
+    githubFixture.setState({ headSha: nextSha, conclusion: 'failure' });
+    await expect(
+      projects.transitionChange(actor(directorId), project.project.id, requested.changeRequest.id, {
+        operationId: randomUUID(),
+        version: synced.changeRequest.version,
+        status: 'APPROVED',
+        note: 'Synthetic approval attempt after the PR commit changed.',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'PROJECT_APPROVAL_REQUIRES_REVIEW_OF_NEW_COMMIT' },
+    });
+    const refreshedAfterCommit = await db
       .collection('project_change_requests')
-      .updateOne(
-        { _id: requested.changeRequest.id, projectId: project.project.id },
-        { $set: { checks: { headSha: sha, status: 'PASSED', completedAt: new Date() } } },
-      );
+      .findOne({ _id: requested.changeRequest.id, projectId: project.project.id });
+    expect(refreshedAfterCommit).toMatchObject({
+      status: 'IN_REVIEW',
+      sourceBranch: 'feature/opening-hours',
+      pullRequest: { headSha: nextSha },
+      checks: { headSha: nextSha, status: 'FAILED' },
+      approval: null,
+    });
+
+    githubFixture.setState({ conclusion: 'success' });
+    const resynced = await projects.syncChangeGitHub(
+      actor(ctoId),
+      project.project.id,
+      requested.changeRequest.id,
+      {
+        operationId: randomUUID(),
+        version: refreshedAfterCommit!.version,
+        pullRequestNumber: 1,
+      },
+    );
     const approved = await projects.transitionChange(
       actor(directorId),
       project.project.id,
       requested.changeRequest.id,
       {
         operationId: randomUUID(),
-        version: inReview.changeRequest.version,
+        version: resynced.changeRequest.version,
         status: 'APPROVED',
         note: 'Synthetic approval after matching checks.',
       },
     );
     expect(approved.changeRequest.status).toBe('APPROVED');
-    expect(approved.changeRequest.approval?.headSha).toBe(sha);
+    expect(approved.changeRequest.approval?.headSha).toBe(nextSha);
+    expect(approved.changeRequest.checks?.status).toBe('PASSED');
     const approvedProject = await db
       .collection('customer_projects')
       .findOne({ _id: project.project.id });
-    expect(approvedProject?.version).toBe(3);
+    expect(approvedProject?.version).toBe(5);
     await expect(
       projects.updateProjectTeam(actor(ctoId), project.project.id, {
         operationId: randomUUID(),
@@ -505,7 +655,37 @@ suite('Customer projects on isolated MongoDB', () => {
       environment: 'STAGING',
     });
     expect(deployment.deployment.status).toBe('BLOCKED');
-    expect(deployment.deployment.reason).toBe('GITHUB_NOT_CONNECTED');
+    expect(deployment.deployment.reason).toBe('DEPLOYMENT_PROVIDER_NOT_CONFIGURED');
+    const deploymentSha = 'c'.repeat(40);
+    githubFixture.setState({ headSha: deploymentSha });
+    const staleApprovalDeployment = await deployments.createDeploymentAttempt(
+      actor(ctoId),
+      project.project.id,
+      {
+        operationId: randomUUID(),
+        changeRequestId: requested.changeRequest.id,
+        environment: 'STAGING',
+      },
+    );
+    expect(staleApprovalDeployment.deployment).toMatchObject({
+      status: 'BLOCKED',
+      reason: 'APPROVAL_OR_TESTS_MISSING',
+      sourceSha: deploymentSha,
+    });
+    const reopenedRequest = await db
+      .collection('project_change_requests')
+      .findOne({ _id: requested.changeRequest.id, projectId: project.project.id });
+    expect(reopenedRequest).toMatchObject({
+      status: 'IN_REVIEW',
+      approval: null,
+      pullRequest: { headSha: deploymentSha },
+      checks: { headSha: deploymentSha, status: 'PASSED' },
+    });
+    expect(
+      githubFixture.fetchMock.mock.calls.some(([input]) =>
+        String(input).includes('/actions/runs?head_sha='),
+      ),
+    ).toBe(true);
   });
 
   it('records blocked deployment and rollback attempts without claiming they ran', async () => {

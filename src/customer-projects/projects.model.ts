@@ -52,6 +52,14 @@ export const linkProjectRepositorySchema = z
   })
   .strict();
 
+export const syncProjectChangeGitHubSchema = z
+  .object({
+    operationId: operationIdSchema,
+    version: z.number().int().positive(),
+    pullRequestNumber: z.number().int().positive().max(1_000_000),
+  })
+  .strict();
+
 export const createChangeRequestSchema = z
   .object({
     operationId: operationIdSchema,
@@ -95,6 +103,7 @@ export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type ProjectTeamMemberInput = z.infer<typeof projectTeamMemberInputSchema>;
 export type UpdateProjectTeamInput = z.infer<typeof updateProjectTeamSchema>;
 export type CreateChangeRequestInput = z.infer<typeof createChangeRequestSchema>;
+export type SyncProjectChangeGitHubInput = z.infer<typeof syncProjectChangeGitHubSchema>;
 export type ChangeStatus = z.infer<typeof changeStatusSchema>;
 export type ChangeTransitionInput = z.infer<typeof changeTransitionSchema>;
 export type CreateDeploymentAttemptInput = z.infer<typeof createDeploymentAttemptSchema>;
@@ -145,7 +154,14 @@ export interface ProjectChangeRequestDocument {
   requestedBy: string;
   sourceBranch: string | null;
   pullRequest: { number: number; url: string; headSha: string } | null;
-  checks: { headSha: string; status: 'PASSED' | 'FAILED' | 'PENDING'; completedAt: Date } | null;
+  checks: {
+    headSha: string;
+    status: 'PASSED' | 'FAILED' | 'PENDING';
+    completedAt: Date | null;
+    observedAt: Date;
+    detailsUrl: string | null;
+    workflowRunCount: number;
+  } | null;
   approval: { headSha: string; approvedBy: string; approvedAt: Date } | null;
   reviewNote: string;
   version: number;
@@ -165,6 +181,7 @@ export interface ProjectEventDocument {
     | 'PROJECT_TEAM_UPDATED'
     | 'PROJECT_REPOSITORY_LINKED'
     | 'CHANGE_REQUESTED'
+    | 'CHANGE_GITHUB_SYNCED'
     | 'CHANGE_TRIAGED'
     | 'CHANGE_STARTED'
     | 'CHANGE_REVIEWED'

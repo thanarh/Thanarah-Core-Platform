@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -20,6 +21,7 @@ import {
   type ProjectDeploymentDocument,
   type ProjectEventDocument,
 } from './projects.model';
+import { CustomerProjectsService } from './projects.service';
 
 interface CustomerAccountReference {
   _id: string;
@@ -56,6 +58,7 @@ export class CustomerProjectDeploymentsService {
   constructor(
     private readonly mongo: PlatformMongoClientManager,
     private readonly operations: OperationsService,
+    private readonly projects: CustomerProjectsService,
   ) {}
 
   async customerTimeline(actor: AuthenticatedPlatformUser, projectId: string) {
@@ -145,8 +148,63 @@ export class CustomerProjectDeploymentsService {
       environment: parsed.data.environment,
     });
     const db = await this.mongo.getDatabase();
+    const deployments = db.collection<ProjectDeploymentDocument>('project_deployments');
+    const existingAttempt = await deployments.findOne({
+      actorUserId: actor.userId,
+      operationId: parsed.data.operationId,
+    });
+    if (existingAttempt) {
+      if (existingAttempt.operationFingerprint !== operationFingerprint) {
+        throw new ConflictException({ code: 'PROJECT_CONFLICT' });
+      }
+      return { deployment: safeDeployment(existingAttempt) };
+    }
+
+    let liveChecksPassed: boolean | null = null;
+    if (parsed.data.environment === 'STAGING') {
+      const currentProject = await db
+        .collection<CustomerProjectDocument>('customer_projects')
+        .findOne({ _id: projectId, status: { $ne: 'ARCHIVED' } });
+      const currentChange = await db
+        .collection<ProjectChangeRequestDocument>('project_change_requests')
+        .findOne({
+          _id: parsed.data.changeRequestId,
+          projectId,
+          status: 'APPROVED',
+        });
+      if (
+        currentProject?.repository.status === 'VERIFIED' &&
+        currentProject.repository.id &&
+        currentProject.repository.fullName &&
+        currentChange?.pullRequest?.number
+      ) {
+        try {
+          const refreshed = await this.projects.syncChangeGitHub(
+            actor,
+            projectId,
+            currentChange._id,
+            {
+              operationId: randomUUID(),
+              version: currentChange.version,
+              pullRequestNumber: currentChange.pullRequest.number,
+            },
+          );
+          liveChecksPassed =
+            refreshed.changeRequest.status === 'APPROVED' &&
+            refreshed.changeRequest.approval?.headSha ===
+              refreshed.changeRequest.pullRequest?.headSha &&
+            refreshed.changeRequest.checks?.status === 'PASSED' &&
+            refreshed.changeRequest.checks.headSha ===
+              refreshed.changeRequest.pullRequest?.headSha &&
+            refreshed.changeRequest.checks.workflowRunCount > 0;
+        } catch (error) {
+          if (!(error instanceof HttpException)) throw error;
+          liveChecksPassed = false;
+        }
+      }
+    }
+
     const result = await this.mongo.withTransaction(async (mongoSession) => {
-      const deployments = db.collection<ProjectDeploymentDocument>('project_deployments');
       const previous = await deployments.findOne(
         { actorUserId: actor.userId, operationId: parsed.data.operationId },
         { session: mongoSession },
@@ -182,7 +240,7 @@ export class CustomerProjectDeploymentsService {
       const reason: ProjectDeploymentDocument['reason'] =
         parsed.data.environment === 'PRODUCTION'
           ? 'PRODUCTION_REQUIRES_SEPARATE_APPROVAL'
-          : !approvalValid
+          : !approvalValid || liveChecksPassed === false
             ? 'APPROVAL_OR_TESTS_MISSING'
             : change.approval?.approvedBy === actor.userId
               ? 'APPROVER_MUST_DIFFER_FROM_PUBLISHER'

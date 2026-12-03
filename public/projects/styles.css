@@ -61,6 +61,9 @@ a { color: var(--brand); }
 .change-item:first-child { border-top: 0; padding-top: 0; }
 .change-item h4 { margin: 0 0 6px; }
 .change-item p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.github-sync-form { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.github-sync-form label { display: block; margin-bottom: 6px; font-weight: 700; font-size: .88rem; }
+.github-sync-form input { width: min(100%, 220px); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fff; color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .team-editor { margin: 12px 0; border-top: 1px solid var(--line); padding-top: 10px; }
 .team-editor summary { cursor: pointer; font-weight: 700; color: var(--brand-dark); }

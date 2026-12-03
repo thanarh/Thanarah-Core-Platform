@@ -259,18 +259,22 @@ in production. The current authentication foundation does not use
 
 ### Optional GitHub project discovery
 
-`GITHUB_PERSONAL_ACCESS_TOKEN` is an optional Replit Secret used only by the
-authenticated company-projects endpoint to list repository metadata from
-GitHub. The endpoint is read-only, limited to company project managers, and
-filters to repositories where GitHub reports the account has push access. The
-token is never returned to the browser, stored in MongoDB, or logged. A separate
-explicit project action can record a repository as pending verification after a
-fresh private/push-access check; it does not write to GitHub. No repository
-creation, source push, deployment, or rollback is performed. Downloadable
-starter archives include a read-only GitHub Actions workflow for basic checks;
-it is not installed or run on an external repository until a user selects and
-uses one there. Review decisions also require the existing approval permission
-and an active reviewer explicitly assigned to that project.
+`GITHUB_PERSONAL_ACCESS_TOKEN` is an optional Replit Secret used by authenticated
+company-project features to list repository metadata and read pull-request and
+GitHub Actions status for a repository explicitly linked to a project. Requests
+are limited to company project managers. The server rechecks private/write
+access, the open PR's repository and default-branch target, and Actions runs for
+the exact commit; it never accepts check status or repository identity from the
+browser. The token is never returned to the browser, stored in MongoDB, or
+logged. A separate explicit project action can record a repository as pending
+verification after a fresh private/push-access check. The integration is
+read-only: no repository creation, source push, deployment, or rollback is
+performed. Approval and staging attempts re-read PR and Actions state; a changed
+commit or failed checks invalidate the approval. Downloadable starter archives
+include a read-only GitHub Actions workflow for basic checks; it is not installed
+or run on an external repository until a user selects and uses one there. Review
+decisions also require the existing approval permission and an active reviewer
+explicitly assigned to that project.
 
 ### Non-secret env vars (already set)
 

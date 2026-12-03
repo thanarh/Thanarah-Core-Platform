@@ -22,6 +22,59 @@ const repositorySchema = z.object({
 const repositoryNameSchema = z
   .string()
   .regex(/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/u);
+const branchNameSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine((branch) => {
+    const forbidden = new Set(['~', '^', ':', '?', '*', '[', '\\', ']']);
+    return (
+      !/[\u0000-\u0020\u007f]/u.test(branch) &&
+      ![...branch].some((character) => forbidden.has(character)) &&
+      !branch.startsWith('/') &&
+      !branch.endsWith('/') &&
+      !branch.endsWith('.') &&
+      !branch.includes('..') &&
+      !branch.includes('//') &&
+      !branch.includes('@{')
+    );
+  });
+const gitShaSchema = z.string().regex(/^[a-f0-9]{40}$/iu);
+
+const pullRequestSchema = z
+  .object({
+    number: z.number().int().positive(),
+    state: z.enum(['open', 'closed']),
+    html_url: z.string().url(),
+    head: z.object({ sha: gitShaSchema, ref: branchNameSchema }).passthrough(),
+    base: z
+      .object({
+        ref: branchNameSchema,
+        repo: z.object({ id: z.number().int().positive() }).passthrough(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+const workflowRunSchema = z
+  .object({
+    id: z.number().int().positive(),
+    workflow_id: z.number().int().positive(),
+    run_attempt: z.number().int().positive(),
+    head_sha: gitShaSchema,
+    status: z.string().min(1).max(40),
+    conclusion: z.string().max(40).nullable(),
+    html_url: z.string().url(),
+    updated_at: z.string().datetime(),
+  })
+  .passthrough();
+
+const workflowRunsResponseSchema = z
+  .object({
+    total_count: z.number().int().nonnegative(),
+    workflow_runs: z.array(workflowRunSchema).max(100),
+  })
+  .passthrough();
 
 export interface VerifiedGitHubRepository {
   id: number;
@@ -30,6 +83,20 @@ export interface VerifiedGitHubRepository {
   url: string;
   private: boolean;
   defaultBranch: string | null;
+}
+
+export interface GitHubPullRequestSnapshot {
+  sourceBranch: string;
+  pullRequest: { number: number; url: string; headSha: string };
+  checks: {
+    headSha: string;
+    status: 'PASSED' | 'FAILED' | 'PENDING';
+    completedAt: Date | null;
+    observedAt: Date;
+    detailsUrl: string | null;
+    workflowRunCount: number;
+  };
+  repositoryVerified: boolean;
 }
 
 @Injectable()
@@ -95,6 +162,107 @@ export class GitHubRepositoriesService {
       throw new ForbiddenException({ code: 'GITHUB_REPOSITORY_NOT_AVAILABLE' });
     }
     return safeRepository;
+  }
+
+  async readPullRequestAndActions(
+    repositoryId: number,
+    fullName: string,
+    pullRequestNumber: number,
+  ): Promise<GitHubPullRequestSnapshot> {
+    if (!Number.isSafeInteger(pullRequestNumber) || pullRequestNumber < 1) {
+      throw new ForbiddenException({ code: 'GITHUB_PULL_REQUEST_NOT_AVAILABLE' });
+    }
+    const repository = await this.verifyPrivateWritableRepository(repositoryId, fullName);
+    const [owner, name] = repository.fullName.split('/');
+    if (!repository.defaultBranch) {
+      throw new ForbiddenException({ code: 'GITHUB_REPOSITORY_NOT_AVAILABLE' });
+    }
+
+    const pullRequestResult = await this.githubGet(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pulls/${pullRequestNumber}`,
+      true,
+    );
+    const pullRequest = pullRequestSchema.safeParse(pullRequestResult.payload);
+    if (!pullRequest.success) {
+      throw new ServiceUnavailableException({ code: 'GITHUB_RESPONSE_INVALID' });
+    }
+    const pr = pullRequest.data;
+    const expectedPullUrl = `/${owner}/${name}/pull/${pullRequestNumber}`;
+    if (
+      pr.number !== pullRequestNumber ||
+      pr.state !== 'open' ||
+      pr.base.repo.id !== repository.id ||
+      pr.base.ref !== repository.defaultBranch ||
+      !this.isGitHubUrl(pr.html_url, expectedPullUrl)
+    ) {
+      throw new ForbiddenException({ code: 'GITHUB_PULL_REQUEST_NOT_AVAILABLE' });
+    }
+
+    const workflowResult = await this.githubGet(
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/actions/runs?head_sha=${encodeURIComponent(pr.head.sha)}&per_page=100`,
+      true,
+    );
+    const parsedRuns = workflowRunsResponseSchema.safeParse(workflowResult.payload);
+    if (!parsedRuns.success) {
+      throw new ServiceUnavailableException({ code: 'GITHUB_RESPONSE_INVALID' });
+    }
+    if (parsedRuns.data.total_count > parsedRuns.data.workflow_runs.length) {
+      throw new ServiceUnavailableException({ code: 'GITHUB_ACTIONS_RESULTS_INCOMPLETE' });
+    }
+    const runsForHead = parsedRuns.data.workflow_runs.filter((run) => run.head_sha === pr.head.sha);
+    const latestByWorkflow = new Map<number, z.infer<typeof workflowRunSchema>>();
+    for (const run of runsForHead) {
+      const prior = latestByWorkflow.get(run.workflow_id);
+      if (
+        !prior ||
+        run.run_attempt > prior.run_attempt ||
+        (run.run_attempt === prior.run_attempt && run.updated_at > prior.updated_at)
+      ) {
+        latestByWorkflow.set(run.workflow_id, run);
+      }
+    }
+    const latestRuns = [...latestByWorkflow.values()].sort((left, right) =>
+      right.updated_at.localeCompare(left.updated_at),
+    );
+    for (const run of latestRuns) {
+      const runPath = `/${owner}/${name}/actions/runs/${run.id}`;
+      if (!this.isGitHubUrl(run.html_url, runPath)) {
+        throw new ServiceUnavailableException({ code: 'GITHUB_RESPONSE_INVALID' });
+      }
+    }
+    const allCompleted =
+      latestRuns.length > 0 && latestRuns.every((run) => run.status === 'completed');
+    const status: GitHubPullRequestSnapshot['checks']['status'] =
+      !latestRuns.length || !allCompleted
+        ? 'PENDING'
+        : latestRuns.every((run) => run.conclusion === 'success')
+          ? 'PASSED'
+          : 'FAILED';
+    const detailsRun =
+      latestRuns.find((run) => run.status !== 'completed' || run.conclusion !== 'success') ||
+      latestRuns[0];
+    const completedAt =
+      allCompleted && latestRuns.length
+        ? new Date(Math.max(...latestRuns.map((run) => new Date(run.updated_at).getTime())))
+        : null;
+
+    return {
+      sourceBranch: pr.head.ref,
+      pullRequest: {
+        number: pr.number,
+        url: pr.html_url,
+        headSha: pr.head.sha,
+      },
+      checks: {
+        headSha: pr.head.sha,
+        status,
+        completedAt,
+        observedAt: new Date(),
+        detailsUrl: detailsRun?.html_url || null,
+        workflowRunCount: latestRuns.length,
+      },
+      repositoryVerified: latestRuns.length > 0,
+    };
   }
 
   private async githubGet(path: string, hideMissing = false) {
@@ -172,5 +340,22 @@ export class GitHubRepositoriesService {
       private: repository.private,
       defaultBranch: repository.default_branch || null,
     };
+  }
+
+  private isGitHubUrl(value: string, expectedPath: string): boolean {
+    try {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' &&
+        url.hostname === 'github.com' &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash &&
+        url.pathname === expectedPath
+      );
+    } catch {
+      return false;
+    }
   }
 }
