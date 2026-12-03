@@ -162,6 +162,22 @@ repository access. See `docs/ai-platform-boundaries.md`.
 - Telemetry and audit records must not contain prompts, completions, patient
   information, credentials, or knowledge text.
 
+### Selected AI engine source
+
+- The selected source is the public repository
+  `thanarh/ai-platformcore-thanarahsystem`. Integrate its AI engine only; do not
+  replace this application's web interface, authentication, tenant control
+  plane, or MongoDB storage with the standalone platform.
+- This application remains authoritative for identity, trusted tenant context,
+  permissions, budgets, and tenant-scoped knowledge. The engine may receive
+  only bounded inference input and must not receive platform MongoDB
+  credentials or clinical repository access.
+- Keep hosted and external providers disabled by default. The initial target is
+  local inference only, and requests must fail closed when its local model is
+  unavailable.
+- Do not expose the engine's HTTP port publicly. Any runtime bridge must remain
+  process-local or use an authenticated private channel.
+
 ## FUTURE / PLANNED — Thanarah AI Voice Receptionist
 
 Thanarah may offer an optional paid AI voice receptionist add-on for healthcare
