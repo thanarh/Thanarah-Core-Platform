@@ -87,3 +87,14 @@ The historical Phase 61 and Phase 62 reports remain accurate for their respectiv
 - The read transaction covered document data across two databases on one replica set. It does not make separate MongoDB clusters atomic. Index and collection metadata were not read in the transaction, and concurrent DDL was not tested.
 - The test does not cover failover during capture/restore, interrupted acknowledgements, sharding, point-in-time recovery, large data volumes, independent backup storage, retention, alerts, operational ownership, or managed-service behavior.
 - These local measurements do not set RPO/RTO or establish production readiness. The owner still needs to decide recovery objectives, coverage, retention, key custody, alerting, and restore authorization before production recovery can be accepted.
+
+### Revalidation — 2026-12-03
+
+`npm run test:recovery:replicaset` passed again on the three-member loopback
+replica set and separate local restore target. This run restored 8 synthetic
+documents, compared 9 index definitions, rejected damaged and incomplete
+artifacts, and confirmed that a committed majority transaction between the two
+database reads did not change the captured snapshot generation (`0` versus live
+generation `1`). Measured backup time was 38.65 ms and restore time was 54.96 ms.
+These measurements cover only this small local fixture; they are not recovery
+objectives or production readiness evidence.

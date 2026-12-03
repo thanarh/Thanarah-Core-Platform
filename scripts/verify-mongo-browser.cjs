@@ -1304,10 +1304,44 @@ module.exports = async function verifyMongoBrowser({
         'Unauthorized service staff must not see customer project details',
       );
     } else if (mode === 'clinical-roles') {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
       await navigate('/clinical-work/');
       await waitFor('!!window.ThanarahApi', 'Clinical-work API client did not load');
 
       await signInAsClinicalActor(clinicalWorkActors.CLINICAL_SUPPORT, ['prescriptions', 'labs', 'imaging']);
+      await waitFor('!!document.querySelector(".cw-item")', 'Synthetic clinical work did not load on mobile');
+      const mobileLayout = await evaluate(`({
+        width: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth
+      })`);
+      assert.equal(mobileLayout.width, 390, 'Clinical-work browser must use the mobile viewport');
+      assert.ok(
+        mobileLayout.documentWidth <= mobileLayout.width,
+        `Clinical-work mobile layout must not overflow horizontally: ${mobileLayout.documentWidth}px > ${mobileLayout.width}px`,
+      );
+      await evaluate(`document.querySelector('.cw-tab[data-tab="prescriptions"]')?.focus()`);
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      assert.equal(
+        await evaluate('document.activeElement?.dataset?.tab'),
+        'labs',
+        'Clinical-work tabs must follow keyboard tab order on mobile',
+      );
       assert.deepEqual(
         await evaluate(`Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)`),
         ['prescriptions', 'labs', 'imaging'],

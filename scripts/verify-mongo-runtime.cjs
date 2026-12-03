@@ -351,7 +351,11 @@ async function main() {
     await start();
     async function request(method, url, payload, expected, headers = {}) {
       const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload }), headers });
-      assert.equal(response.statusCode, expected, `${method} ${url}: ${response.body}`);
+      const expectedStatuses = Array.isArray(expected) ? expected : [expected];
+      assert.ok(
+        expectedStatuses.includes(response.statusCode),
+        `${method} ${url}: expected ${expectedStatuses.join(' or ')}, received ${response.statusCode}: ${response.body}`,
+      );
       return response;
     }
     let token;

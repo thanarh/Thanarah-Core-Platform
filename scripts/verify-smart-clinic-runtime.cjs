@@ -199,12 +199,43 @@ async function verifySmartClinicJourney({
     uiAccess.rowActions('PRESCRIPTION', 'SIGNED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['dispense'],
   );
+  const dispenseResponses = await Promise.all([
+    request(
+      'POST',
+      `${clinicalBase}/prescriptions/${prescription.id}/dispense`,
+      undefined,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+    request(
+      'POST',
+      `${clinicalBase}/prescriptions/${prescription.id}/dispense`,
+      undefined,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+  ]);
+  assert.deepEqual(
+    dispenseResponses.map((response) => response.statusCode).sort(),
+    [201, 409],
+    'Concurrent dispensing must create exactly one successful transition',
+  );
   await request(
     'POST',
     `${clinicalBase}/prescriptions/${prescription.id}/dispense`,
     undefined,
-    201,
+    409,
     clinicalSupport.auth(),
+  );
+  const dispensedRecord = await db.collection('clinical_work_orders').findOne({
+    _tenantId: tenantId,
+    _id: prescription.id,
+  });
+  assert.equal(dispensedRecord?.status, 'DISPENSED');
+  assert.equal(
+    dispensedRecord?.history?.filter((event) => event.action === 'DISPENSED').length,
+    1,
+    'Dispensing history must contain exactly one event after concurrent retries',
   );
 
   const labOrder = (
