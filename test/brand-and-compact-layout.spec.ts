@@ -97,20 +97,18 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     expect(css).toContain('font-size: 16px');
     expect(auth).toContain("dialog.querySelector('input') ||");
   });
-  it('uses a beige shared frame and navigation that reflects each workspace', () => {
-    expect(shellCss).toContain('--thanarah-frame-graphite: #e7ddcf;');
+  it('uses the shared mineral and Thanarah-green frame across workspaces', () => {
+    expect(shellCss).toContain('--thanarah-frame-graphite: #e8eee9;');
     expect(shellCss).toMatch(
       /\.thanarah-shell-header\s*\{[^}]*background: var\(--thanarah-frame-cream\)/u,
     );
     expect(shellCss).not.toContain('background: #2d2f27');
     expect(shellCss).not.toContain('--thanarah-frame-graphite: #121c1a');
     expect(shellCss).toContain('button, input, select, textarea, .btn, .nav-item, .nav-link');
-    expect(homeCss).toContain(
-      '.reference-home-header { position: relative; z-index: 20; color: #292c25;',
-    );
-    expect(homeCss).toContain(
-      '.reference-home-footer { padding: 20px max(6vw,38px) 12px; color: #292c25;',
-    );
+    expect(homeCss).toContain('.reference-home-header { position: relative; z-index: 20;');
+    expect(homeCss).toContain('.reference-home-footer {');
+    expect(homeCss).toContain('--rh-paper: #f3f6f2;');
+    expect(homeCss).toContain('--rh-green: #1d5039;');
     expect(homeCss).not.toContain('background: #2d2f27');
     expect(homeCss).not.toContain('background: #121c1a');
     expect(shell).toContain("var customerPage = path === '/customer';");
@@ -150,8 +148,9 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     const customer = readFileSync('public/customer/app.js', 'utf8');
     const customerCss = readFileSync('public/customer/dashboard-refined.css', 'utf8');
 
-    expect(platform).toContain('data-action="toggle-nav"');
-    expect(platform).toContain('aria-controls="platform-sidebar"');
+    expect(platform).toContain('state.page === page.key');
+    expect(shell).toContain('data-action="toggle-nav"');
+    expect(shell).toContain('aria-controls="platform-sidebar"');
     expect(platform).toContain('state.page === page.key');
     expect(platform).toContain('hasPermission(requiredPermission)');
     expect(customer).toContain('data-customer-workspace-toggle');
@@ -185,6 +184,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     } = {};
     const allLinks = [...links];
     const nav = {
+      querySelector: () => null,
       querySelectorAll: (selector: string) => (selector === 'a[href]' ? allLinks : []),
       insertAdjacentHTML: () => undefined,
       appendChild: (link: { href?: string }) => {
@@ -218,6 +218,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
       `(function (root, document) {
         var language = 'ar';
         var isTenantWorkspaceRoute = true;
+        var path = '/appointments';
         ${shell.slice(start, end)}
       })(window, document);`,
       { window, document, enhanceWorkspaceNavigation: () => undefined },
@@ -234,7 +235,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     const css = readFileSync('public/assets/thanarah-auth.css', 'utf8');
     expect(auth).toContain("document.querySelector('.thanarah-shell-brand small')");
     expect(auth).toContain('Sign in to ');
-    expect(css).toContain('rgb(77 68 54 / 20%)');
+    expect(css).toContain('rgb(21 40 30 / 42%)');
   });
   it('keeps an accessible language menu at the top of the shared shell', () => {
     expect(shell).toContain('thanarah-shell-language-wrap');

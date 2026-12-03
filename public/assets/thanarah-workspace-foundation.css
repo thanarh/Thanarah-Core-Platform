@@ -71,7 +71,7 @@ body.platform-user-setup-workspace .setup-content > p {
 body.thanarah-workspace-route #app :is(
   .platform-card, .saas-card, .panel, .setup-panel, .doctor-panel,
   .team-panel, .team-subcard, .catalog-card, .overview-card,
-  .overview-clinic-card, .overview-subscription-card,
+  .overview-subscription-card,
   .encounter-card, .cw-card, .ai-panel, .ai-card-item, .pw-panel,
   .pw-metric
 ),
@@ -312,6 +312,22 @@ body.thanarah-workspace-route #app :is(
   color: var(--workspace-foundation-ink);
   border-color: var(--workspace-foundation-line);
   text-decoration: none;
+}
+
+/* Keep the clinic identity card dark so its white text stays readable. */
+body.thanarah-workspace-route #app .overview-clinic-card {
+  color: #fffefa;
+  border-color: #173f2d;
+  background: #1d5039;
+}
+
+body.thanarah-workspace-route #app .overview-clinic-card .overview-label {
+  color: #e2eee4;
+}
+
+body.thanarah-workspace-route #app .overview-clinic-card p,
+body.thanarah-workspace-route #app .overview-clinic-card .overview-state {
+  color: #eef5ef;
 }
 
 body.thanarah-workspace-route #app :is(
