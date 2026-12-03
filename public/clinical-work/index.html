@@ -18,8 +18,8 @@
     <script defer src="/clinical-work/app.js"></script>
   </head>
   <body>
-    <main id="clinical-app" class="clinical-app" aria-live="polite">
-      <section class="cw-loading"><div class="cw-skeleton"></div><div class="cw-skeleton short"></div><p>جارٍ التحقق من جلسة الدخول…</p></section>
+    <main id="clinical-app" class="clinical-app">
+      <section class="cw-loading" role="status" aria-live="polite"><div class="cw-skeleton" aria-hidden="true"></div><div class="cw-skeleton short" aria-hidden="true"></div><p>جارٍ التحقق من جلسة الدخول…</p></section>
     </main>
     <div id="clinical-toast" class="cw-toast" role="status" aria-live="polite"></div>
     <script defer src="/assets/thanarah-auth.js"></script>

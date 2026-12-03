@@ -1356,7 +1356,70 @@ module.exports = async function verifyMongoBrowser({
         `document.querySelector('.cw-dialog')?.innerText.includes('within test range')`,
         'Lab result details did not render',
       );
-      await click('[data-action="close-dialog"]', 'Lab details must be closable');
+      const labDialogAccessibility = await evaluate(`(() => {
+        const dialog = document.querySelector('.cw-dialog');
+        return {
+          role: dialog?.getAttribute('role'),
+          modal: dialog?.getAttribute('aria-modal'),
+          labelled: !!document.getElementById(dialog?.getAttribute('aria-labelledby')),
+          initialFocus: document.activeElement?.dataset?.action
+        };
+      })()`);
+      assert.deepEqual(
+        labDialogAccessibility,
+        { role: 'dialog', modal: 'true', labelled: true, initialFocus: 'close-dialog' },
+        'Lab details must expose a named modal and move focus into it',
+      );
+      await evaluate(`document.querySelector('.cw-dialog-foot [data-action="close-dialog"]')?.focus()`);
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      assert.equal(
+        await evaluate('document.activeElement?.closest(".cw-dialog-head") !== null'),
+        true,
+        'Tab from the last modal control must wrap to the first control',
+      );
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      });
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      });
+      const labEscapeState = await evaluate(`(() => ({
+        dialogOpen: !!document.querySelector('.cw-dialog'),
+        focusedAction: document.activeElement?.dataset?.action || '',
+        focusedId: document.activeElement?.dataset?.id || ''
+      }))()`);
+      assert.equal(
+        labEscapeState.dialogOpen,
+        false,
+        `Escape must close lab details: ${JSON.stringify(labEscapeState)}`,
+      );
+      assert.equal(
+        labEscapeState.focusedAction,
+        'show-lab',
+        `Escape must return focus to the opening action: ${JSON.stringify(labEscapeState)}`,
+      );
+      assert.equal(
+        labEscapeState.focusedId,
+        clinicalWorkRecords.labOrderId,
+        `Focus must return to the same lab order: ${JSON.stringify(labEscapeState)}`,
+      );
       await click('.cw-tab[data-tab="imaging"]', 'Imaging technician must be able to open imaging work');
       await waitFor(
         `!!document.querySelector('[data-action="show-imaging"]')`,
@@ -1385,6 +1448,77 @@ module.exports = async function verifyMongoBrowser({
         ),
         true,
         'Finance request form must not expose clinical results',
+      );
+      const financeFormFocus = await evaluate(`(() => ({
+        id: document.activeElement?.id || '',
+        tagName: document.activeElement?.tagName || '',
+        action: document.activeElement?.dataset?.action || '',
+        dialogOpen: !!document.querySelector('.cw-dialog'),
+        fieldIds: Array.from(document.querySelectorAll('.cw-dialog input, .cw-dialog select, .cw-dialog textarea'))
+          .map((control) => control.id)
+      }))()`);
+      assert.equal(
+        financeFormFocus.id,
+        'f-encounterId',
+        `Opening a request form must focus its first labeled field: ${JSON.stringify(financeFormFocus)}`,
+      );
+      const financeDialogLabels = await evaluate(`(() => {
+        const dialog = document.querySelector('.cw-dialog');
+        const controls = Array.from(dialog.querySelectorAll('input, select, textarea'));
+        const unlabeledControls = controls.filter((control) =>
+          !control.id || !Array.from(dialog.querySelectorAll('label')).some((label) => label.htmlFor === control.id)
+        );
+        const unnamedButtons = Array.from(dialog.querySelectorAll('button')).filter((button) =>
+          !button.innerText.trim() && !button.getAttribute('aria-label')
+        );
+        return {
+          unlabeledControls: unlabeledControls.length,
+          unnamedButtons: unnamedButtons.length,
+          mainLive: document.querySelector('#clinical-app')?.getAttribute('aria-live') ?? null
+        };
+      })()`);
+      assert.deepEqual(
+        financeDialogLabels,
+        { unlabeledControls: 0, unnamedButtons: 0, mainLive: null },
+        'Form controls and actions must be named without announcing the entire application on every update',
+      );
+      await evaluate(`document.querySelector('.cw-dialog-foot [data-action="close-dialog"]')?.focus()`);
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Tab',
+        code: 'Tab',
+        windowsVirtualKeyCode: 9,
+      });
+      assert.equal(
+        await evaluate('document.activeElement?.closest(".cw-dialog-head") !== null'),
+        true,
+        'Insurance form keyboard focus must stay inside its modal',
+      );
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      });
+      await send('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Escape',
+        code: 'Escape',
+        windowsVirtualKeyCode: 27,
+      });
+      assert.equal(
+        await evaluate(
+          `!document.querySelector('.cw-dialog') &&
+            document.activeElement?.dataset?.action === 'new-request'`,
+        ),
+        true,
+        'Closing the insurance form must return focus to the request action',
       );
 
       await signInAsClinicalActor(clinicalWorkActors.FINANCE_APPROVER, ['insurance']);

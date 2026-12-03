@@ -10,6 +10,8 @@
     tab: 'prescriptions', rows: [], eligible: [], encounters: [], loading: false,
     loadError: '', mutation: false, dialog: null, dialogError: '', details: {}, lang: document.documentElement.lang === 'en' ? 'en' : 'ar',
   };
+  let dialogReturnFocus = null;
+  let focusDialogOnNextRender = false;
   const T = {
     ar: {
       kicker:'مساحة عمليات العيادة',title:'العمل السريري',subtitle:'متابعة الوصفات والطلبات الطبية وقرارات التغطية من مكان واحد.',
@@ -71,6 +73,7 @@
   if (!app || !api || !access) return;
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
+  document.addEventListener('keydown', onDialogKeydown);
   window.addEventListener('thanarah:authenticated', event => { if (event.detail?.audience === 'staff') void bootstrap(); });
   window.addEventListener('thanarah:language-changed', event => {
     state.lang = event.detail?.language === 'en' ? 'en' : 'ar';
@@ -160,11 +163,15 @@
   }
   function render() {
     const t = copy();
-    if (state.screen === 'boot') { app.innerHTML = `<section class="cw-loading"><div class="cw-skeleton"></div><div class="cw-skeleton short"></div><p>${esc(t.workspaceLoading)}</p></section>`; return; }
+    const activeDialog = app.querySelector('.cw-dialog');
+    const activeDialogFocus = activeDialog?.contains(document.activeElement)
+      ? describeFocusTarget(document.activeElement)
+      : null;
+    if (state.screen === 'boot') { app.innerHTML = `<section class="cw-loading" role="status" aria-live="polite"><div class="cw-skeleton" aria-hidden="true"></div><div class="cw-skeleton short" aria-hidden="true"></div><p>${esc(t.workspaceLoading)}</p></section>`; return; }
     if (state.screen === 'signin') {
       app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.title)}</h1><p>${esc(t.signin)}</p><div class="cw-actions"><button class="cw-btn primary" data-action="retry-session">${esc(t.retrySession)}</button></div></section>`; return;
     }
-    if (state.screen === 'workspace-loading') { app.innerHTML = `<section class="cw-loading"><div class="cw-skeleton"></div><p>${esc(t.workspaceLoading)}</p></section>`; return; }
+    if (state.screen === 'workspace-loading') { app.innerHTML = `<section class="cw-loading" role="status" aria-live="polite"><div class="cw-skeleton" aria-hidden="true"></div><p>${esc(t.workspaceLoading)}</p></section>`; return; }
     if (state.screen === 'workspace-select') {
       app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.choose)}</h1><div class="cw-workspaces">${state.workspaces.map((w,i)=>`<button class="cw-workspace-choice" data-action="choose-workspace" data-index="${i}">${esc(w.name || w.tenantName || w.tenantId)}</button>`).join('')}</div></section>`; return;
     }
@@ -181,18 +188,28 @@
     const listContent = !readAllowed
       ? `<div class="cw-empty"><div class="cw-empty-mark">i</div><h3>${esc(t.noRead)}</h3></div>`
       : state.loading
-        ? `<div class="cw-list">${[1,2,3].map(()=>'<div class="cw-skeleton"></div>').join('')}</div>`
+        ? `<div class="cw-list" role="status" aria-label="${esc(t.loading)}">${[1,2,3].map(()=>'<div class="cw-skeleton" aria-hidden="true"></div>').join('')}</div>`
         : state.loadError
-          ? `<div class="cw-error">${esc(state.loadError)} <button class="cw-btn quiet" data-action="retry-list">${esc(t.retry)}</button></div>`
+          ? `<div class="cw-error" role="alert">${esc(state.loadError)} <button class="cw-btn quiet" data-action="retry-list">${esc(t.retry)}</button></div>`
           : state.rows.length ? `<div class="cw-list">${state.rows.map(row => renderRow(row)).join('')}</div>`
             : `<div class="cw-empty"><div class="cw-empty-mark">+</div><h3>${esc(t.noRows)}</h3><p>${esc(state.rows.length ? t.emptyDesc : t.workHint)}</p>${allowCreate?`<button class="cw-btn primary" data-action="new-request">${esc(t.create)}</button>`:''}</div>`;
     app.innerHTML = `<div class="cw-shell">
       <header class="cw-heading"><div><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.title)}</h1><p class="cw-subtitle">${esc(t.subtitle)}</p></div><div class="cw-heading-actions">${has('tenant.encounters.read')||has('tenant.encounters.create')?`<a class="cw-btn" href="/encounters/">${esc(t.visits)}</a>`:''}${has('tenant.appointments.read')?`<a class="cw-btn" href="/appointments/">${esc(t.appointments)}</a>`:''}<div class="cw-space">${esc(workspaceName)}</div></div></header>
       <nav class="cw-tabs" aria-label="${esc(t.title)}">${tabs.map(key=>`<button class="cw-tab" data-action="tab" data-tab="${key}" aria-current="${state.tab===key?'page':'false'}">${esc(t[tabInfo[key].label])}</button>`).join('')}</nav>
       <section class="cw-card"><div class="cw-toolbar"><div><h2>${esc(t[tabInfo[state.tab].label])}</h2><p>${readAllowed ? `${esc(String(state.total ?? state.rows.length))} · ${esc(t.statusLabels)}` : esc(t.noRead)}</p></div><div class="cw-row-actions"><button class="cw-btn" data-action="refresh" ${state.loading?'disabled':''}>${esc(t.refresh)}</button>${allowCreate?`<button class="cw-btn primary" data-action="new-request">${esc(t.create)}</button>`:''}</div></div>
-      ${state.loadError && !readAllowed ? `<div class="cw-error">${esc(state.loadError)}</div>`:''}${listContent}</section>
+      ${state.loadError && !readAllowed ? `<div class="cw-error" role="alert">${esc(state.loadError)}</div>`:''}${listContent}</section>
       ${state.dialog ? renderDialog() : ''}
     </div>`;
+    if (state.dialog) {
+      if (focusDialogOnNextRender) {
+        focusDialogOnNextRender = false;
+        focusInitialDialogElement();
+      } else if (activeDialogFocus) {
+        const target = resolveFocusTarget(activeDialogFocus, app.querySelector('.cw-dialog'));
+        if (target) target.focus();
+        else focusInitialDialogElement();
+      } else focusInitialDialogElement();
+    }
   }
   function createAllowed(tab) {
     return access.canCreate(state.permissions, tab);
@@ -262,7 +279,96 @@
     if (d.type==='review') fields=`<div class="cw-field"><label for="f-decision">${esc(t.decision)}</label><select id="f-decision" name="decision"><option value="APPROVED">${esc(t.approve)}</option><option value="DENIED">${esc(t.reject)}</option></select></div>${field('reason',t.reason,'textarea')}`;
     const isContent=['show-lab','show-imaging'].includes(d.type);
     const content=isContent?renderContent(d.content,d.type):'';
-    return `<div class="cw-dialog-backdrop" data-action="backdrop"><section class="cw-dialog" role="dialog" aria-modal="true" aria-labelledby="cw-dialog-title"><header class="cw-dialog-head"><div><p class="cw-eyebrow">${esc(t.kicker)}</p><h2 id="cw-dialog-title">${esc(d.title || dialogTitle(d.type))}</h2></div><button type="button" class="cw-btn quiet" data-action="close-dialog" aria-label="${esc(t.close)}">×</button></header>${state.dialogError?`<div class="cw-error">${esc(state.dialogError)}</div>`:''}${isContent?content:`<form data-form="dialog" data-type="${esc(d.type)}"><div class="cw-form-grid">${fields}</div><div class="cw-dialog-foot"><button type="submit" class="cw-btn primary" ${state.mutation?'disabled':''}>${esc(dialogSubmit(d.type))}</button><button type="button" class="cw-btn" data-action="close-dialog" ${state.mutation?'disabled':''}>${esc(t.cancel)}</button></div></form>`}${isContent?`<div class="cw-dialog-foot"><button type="button" class="cw-btn" data-action="close-dialog">${esc(t.close)}</button></div>`:''}</section></div>`;
+    return `<div class="cw-dialog-backdrop" data-action="backdrop"><section class="cw-dialog" role="dialog" aria-modal="true" aria-labelledby="cw-dialog-title" tabindex="-1"><header class="cw-dialog-head"><div><p class="cw-eyebrow">${esc(t.kicker)}</p><h2 id="cw-dialog-title">${esc(d.title || dialogTitle(d.type))}</h2></div><button type="button" class="cw-btn quiet" data-action="close-dialog" aria-label="${esc(t.close)}" ${state.mutation?'disabled':''}>×</button></header>${state.dialogError?`<div class="cw-error" role="alert">${esc(state.dialogError)}</div>`:''}${isContent?content:`<form data-form="dialog" data-type="${esc(d.type)}"><div class="cw-form-grid">${fields}</div><div class="cw-dialog-foot"><button type="submit" class="cw-btn primary" ${state.mutation?'disabled':''}>${esc(dialogSubmit(d.type))}</button><button type="button" class="cw-btn" data-action="close-dialog" ${state.mutation?'disabled':''}>${esc(t.cancel)}</button></div></form>`}${isContent?`<div class="cw-dialog-foot"><button type="button" class="cw-btn" data-action="close-dialog" ${state.mutation?'disabled':''}>${esc(t.close)}</button></div>`:''}</section></div>`;
+  }
+  function describeFocusTarget(target) {
+    if (!target) return null;
+    const action = target.dataset?.action;
+    const matchingActions = action
+      ? Array.from(app.querySelectorAll('[data-action]')).filter((element) =>
+          element.dataset.action === action &&
+          (element.dataset.id || '') === (target.dataset.id || '') &&
+          (element.dataset.tab || '') === (target.dataset.tab || ''))
+      : [];
+    return {
+      elementId: target.id || '',
+      action: action || '',
+      id: target.dataset?.id || '',
+      tab: target.dataset?.tab || '',
+      actionIndex: matchingActions.indexOf(target),
+      submit: target.matches?.('button[type="submit"]') || false,
+    };
+  }
+  function resolveFocusTarget(snapshot, root) {
+    if (!snapshot || !root) return null;
+    if (snapshot.elementId) {
+      const element = document.getElementById(snapshot.elementId);
+      if (element && root.contains(element)) return element;
+    }
+    if (snapshot.submit) return root.querySelector('button[type="submit"]');
+    if (!snapshot.action) return null;
+    const matchingActions = Array.from(root.querySelectorAll('[data-action]')).filter((element) =>
+      element.dataset.action === snapshot.action &&
+      (element.dataset.id || '') === snapshot.id &&
+      (element.dataset.tab || '') === snapshot.tab);
+    return matchingActions[snapshot.actionIndex] || matchingActions[0] || null;
+  }
+  function focusInitialDialogElement() {
+    const dialog = app.querySelector('.cw-dialog');
+    const target =
+      dialog?.querySelector('form select:not([disabled])') ||
+      dialog?.querySelector('form input:not([disabled])') ||
+      dialog?.querySelector('form textarea:not([disabled])') ||
+      dialog?.querySelector('[data-action="close-dialog"]');
+    (target || dialog)?.focus();
+  }
+  function openDialog(dialog, trigger) {
+    if (!state.dialog) dialogReturnFocus = describeFocusTarget(trigger);
+    state.dialog = dialog;
+    state.dialogError = '';
+    focusDialogOnNextRender = true;
+    render();
+  }
+  function restoreDialogFocus(snapshot) {
+    const target = resolveFocusTarget(snapshot, app);
+    (target || app.querySelector('.cw-tab[aria-current="page"]'))?.focus();
+  }
+  function closeDialog() {
+    if (!state.dialog || state.mutation) return;
+    const returnFocus = dialogReturnFocus;
+    state.dialog = null;
+    state.dialogError = '';
+    dialogReturnFocus = null;
+    focusDialogOnNextRender = false;
+    render();
+    restoreDialogFocus(returnFocus);
+  }
+  function onDialogKeydown(event) {
+    const dialog = app.querySelector('.cw-dialog');
+    if (!state.dialog || !dialog) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDialog();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(dialog.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )).filter((element) => !element.hidden);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
   }
   function dialogTitle(type) {
     const t=copy(); return ({prescription:t.prescription,lab:t.lab,imaging:t.image,insurance:t.ins, 'record-lab':t.recordResult,'record-imaging':t.recordReport,review:t.review,'show-lab':t.recordResult,'show-imaging':t.recordReport})[type] || t.details;
@@ -285,16 +391,16 @@
     const action=button.dataset.action;
     if (action==='choose-workspace') { await chooseWorkspace(state.workspaces[Number(button.dataset.index)]); return; }
     if (action==='retry-session') { await bootstrap(); return; }
-    if (action==='tab') { state.tab=button.dataset.tab; state.dialog=null; await loadList(); return; }
+    if (action==='tab') { state.tab=button.dataset.tab; state.dialog=null; dialogReturnFocus=null; focusDialogOnNextRender=false; await loadList(); app.querySelector('.cw-tab[aria-current="page"]')?.focus(); return; }
     if (action==='refresh'||action==='retry-list') { await loadList(); return; }
     if (action==='new-request') {
       const type={prescriptions:'prescription',labs:'lab',imaging:'imaging',insurance:'insurance'}[state.tab];
-      state.dialogError=''; state.dialog={type};
+      openDialog({type}, button);
       if(type==='insurance'&&has('tenant.insurance.manage')) void loadEligible();
-      render(); return;
+      return;
     }
-    if (action==='close-dialog') { state.dialog=null; state.dialogError=''; render(); return; }
-    if (action==='backdrop'&&event.target===button) { state.dialog=null; render(); return; }
+    if (action==='close-dialog') { closeDialog(); return; }
+    if (action==='backdrop'&&event.target===button) { closeDialog(); return; }
     const id=button.dataset.id;
     if (action==='sign'||action==='dispense') {
       await mutate(async()=>action==='sign'?api.signPrescription(state.workspace.tenantId,id):api.dispensePrescription(state.workspace.tenantId,id)); return;
@@ -305,10 +411,10 @@
     }
     if (action==='submit-insurance') { await mutate(()=>api.submitInsuranceRequest(state.workspace.tenantId,id)); return; }
     if (action==='record-lab'||action==='record-imaging'||action==='review-insurance') {
-      state.dialogError=''; state.dialog={type:action==='record-lab'?'record-lab':action==='record-imaging'?'record-imaging':'review',id}; render(); return;
+      openDialog({type:action==='record-lab'?'record-lab':action==='record-imaging'?'record-imaging':'review',id}, button); return;
     }
     if (action==='show-lab'||action==='show-imaging') {
-      state.dialog={type:action, id, content:null}; render();
+      openDialog({type:action, id, content:null}, button);
       try {
         const result=action==='show-lab'?await api.getLabResult(state.workspace.tenantId,id):await api.getImagingReport(state.workspace.tenantId,id);
         state.dialog={type:action,id,content:result}; render();
@@ -348,12 +454,21 @@
       }
     } catch(error) { state.dialogError=safeError(error); state.mutation=false; render(); }
   }
-  async function mutate(request, closeDialog=false) {
+  async function mutate(request, closeOnSuccess=false) {
     state.mutation=true; render();
     try {
       await request();
-      state.mutation=false; state.dialog=closeDialog?null:null; state.dialogError='';
-      await loadList(); showToast(copy().updatedOk);
+      state.mutation=false;
+      const returnFocus = closeOnSuccess ? dialogReturnFocus : null;
+      if (closeOnSuccess) {
+        state.dialog=null;
+        state.dialogError='';
+        dialogReturnFocus=null;
+        focusDialogOnNextRender=false;
+      }
+      await loadList();
+      if (closeOnSuccess) restoreDialogFocus(returnFocus);
+      showToast(copy().updatedOk);
     } catch(error) {
       state.mutation=false;
       if(state.dialog)state.dialogError=safeError(error);

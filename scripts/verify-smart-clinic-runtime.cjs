@@ -255,21 +255,54 @@ async function verifySmartClinicJourney({
     uiAccess.rowActions('LAB', 'ORDERED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['record-lab', 'show-lab'],
   );
+  const labResultInput = {
+    results: [
+      {
+        testName: 'Synthetic blood test',
+        value: 'within test range',
+        unit: 'fixture',
+        referenceRange: 'synthetic',
+      },
+    ],
+  };
+  const labResultResponses = await Promise.all([
+    request(
+      'POST',
+      `${clinicalBase}/laboratory/${labOrder.id}/results`,
+      labResultInput,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+    request(
+      'POST',
+      `${clinicalBase}/laboratory/${labOrder.id}/results`,
+      labResultInput,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+  ]);
+  assert.deepEqual(
+    labResultResponses.map((response) => response.statusCode).sort(),
+    [201, 409],
+    'Concurrent lab result submissions must create exactly one successful transition',
+  );
   await request(
     'POST',
     `${clinicalBase}/laboratory/${labOrder.id}/results`,
-    {
-      results: [
-        {
-          testName: 'Synthetic blood test',
-          value: 'within test range',
-          unit: 'fixture',
-          referenceRange: 'synthetic',
-        },
-      ],
-    },
-    201,
+    labResultInput,
+    409,
     clinicalSupport.auth(),
+  );
+  const labRecord = await db.collection('clinical_work_orders').findOne({
+    _tenantId: tenantId,
+    _id: labOrder.id,
+  });
+  assert.equal(labRecord?.status, 'RESULTED');
+  assert.equal(labRecord?.labResult?.results?.length, 1);
+  assert.equal(
+    labRecord?.history?.filter((event) => event.action === 'RESULT_RECORDED').length,
+    1,
+    'Lab history must contain exactly one result event after concurrent retries',
   );
 
   const imagingOrder = (
@@ -291,15 +324,48 @@ async function verifySmartClinicJourney({
     uiAccess.rowActions('IMAGING', 'ORDERED', workspaces.CLINICAL_SUPPORT.permissionCodes),
     ['record-imaging', 'show-imaging'],
   );
+  const imagingReportInput = {
+    findings: 'Synthetic test findings only.',
+    impression: 'Synthetic test report only.',
+  };
+  const imagingReportResponses = await Promise.all([
+    request(
+      'POST',
+      `${clinicalBase}/imaging/${imagingOrder.id}/report`,
+      imagingReportInput,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+    request(
+      'POST',
+      `${clinicalBase}/imaging/${imagingOrder.id}/report`,
+      imagingReportInput,
+      [201, 409],
+      clinicalSupport.auth(),
+    ),
+  ]);
+  assert.deepEqual(
+    imagingReportResponses.map((response) => response.statusCode).sort(),
+    [201, 409],
+    'Concurrent imaging report submissions must create exactly one successful transition',
+  );
   await request(
     'POST',
     `${clinicalBase}/imaging/${imagingOrder.id}/report`,
-    {
-      findings: 'Synthetic test findings only.',
-      impression: 'Synthetic test report only.',
-    },
-    201,
+    imagingReportInput,
+    409,
     clinicalSupport.auth(),
+  );
+  const imagingRecord = await db.collection('clinical_work_orders').findOne({
+    _tenantId: tenantId,
+    _id: imagingOrder.id,
+  });
+  assert.equal(imagingRecord?.status, 'REPORTED');
+  assert.equal(imagingRecord?.imagingReport?.impression, imagingReportInput.impression);
+  assert.equal(
+    imagingRecord?.history?.filter((event) => event.action === 'REPORT_RECORDED').length,
+    1,
+    'Imaging history must contain exactly one report event after concurrent retries',
   );
 
   const insurance = (
@@ -327,6 +393,7 @@ async function verifySmartClinicJourney({
     ? await verifyClinicalWorkBrowser({
         encounterId: encounter.id,
         insuranceId: insurance.id,
+        labOrderId: labOrder.id,
       })
     : false;
   await request(
@@ -363,6 +430,67 @@ async function verifySmartClinicJourney({
       approver.auth(),
     );
   }
+
+  const competingInsurance = (
+    await request(
+      'POST',
+      `${clinicalBase}/insurance`,
+      {
+        encounterId: encounter.id,
+        payerName: 'Synthetic concurrent payer',
+        serviceDescription: 'Synthetic concurrent coverage request',
+        requestNotes: 'Synthetic race fixture only',
+      },
+      201,
+      preparer.auth(),
+    )
+  ).json();
+  await request(
+    'POST',
+    `${clinicalBase}/insurance/${competingInsurance.id}/submit`,
+    undefined,
+    201,
+    preparer.auth(),
+  );
+  const competingReviews = await Promise.all([
+    request(
+      'POST',
+      `${clinicalBase}/insurance/${competingInsurance.id}/review`,
+      { decision: 'APPROVED', reason: 'Synthetic concurrent approval attempt' },
+      [201, 409],
+      approver.auth(),
+    ),
+    request(
+      'POST',
+      `${clinicalBase}/insurance/${competingInsurance.id}/review`,
+      { decision: 'DENIED', reason: 'Synthetic concurrent denial attempt' },
+      [201, 409],
+      approver.auth(),
+    ),
+  ]);
+  assert.deepEqual(
+    competingReviews.map((response) => response.statusCode).sort(),
+    [201, 409],
+    'Concurrent insurance decisions must allow exactly one successful review',
+  );
+  await request(
+    'POST',
+    `${clinicalBase}/insurance/${competingInsurance.id}/review`,
+    { decision: 'APPROVED', reason: 'Synthetic repeat review attempt' },
+    409,
+    approver.auth(),
+  );
+  const competingInsuranceRecord = await db.collection('clinical_work_orders').findOne({
+    _tenantId: tenantId,
+    _id: competingInsurance.id,
+  });
+  assert.ok(['APPROVED', 'DENIED'].includes(competingInsuranceRecord?.status));
+  assert.equal(competingInsuranceRecord?.insuranceDecision?.decision, competingInsuranceRecord?.status);
+  assert.equal(
+    competingInsuranceRecord?.history?.filter((event) => event.action === 'REVIEWED').length,
+    1,
+    'Concurrent insurance review must create exactly one decision history event',
+  );
 
   const currentEncounter = (
     await request('GET', `${prefix}/encounters/${encounter.id}`, undefined, 200, doctor.auth())

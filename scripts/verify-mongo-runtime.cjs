@@ -568,13 +568,14 @@ async function main() {
       secondPatient,
       appointment,
       encounter,
-      verifyClinicalWorkBrowser: async ({ encounterId, insuranceId }) => {
+      verifyClinicalWorkBrowser: async ({ encounterId, insuranceId, labOrderId }) => {
         await require('./verify-mongo-browser.cjs')({
           origin,
           mode: 'clinical-roles',
           clinicalWorkActors: smartClinicActors,
           clinicalWorkRecords: {
             encounterId,
+            labOrderId,
             pendingInsuranceId: insuranceId,
           },
         });
