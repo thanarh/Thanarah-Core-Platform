@@ -181,7 +181,12 @@ describe('ClinicFinanceService', () => {
       service.issueInvoice(context, invoiceId, { expectedVersion: 1 }, actor),
     ).rejects.toBeInstanceOf(ClinicInvoiceNotFoundError);
     await expect(
-      service.returnToDraft(context, invoiceId, { expectedVersion: 1, reason: 'Wrong branch' }, actor),
+      service.returnToDraft(
+        context,
+        invoiceId,
+        { expectedVersion: 1, reason: 'Wrong branch' },
+        actor,
+      ),
     ).rejects.toBeInstanceOf(ClinicInvoiceNotFoundError);
     await expect(service.listInvoiceTransfers(context, { invoiceId })).rejects.toBeInstanceOf(
       ClinicInvoiceNotFoundError,
@@ -763,8 +768,8 @@ describe('ClinicFinanceService', () => {
         actor,
       ),
     ).rejects.toBeInstanceOf(ClinicFinanceInputError);
-    await expect(
-      service.listInvoices(context, { limit: 50, offset: 0 }),
-    ).rejects.toBeInstanceOf(TenantStorageUnavailableError);
+    await expect(service.listInvoices(context, { limit: 50, offset: 0 })).rejects.toBeInstanceOf(
+      TenantStorageUnavailableError,
+    );
   });
 });

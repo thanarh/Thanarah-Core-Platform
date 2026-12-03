@@ -23,12 +23,24 @@ const bookingRequestSchema = z
     serviceName: z.string().max(120).nullable(),
     branchId: z.string().uuid().nullable().optional(),
     branchName: z.string().max(191).nullable().optional(),
-    requestedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).nullable().optional(),
+    requestedDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u)
+      .nullable()
+      .optional(),
     requestedStartsAt: z.date().nullable().optional(),
     requestedEndsAt: z.date().nullable().optional(),
     requestedTimeZone: z.string().max(64).nullable().optional(),
-    requestedLocalStart: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u).nullable().optional(),
-    requestedLocalEnd: z.string().regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u).nullable().optional(),
+    requestedLocalStart: z
+      .string()
+      .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u)
+      .nullable()
+      .optional(),
+    requestedLocalEnd: z
+      .string()
+      .regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u)
+      .nullable()
+      .optional(),
     status: z.enum(['NEW', 'CONTACTED', 'CLOSED']),
     consentAt: z.date(),
     createdAt: z.date(),

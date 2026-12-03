@@ -27,18 +27,19 @@ const sources: Record<string, readonly ProjectTemplateSourceFile[]> = {
     },
     {
       path: 'package.json',
-      content: JSON.stringify(
-        {
-          name: 'clinic-site-basic',
-          version: '1.0.0',
-          private: true,
-          description: 'Static clinic website starter with no runtime dependencies',
-          scripts: { check: 'node --check public/app.js', test: 'node --test' },
-          engines: { node: '>=22' },
-        },
-        null,
-        2,
-      ) + '\n',
+      content:
+        JSON.stringify(
+          {
+            name: 'clinic-site-basic',
+            version: '1.0.0',
+            private: true,
+            description: 'Static clinic website starter with no runtime dependencies',
+            scripts: { check: 'node --check public/app.js', test: 'node --test' },
+            engines: { node: '>=22' },
+          },
+          null,
+          2,
+        ) + '\n',
     },
     {
       path: '.github/workflows/ci.yml',
@@ -209,18 +210,19 @@ test('clinic site stays Arabic, accessible, and does not collect patient informa
     },
     {
       path: 'package.json',
-      content: JSON.stringify(
-        {
-          name: 'clinic-software-foundation',
-          version: '1.0.0',
-          private: true,
-          description: 'Node.js starter using built-in modules only',
-          scripts: { start: 'node src/server.mjs', test: 'node --test' },
-          engines: { node: '>=22' },
-        },
-        null,
-        2,
-      ) + '\n',
+      content:
+        JSON.stringify(
+          {
+            name: 'clinic-software-foundation',
+            version: '1.0.0',
+            private: true,
+            description: 'Node.js starter using built-in modules only',
+            scripts: { start: 'node src/server.mjs', test: 'node --test' },
+            engines: { node: '>=22' },
+          },
+          null,
+          2,
+        ) + '\n',
     },
     {
       path: '.github/workflows/ci.yml',

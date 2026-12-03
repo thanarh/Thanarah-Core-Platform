@@ -42,7 +42,7 @@ function harness(mode = 'register') {
           ? message
           : selector === 'input'
             ? inputs[0]
-          : reference,
+            : reference,
     querySelectorAll: (selector: string) => (selector === 'input' ? inputs : [button]),
     close: vi.fn(),
   };
@@ -303,7 +303,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(source).toContain('maxlength="128"');
     expect(source).toContain('data-password-toggle');
     expect(source).toContain('aria-pressed="false"');
-    expect(source).toContain('password.type = reveal ? \'text\' : \'password\'');
+    expect(source).toContain("password.type = reveal ? 'text' : 'password'");
     expect(css).toContain('.ta-password-toggle');
   });
   it('does not add a second shared header or footer to the customer workspace', () => {

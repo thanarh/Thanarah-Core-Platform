@@ -17,39 +17,35 @@ integration('compiled MongoDB-only application', () => {
       throw new Error('Only the disposable replica set is allowed');
     let result: { stdout: string; stderr: string };
     try {
-      result = await promisify(execFile)(
-        process.execPath,
-        ['scripts/verify-mongo-runtime.cjs'],
-        {
-          timeout: 360_000,
-          maxBuffer: 2_000_000,
-          env: {
-            PATH: process.env.PATH,
-            NODE_ENV: 'development',
-            PLATFORM_MONGO_URI: uri,
-            PLATFORM_MONGO_DATABASE: `${base}_runtime`,
-            TENANT_STORAGE_PROVIDER: 'mongodb',
-            TENANT_STORAGE_LAYOUT: 'shared',
-            JWT_ACCESS_SECRET: 'synthetic-runtime-only-secret-not-used-anywhere-else',
-            THROTTLE_LIMIT: '1000',
-          },
+      result = await promisify(execFile)(process.execPath, ['scripts/verify-mongo-runtime.cjs'], {
+        timeout: 360_000,
+        maxBuffer: 2_000_000,
+        env: {
+          PATH: process.env.PATH,
+          NODE_ENV: 'development',
+          PLATFORM_MONGO_URI: uri,
+          PLATFORM_MONGO_DATABASE: `${base}_runtime`,
+          TENANT_STORAGE_PROVIDER: 'mongodb',
+          TENANT_STORAGE_LAYOUT: 'shared',
+          JWT_ACCESS_SECRET: 'synthetic-runtime-only-secret-not-used-anywhere-else',
+          THROTTLE_LIMIT: '1000',
         },
-      );
+      });
     } catch (error) {
       const stdout =
         typeof error === 'object' && error !== null && 'stdout' in error
           ? String(error.stdout)
           : '';
-      for (const line of stdout.split('\n').filter((entry) =>
-        entry.includes('MONGO_BROWSER_WORKSPACE_TIMINGS'),
-      )) {
+      for (const line of stdout
+        .split('\n')
+        .filter((entry) => entry.includes('MONGO_BROWSER_WORKSPACE_TIMINGS'))) {
         console.log(line);
       }
       throw error;
     }
-    for (const line of result.stdout.split('\n').filter((entry) =>
-      entry.includes('MONGO_BROWSER_WORKSPACE_TIMINGS'),
-    )) {
+    for (const line of result.stdout
+      .split('\n')
+      .filter((entry) => entry.includes('MONGO_BROWSER_WORKSPACE_TIMINGS'))) {
       console.log(line);
     }
     expect(result.stdout).toContain('MONGO_ONLY_RUNTIME_PASSED');

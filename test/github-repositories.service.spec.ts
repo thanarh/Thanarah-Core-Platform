@@ -108,23 +108,28 @@ it('maps rejected credentials to a safe service error without forwarding provide
 
 it('rechecks repository identity, privacy, and account push access before linking', async () => {
   const fetchMock = vi.fn().mockResolvedValue(
-    new Response(JSON.stringify({
-      id: 201,
-      name: 'clinic-source',
-      full_name: 'thanarah/clinic-source',
-      html_url: 'https://github.com/thanarah/clinic-source',
-      private: true,
-      archived: false,
-      default_branch: 'main',
-      permissions: { push: true },
-    }), { status: 200 }),
+    new Response(
+      JSON.stringify({
+        id: 201,
+        name: 'clinic-source',
+        full_name: 'thanarah/clinic-source',
+        html_url: 'https://github.com/thanarah/clinic-source',
+        private: true,
+        archived: false,
+        default_branch: 'main',
+        permissions: { push: true },
+      }),
+      { status: 200 },
+    ),
   );
   vi.stubGlobal('fetch', fetchMock);
   const service = new GitHubRepositoriesService({
     githubPersonalAccessToken: 'synthetic-test-token',
   } as ConfigService);
 
-  await expect(service.verifyPrivateWritableRepository(201, 'thanarah/clinic-source')).resolves.toEqual({
+  await expect(
+    service.verifyPrivateWritableRepository(201, 'thanarah/clinic-source'),
+  ).resolves.toEqual({
     id: 201,
     name: 'clinic-source',
     fullName: 'thanarah/clinic-source',
@@ -141,15 +146,18 @@ it('rejects a repository that is not private and writable by the GitHub account'
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({
-        id: 202,
-        name: 'public-source',
-        full_name: 'thanarah/public-source',
-        html_url: 'https://github.com/thanarah/public-source',
-        private: false,
-        archived: false,
-        permissions: { push: true },
-      }), { status: 200 }),
+      new Response(
+        JSON.stringify({
+          id: 202,
+          name: 'public-source',
+          full_name: 'thanarah/public-source',
+          html_url: 'https://github.com/thanarah/public-source',
+          private: false,
+          archived: false,
+          permissions: { push: true },
+        }),
+        { status: 200 },
+      ),
     ),
   );
   const service = new GitHubRepositoriesService({

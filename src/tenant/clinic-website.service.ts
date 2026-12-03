@@ -141,14 +141,10 @@ export class ClinicWebsiteService {
       throw new ClinicWebsiteInputError();
     }
     const doctor = input.doctorId
-      ? publicSite.catalog.doctors.find(
-          (item) => item.id === input.doctorId,
-        )
+      ? publicSite.catalog.doctors.find((item) => item.id === input.doctorId)
       : undefined;
     const service = input.serviceId
-      ? publicSite.catalog.services.find(
-          (item) => item.id === input.serviceId,
-        )
+      ? publicSite.catalog.services.find((item) => item.id === input.serviceId)
       : undefined;
     if ((input.doctorId && !doctor) || (input.serviceId && !service)) {
       throw new ClinicWebsiteInputError();
@@ -156,7 +152,11 @@ export class ClinicWebsiteService {
     const facilityId = bookingSection.content.facilityId;
     if (
       (input.requestedDate || input.requestedStartsAt || input.requestedEndsAt) &&
-      (!facilityId || !doctor || !input.requestedDate || !input.requestedStartsAt || !input.requestedEndsAt)
+      (!facilityId ||
+        !doctor ||
+        !input.requestedDate ||
+        !input.requestedStartsAt ||
+        !input.requestedEndsAt)
     ) {
       throw new ClinicWebsiteInputError();
     }
@@ -180,20 +180,17 @@ export class ClinicWebsiteService {
     }
     const requestedSlot =
       input.requestedDate && input.requestedStartsAt && input.requestedEndsAt && doctor
-        ? await this.availability.assertSlotAvailable(
-        this.publicContext(site.tenantId, slug),
-        {
-          facilityId: facilityId!,
-          branchId,
-          doctorId: doctor.id,
-          serviceId: service?.id ?? null,
-          date: input.requestedDate,
-          startsAt: input.requestedStartsAt,
-          endsAt: input.requestedEndsAt,
-          allowedDoctorIds: new Set(publicSite.catalog.doctors.map(({ id }) => id)),
-          allowedServiceIds: new Set(publicSite.catalog.services.map(({ id }) => id)),
-        },
-      )
+        ? await this.availability.assertSlotAvailable(this.publicContext(site.tenantId, slug), {
+            facilityId: facilityId!,
+            branchId,
+            doctorId: doctor.id,
+            serviceId: service?.id ?? null,
+            date: input.requestedDate,
+            startsAt: input.requestedStartsAt,
+            endsAt: input.requestedEndsAt,
+            allowedDoctorIds: new Set(publicSite.catalog.doctors.map(({ id }) => id)),
+            allowedServiceIds: new Set(publicSite.catalog.services.map(({ id }) => id)),
+          })
         : null;
     return this.bookingRequests.create(site.tenantId, slug, {
       fullName: input.fullName,

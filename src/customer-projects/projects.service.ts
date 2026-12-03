@@ -274,7 +274,9 @@ export class CustomerProjectsService {
       accounts.map((account) => [account._id, account.fullName || 'عميل']),
     );
     const assignedUserIds = [
-      ...new Set(projects.flatMap((project) => (project.team || []).map((member) => member.userId))),
+      ...new Set(
+        projects.flatMap((project) => (project.team || []).map((member) => member.userId)),
+      ),
     ];
     const employeeRecords = assignedUserIds.length
       ? await db

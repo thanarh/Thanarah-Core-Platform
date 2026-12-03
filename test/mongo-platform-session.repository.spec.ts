@@ -73,10 +73,7 @@ describe('MongoPlatformSessionRepository refresh rotation', () => {
       },
     );
 
-    expect(events).toEqual([
-      'update-session-token',
-      'insert-token-history',
-    ]);
+    expect(events).toEqual(['update-session-token', 'insert-token-history']);
     expect(sessions.findOne).not.toHaveBeenCalled();
     expect(history.insertOne).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId, tokenHash: oldHash, tokenFamilyId }),
@@ -152,13 +149,13 @@ describe('MongoPlatformSessionRepository refresh rotation', () => {
     } as unknown as PlatformMongoClientManager;
 
     const repository = new MongoPlatformSessionRepository(manager);
-    await expect(repository.rotateByRefreshTokenHash(oldHash, 'c'.repeat(64), now)).resolves.toEqual(
-      {
-        kind: 'reused',
-        sessionId,
-        subjectUserId: userId,
-      },
-    );
+    await expect(
+      repository.rotateByRefreshTokenHash(oldHash, 'c'.repeat(64), now),
+    ).resolves.toEqual({
+      kind: 'reused',
+      sessionId,
+      subjectUserId: userId,
+    });
 
     expect(sessions.updateOne).toHaveBeenCalledWith(
       { _id: sessionId },

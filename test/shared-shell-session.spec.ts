@@ -219,10 +219,7 @@ describe('public shell session routing', () => {
     inject();
     expect(authHead.insertBefore).toHaveBeenCalledWith(control, null);
     expect(actions.insertBefore).not.toHaveBeenCalled();
-    expect(authDialog.addEventListener).toHaveBeenCalledWith(
-      'close',
-      expect.any(Function),
-    );
+    expect(authDialog.addEventListener).toHaveBeenCalledWith('close', expect.any(Function));
   });
 
   it('routes internal staff only after the platform permission check denies access', async () => {

@@ -320,10 +320,7 @@ describe('MongoTenantPatientStorage', () => {
     const expectedFilter = {
       _tenantId: tenantId,
       status: PatientStatus.ACTIVE,
-      $and: [
-        'Amina\\.\\*',
-        '\\[H\\]',
-      ].map((term) => ({
+      $and: ['Amina\\.\\*', '\\[H\\]'].map((term) => ({
         $or: PATIENT_DIRECTORY_SEARCH_FIELDS.map((field) => ({
           [field]: { $regex: term, $options: 'i' },
         })),

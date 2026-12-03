@@ -28,7 +28,10 @@ const target: TenantStorageTargetRecord = {
   updatedAt: new Date('2026-10-08T00:00:00.000Z'),
 };
 
-function createManager(uri = 'mongodb://fixture.invalid', layout: 'isolated' | 'shared' = 'isolated'): {
+function createManager(
+  uri = 'mongodb://fixture.invalid',
+  layout: 'isolated' | 'shared' = 'isolated',
+): {
   manager: TenantMongoClientManager;
   client: TenantMongoClient;
   factory: TenantMongoClientFactory;

@@ -20,7 +20,8 @@ const localizedRoutes = [
       { arabic: 'ربط التهيئة الجاهزة وتفعيل', english: 'Link prepared setup and activate' },
       {
         arabic: 'طلبات أرسلها العملاء ولم تُسند بعد. يستلمها فريق خدمة العملاء المخوّل.',
-        english: 'Customer-submitted requests not yet assigned. Authorized customer service staff can claim them.',
+        english:
+          'Customer-submitted requests not yet assigned. Authorized customer service staff can claim them.',
       },
     ],
   },

@@ -1,7 +1,4 @@
-import type {
-  TrustedTenantContext,
-  TrustedTenantStorageContext,
-} from './tenant-context.contract';
+import type { TrustedTenantContext, TrustedTenantStorageContext } from './tenant-context.contract';
 
 declare const tenantStoragePlacementIdBrand: unique symbol;
 

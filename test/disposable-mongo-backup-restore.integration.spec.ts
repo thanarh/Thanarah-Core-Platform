@@ -8,7 +8,6 @@ import {
   createRecoveryArtifact,
   readVerifiedRecoveryArtifact,
   recordRecoveryVerification,
-  type BackupSource,
 } from '../src/recovery/disposable-recovery-artifact';
 
 interface SnapshotIndex {
@@ -59,8 +58,11 @@ function getLoopbackUri(variable: string): { uri: string; port: string } {
 }
 
 function normaliseIndex(index: Document): SnapshotIndex {
-  const { name, key, ns: _namespace, v: _version, background: _background, ...options } = index;
-  return { name: String(name), key: key as Document, options };
+  const excluded = new Set(['name', 'key', 'ns', 'v', 'background']);
+  const options = Object.fromEntries(
+    Object.entries(index).filter(([key]) => !excluded.has(key)),
+  ) as Document;
+  return { name: String(index.name), key: index.key as Document, options };
 }
 
 async function captureDatabase(database: Db): Promise<MongoSnapshot> {

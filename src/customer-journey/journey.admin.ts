@@ -398,10 +398,7 @@ export class JourneyAdmin {
           if (!w.actor.permissions.includes('customers.review'))
             fail('CUSTOMER_ASSIGNMENT_DENIED', 'استلام الطلب يتطلب صلاحية مراجعة العملاء.', 403);
           if (order.status !== 'SUBMITTED' || !order.open || order.managerId || !w.actor.employeeId)
-            fail(
-              'CUSTOMER_CLAIM_UNAVAILABLE',
-              'لم يعد هذا الطلب متاحًا للاستلام من صندوق الطلبات.',
-            );
+            fail('CUSTOMER_CLAIM_UNAVAILABLE', 'لم يعد هذا الطلب متاحًا للاستلام من صندوق الطلبات.');
           changes = { ...changes, managerId: w.actor.employeeId };
         } else if (data.action === 'assign') {
           if (!w.actor.permissions.includes('customers.manage_all'))

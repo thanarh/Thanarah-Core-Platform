@@ -98,7 +98,12 @@ export class InternalProjectsController {
     @Query('page') rawPage?: string,
   ) {
     await this.projects.assertProjectManagementAccess(actor);
-    const parsed = z.coerce.number().int().min(1).max(20).safeParse(rawPage ?? '1');
+    const parsed = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(20)
+      .safeParse(rawPage ?? '1');
     if (!parsed.success) throw new BadRequestException({ code: 'GITHUB_PAGE_INVALID' });
     return this.github.listWritableRepositories(parsed.data);
   }

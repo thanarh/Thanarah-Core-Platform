@@ -56,10 +56,7 @@ export function buildPublicClinicWebsiteSlots(input: {
       for (const durationMinutes of durations) {
         const endMinute = startMinute + durationMinutes;
         if (endMinute > intervalEnd) continue;
-        if (
-          providerIntervals &&
-          !scheduleCovers(providerIntervals, startMinute, endMinute)
-        ) {
+        if (providerIntervals && !scheduleCovers(providerIntervals, startMinute, endMinute)) {
           continue;
         }
 
@@ -80,10 +77,7 @@ export function buildPublicClinicWebsiteSlots(input: {
         }
         if (
           startsAt <= now ||
-          busy.some(
-            (appointment) =>
-              appointment.startsAt < endsAt && appointment.endsAt > startsAt,
-          )
+          busy.some((appointment) => appointment.startsAt < endsAt && appointment.endsAt > startsAt)
         ) {
           continue;
         }
@@ -108,15 +102,11 @@ export function publicSlotRequestMatches(
 ): boolean {
   return slots.some(
     (slot) =>
-      slot.startsAt.getTime() === startsAt.getTime() &&
-      slot.endsAt.getTime() === endsAt.getTime(),
+      slot.startsAt.getTime() === startsAt.getTime() && slot.endsAt.getTime() === endsAt.getTime(),
   );
 }
 
-function durationsForService(
-  rules: SchedulingPolicyRules,
-  serviceId: string | null,
-): number[] {
+function durationsForService(rules: SchedulingPolicyRules, serviceId: string | null): number[] {
   const serviceRule = serviceId
     ? rules.serviceDurationRules.find((item) => item.serviceId === serviceId)
     : undefined;

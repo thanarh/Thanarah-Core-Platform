@@ -65,10 +65,7 @@ describe('shared workspace visual foundation', () => {
   it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const aiSidebar = createAiSidebar();
-    const section = renderAiWorkspaceLinks(
-      aiSidebar,
-      ['tenant.ai.read', 'tenant.finance.read'],
-    );
+    const section = renderAiWorkspaceLinks(aiSidebar, ['tenant.ai.read', 'tenant.finance.read']);
 
     expect(section.innerHTML).toContain('href="/ai-admin/"');
     expect(section.innerHTML).toContain('href="/finance/"');
@@ -86,7 +83,9 @@ describe('shared workspace visual foundation', () => {
     expect(styles).toContain('.side-nav > .nav-item[hidden]');
     expect(styles).toContain('display: none !important;');
     expect(shellStyles).toContain('.thanarah-workspace-menu-toggle');
-    expect(shellStyles).toContain('body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open');
+    expect(shellStyles).toContain(
+      'body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open',
+    );
   });
 });
 
@@ -102,8 +101,12 @@ function createAiSidebar() {
   return sidebar;
 }
 
-function renderAiWorkspaceLinks(sidebar: ReturnType<typeof createAiSidebar>, permissions: string[]) {
-  let generatedSection: { className?: string; dataset: Record<string, string>; innerHTML?: string } | undefined;
+function renderAiWorkspaceLinks(
+  sidebar: ReturnType<typeof createAiSidebar>,
+  permissions: string[],
+) {
+  let generatedSection:
+    { className?: string; dataset: Record<string, string>; innerHTML?: string } | undefined;
   const document = {
     body: {},
     querySelector: () => sidebar,
@@ -126,8 +129,10 @@ function renderAiWorkspaceLinks(sidebar: ReturnType<typeof createAiSidebar>, per
       language: 'ar',
       path: '/ai-admin',
       escapeHtml: (value: unknown) =>
-        String(value).replace(/[&<>"']/gu, (character) =>
-          ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
+        String(value).replace(
+          /[&<>"']/gu,
+          (character) =>
+            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!,
         ),
     },
   );

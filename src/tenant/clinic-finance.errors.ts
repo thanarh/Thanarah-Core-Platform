@@ -30,7 +30,8 @@ export class ClinicInvoiceBranchVisitRequiredError extends BadRequestException {
   constructor() {
     super({
       code: 'CLINIC_INVOICE_BRANCH_VISIT_REQUIRED',
-      message: 'Branch-scoped staff must link invoices to a completed visit in an assigned location',
+      message:
+        'Branch-scoped staff must link invoices to a completed visit in an assigned location',
     });
   }
 }

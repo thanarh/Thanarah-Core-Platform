@@ -695,7 +695,9 @@ export class ClinicFinanceService {
     if (parsedInvoiceId?.success) {
       await this.requireInvoiceInScope(context, parsedInvoiceId.data, accessScope);
     }
-    return (await this.repository.listTransfers(context, filters, accessScope)).map(presentTransfer);
+    return (await this.repository.listTransfers(context, filters, accessScope)).map(
+      presentTransfer,
+    );
   }
 
   async getTransferReceipt(
@@ -811,8 +813,9 @@ export class ClinicFinanceService {
 
     const patientIds = [
       ...new Set(
-        [firstPage, ...remainingPages]
-          .flatMap((page) => page.items.map(({ id }) => id.toLowerCase())),
+        [firstPage, ...remainingPages].flatMap((page) =>
+          page.items.map(({ id }) => id.toLowerCase()),
+        ),
       ),
     ];
     if (patientIds.length !== firstPage.total) {

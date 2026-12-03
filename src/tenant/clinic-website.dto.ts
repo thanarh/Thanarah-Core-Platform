@@ -45,8 +45,16 @@ export const clinicWebsiteBookingRequestInputSchema = z
     sectionId: z.string().uuid().optional().nullable(),
     branchId: z.string().uuid().optional().nullable(),
     requestedDate: clinicWebsiteLocalDateSchema.optional(),
-    requestedStartsAt: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-    requestedEndsAt: z.string().datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+    requestedStartsAt: z
+      .string()
+      .datetime({ offset: true })
+      .transform((value) => new Date(value))
+      .optional(),
+    requestedEndsAt: z
+      .string()
+      .datetime({ offset: true })
+      .transform((value) => new Date(value))
+      .optional(),
     consentAccepted: z.literal(true),
   })
   .strict()
@@ -95,7 +103,5 @@ export type ClinicWebsiteBookingRequestInput = z.infer<
 export type ClinicWebsiteBookingRequestStatusInput = z.infer<
   typeof clinicWebsiteBookingRequestStatusSchema
 >;
-export type ClinicWebsiteAvailabilityQuery = z.infer<
-  typeof clinicWebsiteAvailabilityQuerySchema
->;
+export type ClinicWebsiteAvailabilityQuery = z.infer<typeof clinicWebsiteAvailabilityQuerySchema>;
 export type ClinicWebsiteBookingRequestStatus = ClinicWebsiteBookingRequestStatusInput['status'];

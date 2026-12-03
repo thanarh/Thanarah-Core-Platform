@@ -263,17 +263,9 @@ describe('platform admin navigation and overview', () => {
       const permissionCodes = [...seededPermissions];
       const canReadClinics = permissionCodes.includes('platform.read');
       const canReadSubscriptions = permissionCodes.includes('subscriptions.read');
-      const page = runPage(
-        'public/platform-setup/app.js',
-        permissionCodes,
-        true,
-        0,
-        [roleCode],
-      );
+      const page = runPage('public/platform-setup/app.js', permissionCodes, true, 0, [roleCode]);
 
-      await vi.waitFor(() =>
-        expect(page.api.getCurrentPlatformPermissions).toHaveBeenCalledOnce(),
-      );
+      await vi.waitFor(() => expect(page.api.getCurrentPlatformPermissions).toHaveBeenCalledOnce());
       await vi.waitFor(() => {
         if (canReadClinics) {
           expect(page.app.innerHTML).toContain('href="#/clinics"');

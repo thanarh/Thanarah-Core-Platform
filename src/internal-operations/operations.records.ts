@@ -184,8 +184,7 @@ export class OperationsRecords {
         const user = await w.db
           .collection<Document & { _id: string }>('platform_users')
           .findOne({ _id: d.userId, status: 'ACTIVE' }, { session: w.session });
-        if (!user)
-          fail('COMPANY_USER_UNAVAILABLE', 'اربط الموظف بحساب منصة نشط موجود مسبقًا.', 400);
+        if (!user) fail('COMPANY_USER_UNAVAILABLE', 'اربط الموظف بحساب منصة نشط موجود مسبقًا.', 400);
         await w.db
           .collection<Document & { _id: string }>('platform_users')
           .updateOne({ _id: d.userId }, { $inc: { referenceVersion: 1 } }, { session: w.session });

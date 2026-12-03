@@ -11,6 +11,10 @@ import { CustomerProjectsService } from './projects.service';
 @Module({
   imports: [AuthModule, ConfigModule, OperationsModule, PlatformMongoModule],
   controllers: [CustomerProjectsController, InternalProjectsController],
-  providers: [CustomerProjectsService, CustomerProjectDeploymentsService, GitHubRepositoriesService],
+  providers: [
+    CustomerProjectsService,
+    CustomerProjectDeploymentsService,
+    GitHubRepositoriesService,
+  ],
 })
 export class CustomerProjectsModule {}

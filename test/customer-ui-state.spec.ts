@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   const source = readFileSync('public/customer/app.js', 'utf8');
   const ending = /\n init\(\);\s*\}\)\(\);?\s*$/u;
-  if (!ending.test(source)) throw new Error('Customer UI boot changed; update the isolated renderer harness.');
+  if (!ending.test(source))
+    throw new Error('Customer UI boot changed; update the isolated renderer harness.');
   const app = { innerHTML: '' };
   const retryButton = { addEventListener: () => undefined };
   const orderPanel = { innerHTML: '' };
@@ -23,20 +24,27 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
         eventAction: (value: string) => value,
         money: (value: unknown) => String(value),
       },
-    }, document: {
+    },
+    document: {
       addEventListener: () => undefined,
-      getElementById: (id: string) => id === 'app' ? app : elements[id] || retryButton,
+      getElementById: (id: string) => (id === 'app' ? app : elements[id] || retryButton),
     },
     crypto: { randomUUID: () => 'synthetic-operation' },
-    location: { origin: 'https://example.test', search: '' }, URL, URLSearchParams,
+    location: { origin: 'https://example.test', search: '' },
+    URL,
+    URLSearchParams,
     app,
     testRender: undefined as unknown as (data: unknown) => string,
-    testOperation: undefined as unknown as (key: string, run: (id: string) => Promise<unknown>) => Promise<unknown>,
+    testOperation: undefined as unknown as (
+      key: string,
+      run: (id: string) => Promise<unknown>,
+    ) => Promise<unknown>,
     testJourney: undefined as unknown as (data: unknown) => string,
     testRestoreError: undefined as unknown as (error: { message?: string }) => void,
-    testPrimaryOrderAction: undefined as unknown as (
-      orders: Array<Record<string, unknown>>,
-    ) => { type: string; orderId?: string },
+    testPrimaryOrderAction: undefined as unknown as (orders: Array<Record<string, unknown>>) => {
+      type: string;
+      orderId?: string;
+    },
     testTogglePassword: undefined as unknown as (
       input: { type: string; focus: ReturnType<typeof vi.fn> },
       button: { textContent: string; setAttribute: ReturnType<typeof vi.fn> },
@@ -45,16 +53,33 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
     testNewOrder: undefined as unknown as (code?: string) => Promise<void>,
     testOrderPanel: orderPanel,
   };
-  runInNewContext(source.replace(ending,
-     '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();'), context);
+  runInNewContext(
+    source.replace(
+      ending,
+      '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();',
+    ),
+    context,
+  );
   return context;
 }
 function detail(status: string, available = false) {
   return {
-    order: { _id: 'synthetic-order', status, packageCode: 'Lite', purpose: 'NEW',
-      profile: {}, requirements: [], termsText: 'Synthetic terms only', termsVersion: 2,
-      open: !['DELIVERED', 'REJECTED', 'CANCELLED'].includes(status), createdAt: new Date(),
-    }, documents: [], events: [], invoices: [], review: null,
+    order: {
+      _id: 'synthetic-order',
+      status,
+      packageCode: 'Lite',
+      purpose: 'NEW',
+      profile: {},
+      requirements: [],
+      termsText: 'Synthetic terms only',
+      termsVersion: 2,
+      open: !['DELIVERED', 'REJECTED', 'CANCELLED'].includes(status),
+      createdAt: new Date(),
+    },
+    documents: [],
+    events: [],
+    invoices: [],
+    review: null,
     delivery: { available, url: available ? '/clinic-setup/' : null },
   };
 }
@@ -62,8 +87,14 @@ describe('Customer portal state and uncertain-operation regression', () => {
   it('measures one fewer sequential request on the customer workspace landing path', async () => {
     const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
     const api = {
-      me: vi.fn(async () => { await pause(); return { account: {}, orders: [] }; }),
-      catalog: vi.fn(async () => { await pause(); return { packages: [] }; }),
+      me: vi.fn(async () => {
+        await pause();
+        return { account: {}, orders: [] };
+      }),
+      catalog: vi.fn(async () => {
+        await pause();
+        return { packages: [] };
+      }),
     };
     const h = ui(api);
     const currentStart = performance.now();
@@ -89,9 +120,14 @@ describe('Customer portal state and uncertain-operation regression', () => {
   });
   it('offers a first request after the clinic profile is complete', () => {
     const profile = {
-      legalName: 'Synthetic Clinic', displayName: 'Synthetic Clinic',
-      registrationNumber: 'SYNTHETIC', taxNumber: 'SYNTHETIC-VAT', city: 'Test', address: 'Test',
-      contactName: 'Synthetic Contact', phoneE164: '+966500000001',
+      legalName: 'Synthetic Clinic',
+      displayName: 'Synthetic Clinic',
+      registrationNumber: 'SYNTHETIC',
+      taxNumber: 'SYNTHETIC-VAT',
+      city: 'Test',
+      address: 'Test',
+      contactName: 'Synthetic Contact',
+      phoneE164: '+966500000001',
     };
     const html = ui().testJourney({ account: { profile }, orders: [] });
     expect(html).toContain('data-journey-action="new-order"');
@@ -99,8 +135,12 @@ describe('Customer portal state and uncertain-operation regression', () => {
   });
   it('summarizes the customer dashboard from real order statuses', () => {
     const orders = [
-      { status: 'DRAFT' }, { status: 'CHANGES_REQUESTED' }, { status: 'SUBMITTED' },
-      { status: 'ACTIVE' }, { status: 'DELIVERED' }, { status: 'CANCELLED' },
+      { status: 'DRAFT' },
+      { status: 'CHANGES_REQUESTED' },
+      { status: 'SUBMITTED' },
+      { status: 'ACTIVE' },
+      { status: 'DELIVERED' },
+      { status: 'CANCELLED' },
     ];
     const html = ui().testDashboard({ orders });
     expect(html).toContain('<span>إجمالي الطلبات</span><strong>6</strong>');
@@ -131,9 +171,14 @@ describe('Customer portal state and uncertain-operation regression', () => {
   it('filters order history by actionable, review, active, and closed states', () => {
     const filter = ui().testFilterOrders;
     const orders = [
-      { status: 'DRAFT' }, { status: 'CHANGES_REQUESTED' }, { status: 'SUBMITTED' },
-      { status: 'APPROVED' }, { status: 'ACTIVE' }, { status: 'DELIVERED' },
-      { status: 'REJECTED' }, { status: 'CANCELLED' },
+      { status: 'DRAFT' },
+      { status: 'CHANGES_REQUESTED' },
+      { status: 'SUBMITTED' },
+      { status: 'APPROVED' },
+      { status: 'ACTIVE' },
+      { status: 'DELIVERED' },
+      { status: 'REJECTED' },
+      { status: 'CANCELLED' },
     ];
     expect(filter(orders, 'action')).toHaveLength(2);
     expect(filter(orders, 'review')).toHaveLength(2);
@@ -143,15 +188,23 @@ describe('Customer portal state and uncertain-operation regression', () => {
   });
   it('blocks orders until real package details and published terms exist', () => {
     const h = ui();
-    const empty = { registrationOpen: true, ordersOpen: true, termsText: '', packages: [
-      { code: 'Lite', published: true, description: '', features: [] },
-    ] };
+    const empty = {
+      registrationOpen: true,
+      ordersOpen: true,
+      termsText: '',
+      packages: [{ code: 'Lite', published: true, description: '', features: [] }],
+    };
     expect(h.testConfiguredPackages(empty)).toHaveLength(0);
     expect(h.testCatalogIssue(empty)).toContain('شروط تقديم الطلب');
-    const configured = { registrationOpen: true, ordersOpen: true, termsText: 'Approved terms', packages: [
-      { code: 'Pro', published: true, description: 'Approved package description', features: [] },
-      { code: 'Draft', published: false, description: 'Not published', features: [] },
-    ] };
+    const configured = {
+      registrationOpen: true,
+      ordersOpen: true,
+      termsText: 'Approved terms',
+      packages: [
+        { code: 'Pro', published: true, description: 'Approved package description', features: [] },
+        { code: 'Draft', published: false, description: 'Not published', features: [] },
+      ],
+    };
     expect(h.testConfiguredPackages(configured)).toHaveLength(1);
     expect(h.testCatalogIssue(configured)).toBeNull();
     expect(h.testCatalogIssue({ ...configured, ordersOpen: false })).toContain('غير متاح');
@@ -163,12 +216,14 @@ describe('Customer portal state and uncertain-operation regression', () => {
         requestOnly: true,
         ordersOpen: true,
         termsText: 'طلب أولي للمراجعة فقط ولا ينشئ التزامًا ماليًا.',
-        packages: [{
-          code: 'Lite',
-          published: true,
-          description: 'ملف عيادة أساسي',
-          features: ['إعداد الحساب', 'متابعة الفريق'],
-        }],
+        packages: [
+          {
+            code: 'Lite',
+            published: true,
+            description: 'ملف عيادة أساسي',
+            features: ['إعداد الحساب', 'متابعة الفريق'],
+          },
+        ],
       })),
     };
     const h = ui(api);
@@ -183,13 +238,19 @@ describe('Customer portal state and uncertain-operation regression', () => {
   });
   it('routes an existing request to its details and reflects its current stage', () => {
     const profile = {
-      legalName: 'Synthetic Clinic', displayName: 'Synthetic Clinic',
-      registrationNumber: 'SYNTHETIC', taxNumber: 'SYNTHETIC-VAT', city: 'Test', address: 'Test',
-      contactName: 'Synthetic Contact', phoneE164: '+966500000001',
+      legalName: 'Synthetic Clinic',
+      displayName: 'Synthetic Clinic',
+      registrationNumber: 'SYNTHETIC',
+      taxNumber: 'SYNTHETIC-VAT',
+      city: 'Test',
+      address: 'Test',
+      contactName: 'Synthetic Contact',
+      phoneE164: '+966500000001',
     };
-    const html = ui().testJourney({ account: { profile }, orders: [
-      { _id: 'synthetic-order', status: 'SUBMITTED', updatedAt: '2026-01-01T00:00:00Z' },
-    ] });
+    const html = ui().testJourney({
+      account: { profile },
+      orders: [{ _id: 'synthetic-order', status: 'SUBMITTED', updatedAt: '2026-01-01T00:00:00Z' }],
+    });
     expect(html).toContain('data-journey-action="open-order"');
     expect(html).toContain('data-order-id="synthetic-order"');
     expect(html).toContain('طلبك لدى الفريق للمراجعة');
@@ -231,13 +292,19 @@ describe('Customer portal state and uncertain-operation regression', () => {
   });
   it('marks the full journey complete only after customer receipt', () => {
     const profile = {
-      legalName: 'Synthetic Clinic', displayName: 'Synthetic Clinic',
-      registrationNumber: 'SYNTHETIC', taxNumber: 'SYNTHETIC-VAT', city: 'Test', address: 'Test',
-      contactName: 'Synthetic Contact', phoneE164: '+966500000001',
+      legalName: 'Synthetic Clinic',
+      displayName: 'Synthetic Clinic',
+      registrationNumber: 'SYNTHETIC',
+      taxNumber: 'SYNTHETIC-VAT',
+      city: 'Test',
+      address: 'Test',
+      contactName: 'Synthetic Contact',
+      phoneE164: '+966500000001',
     };
-    const html = ui().testJourney({ account: { profile }, orders: [
-      { _id: 'synthetic-order', status: 'DELIVERED', updatedAt: '2026-01-01T00:00:00Z' },
-    ] });
+    const html = ui().testJourney({
+      account: { profile },
+      orders: [{ _id: 'synthetic-order', status: 'DELIVERED', updatedAt: '2026-01-01T00:00:00Z' }],
+    });
     expect(html).toContain('عرض استلام العيادة');
     expect(html.match(/class="is-complete[^"]*"/gu)).toHaveLength(4);
   });
@@ -250,7 +317,14 @@ describe('Customer portal state and uncertain-operation regression', () => {
   it('shows required-document status and review feedback in the order details', () => {
     const html = ui().testDocuments(
       { requirements: [{ key: 'registration', label: 'السجل التجاري', required: true }] },
-      [{ key: 'registration', fileName: 'record.pdf', status: 'REJECTED', reason: 'الصورة غير واضحة' }],
+      [
+        {
+          key: 'registration',
+          fileName: 'record.pdf',
+          status: 'REJECTED',
+          reason: 'الصورة غير واضحة',
+        },
+      ],
     );
     expect(html).toContain('السجل التجاري');
     expect(html).toContain('مطلوب استكمال');
@@ -274,21 +348,28 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(render(detail('CANCELLED'))).not.toContain('id="renew"');
   });
   it('shows invoice drafts before activation without presenting them as issued', () => {
-    const d = { ...detail('APPROVED'), invoices: [
-      { _id: 'synthetic-invoice', number: null, status: 'DRAFT', totalMinor: '10006' },
-    ] };
+    const d = {
+      ...detail('APPROVED'),
+      invoices: [{ _id: 'synthetic-invoice', number: null, status: 'DRAFT', totalMinor: '10006' }],
+    };
     expect(ui().testRender(d)).toContain('مسودة غير صادرة');
   });
   it('does not lock unrelated mutations after the known unconfigured WhatsApp rejection', async () => {
     const call = ui().testOperation;
-    await expect(call('whatsapp', async () => {
-      throw { status: 503, code: 'CUSTOMER_WHATSAPP_UNAVAILABLE' };
-    })).rejects.toMatchObject({ code: 'CUSTOMER_WHATSAPP_UNAVAILABLE' });
+    await expect(
+      call('whatsapp', async () => {
+        throw { status: 503, code: 'CUSTOMER_WHATSAPP_UNAVAILABLE' };
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_WHATSAPP_UNAVAILABLE' });
     expect(await call('profile', async () => 42)).toBe(42);
   });
   it('retains the operation reference on an uncertain server failure until the same action resolves', async () => {
     const call = ui().testOperation;
-    await expect(call('profile', async () => { throw { status: 503 }; })).rejects.toMatchObject({ status: 503 });
+    await expect(
+      call('profile', async () => {
+        throw { status: 503 };
+      }),
+    ).rejects.toMatchObject({ status: 503 });
     expect(() => call('create-order', async () => 42)).toThrow('هناك عملية سابقة غير مؤكدة');
     expect(await call('profile', async () => 42)).toBe(42);
     expect(await call('create-order', async () => 43)).toBe(43);

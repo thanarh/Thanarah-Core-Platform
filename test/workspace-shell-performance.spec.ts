@@ -97,9 +97,7 @@ describe('workspace shell mutation handling', () => {
     expect(customer.observations.map((observation) => observation.target)).toContain(
       customer.appRoot,
     );
-    expect(customer.observations.map((observation) => observation.target)).toContain(
-      customer.body,
-    );
+    expect(customer.observations.map((observation) => observation.target)).toContain(customer.body);
   });
 
   it('batches the auth-gate observer without changing the discovery check', () => {

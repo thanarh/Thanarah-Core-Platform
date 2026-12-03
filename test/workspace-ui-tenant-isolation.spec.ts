@@ -253,12 +253,14 @@ describe('tenant session expiry', () => {
     const api = {
       restoreSession: async () => true,
       listWorkspaces: async () => ({
-        items: [{
-          tenantId: 'tenant-a',
-          slug: 'workspace-a',
-          displayName: 'Patient workspace',
-          permissionCodes: ['tenant.patients.read'],
-        }],
+        items: [
+          {
+            tenantId: 'tenant-a',
+            slug: 'workspace-a',
+            displayName: 'Patient workspace',
+            permissionCodes: ['tenant.patients.read'],
+          },
+        ],
       }),
       listPatients: async () => {
         throw Object.assign(new Error('انتهت جلسة الدخول.'), { status: 401 });
@@ -276,12 +278,14 @@ describe('tenant session expiry', () => {
     const api = {
       restoreSession: async () => true,
       listWorkspaces: async () => ({
-        items: [{
-          tenantId: 'tenant-a',
-          slug: 'workspace-a',
-          displayName: 'Clinic setup workspace',
-          permissionCodes: ['tenant.facilities.read'],
-        }],
+        items: [
+          {
+            tenantId: 'tenant-a',
+            slug: 'workspace-a',
+            displayName: 'Clinic setup workspace',
+            permissionCodes: ['tenant.facilities.read'],
+          },
+        ],
       }),
       listFacilities: async () => {
         throw Object.assign(new Error('انتهت الجلسة.'), { status: 401 });
@@ -299,12 +303,14 @@ describe('tenant session expiry', () => {
     const api = {
       restoreSession: async () => true,
       listWorkspaces: async () => ({
-        items: [{
-          tenantId: 'tenant-a',
-          slug: 'workspace-a',
-          displayName: 'Clinic finance workspace',
-          permissionCodes: ['tenant.finance.read'],
-        }],
+        items: [
+          {
+            tenantId: 'tenant-a',
+            slug: 'workspace-a',
+            displayName: 'Clinic finance workspace',
+            permissionCodes: ['tenant.finance.read'],
+          },
+        ],
       }),
       getClinicFinanceSettings: async () => {
         throw Object.assign(new Error('انتهت الجلسة.'), { status: 401 });

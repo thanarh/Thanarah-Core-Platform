@@ -331,7 +331,11 @@ suite('Customer projects on isolated MongoDB', () => {
     await expect(projects.projectTeamOptions(actor(employeeId))).rejects.toMatchObject({
       status: 403,
     });
-    const archive = await projects.downloadProjectTemplate(actor(ctoId), 'clinic-site-basic', '1.0.0');
+    const archive = await projects.downloadProjectTemplate(
+      actor(ctoId),
+      'clinic-site-basic',
+      '1.0.0',
+    );
     expect(archive.fileName).toBe('clinic-site-basic-1.0.0.tar.gz');
     expect(archive.bytes.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
     await expect(
@@ -436,18 +440,28 @@ suite('Customer projects on isolated MongoDB', () => {
     });
     expect(linked.project.version).toBe(first.project.version + 1);
     await expect(
-      projects.linkProjectRepository(actor(ctoId), second.project.id, {
-        ...input,
-        operationId: randomUUID(),
-        projectVersion: second.project.version,
-      }, repository),
+      projects.linkProjectRepository(
+        actor(ctoId),
+        second.project.id,
+        {
+          ...input,
+          operationId: randomUUID(),
+          projectVersion: second.project.version,
+        },
+        repository,
+      ),
     ).rejects.toMatchObject({ status: 409 });
     await expect(
-      projects.linkProjectRepository(actor(employeeId), second.project.id, {
-        ...input,
-        operationId: randomUUID(),
-        projectVersion: second.project.version,
-      }, repository),
+      projects.linkProjectRepository(
+        actor(employeeId),
+        second.project.id,
+        {
+          ...input,
+          operationId: randomUUID(),
+          projectVersion: second.project.version,
+        },
+        repository,
+      ),
     ).rejects.toMatchObject({ status: 403 });
 
     const event = await db.collection('project_events').findOne({

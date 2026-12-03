@@ -54,14 +54,11 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
         path.endsWith('/index.html') &&
         readFileSync(path, 'utf8').includes('/assets/thanarah-shell.js'),
     ),
-  )(
-    'covers favicon and shared shell on %s',
-    (path) => {
-      const html = readFileSync(path, 'utf8');
-      expect(html).toContain('rel="icon"');
-      expect(html).toContain('/assets/thanarah-shell.js');
-    },
-  );
+  )('covers favicon and shared shell on %s', (path) => {
+    const html = readFileSync(path, 'utf8');
+    expect(html).toContain('rel="icon"');
+    expect(html).toContain('/assets/thanarah-shell.js');
+  });
   it('keeps the customer journey route on the shared authentication modal', () => {
     const html = readFileSync('public/welcome/index.html', 'utf8');
     expect(html).toContain('/assets/thanarah-auth.js');
@@ -102,12 +99,18 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
   });
   it('uses a beige shared frame and navigation that reflects each workspace', () => {
     expect(shellCss).toContain('--thanarah-frame-graphite: #e7ddcf;');
-    expect(shellCss).toMatch(/\.thanarah-shell-header\s*\{[^}]*background: var\(--thanarah-frame-cream\)/u);
+    expect(shellCss).toMatch(
+      /\.thanarah-shell-header\s*\{[^}]*background: var\(--thanarah-frame-cream\)/u,
+    );
     expect(shellCss).not.toContain('background: #2d2f27');
     expect(shellCss).not.toContain('--thanarah-frame-graphite: #121c1a');
     expect(shellCss).toContain('button, input, select, textarea, .btn, .nav-item, .nav-link');
-    expect(homeCss).toContain('.reference-home-header { position: relative; z-index: 20; color: #292c25;');
-    expect(homeCss).toContain('.reference-home-footer { padding: 20px max(6vw,38px) 12px; color: #292c25;');
+    expect(homeCss).toContain(
+      '.reference-home-header { position: relative; z-index: 20; color: #292c25;',
+    );
+    expect(homeCss).toContain(
+      '.reference-home-footer { padding: 20px max(6vw,38px) 12px; color: #292c25;',
+    );
     expect(homeCss).not.toContain('background: #2d2f27');
     expect(homeCss).not.toContain('background: #121c1a');
     expect(shell).toContain("var customerPage = path === '/customer';");
@@ -182,15 +185,14 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     } = {};
     const allLinks = [...links];
     const nav = {
-      querySelectorAll: (selector: string) => selector === 'a[href]' ? allLinks : [],
+      querySelectorAll: (selector: string) => (selector === 'a[href]' ? allLinks : []),
       insertAdjacentHTML: () => undefined,
       appendChild: (link: { href?: string }) => {
         allLinks.push(link);
       },
     };
     const document = {
-      querySelectorAll: (selector: string) =>
-        selector === '.sidebar .side-nav' ? [nav] : links,
+      querySelectorAll: (selector: string) => (selector === '.sidebar .side-nav' ? [nav] : links),
       querySelector: () => null,
       createElement: () => {
         const attributes: Record<string, string> = {};
@@ -199,7 +201,8 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
           href: '',
           className: '',
           textContent: '',
-          getAttribute: (name: string) => name === 'href' ? link.href : attributes[name] ?? null,
+          getAttribute: (name: string) =>
+            name === 'href' ? link.href : (attributes[name] ?? null),
           setAttribute: (name: string, value: string) => {
             attributes[name] = value;
           },

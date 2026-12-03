@@ -50,7 +50,8 @@ export function createProjectTemplateArchive(
   for (const file of files) {
     const archivePath = `${root}/${file.path}`;
     validatePath(archivePath);
-    if (names.has(archivePath)) throw new Error('Project template contains a duplicate archive path.');
+    if (names.has(archivePath))
+      throw new Error('Project template contains a duplicate archive path.');
     names.add(archivePath);
     const content = Buffer.from(file.content, 'utf8');
     parts.push(makeTarHeader(archivePath, content.length), content);

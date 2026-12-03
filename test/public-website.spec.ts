@@ -370,9 +370,7 @@ describe('Public website route and reusable component regressions', () => {
   });
   it('keeps the public homepage separate from the customer journey route', () => {
     const html = readFileSync('public/index.html', 'utf8');
-    expect(html.indexOf('/site/content.js')).toBeLessThan(
-      html.indexOf('/site/reference-home.js'),
-    );
+    expect(html.indexOf('/site/content.js')).toBeLessThan(html.indexOf('/site/reference-home.js'));
     expect(html.indexOf('/site/reference-home.js')).toBeLessThan(html.indexOf('/site/app.js'));
     expect(html).toContain('/site/reference-home.css');
     expect(html).toContain('/site/service-promo.css');
@@ -382,7 +380,9 @@ describe('Public website route and reusable component regressions', () => {
     expect(journey).toContain('/journey/presentation.js');
     expect(journey).toContain('/welcome/app.js');
     expect(journey).not.toContain('/site/reference-home.js');
-    expect(readFileSync('public/site/reference-home.js', 'utf8')).toContain('class="rh-start" href="/welcome/"');
+    expect(readFileSync('public/site/reference-home.js', 'utf8')).toContain(
+      'class="rh-start" href="/welcome/"',
+    );
 
     expect(readFileSync('public/site/index.html', 'utf8')).toContain('/site/service-promo.css');
     for (const route of routes.slice(1).filter((route) => route !== '/welcome/')) {

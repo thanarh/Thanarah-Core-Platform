@@ -41,7 +41,8 @@ function loadApis(fetch: ReturnType<typeof vi.fn>) {
   };
   runInNewContext(readFileSync('public/company/api.js', 'utf8'), context);
   runInNewContext(readFileSync('public/journey/api.js', 'utf8'), context);
-  if (!window.CompanyApi || !window.JourneyApi) throw new Error('Customer API clients failed to load.');
+  if (!window.CompanyApi || !window.JourneyApi)
+    throw new Error('Customer API clients failed to load.');
   return { company: window.CompanyApi, journey: window.JourneyApi };
 }
 

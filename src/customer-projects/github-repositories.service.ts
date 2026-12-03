@@ -19,9 +19,7 @@ const repositorySchema = z.object({
     .optional(),
 });
 
-const repositoryNameSchema = z
-  .string()
-  .regex(/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/u);
+const repositoryNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/u);
 const branchNameSchema = z
   .string()
   .min(1)
@@ -313,9 +311,7 @@ export class GitHubRepositoriesService {
     return { payload, response };
   }
 
-  private toSafeRepository(
-    repository: z.infer<typeof repositorySchema>,
-  ): VerifiedGitHubRepository {
+  private toSafeRepository(repository: z.infer<typeof repositorySchema>): VerifiedGitHubRepository {
     let url: URL;
     try {
       url = new URL(repository.html_url);

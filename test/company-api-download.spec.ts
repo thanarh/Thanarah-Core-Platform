@@ -50,13 +50,14 @@ it('downloads a project source archive through the authenticated binary API help
     setTimeout: () => 0,
   });
 
-  await (window as { CompanyApi: { downloadProjectTemplate: (id: string, version: string) => Promise<void> } })
-    .CompanyApi.downloadProjectTemplate('clinic-site-basic', '1.0.0');
+  await (
+    window as {
+      CompanyApi: { downloadProjectTemplate: (id: string, version: string) => Promise<void> };
+    }
+  ).CompanyApi.downloadProjectTemplate('clinic-site-basic', '1.0.0');
 
   expect(calls).toHaveLength(1);
-  expect(calls[0].url).toBe(
-    '/api/v1/internal/projects/templates/clinic-site-basic/1.0.0/archive',
-  );
+  expect(calls[0].url).toBe('/api/v1/internal/projects/templates/clinic-site-basic/1.0.0/archive');
   expect(calls[0].options.credentials).toBe('include');
   expect(anchor).toMatchObject({
     href: 'blob:synthetic',

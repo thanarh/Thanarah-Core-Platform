@@ -152,10 +152,7 @@ export class JourneyIntegrations {
             { $set: { status: 'EXPIRED', updatedAt: new Date() } },
             { session: tx.session },
           );
-          fail(
-            'CUSTOMER_WHATSAPP_CHALLENGE_EXPIRED',
-            'انتهت صلاحية رمز التحقق. ابدأ طلبًا جديدًا.',
-          );
+          fail('CUSTOMER_WHATSAPP_CHALLENGE_EXPIRED', 'انتهت صلاحية رمز التحقق. ابدأ طلبًا جديدًا.');
         }
         return existing;
       }

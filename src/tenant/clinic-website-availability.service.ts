@@ -28,7 +28,10 @@ import {
   isValidIanaTimeZone,
   type SchedulingPolicyRules,
 } from './appointment-scheduling-policy.dto';
-import { buildPublicClinicWebsiteSlots, publicSlotRequestMatches } from './clinic-website-availability';
+import {
+  buildPublicClinicWebsiteSlots,
+  publicSlotRequestMatches,
+} from './clinic-website-availability';
 import { localDateRangeToUtc } from './appointment-timezone';
 
 export interface ClinicWebsiteLocation {
@@ -102,7 +105,8 @@ export class ClinicWebsiteAvailabilityService {
       facilityIds.map((id) => this.facilities.findById(tenantId, id)),
     );
     const activeFacilities = facilityRows.filter(
-      (facility): facility is NonNullable<typeof facility> => Boolean(facility && facility.status === 'ACTIVE'),
+      (facility): facility is NonNullable<typeof facility> =>
+        Boolean(facility && facility.status === 'ACTIVE'),
     );
     const activeFacilityIds = new Set(activeFacilities.map(({ id }) => id));
     const requestedBranchIds = new Set(
@@ -142,11 +146,7 @@ export class ClinicWebsiteAvailabilityService {
         const facility = await this.facilities.findById(tenantId, facilityId);
         if (!facility || facility.status !== 'ACTIVE') throw new ClinicWebsiteInputError();
         if (branchId) {
-          const branch = await this.branches.findByIdWithinFacility(
-            tenantId,
-            facilityId,
-            branchId,
-          );
+          const branch = await this.branches.findByIdWithinFacility(tenantId, facilityId, branchId);
           if (!branch || branch.status !== 'ACTIVE') throw new ClinicWebsiteInputError();
         }
       }
@@ -171,7 +171,8 @@ export class ClinicWebsiteAvailabilityService {
   }> {
     const facility = await this.facilities.findById(context.tenantId, input.facilityId);
     if (!facility || facility.status !== 'ACTIVE') throw new ClinicWebsiteBookingUnavailableError();
-    if (!input.allowedDoctorIds.has(input.doctorId)) throw new ClinicWebsiteBookingUnavailableError();
+    if (!input.allowedDoctorIds.has(input.doctorId))
+      throw new ClinicWebsiteBookingUnavailableError();
     if (input.serviceId && !input.allowedServiceIds.has(input.serviceId)) {
       throw new ClinicWebsiteBookingUnavailableError();
     }
@@ -317,11 +318,13 @@ function assertDateWithinBookingHorizon(
 ): void {
   const parts = new Map(
     new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    }).formatToParts(new Date()).map(({ type, value }) => [type, value]),
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date())
+      .map(({ type, value }) => [type, value]),
   );
   const today = `${parts.get('year')}-${parts.get('month')}-${parts.get('day')}`;
   const currentDay = dayOrdinal(today);
