@@ -38,6 +38,7 @@
     "test:customer-projects:browser": "npm run build && bash scripts/test-customer-projects.sh --browser",
     "test:subscription-portal:mongo": "bash scripts/test-phase65-replica-set.sh --subscription-portal-only",
     "test:recovery:mongo": "bash scripts/test-disposable-mongo-recovery.sh",
+    "test:recovery:replicaset": "bash scripts/test-disposable-mongo-recovery-replicaset.sh",
     "test:watch": "NODE_ENV=development vitest",
     "test:coverage": "NODE_ENV=development vitest run --coverage",
     "prepare": "husky || true"

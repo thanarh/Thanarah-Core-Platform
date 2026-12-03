@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BSON, MongoClient, type Db, type Document } from 'mongodb';
+import { BSON, MongoClient, type ClientSession, type Db, type Document } from 'mongodb';
 import {
   createRecoveryArtifact,
   readVerifiedRecoveryArtifact,
@@ -57,6 +57,64 @@ function getLoopbackUri(variable: string): { uri: string; port: string } {
   return { uri, port: parsed.port };
 }
 
+function getReplicaSetUri(variable: string): { uri: string; ports: number[] } {
+  const uri = process.env[variable];
+  const match = uri?.match(/^mongodb:\/\/([^/?]+)\/\?(.+)$/u);
+  if (!uri || !match) throw new Error(`${variable} must be a local replica-set seed list`);
+
+  const hosts = match[1].split(',');
+  const ports = hosts.map((host) => {
+    const member = host.match(/^127\.0\.0\.1:(\d+)$/u);
+    if (!member) throw new Error(`${variable} may contain loopback hosts only`);
+    return Number(member[1]);
+  });
+  const options = new URLSearchParams(match[2]);
+  if (
+    ports.length !== 3 ||
+    new Set(ports).size !== ports.length ||
+    options.get('replicaSet') !== 'rs0' ||
+    options.has('directConnection') ||
+    options.has('authSource')
+  ) {
+    throw new Error(`${variable} must name three distinct local rs0 members without credentials`);
+  }
+  return { uri, ports };
+}
+
+async function initializeReplicaSet(ports: number[]): Promise<void> {
+  const bootstrap = new MongoClient(`mongodb://127.0.0.1:${ports[0]}/?directConnection=true`, {
+    serverSelectionTimeoutMS: 5_000,
+  });
+  await bootstrap.connect();
+  try {
+    const hello = await bootstrap.db('admin').command({ hello: 1 });
+    if (hello.setName !== 'rs0') {
+      await bootstrap.db('admin').command({
+        replSetInitiate: {
+          _id: 'rs0',
+          members: ports.map((port, _id) => ({ _id, host: `127.0.0.1:${port}` })),
+        },
+      });
+    }
+  } finally {
+    await bootstrap.close();
+  }
+}
+
+async function waitForPrimary(client: MongoClient): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    try {
+      const hello = await client.db('admin').command({ hello: 1 });
+      if (hello.setName === 'rs0' && hello.isWritablePrimary === true) return;
+    } catch {
+      // Election is expected to take a short time after replica-set initialization.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('Disposable MongoDB replica set did not elect a primary');
+}
+
 function normaliseIndex(index: Document): SnapshotIndex {
   const excluded = new Set(['name', 'key', 'ns', 'v', 'background']);
   const options = Object.fromEntries(
@@ -65,13 +123,15 @@ function normaliseIndex(index: Document): SnapshotIndex {
   return { name: String(index.name), key: index.key as Document, options };
 }
 
-async function captureDatabase(database: Db): Promise<MongoSnapshot> {
+async function captureDatabase(database: Db, session?: ClientSession): Promise<MongoSnapshot> {
   const definitions = await database.listCollections({}, { nameOnly: false }).toArray();
   const collections: SnapshotCollection[] = [];
 
   for (const definition of definitions.filter((entry) => entry.type === 'collection')) {
     const collection = database.collection(definition.name);
-    const documents = await collection.find({}).sort({ _id: 1 }).toArray();
+    const cursor = collection.find({});
+    if (session) cursor.session(session);
+    const documents = await cursor.sort({ _id: 1 }).toArray();
     const indexes = (await collection.indexes())
       .map(normaliseIndex)
       .sort((left, right) => left.name.localeCompare(right.name));
@@ -80,6 +140,49 @@ async function captureDatabase(database: Db): Promise<MongoSnapshot> {
 
   collections.sort((left, right) => left.name.localeCompare(right.name));
   return { formatVersion: 1, collections };
+}
+
+async function captureConsistentDatabasePair(
+  client: MongoClient,
+  platformDatabase: Db,
+  tenantDatabase: Db,
+  afterPlatformRead: () => Promise<void>,
+): Promise<{ platform: MongoSnapshot; tenant: MongoSnapshot }> {
+  const session = client.startSession();
+  let platform: MongoSnapshot | undefined;
+  let tenant: MongoSnapshot | undefined;
+  try {
+    await session.withTransaction(
+      async () => {
+        platform = await captureDatabase(platformDatabase, session);
+        await afterPlatformRead();
+        tenant = await captureDatabase(tenantDatabase, session);
+      },
+      {
+        readConcern: { level: 'snapshot' },
+        readPreference: 'primary',
+        writeConcern: { w: 'majority' },
+      },
+    );
+  } finally {
+    await session.endSession();
+  }
+
+  if (!platform || !tenant) throw new Error('MongoDB snapshot transaction returned no data');
+  return { platform, tenant };
+}
+
+function findSnapshotDocument(
+  snapshot: MongoSnapshot,
+  collectionName: string,
+  documentId: string,
+): Document {
+  const document = snapshot.collections
+    .find((collection) => collection.name === collectionName)
+    ?.documents.find((entry) => entry._id === documentId);
+  if (!document)
+    throw new Error(`Missing synthetic snapshot document ${collectionName}/${documentId}`);
+  return document;
 }
 
 function encodeSnapshot(snapshot: MongoSnapshot): Buffer {
@@ -130,16 +233,22 @@ const recoverySuite = describe.skipIf(!enabled);
 
 recoverySuite('disposable MongoDB backup and restore acceptance', () => {
   beforeAll(async () => {
-    const source = getLoopbackUri('DISPOSABLE_MONGO_RECOVERY_SOURCE_URI');
+    const source = getReplicaSetUri('DISPOSABLE_MONGO_RECOVERY_SOURCE_URI');
     const target = getLoopbackUri('DISPOSABLE_MONGO_RECOVERY_TARGET_URI');
-    if (source.port === target.port) {
-      throw new Error('Source and restore target must use separate local MongoDB processes');
+    if (source.ports.includes(Number(target.port))) {
+      throw new Error('Source replica-set members and restore target must use separate ports');
     }
 
-    sourceClient = new MongoClient(source.uri, { serverSelectionTimeoutMS: 5_000 });
+    await initializeReplicaSet(source.ports);
+    sourceClient = new MongoClient(source.uri, { serverSelectionTimeoutMS: 30_000 });
     targetClient = new MongoClient(target.uri, { serverSelectionTimeoutMS: 5_000 });
     await Promise.all([sourceClient.connect(), targetClient.connect()]);
-  }, 15_000);
+    await waitForPrimary(sourceClient);
+    const configuration = await sourceClient.db('admin').command({ replSetGetConfig: 1 });
+    if (configuration.config.members.length !== 3) {
+      throw new Error('Disposable MongoDB replica set must have exactly three members');
+    }
+  }, 60_000);
 
   afterAll(async () => {
     await withDatabaseCleanup(sourceClient, [platformDatabaseName, tenantDatabaseName]);
@@ -210,13 +319,60 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
         { tenantId: 1, patientId: 1 },
         { name: 'tenant_appointment_patient' },
       );
+      await sourcePlatform.collection('snapshot_markers').insertOne({
+        _id: 'generation',
+        version: 0,
+      });
+      await sourceTenant.collection('snapshot_markers').insertOne({
+        _id: 'generation',
+        version: 0,
+      });
 
       expect(await targetPlatform.listCollections().toArray()).toHaveLength(0);
       expect(await targetTenant.listCollections().toArray()).toHaveLength(0);
 
       const backupStartedAt = performance.now();
-      const platformSnapshot = await captureDatabase(sourcePlatform);
-      const tenantSnapshot = await captureDatabase(sourceTenant);
+      let concurrentWriteCommittedBetweenReads = false;
+      const { platform: platformSnapshot, tenant: tenantSnapshot } =
+        await captureConsistentDatabasePair(sourceClient, sourcePlatform, sourceTenant, async () => {
+          const writerSession = sourceClient.startSession();
+          try {
+            await writerSession.withTransaction(
+              async () => {
+                await sourcePlatform
+                  .collection('snapshot_markers')
+                  .updateOne(
+                    { _id: 'generation' },
+                    { $set: { version: 1 } },
+                    { session: writerSession },
+                  );
+                await sourceTenant
+                  .collection('snapshot_markers')
+                  .updateOne(
+                    { _id: 'generation' },
+                    { $set: { version: 1 } },
+                    { session: writerSession },
+                  );
+              },
+              {
+                readPreference: 'primary',
+                writeConcern: { w: 'majority' },
+              },
+            );
+            concurrentWriteCommittedBetweenReads = true;
+          } finally {
+            await writerSession.endSession();
+          }
+        });
+      expect(concurrentWriteCommittedBetweenReads).toBe(true);
+      expect(findSnapshotDocument(platformSnapshot, 'snapshot_markers', 'generation').version).toBe(0);
+      expect(findSnapshotDocument(tenantSnapshot, 'snapshot_markers', 'generation').version).toBe(0);
+      await expect(
+        sourcePlatform.collection('snapshot_markers').findOne({ _id: 'generation' }),
+      ).resolves.toMatchObject({ version: 1 });
+      await expect(
+        sourceTenant.collection('snapshot_markers').findOne({ _id: 'generation' }),
+      ).resolves.toMatchObject({ version: 1 });
       const platformPayload = encodeSnapshot(platformSnapshot);
       const tenantPayload = encodeSnapshot(tenantSnapshot);
       const encryptionKey = randomBytes(32);
@@ -275,6 +431,8 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
       ).rejects.toThrow('Recovery artifact integrity verification failed');
       await writeFile(artifactPath, artifactBytes);
 
+      const sourceBeforeRestorePlatform = await captureDatabase(sourcePlatform);
+      const sourceBeforeRestoreTenant = await captureDatabase(sourceTenant);
       const restoreStartedAt = performance.now();
       const verified = await readVerifiedRecoveryArtifact(
         artifactRoot,
@@ -302,8 +460,8 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
 
       const sourceAfterRestorePlatform = await captureDatabase(sourcePlatform);
       const sourceAfterRestoreTenant = await captureDatabase(sourceTenant);
-      expect(snapshotHash(sourceAfterRestorePlatform)).toBe(snapshotHash(platformSnapshot));
-      expect(snapshotHash(sourceAfterRestoreTenant)).toBe(snapshotHash(tenantSnapshot));
+      expect(snapshotHash(sourceAfterRestorePlatform)).toBe(snapshotHash(sourceBeforeRestorePlatform));
+      expect(snapshotHash(sourceAfterRestoreTenant)).toBe(snapshotHash(sourceBeforeRestoreTenant));
 
       const incomplete = await createRecoveryArtifact({
         rootDirectory: artifactRoot,
@@ -362,7 +520,9 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
         [
           `Restored ${allDocumentCount} synthetic documents across 2 databases`,
           `${allIndexCount} source index definitions matched the restore`,
-          'Source database data and indexes remained unchanged after restore',
+          'Snapshot transaction kept both database generation markers at version 0',
+          'A majority transaction committed version 1 between the two database reads',
+          'Source database data and indexes remained unchanged during restore',
           'Tenant-filtered patient lookup returned only the matching synthetic record',
           `Measured locally: backup ${backupDurationMs.toFixed(2)} ms; restore ${restoreDurationMs.toFixed(2)} ms`,
         ],
@@ -373,7 +533,8 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
       console.info(
         `DISPOSABLE_MONGO_RECOVERY_RESULT ${JSON.stringify({
           mongodbVersion: '7.0.17',
-          topology: 'two loopback standalone processes',
+          sourceTopology: 'three-member loopback rs0 with snapshot transaction',
+          targetTopology: 'separate loopback standalone process',
           databasesRestored: 2,
           documentsRestored: allDocumentCount,
           indexDefinitionsCompared: allIndexCount,
@@ -384,6 +545,9 @@ recoverySuite('disposable MongoDB backup and restore acceptance', () => {
           incompleteArtifactRejected: true,
           sourceUnchanged: true,
           tenantIsolationCompared: true,
+          concurrentWriteCommittedBetweenSnapshotReads,
+          snapshotGeneration: 0,
+          liveGenerationAfterWriter: 1,
         })}`,
       );
     },
