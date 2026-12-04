@@ -58,6 +58,8 @@ node --test scripts/complete-demo-customer.test.cjs
 NODE_ENV=development node scripts/verify-demo-development-ui.cjs
 NODE_ENV=development node scripts/verify-demo-development-ui.cjs --customer-hub --timings
 NODE_ENV=development node scripts/verify-demo-development-ui.cjs --customer-landing
+NODE_ENV=development node scripts/record-demo-walkthrough.cjs
+node scripts/render-demo-walkthrough.cjs
 ```
 
 يرفض السكربت العمل خارج وضع التطوير أو على اسم قاعدة لا يحمل `dev` أو `test`،

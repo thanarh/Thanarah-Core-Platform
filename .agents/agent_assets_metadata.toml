@@ -28,3 +28,31 @@ mtime_ms = 1796389379619
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/a6c46875-4541-433a-aa0d-8d04a040ea8e/1d7831c2-d60b-471f-92f7-30156f44f198"
 storage_version_token = "1796389409052230"
 content_type = "text/html"
+
+[[outputs]]
+id = "LfddeDKhjEL4yzbyMarDl"
+uri = "file://generated-artifacts/thanarah-tour/thanarah-product-tour.mp4"
+type = "video"
+title = "جولة ثنارة العملية — فيديو كامل"
+description = "فيديو عربي مكتوب على الشاشة، 10 دقائق و51 ثانية، بدقة 1280×720. يعرض واجهات التطوير الفعلية للأدوار والعميل والعيادة مع بيانات اصطناعية، دون صوت."
+logical_id = "ffb0b7c8-696a-4ade-8775-288c976111bf"
+content_hash = "sha256:9e50c50a6ca99a69c180d5cfb2bf73be541e2af760a726bafd2eb1c6ef03cab4"
+size = 17340362
+mtime_ms = 1796397140169
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/ffb0b7c8-696a-4ade-8775-288c976111bf/2eeaa79f-5484-4969-902f-7f40c1ba5e56"
+storage_version_token = "1796397214469091"
+content_type = "video/mp4"
+
+[[outputs]]
+id = "BIwVwmYE8sdZlxKC3uq5B"
+uri = "file://generated-artifacts/thanarah-tour/thanarah-product-tour-guide.html"
+type = "html"
+title = "فهرس فصول جولة ثنارة والنص المكتوب"
+description = "دليل مستقل يوضح توقيت كل فصل وصفحة والنصوص الظاهرة، مع حدود الخدمات غير المفعّلة."
+logical_id = "50104c10-7a74-4cd1-a38e-0b2fa755fb85"
+content_hash = "sha256:ad0287df175f08c2d47792277c4e99b4aedbd81bba38905c47be5a1ab993bfa9"
+size = 24617
+mtime_ms = 1796397140253
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/50104c10-7a74-4cd1-a38e-0b2fa755fb85/1d16cd64-f5cc-498f-bc79-d6dda0beb0a8"
+storage_version_token = "1796397215766905"
+content_type = "text/html"
