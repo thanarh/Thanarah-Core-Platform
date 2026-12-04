@@ -162,15 +162,23 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
               })),
           };
         })()`);
-        if (options.expectedRefreshCount !== undefined) timing.refreshRequestCount =
-          timing.api.filter(entry => entry.path === '/api/v1/auth/refresh').length;
+        if (options.expectedRefreshCount !== undefined) {
+          timing.refreshRequestCount = timing.api.filter(
+            entry => entry.path === '/api/v1/auth/refresh',
+          ).length;
+          timing.workspaceRequestCount = timing.api.filter(
+            entry => entry.path === '/api/v1/session/tenants',
+          ).length;
+        }
         console.log(JSON.stringify({ browserPageTiming: timing }));
         if (options.requireParallelPatientLoad) {
-          const workspaceRequest = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
           const patientRequest = timing.api.find(entry => /\/patients$/u.test(entry.path));
-          assert.ok(workspaceRequest && patientRequest, 'Warm workspace loading must issue both authorized reads');
-          assert.ok(Math.abs(workspaceRequest.startMs - patientRequest.startMs) < 250,
-            'Warm patient and workspace requests must overlap');
+          assert.ok(patientRequest, 'The selected clinic must still authorize the patient read');
+          assert.equal(
+            timing.workspaceRequestCount,
+            0,
+            'The recent workspace selection should avoid a second list request on route navigation',
+          );
         }
       }
     }

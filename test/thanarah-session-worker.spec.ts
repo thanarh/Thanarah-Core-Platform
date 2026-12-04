@@ -59,6 +59,25 @@ describe('Thanarah in-memory session worker', () => {
     ]);
   });
 
+  it('keeps only a bounded, short-lived workspace bootstrap response', () => {
+    const worker = startWorker();
+    const workspaces = {
+      items: [{ tenantId: 'synthetic-tenant', permissionCodes: ['patients.read'] }],
+    };
+
+    worker.send({ requestId: 'set-workspaces', type: 'set-workspaces', workspaces });
+    worker.send({ requestId: 'get-workspaces', type: 'get-workspaces' });
+    worker.send({ requestId: 'clear-workspaces', type: 'clear-workspaces' });
+    worker.send({ requestId: 'get-cleared-workspaces', type: 'get-workspaces' });
+
+    expect(worker.replies).toEqual([
+      { requestId: 'set-workspaces', ok: true },
+      { requestId: 'get-workspaces', ok: true, workspaces },
+      { requestId: 'clear-workspaces', ok: true },
+      { requestId: 'get-cleared-workspaces', ok: true, workspaces: null },
+    ]);
+  });
+
   it('rejects expired or malformed tokens instead of reusing them', () => {
     const worker = startWorker();
     worker.send({
