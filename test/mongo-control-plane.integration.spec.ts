@@ -453,7 +453,18 @@ integration('Mongo-only control-plane contracts', () => {
     });
     await activation.setTargetStatus(ids.tenant, second.id, 'ACTIVE');
     await activation.setPrimaryTarget(ids.tenant, second.id);
-    expect(await registry.getPlacements(context)).toEqual([{ placementId: second.id }]);
+    expect(await registry.getPlacements(context)).toMatchObject([
+      {
+        placementId: second.id,
+        resolvedTarget: {
+          id: second.id,
+          tenantId: ids.tenant,
+          databaseName: 'synthetic_target_b',
+          status: 'ACTIVE',
+          isPrimary: true,
+        },
+      },
+    ]);
     expect(await registry.findActivePrimaryTarget(context, first.id)).toBeNull();
   });
   it('rejects cross-tenant routing and preserves inactive state when index verification fails', async () => {

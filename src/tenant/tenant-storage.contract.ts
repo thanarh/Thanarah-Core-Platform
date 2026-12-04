@@ -7,8 +7,25 @@ export type TenantStoragePlacementId = string & {
   readonly [tenantStoragePlacementIdBrand]: true;
 };
 
+/**
+ * Validated storage target returned only by the trusted server-side registry.
+ * It avoids re-reading the same target while a repository resolves its route.
+ */
+export interface TenantStorageResolvedTarget {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly provider: 'MONGODB';
+  readonly connectionReference: string;
+  readonly databaseName: string;
+  readonly status: 'ACTIVE';
+  readonly isPrimary: true;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
 export interface TenantStoragePlacement {
   readonly placementId: TenantStoragePlacementId;
+  readonly resolvedTarget?: TenantStorageResolvedTarget;
 }
 
 export type NonEmptyReadonlyArray<T> = readonly [T, ...T[]];

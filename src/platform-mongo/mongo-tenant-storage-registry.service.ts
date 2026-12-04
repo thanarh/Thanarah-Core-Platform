@@ -65,7 +65,16 @@ export class MongoTenantStorageRegistryService
         .toArray();
       if (targets.length > 1) throw new TenantStorageUnavailableError();
       const row = targets[0] ? parseMongoDocument(mongoStorageTargetSchema, targets[0]) : null;
-      return row ? [{ placementId: row._id as TenantStoragePlacementId }] : [];
+      return row
+        ? [{
+            placementId: row._id as TenantStoragePlacementId,
+            resolvedTarget: {
+              ...storageTargetRecord(row),
+              status: 'ACTIVE',
+              isPrimary: true,
+            },
+          }]
+        : [];
     });
   }
 

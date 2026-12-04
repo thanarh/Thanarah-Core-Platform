@@ -572,6 +572,36 @@ integration('Phase 64 actual Thanarah MongoDB application integration', () => {
           results: [{ testName: 'Synthetic test', value: 'Synthetic result' }],
         },
       });
+      const resolvedRoute: TenantStorageRoute = {
+        placements: [
+          {
+            placementId: targetId as TenantStorageRoute['placements'][number]['placementId'],
+            resolvedTarget: {
+              id: target.id,
+              tenantId: target.tenantId,
+              provider: 'MONGODB',
+              connectionReference: target.connectionReference,
+              databaseName: target.databaseName,
+              status: 'ACTIVE',
+              isPrimary: true,
+              createdAt: target.createdAt,
+              updatedAt: target.updatedAt,
+            },
+          },
+        ],
+      };
+      const noLookupStorage = new MongoTenantClinicalWorkflowStorage(
+        {
+          findActivePrimaryTarget: async () => {
+            throw new Error('Resolved route must not issue a second registry query');
+          },
+        },
+        restartedManager,
+      );
+      await expect(noLookupStorage.findById(context, resolvedRoute, orderId)).resolves.toMatchObject({
+        id: orderId,
+        patientNumber: 'P64-SYNTHETIC-CLINICAL',
+      });
       await expect(
         restartedStorage.findById(otherContext, secondRoute, orderId),
       ).resolves.toBeNull();

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import { TenantAuthorizationService } from './tenant-authorization.service';
@@ -56,8 +57,14 @@ export class ClinicalWorkflowService {
     kind: ClinicalWorkKind,
     query: ListClinicalWorkQuery,
   ): Promise<ClinicalWorkListResult> {
+    const startedAt = performance.now();
+    const authorizationStartedAt = startedAt;
     await this.authorization.authorize(context, this.readPermission(kind));
+    const authorizedAt = performance.now();
+    const scopeStartedAt = authorizedAt;
     const accessScope = await this.accessScope(context);
+    const scopedAt = performance.now();
+    const repositoryStartedAt = scopedAt;
     const result = await this.records.list(context, {
       kind,
       encounterId: query.encounterId,
@@ -66,6 +73,14 @@ export class ClinicalWorkflowService {
       limit: query.limit,
       offset: query.offset,
     });
+    if (process.env.NODE_ENV === 'development') {
+      console.info('Clinical work list timing', {
+        authorizationMs: Math.round(authorizedAt - authorizationStartedAt),
+        accessScopeMs: Math.round(scopedAt - scopeStartedAt),
+        repositoryMs: Math.round(performance.now() - repositoryStartedAt),
+        totalMs: Math.round(performance.now() - startedAt),
+      });
+    }
     return {
       ...result,
       items: result.items.map((record) => this.orderSummary(record)),

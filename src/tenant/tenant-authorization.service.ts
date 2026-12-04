@@ -12,6 +12,11 @@ import {
 
 @Injectable()
 export class TenantAuthorizationService implements TenantAuthorizationContract {
+  private readonly grantedPermissionsByContext = new WeakMap<
+    TrustedTenantContext,
+    Set<string>
+  >();
+
   constructor(
     @Inject(TENANT_MEMBERSHIP_ROLE_PERSISTENCE)
     private readonly memberships: TenantMembershipRolePersistencePort,
@@ -27,8 +32,18 @@ export class TenantAuthorizationService implements TenantAuthorizationContract {
       throw new TenantPermissionDeniedError();
     }
 
+    if (this.grantedPermissionsByContext.get(context)?.has(permissionCode)) return;
+
     const effectivePermissions = await this.memberships.resolvePermissionCodes(context);
-    if (effectivePermissions.includes(permissionCode)) return;
+    if (effectivePermissions.includes(permissionCode)) {
+      let granted = this.grantedPermissionsByContext.get(context);
+      if (!granted) {
+        granted = new Set<string>();
+        this.grantedPermissionsByContext.set(context, granted);
+      }
+      granted.add(permissionCode);
+      return;
+    }
 
     await this.audit.recordAudit({
       eventType: PlatformAuditEventType.TENANT_AUTHORIZATION_DENIED,

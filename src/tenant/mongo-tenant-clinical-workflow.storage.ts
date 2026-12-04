@@ -81,7 +81,8 @@ export class MongoTenantClinicalWorkflowStorage implements ClinicalWorkStorage {
     filter: ClinicalWorkListFilter,
   ): Promise<ClinicalWorkListResult> {
     const collection = await this.getCollection(context, route);
-    await this.assertRequiredIndexes(collection);
+    // Activated targets verify indexes during provisioning. Keep reads tenant-scoped
+    // without a catalog round trip on every page load.
     const query = buildClinicalWorkFilter(context.tenantId, filter);
     try {
       const [documents, total] = await Promise.all([
@@ -114,7 +115,6 @@ export class MongoTenantClinicalWorkflowStorage implements ClinicalWorkStorage {
     id: string,
   ): Promise<ClinicalWorkOrder | null> {
     const collection = await this.getCollection(context, route);
-    await this.assertRequiredIndexes(collection);
     try {
       const document = await collection.findOne({ _tenantId: context.tenantId, _id: id });
       return document ? toClinicalWorkOrder(document) : null;
@@ -212,12 +212,12 @@ export class MongoTenantClinicalWorkflowStorage implements ClinicalWorkStorage {
     if (!placement || typeof placement.placementId !== 'string') {
       throw new TenantStorageUnavailableError();
     }
-    const target = await this.targetResolver.findActivePrimaryTarget(
-      context,
-      placement.placementId,
-    );
+    const target =
+      placement.resolvedTarget ??
+      (await this.targetResolver.findActivePrimaryTarget(context, placement.placementId));
     if (!target) throw new TenantStorageNotConfiguredError();
     if (
+      target.id.toLowerCase() !== placement.placementId.toLowerCase() ||
       target.tenantId.toLowerCase() !== context.tenantId.toLowerCase() ||
       target.status !== 'ACTIVE' ||
       !target.isPrimary
