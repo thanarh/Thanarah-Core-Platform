@@ -174,6 +174,13 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
           ).length;
         }
         console.log(JSON.stringify({ browserPageTiming: timing }));
+        if (options.requireParallelCustomerBootstrap) {
+          const customerMe = timing.api.find(entry => entry.path === '/api/v1/customer/me');
+          const workspaces = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
+          assert.ok(customerMe && workspaces, 'Customer data and authorized workspaces must load');
+          assert.ok(Math.abs(customerMe.startMs - workspaces.startMs) < 250,
+            'Customer profile and authorized workspaces should load in parallel');
+        }
         if (options.requireParallelPatientLoad) {
           const workspaceRequest = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
           const patientRequest = timing.api.find(entry => /\/patients$/u.test(entry.path));
@@ -217,7 +224,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     if (process.argv.includes('--customer-hub')) {
       await visit('/customer/', `!!document.querySelector('.customer-systems[aria-busy="false"]') &&
         document.querySelector('.customer-systems')?.innerText.includes('عيادة ثنارة التجريبية') &&
-        document.querySelector('.customer-systems')?.innerText.includes('خطة عرض تجريبية')`);
+        document.querySelector('.customer-systems')?.innerText.includes('خطة عرض تجريبية')`,
+      { requireParallelCustomerBootstrap: process.argv.includes('--timings') });
       assert.ok(await evaluate(`!!document.querySelector('.customer-systems a[href="/appointments/"]') &&
         !!document.querySelector('.customer-systems a[href="/website-builder/"]')`),
       'Customer hub must expose both the clinic and its website editor');
@@ -268,6 +276,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
       document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
       expectedRefreshCount: process.argv.includes('--customer-hub') ? 0 : 1,
+      requireParallelPatientLoad: process.argv.includes('--customer-hub'),
     });
     // Let the batched shell observer settle after the route's final render.
     await delay(200);

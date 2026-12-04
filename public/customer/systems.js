@@ -125,7 +125,7 @@
     </dl>`;
   }
 
-  async function mount(target) {
+  async function mount(target, preloadedWorkspaces = null) {
     if (!target) return;
     const api = root.CompanyApi;
     let workspaces = [];
@@ -143,6 +143,14 @@
     const permissionsFor = (workspace) => Array.isArray(workspace && workspace.permissionCodes)
       ? workspace.permissionCodes
       : [];
+
+    function rememberWorkspace(workspace) {
+      try {
+        root.sessionStorage?.setItem('thanarah.last-workspace', workspace.tenantId);
+      } catch {
+        // The workspace ID is only a navigation hint; authorization remains server-side.
+      }
+    }
 
     function allowedModules(permissions) {
       const clinical = root.ClinicalWorkPermissions;
@@ -303,6 +311,7 @@
 
     async function choose(workspace) {
       active = workspace;
+      rememberWorkspace(workspace);
       website = null;
       websiteError = null;
       subscription = null;
@@ -311,7 +320,7 @@
       await loadDetails(workspace);
     }
 
-    async function loadSession() {
+    async function loadSession(preloaded = null) {
       if (!api || typeof api.request !== 'function') {
         sessionError = new Error('خدمة مساحة العيادة غير متاحة.');
         render();
@@ -322,7 +331,9 @@
       active = null;
       renderLoading();
       try {
-        const response = await api.request('/session/tenants');
+        const loaded = preloaded ? await preloaded : { response: await api.request('/session/tenants') };
+        if (loaded?.error) throw loaded.error;
+        const response = loaded?.response;
         workspaces = itemsOf(response).filter((workspace) =>
           workspace && typeof workspace.tenantId === 'string' && Array.isArray(workspace.permissionCodes));
         sessionError = null;
@@ -332,6 +343,7 @@
           return;
         }
         active = workspaces[0];
+        rememberWorkspace(active);
         await loadDetails(active);
       } catch (error) {
         sessionError = error;
@@ -348,7 +360,7 @@
       </section>`;
     }
 
-    await loadSession();
+    await loadSession(preloadedWorkspaces);
   }
 
   root.ThanarahCustomerSystems = Object.freeze({ mount });

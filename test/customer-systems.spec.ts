@@ -29,6 +29,10 @@ function customerHub(request: Request) {
   };
   const window = {
     CompanyApi: { request },
+    sessionStorage: {
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    },
     ClinicalWorkPermissions: {
       visibleTabs: (permissions: string[]) =>
         permissions.includes('tenant.prescriptions.read') ? ['prescriptions'] : [],
@@ -36,9 +40,16 @@ function customerHub(request: Request) {
   };
   const source = readFileSync(resolve(process.cwd(), 'public/customer/systems.js'), 'utf8');
   runInNewContext(source, { window });
+  const systems = (window as unknown as {
+    ThanarahCustomerSystems: {
+      mount: (target: typeof target, preloadedWorkspaces?: Promise<unknown> | null) => Promise<void>;
+    };
+  }).ThanarahCustomerSystems;
   return {
     target,
-    mount: () => window.ThanarahCustomerSystems.mount(target),
+    mount: (preloadedWorkspaces?: Promise<unknown> | null) =>
+      systems.mount(target, preloadedWorkspaces),
+    sessionStorage: window.sessionStorage,
   };
 }
 
@@ -114,7 +125,27 @@ describe('customer systems hub', () => {
       '/tenants/clinic-42/clinic-website',
       '/tenants/clinic-42/subscription-portal',
     ]);
+    expect(hub.sessionStorage.setItem).toHaveBeenCalledWith('thanarah.last-workspace', 'clinic-42');
     expect(calls.some((path) => /\/(publish|draft)(?:\/|$)/.test(path))).toBe(false);
+  });
+
+  it('uses a server-resolved workspace response already loading with customer data', async () => {
+    const calls: string[] = [];
+    const response = tenantResponse(workspace([
+      'tenant.patients.read',
+      'tenant.websites.manage',
+    ]));
+    const hub = customerHub(async (path) => {
+      calls.push(path);
+      if (path.endsWith('/clinic-website')) return { status: 'DRAFT', draft: { slug: 'nakheel-clinic' } };
+      throw new Error(`Unexpected endpoint ${path}`);
+    });
+
+    await hub.mount(Promise.resolve({ response }));
+
+    expect(calls).toEqual(['/tenants/clinic-42/clinic-website']);
+    expect(hub.target.innerHTML).toContain('/patients/');
+    expect(hub.target.innerHTML).toContain('nakheel-clinic');
   });
 
   it('does not fetch subscription metadata for finance-only permission', async () => {
