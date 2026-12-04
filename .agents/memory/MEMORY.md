@@ -59,3 +59,4 @@
 - [حدّ الإنفاق في ثنارة](thanarah-free-tier-guardrail.md) — إبقاء العمل ضمن المجاني وتجنب التأكيدات غير الضرورية؛ لا تفعيل لخدمات مدفوعة دون موافقة.
 - [Development demo seeding](development-demo-seeding.md) — add missing clinic definitions without restoring platform grants; journal remote fixture setup and check interrupted writes.
 - [Navigation session boundary](navigation-session-boundary.md) — volatile token reuse must retain server authorization and invalidate across customer-account changes.
+- [هدف ثنارة التجاري](thanarah-commercial-goal.md) — هدف المالك هو الوصول إلى تقييم ٥ ملايين ريال؛ لا يُعامل كقيمة حالية أو كضمان.
