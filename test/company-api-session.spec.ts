@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 type CompanyApi = {
   login(email: string, password: string): Promise<boolean>;
+  logout(): Promise<void>;
+  clearSession(): void;
   request(path: string): Promise<unknown>;
   restoreSession(): Promise<boolean>;
 };
@@ -22,8 +24,12 @@ function response(payload: unknown, status = 200) {
 }
 
 function loadApis(fetch: ReturnType<typeof vi.fn>) {
+  const removeItem = vi.fn();
+  const clearClinicSession = vi.fn();
   const window = {
     crypto: { randomUUID: () => 'synthetic-operation' },
+    sessionStorage: { removeItem },
+    ThanarahApi: { clearSession: clearClinicSession },
   } as {
     crypto: { randomUUID: () => string };
     CompanyApi?: CompanyApi;
@@ -43,10 +49,22 @@ function loadApis(fetch: ReturnType<typeof vi.fn>) {
   runInNewContext(readFileSync('public/journey/api.js', 'utf8'), context);
   if (!window.CompanyApi || !window.JourneyApi)
     throw new Error('Customer API clients failed to load.');
-  return { company: window.CompanyApi, journey: window.JourneyApi };
+  return { company: window.CompanyApi, journey: window.JourneyApi, removeItem, clearClinicSession };
 }
 
 describe('customer and company session recovery', () => {
+  it('forgets the previous clinic navigation identity when the customer account changes', async () => {
+    const fetch = vi.fn().mockResolvedValue(response({ accessToken: 'new-customer-token' }));
+    const { company, removeItem, clearClinicSession } = loadApis(fetch);
+    await company.login('customer@example.test', 'synthetic-password');
+    expect(removeItem).toHaveBeenCalledWith('thanarah:session-tab-id');
+    expect(clearClinicSession).toHaveBeenCalledTimes(1);
+    await company.logout();
+    expect(clearClinicSession).toHaveBeenCalledTimes(2);
+    company.clearSession();
+    expect(clearClinicSession).toHaveBeenCalledTimes(3);
+  });
+
   it('treats an expired refresh cookie as signed out in both customer APIs', async () => {
     const fetch = vi
       .fn()

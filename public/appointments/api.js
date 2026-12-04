@@ -4,6 +4,7 @@
   const API_ROOT = '/api/v1';
   const AUTH_ROOT = `${API_ROOT}/auth`;
   let accessToken = null;
+  let pendingRefresh = null;
   const pendingMutationKeys = new Map();
   const SESSION_WORKER_URL = '/assets/thanarah-session-worker.js';
   const SESSION_TAB_ID_KEY = 'thanarah:session-tab-id';
@@ -79,7 +80,7 @@
       const timer = root.setTimeout(() => {
         pendingSessionWorkerRequests.delete(requestId);
         resolve(null);
-      }, 150);
+      }, 1500);
       pendingSessionWorkerRequests.set(requestId, { resolve, timer });
       try {
         port.postMessage({
@@ -263,7 +264,14 @@
     });
   }
 
-  async function refreshAccessToken() {
+  function refreshAccessToken() {
+    if (!pendingRefresh) {
+      pendingRefresh = rotateAccessToken().finally(() => { pendingRefresh = null; });
+    }
+    return pendingRefresh;
+  }
+
+  async function rotateAccessToken() {
     const response = await rawRequest(
       `${AUTH_ROOT.slice(API_ROOT.length)}/refresh`,
       {

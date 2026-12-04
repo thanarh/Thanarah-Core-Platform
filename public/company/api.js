@@ -7,6 +7,15 @@
   const pending = new Map();
   const operationFingerprints = new Map();
 
+  function forgetClinicNavigationSession() {
+    root.ThanarahApi?.clearSession?.();
+    try {
+      root.sessionStorage?.removeItem('thanarah:session-tab-id');
+    } catch {
+      // Storage may be blocked; the clinic client already falls back to cookie refresh.
+    }
+  }
+
   class ApiError extends Error {
     constructor(status, code, message) {
       super(message); this.name = 'ApiError'; this.status = status; this.code = code;
@@ -151,10 +160,18 @@
     async login(email, password) {
       const result = await request('/auth/login', { method: 'POST', body: { email, password } }, true);
       token = result?.accessToken || null;
+      forgetClinicNavigationSession();
       return Boolean(token);
     },
-    async logout() { if (token) await request('/auth/logout', { method: 'POST' }); token = null; },
-    clearSession() { token = null; },
+    async logout() {
+      try {
+        if (token) await request('/auth/logout', { method: 'POST' });
+      } finally {
+        token = null;
+        forgetClinicNavigationSession();
+      }
+    },
+    clearSession() { token = null; forgetClinicNavigationSession(); },
     session() { return request('/internal/session'); },
     list(kind, options = {}) { return request(query(`/internal/records/${encodeURIComponent(kind)}`, { page: 1, limit: 100, ...options })); },
     create(kind, data, operationId) { return mutation(`/internal/records/${encodeURIComponent(kind)}`, 'POST', { data }, operationId); },

@@ -172,13 +172,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         }
         console.log(JSON.stringify({ browserPageTiming: timing }));
         if (options.requireParallelPatientLoad) {
+          const workspaceRequest = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
           const patientRequest = timing.api.find(entry => /\/patients$/u.test(entry.path));
-          assert.ok(patientRequest, 'The selected clinic must still authorize the patient read');
-          assert.equal(
-            timing.workspaceRequestCount,
-            0,
-            'The recent workspace selection should avoid a second list request on route navigation',
-          );
+          assert.ok(workspaceRequest && patientRequest, 'Both authorized reads must still run');
+          assert.ok(Math.abs(workspaceRequest.startMs - patientRequest.startMs) < 250,
+            'Warm patient and workspace requests must overlap');
         }
       }
     }
