@@ -14,3 +14,17 @@ mtime_ms = 1796117564863
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/72f84bbf-34cd-40f0-9faf-763c46df3c83/5c4cf65f-2ca0-4264-b3f2-4d2547b7197b"
 storage_version_token = "1796117576316540"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "7eCns9tmtOoE2DafNy9IC"
+uri = "file://reports/thanarah-system-review-ar.html"
+type = "html"
+title = "تقرير مراجعة نظام ثنارة"
+description = "حالة Smart Clinic، بطء التنقل بين الصفحات، نتائج الاختبارات، الصور والواجهات، وبوابات الإطلاق المتبقية."
+logical_id = "a6c46875-4541-433a-aa0d-8d04a040ea8e"
+content_hash = "sha256:24c0db39d5d269c87aa89db5893037163dba6416a6e6d194581cc4cb40ecfee7"
+size = 11484
+mtime_ms = 1796389379619
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/a6c46875-4541-433a-aa0d-8d04a040ea8e/1d7831c2-d60b-471f-92f7-30156f44f198"
+storage_version_token = "1796389409052230"
+content_type = "text/html"

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>مراجعة نظام ثنارة — ٤ ديسمبر ٢٠٢٦</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #17372d;
+        --muted: #60776d;
+        --paper: #f4f2e9;
+        --surface: #fffefa;
+        --line: #d8e0d8;
+        --green: #195d49;
+        --amber: #965c12;
+        --red: #9a4037;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: var(--ink); background: var(--paper); line-height: 1.75; }
+      main { width: min(920px, calc(100% - 32px)); margin: 38px auto; }
+      header, section, footer { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+      header { padding: 28px; background: #e5eee6; }
+      .eyebrow { color: var(--green); font-weight: 700; letter-spacing: .02em; }
+      h1 { margin: 6px 0 10px; font-size: clamp(1.8rem, 5vw, 2.6rem); line-height: 1.25; }
+      h2 { margin-top: 0; font-size: 1.35rem; }
+      h3 { margin: 0 0 6px; font-size: 1.05rem; }
+      p { margin: 8px 0; }
+      .summary { font-size: 1.08rem; max-width: 72ch; }
+      .status { display: inline-block; margin-top: 10px; padding: 4px 12px; border-radius: 99px; color: #6e321f; background: #f6dfcf; font-weight: 700; }
+      section { margin-top: 16px; padding: 23px; }
+      .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      article { padding: 15px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+      .good { color: var(--green); }
+      .warn { color: var(--amber); }
+      .bad { color: var(--red); }
+      .finding { margin: 12px 0 0; padding: 15px; border-right: 4px solid var(--amber); border-radius: 10px; background: #fbf8ef; }
+      .finding.critical { border-right-color: var(--red); background: #fbf1ee; }
+      .finding.good-finding { border-right-color: var(--green); background: #f1f7f1; }
+      ul, ol { margin: 8px 0; padding-right: 22px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+      th { color: var(--muted); font-size: .9rem; }
+      code { direction: ltr; unicode-bidi: isolate; color: #284c3e; }
+      footer { margin-top: 16px; padding: 16px 22px; color: var(--muted); font-size: .92rem; }
+      @media (max-width: 620px) {
+        main { width: min(100% - 20px, 920px); margin: 12px auto; }
+        header, section { padding: 17px; border-radius: 14px; }
+        .grid { grid-template-columns: 1fr; }
+        table { font-size: .9rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="eyebrow">مراجعة محلية — ٤ ديسمبر ٢٠٢٦</div>
+        <h1>مراجعة نظام ثنارة</h1>
+        <p class="summary">
+          مسارات العيادة الأساسية موجودة ومختبرة محليًا ببيانات اصطناعية، لكن
+          التجربة ليست مكتملة للإطلاق. أبرز ما يزعج المستخدم الآن هو إعادة
+          التحقق عند التنقل بين الصفحات، إضافةً إلى عدم اتساق بعض مداخل النظام
+          واختبارات واجهات تحتاج إصلاحًا.
+        </p>
+        <span class="status">غير جاهز لإطلاق إنتاجي أو تجاري</span>
+      </header>
+
+      <section>
+        <h2>ما الذي يعمل فعلًا؟</h2>
+        <div class="grid">
+          <article>
+            <h3 class="good">Smart Clinic محليًا</h3>
+            <p>
+              رحلة اصطناعية تغطي المريض والمواعيد والزيارة، ثم الوصفة والمختبر
+              والتصوير ومراجعة التأمين والفاتورة، مع صلاحيات أدوار واختبارات
+              استعادة بعد إعادة تشغيل التطبيق.
+            </p>
+          </article>
+          <article>
+            <h3 class="good">قاعدة التطوير</h3>
+            <p>
+              واجهة التطبيق اتصلت ببيانات العيادة التجريبية. هذا تحقق تطويري
+              ولا يثبت إعداد قاعدة أو نشر إنتاجي.
+            </p>
+          </article>
+          <article>
+            <h3 class="good">فحوص البناء</h3>
+            <p>نجح فحص TypeScript وبناء NestJS في هذه المراجعة.</p>
+          </article>
+          <article>
+            <h3 class="warn">الصور الطبية</h3>
+            <p>
+              مساحة العمل السريري تستخدم الشعار والقوائم، وليست معرضًا لصور
+              أطباء أو مرضى. صور الموقع العامة تصورية، وليست صورًا لعيادة أو
+              دليلًا على اكتمال شاشة العيادة.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>المشكلات المؤكدة حسب الأولوية</h2>
+        <div class="finding critical">
+          <h3>١. التنقل يعيد تجديد الجلسة في كل صفحة</h3>
+          <p>
+            صفحات المواعيد والمرضى والسجل السريري تطبيقات منفصلة؛ عند الانتقال
+            بينها يبدأ المتصفح من جديد ويطلب تجديد الجلسة ثم قائمة العيادات.
+            في قياس المتصفح الأخير استغرق تجديد الجلسة نحو ٢٫٥ ثانية. ظهر دليل
+            المرضى بعد نحو ٤٫٤ ثانية في الزيارة المتكررة، وبعد نحو ٩٫٦ ثانية
+            في الفتح البارد.
+          </p>
+          <p>
+            <strong>الأثر:</strong> الإحساس بأن كل صفحة «تتحقق من جديد».
+            <strong>الاتجاه الآمن:</strong> توحيد التنقل داخل غلاف تطبيق واحد
+            مع إبقاء تحقق الخادم والصلاحيات، وعدم تخزين رموز الوصول في المتصفح.
+          </p>
+        </div>
+        <div class="finding critical">
+          <h3>٢. مجموعة الاختبارات الكاملة حمراء</h3>
+          <p>
+            نتيجة <code>npm test</code>: ١٥١٦ ناجحًا، ١٥ فاشلًا، و١٤١ متجاوزًا
+            ضمن ١٨٧ ملفًا. التكرار المنفصل أكد أن الإخفاقات متركزة في خمسة
+            اختبارات واجهات تستخدم محاكاة متصفح ناقصة، مثل غياب
+            <code>document.querySelector</code> ومتغيرات تهيئة الغلاف.
+          </p>
+          <p>
+            هذا لا يثبت وحده أن صفحات الإنتاج مكسورة، لكنه يمنع اعتبار التحقق
+            الكامل سليمًا حتى تُحدّث محاكاة المتصفح وتُعاد المجموعة.
+          </p>
+        </div>
+        <div class="finding">
+          <h3>٣. فهرس الصفحات والتصميم الموحد متأخران عن النظام</h3>
+          <p>
+            الفحص وجد ٣١ مدخل صفحة، بينما مستند الواجهة الموحدة يسرد ٢٥ فقط.
+            بوابة المريض وتفعيل حساب المنصة لهما تصميم مستقل مبرر؛ صفحة
+            المشاريع لها غلاف خاص أيضًا وتحتاج مراجعة لتناسق التنقل. لا يعني
+            هذا تلقائيًا أن هذه الصفحات معطلة، لكنه دليل على أن توثيق الواجهة
+            لم يلحق بالتوسع.
+          </p>
+        </div>
+        <div class="finding">
+          <h3>٤. وجود مسار طبي لا يعني اكتمال النظام السريري كله</h3>
+          <p>
+            لا يوجد حتى الآن تحقق دوائي وتداخلات ومخزون صيدلي، ولا ربط فعلي
+            بمختبر أو نظام صور طبية أو جهة تأمين. إدخال النتائج والقرارات
+            محلي، واختبار العيادة ليس اعتمادًا سريريًا أو تنظيميًا.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <h2>ما بقي قبل الاستخدام الحقيقي</h2>
+        <ul>
+          <li>إصلاح الاختبارات الخمسة عشر ثم إعادة تشغيل المجموعة كاملة.</li>
+          <li>معالجة تجديد الجلسة المتكرر بين الصفحات من دون تخفيف التحقق الأمني.</li>
+          <li>اعتماد إعدادات الفاتورة والضريبة والتحويل قبل إصدار فواتير حقيقية.</li>
+          <li>اعتماد قناة OTP؛ لا يوجد إرسال حقيقي لرمز دخول المريض.</li>
+          <li>اختيار نموذج AI وتشغيله بعد مراجعة الخصوصية والتكلفة؛ الاستدلال الحي معطل.</li>
+          <li>اختبار مستودع GitHub وبيئة نشر تجريبية حقيقية إذا تقرر ذلك.</li>
+          <li>اعتماد بنية إنتاج ونسخ احتياطي ومراقبة وأهداف RPO/RTO ومراجعة أمنية حديثة.</li>
+          <li>ربط النطاق بتطبيق منشور؛ استجابة HTTPS من النطاق وحدها لا تعني أن تطبيق ثنارة متصل به.</li>
+        </ul>
+        <p>
+          هذه البنود ليست كلها أخطاء برمجية؛ بعضها قرارات أو تكاملات خارجية
+          بقيت معطلة عمدًا، بما يوافق العمل المحلي فقط.
+        </p>
+      </section>
+
+      <section>
+        <h2>التحقق الذي أُجري لهذه المراجعة</h2>
+        <table>
+          <thead><tr><th>الفحص</th><th>النتيجة</th><th>النطاق</th></tr></thead>
+          <tbody>
+            <tr><td>TypeScript والبناء</td><td class="good">نجحا</td><td>التطبيق المحلي</td></tr>
+            <tr><td>Smart Clinic</td><td class="good">نجح</td><td>سيناريو MongoDB مؤقت وبيانات اصطناعية؛ اختبار التكامل استغرق نحو ٩٦ ثانية</td></tr>
+            <tr><td>المجموعة الكاملة</td><td class="bad">١٥ فشلًا</td><td>خمسة ملفات اختبار واجهات؛ أخطاء محاكاة DOM متكررة</td></tr>
+            <tr><td>المطابقة البصرية لكل صفحة</td><td class="warn">غير مكتملة</td><td>لم تُفحص بصريًا كل صفحة وكل دور على حدة</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer>
+        لا تتضمن هذه المراجعة قاعدة إنتاج أو بيانات مرضى حقيقية أو نشرًا.
+        لا توجد نسبة إنجاز شاملة موثوقة لأن نطاق الإطلاق وبعض قرارات المنتج
+        لم تُعتمد بعد.
+      </footer>
+    </main>
+  </body>
+</html>
