@@ -255,6 +255,7 @@ module.exports = async function verifyMongoBrowser({
     }
     async function signInAsClinicalActor(actor, expectedTabs) {
       assert.ok(actor?.email && actor.refreshCookie, 'Synthetic clinical role session must exist');
+      await evaluate('window.ThanarahApi.clearSession()');
       await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
         `location.href === "about:blank" && document.readyState === "complete"`,
@@ -264,10 +265,36 @@ module.exports = async function verifyMongoBrowser({
       await installRefreshCookie(actor.refreshCookie);
       await navigate(`/clinical-work/?testRole=${encodeURIComponent(actor.userId)}`);
       await waitFor(
-        `document.querySelector('.cw-shell') && !document.querySelector('.cw-loading') &&
-          JSON.stringify(Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)) ===
-          ${JSON.stringify(JSON.stringify(expectedTabs))}`,
+        `document.querySelector('.cw-shell') && !document.querySelector('.cw-loading')`,
         'Signed-in clinical-work workspace did not load',
+      );
+      const visibleTabs = await evaluate(
+        `Array.from(document.querySelectorAll('.cw-tab')).map((tab) => tab.dataset.tab)`,
+      );
+      if (JSON.stringify(visibleTabs) !== JSON.stringify(expectedTabs)) {
+        const workspacePermissions = await evaluate(
+          `(async () => {
+            try {
+              const result = await window.ThanarahApi.listWorkspaces();
+              const rows = Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : [];
+              return rows.map((row) => ({
+                tenantId: row.tenantId,
+                permissionCodes: Array.isArray(row.permissionCodes) ? row.permissionCodes : [],
+              }));
+            } catch (error) {
+              return { error: { name: error?.name, status: error?.status, code: error?.code } };
+            }
+          })()`,
+        );
+        throw new Error(
+          `Signed-in clinical-work role showed tabs ${JSON.stringify(visibleTabs)}; ` +
+          `authorized workspace permissions were ${JSON.stringify(workspacePermissions)}`,
+        );
+      }
+      assert.deepEqual(
+        visibleTabs,
+        expectedTabs,
+        `Signed-in clinical-work role showed unexpected tabs: ${JSON.stringify(visibleTabs)}`,
       );
     }
     async function signInAsProjectActor(actor, label) {

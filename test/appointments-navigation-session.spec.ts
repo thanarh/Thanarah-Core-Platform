@@ -16,7 +16,7 @@ interface BrowserApi {
   login(email: string, password: string): Promise<boolean>;
   listWorkspaces(): Promise<unknown>;
   logout(): Promise<void>;
-  clearSession(): void;
+  clearSession(): Promise<void>;
 }
 
 function browserHarness() {
@@ -113,6 +113,25 @@ describe('clinic navigation session reuse', () => {
     expect(browser.fetch.mock.calls.map(call => call[0])).toEqual([
       '/api/v1/auth/refresh', '/api/v1/auth/logout', '/api/v1/auth/refresh',
     ]);
+  });
+
+  it('waits for shared-token clearing before a different account restores its cookie session', async () => {
+    const browser = browserHarness();
+    const nextToken = `header.${Buffer.from(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 600,
+      sub: 'second-synthetic-user',
+    })).toString('base64url')}.signature`;
+    browser.fetch.mockResolvedValueOnce(json({ accessToken: validToken }))
+      .mockResolvedValueOnce(json({ accessToken: nextToken }));
+    const first = browser.page('/patients/');
+    await first.restoreSession();
+    await first.clearSession();
+    await expect(browser.page('/appointments/').restoreSession()).resolves.toBe(true);
+    expect(browser.fetch.mock.calls.map(call => call[0])).toEqual([
+      '/api/v1/auth/refresh',
+      '/api/v1/auth/refresh',
+    ]);
+    expect(new Headers(browser.fetch.mock.calls[1][1].headers).get('authorization')).toBeNull();
   });
 
   it('coalesces concurrent session restores into one refresh rotation', async () => {

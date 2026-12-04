@@ -3,7 +3,7 @@ import { runInThisContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface ThanarahApi {
-  clearSession(): void;
+  clearSession(): Promise<void>;
   getPlatformCustomerCatalog(): Promise<unknown>;
   savePlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
   publishPlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
@@ -204,14 +204,14 @@ function jsonResponse(payload: unknown, status = 200): Response {
 describe('Thanarah browser API client', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
-  beforeEach(() => {
-    api.clearSession();
+  beforeEach(async () => {
+    await api.clearSession();
     fetchMock = vi.fn();
     globalThis.fetch = fetchMock as typeof fetch;
   });
 
-  afterEach(() => {
-    api.clearSession();
+  afterEach(async () => {
+    await api.clearSession();
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });

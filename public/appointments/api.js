@@ -106,7 +106,7 @@
   }
 
   function clearSharedAccessToken() {
-    void requestSessionWorker('clear');
+    return requestSessionWorker('clear');
   }
 
   const safeMessages = {
@@ -471,13 +471,13 @@
         if (accessToken) await request('/auth/logout', { method: 'POST' });
       } finally {
         accessToken = null;
-        clearSharedAccessToken();
+        await clearSharedAccessToken();
       }
     },
 
     clearSession() {
       accessToken = null;
-      clearSharedAccessToken();
+      return clearSharedAccessToken().then(() => undefined);
     },
 
     listWorkspaces() {
