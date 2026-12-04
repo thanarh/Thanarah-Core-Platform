@@ -18,7 +18,7 @@ async function harness(storageResults: Array<{ status: string; canManage: boolea
   };
   clickProvision: () => Promise<void>;
 }> {
-  const app = { innerHTML: '' };
+  const app = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
   const listeners = new Map<string, (event: unknown) => Promise<void>>();
   const classes = new Set<string>();
   const api = {
@@ -36,6 +36,7 @@ async function harness(storageResults: Array<{ status: string; canManage: boolea
   runInNewContext(readFileSync('public/platform-setup/app.js', 'utf8'), {
     document: {
       getElementById: (): typeof app => app,
+      querySelector: () => null,
       addEventListener: (name: string, listener: (event: unknown) => Promise<void>) => {
         listeners.set(name, listener);
       },

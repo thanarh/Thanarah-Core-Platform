@@ -10,6 +10,28 @@
   font-weight: 700;
   text-decoration: none;
 }
+.customer-workspace-menu .customer-projects-shortcut {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  margin: 0;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 8px;
+  color: #344b3d;
+  background: transparent;
+  font: 600 13px/1.5 'Tajawal', 'Noto Sans Arabic', sans-serif;
+  text-align: start;
+}
+.customer-workspace-menu .customer-projects-shortcut:hover,
+.customer-workspace-menu .customer-projects-shortcut:focus-visible {
+  outline: none;
+  color: #234a3c;
+  background: #edf1e8;
+}
+body.customer-portal > .customer-projects-shortcut {
+  display: none;
+}
 .customer-projects-shortcut:hover {
   border-color: #72a997;
   background: #e7f3ee;

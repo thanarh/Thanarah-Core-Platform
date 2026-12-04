@@ -98,6 +98,7 @@ function runPage(
   const context = {
     document: {
       getElementById: () => app,
+      querySelector: () => null,
       addEventListener: (name: string, callback: (event?: unknown) => unknown) => {
         documentListeners[name] = callback;
       },
@@ -157,8 +158,11 @@ describe('platform admin navigation and overview', () => {
     expect(app.innerHTML).toContain('id="platform-sidebar"');
     expect(app.innerHTML).toContain('href="#/permissions"');
     expect(app.innerHTML).toContain('href="/platform-saas/"');
-    expect(app.innerHTML).toContain('aria-controls="platform-sidebar"');
-    expect(app.innerHTML).toContain('class="platform-menu-glyph"');
+    // Navigation toggle now belongs to the single shared header, not a second page header.
+    const shellSource = readFileSync('public/assets/thanarah-shell.js', 'utf8');
+    expect(shellSource).toContain('aria-controls="platform-sidebar"');
+    expect(shellSource).toContain('class="platform-menu-glyph"');
+    expect(app.innerHTML).not.toContain('class="platform-topbar"');
     expect(readFileSync('public/platform-setup/navigation.css', 'utf8')).toContain(
       '.mobile-nav-toggle {\n  display: inline-flex;',
     );

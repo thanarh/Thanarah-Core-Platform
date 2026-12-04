@@ -1,4 +1,5 @@
-// Read-only authenticated browser check of the seeded DEVELOPMENT fixture.
+// Authenticated DEVELOPMENT fixture check. --customer-hub also saves/restores
+// one synthetic website tagline through the ordinary editor UI.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { mkdtemp, readFile, rm, writeFile, mkdir } = require('node:fs/promises');
@@ -74,7 +75,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       } catch {}
       await delay(100);
     }
-    const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
+    if (!process.argv.includes('--customer-landing')) {
+      const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
       method: 'POST', credentials: 'include',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -82,9 +84,10 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         password: ${JSON.stringify(process.env.BOOTSTRAP_PASSWORD)}
       })
     }).then(response => response.status)`);
-    assert.equal(loginStatus, 200, 'Demo owner login must succeed');
+      assert.equal(loginStatus, 200, 'Demo owner login must succeed');
+    }
     async function visit(path, expected, options = {}) {
-      await send('Page.navigate', { url: `${origin}${path}` });
+      if (!options.alreadyNavigated) await send('Page.navigate', { url: `${origin}${path}` });
       let found = false;
       for (let i = 0; i < 120; i++) {
         try {
@@ -180,8 +183,92 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         }
       }
     }
+    async function captureCustomer(name) {
+      const dir = 'generated-artifacts/customer-demo';
+      await mkdir(dir, { recursive: true });
+      const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
+      await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
+    }
+    if (process.argv.includes('--customer-landing')) {
+      await visit('/', `!!document.querySelector('[data-thanarah-auth="login"]')`);
+      await evaluate(`document.querySelector('[data-thanarah-auth="login"]').click()`);
+      await visit('/', `!!document.querySelector('dialog[open] #thanarah-auth-form [name="password"]')`,
+        { alreadyNavigated: true });
+      await evaluate(`(() => {
+        const form = document.querySelector('dialog[open] #thanarah-auth-form');
+        form.querySelector('[name="email"]').value = 'demo-owner@example.test';
+        form.querySelector('[name="password"]').value = ${JSON.stringify(process.env.BOOTSTRAP_PASSWORD)};
+        form.dispatchEvent(new Event('submit', {bubbles:true,cancelable:true}));
+      })()`);
+      await visit('/customer/', `!!document.querySelector('.customer-systems[aria-busy="false"]') &&
+        document.querySelector('.customer-systems')?.innerText.includes('عيادة ثنارة التجريبية')`,
+      { alreadyNavigated: true });
+      await captureCustomer('customer-desktop');
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
+      });
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+        'Customer dashboard must fit a phone');
+      await captureCustomer('customer-mobile');
+      console.log(JSON.stringify({ publicSignInVerified: true, customerLandingVerified: true,
+        mobileDashboardFits: true, actualFormUsed: true }));
+      return;
+    }
+    if (process.argv.includes('--customer-hub')) {
+      await visit('/customer/', `!!document.querySelector('.customer-systems[aria-busy="false"]') &&
+        document.querySelector('.customer-systems')?.innerText.includes('عيادة ثنارة التجريبية') &&
+        document.querySelector('.customer-systems')?.innerText.includes('خطة عرض تجريبية')`);
+      assert.ok(await evaluate(`!!document.querySelector('.customer-systems a[href="/appointments/"]') &&
+        !!document.querySelector('.customer-systems a[href="/website-builder/"]')`),
+      'Customer hub must expose both the clinic and its website editor');
+      assert.equal(await evaluate(`document.querySelectorAll('.customer-systems [role="alert"]').length`),
+        0, 'Customer hub metadata must load without API errors');
+      await captureCustomer('customer-desktop');
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
+      });
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+        'Customer dashboard must fit a phone');
+      await captureCustomer('customer-mobile');
+      await evaluate(`document.querySelector('.customer-systems a[href="/website-builder/"]').click()`);
+      await visit('/website-builder/', `document.getElementById('site-name')?.value === 'عيادة ثنارة التجريبية' &&
+        document.querySelector('.save-state')?.innerText.includes('كل التعديلات محفوظة')`,
+      { alreadyNavigated: true });
+      await captureCustomer('website-editor-mobile');
+      const originalTagline = await evaluate(`document.getElementById('site-tagline').value`);
+      const testTagline = `حفظ تجريبي ${Date.now()} — بيانات اصطناعية`;
+      async function editTagline(text) {
+        await evaluate(`(() => {
+          const input = document.getElementById('site-tagline');
+          input.value = ${JSON.stringify(text)};
+          input.dispatchEvent(new Event('input', {bubbles:true}));
+          input.dispatchEvent(new Event('change', {bubbles:true}));
+        })()`);
+        assert.ok(await evaluate(`!document.querySelector('[data-action="save"]').disabled`),
+          'Editing a field must enable Save');
+        await evaluate(`document.querySelector('[data-action="save"]').click()`);
+        await visit('/website-builder/', `document.querySelector('.save-state')?.innerText === 'كل التعديلات محفوظة' &&
+          document.getElementById('site-tagline')?.value === ${JSON.stringify(text)}`,
+        { alreadyNavigated: true });
+      }
+      await editTagline(testTagline);
+      await visit('/website-builder/', `document.getElementById('site-tagline')?.value === ${JSON.stringify(testTagline)}`);
+      // Restore exactly the original field through the same version-checked save path.
+      await editTagline(originalTagline);
+      await visit('/website-builder/', `document.getElementById('site-tagline')?.value === ${JSON.stringify(originalTagline)}`);
+      await visit('/clinical-work/', `!!document.querySelector('.cw-shell') &&
+        document.body.innerText.includes('دواء اصطناعي للعرض فقط')`);
+      await captureCustomer('clinical-work-mobile');
+      console.log(JSON.stringify({
+        customerHubVerified: true, clinicAndEditorLinksVisible: true,
+        websiteSaveSurvivedReload: true, originalTaglineRestored: true,
+        syntheticClinicalOrderVisible: true,
+      }));
+    }
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
-      document.body.innerText.includes('عيادة ثنارة التجريبية')`, { expectedRefreshCount: 1 });
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
+      expectedRefreshCount: process.argv.includes('--customer-hub') ? 0 : 1,
+    });
     // Let the batched shell observer settle after the route's final render.
     await delay(200);
     assert.equal(await evaluate('document.querySelectorAll("#thanarah-generated-workspace-nav").length'),

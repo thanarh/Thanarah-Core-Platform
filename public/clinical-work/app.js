@@ -173,11 +173,11 @@
     }
     if (state.screen === 'workspace-loading') { app.innerHTML = `<section class="cw-loading" role="status" aria-live="polite"><div class="cw-skeleton" aria-hidden="true"></div><p>${esc(t.workspaceLoading)}</p></section>`; return; }
     if (state.screen === 'workspace-select') {
-      app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.choose)}</h1><div class="cw-workspaces">${state.workspaces.map((w,i)=>`<button class="cw-workspace-choice" data-action="choose-workspace" data-index="${i}">${esc(w.name || w.tenantName || w.tenantId)}</button>`).join('')}</div></section>`; return;
+      app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.choose)}</h1><div class="cw-workspaces">${state.workspaces.map((w,i)=>`<button class="cw-workspace-choice" data-action="choose-workspace" data-index="${i}">${esc(w.displayName || w.name || w.tenantName || w.tenantId)}</button>`).join('')}</div></section>`; return;
     }
     if (state.screen === 'no-workspaces') { app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.noWorkspace)}</h1></section>`; return; }
     if (state.screen === 'screen-error') { app.innerHTML = `<section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.error)}</h1><p>${esc(state.screenError || t.genericError)}</p><button class="cw-btn primary" data-action="retry-session">${esc(t.retry)}</button></section>`; return; }
-    const workspaceName = state.workspace?.name || state.workspace?.tenantName || '';
+    const workspaceName = state.workspace?.displayName || state.workspace?.name || state.workspace?.tenantName || '';
     const tabs = access.visibleTabs(state.permissions).filter(key => tabInfo[key]);
     if (!tabs.length) {
       app.innerHTML = `<div class="cw-shell"><section class="cw-screen"><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.deniedTitle)}</h1><p>${esc(t.denied)}</p></section></div>`; return;

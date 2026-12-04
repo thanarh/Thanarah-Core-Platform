@@ -811,14 +811,14 @@
       }
     }
     try {
-      var workspaces = await api.request('/session/tenants');
-      if (Array.isArray(workspaces && workspaces.items) && workspaces.items.length) return 'tenant';
+      await api.request('/customer/me');
+      return 'customer';
     } catch (error) {
       if (![401, 403, 404].includes(error && error.status)) throw error;
     }
     try {
-      await api.request('/customer/me');
-      return 'customer';
+      var workspaces = await api.request('/session/tenants');
+      if (Array.isArray(workspaces && workspaces.items) && workspaces.items.length) return 'tenant';
     } catch (error) {
       if (![401, 403, 404].includes(error && error.status)) throw error;
     }

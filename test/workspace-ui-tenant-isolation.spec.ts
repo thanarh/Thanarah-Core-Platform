@@ -32,7 +32,12 @@ function createUiHarness(
   api: Record<string, unknown>,
   windowExtras: Record<string, unknown> = {},
 ): UiHarness {
-  const app = { innerHTML: '', addEventListener: (): void => undefined };
+  const app = {
+    innerHTML: '',
+    addEventListener: (): void => undefined,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
   const toastRegion = { appendChild: (): void => undefined };
   const listeners = new Map<string, (event: UiEvent) => unknown>();
   const document = {

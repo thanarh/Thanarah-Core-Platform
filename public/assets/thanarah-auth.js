@@ -128,10 +128,17 @@
       return '/platform-setup/';
     }
     if (await probeWorkspace(api, '/internal/session')) return '/company/';
+    // An existing customer may also own a clinic. Keep their account hub as
+    // the landing page; staff-only clinic members still enter appointments.
+    try {
+      await root.JourneyApi.me();
+      return '/customer/';
+    } catch (error) {
+      if (![403, 404].includes(error?.status)) throw error;
+    }
     const workspaces = await probeWorkspace(api, '/session/tenants');
     if (Array.isArray(workspaces?.items) && workspaces.items.length) return '/appointments/';
-    await root.JourneyApi.me();
-    return '/customer/';
+    throw new Error(text('لا توجد مساحة عمل متاحة لهذا الحساب.', 'No workspace is available for this account.'));
   }
   function remember() {
     const form = dialog?.querySelector('#thanarah-auth-form');

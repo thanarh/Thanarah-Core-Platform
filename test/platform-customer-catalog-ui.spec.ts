@@ -88,6 +88,7 @@ async function renderWithPermissions(permissionCodes: string[]) {
   const context = {
     document: {
       getElementById: () => app,
+      querySelector: () => null,
       addEventListener: (name: string, listener: (event: unknown) => unknown) => {
         listeners.set(name, listener);
       },

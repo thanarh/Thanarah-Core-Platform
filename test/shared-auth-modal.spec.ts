@@ -152,7 +152,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.me).toHaveBeenCalledOnce();
     expect(h.request).toHaveBeenNthCalledWith(1, '/auth/permissions');
     expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
-    expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
+    expect(h.request).not.toHaveBeenCalledWith('/session/tenants');
     expect(h.location.assign).toHaveBeenCalledWith('/customer/');
     expect(h.dialog.close).not.toHaveBeenCalled();
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
@@ -217,6 +217,7 @@ describe('Shared sign-in and customer registration dialog', () => {
   });
   it('routes clinic members to the clinical workspace without trusting browser roles', async () => {
     const h = harness('login');
+    h.me.mockRejectedValue({ status: 404, code: 'CUSTOMER_ACCOUNT_NOT_FOUND' });
     h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
     h.request.mockRejectedValueOnce({ status: 403, code: 'FORBIDDEN' });
     h.request.mockResolvedValueOnce({
@@ -225,7 +226,22 @@ describe('Shared sign-in and customer registration dialog', () => {
     await h.auth.submit(h.event);
     expect(h.request).toHaveBeenNthCalledWith(3, '/session/tenants');
     expect(h.location.assign).toHaveBeenCalledWith('/appointments/');
-    expect(h.me).not.toHaveBeenCalled();
+    expect(h.me).toHaveBeenCalledOnce();
+  });
+  it('lands an existing customer in their hub even when they also own a clinic', async () => {
+    const h = harness('login');
+    h.request.mockRejectedValue({ status: 403 });
+    h.me.mockResolvedValue({ account: { _id: 'synthetic-customer' }, orders: [] });
+    await h.auth.submit(h.event);
+    expect(h.location.assign).toHaveBeenCalledWith('/customer/');
+    expect(h.request).not.toHaveBeenCalledWith('/session/tenants');
+  });
+  it('does not hide a customer database outage by routing into a different workspace', async () => {
+    const h = harness('login');
+    h.me.mockRejectedValue({ status: 503, message: 'Temporarily unavailable' });
+    await h.auth.submit(h.event);
+    expect(h.location.assign).not.toHaveBeenCalled();
+    expect(h.message.textContent).toContain('Temporarily unavailable');
   });
   it('routes returning customer accounts to their dashboard instead of leaving them on the public page', async () => {
     const h = harness('login');

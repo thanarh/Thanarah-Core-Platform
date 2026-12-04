@@ -54,11 +54,12 @@ function renderGuestControls(customerPage: boolean) {
   ) as string;
 }
 
-function renderStaffShellHeader() {
+function renderStaffShellHeader(platformSetupPage = false) {
   return runInNewContext(
     `(function () {
       var isStaffRoute = true;
       var customerPage = false;
+      var platformSetupPage = ${JSON.stringify(platformSetupPage)};
       ${headerSource}
       return header(true);
     })()`,
@@ -77,6 +78,7 @@ function renderCustomerShellHeader() {
     `(function () {
       var isStaffRoute = false;
       var customerPage = true;
+      var platformSetupPage = false;
       ${headerSource}
       return header(true);
     })()`,
@@ -91,6 +93,13 @@ function renderCustomerShellHeader() {
 }
 
 describe('public shell session routing', () => {
+  it('keeps the platform navigation toggle in the shared header instead of adding another header', () => {
+    const header = renderStaffShellHeader(true);
+    expect(header).toContain('aria-controls="platform-sidebar"');
+    expect(header).toContain('thanarah-platform-nav-toggle');
+    expect(header).toContain('thanarah-shell-brand');
+    expect(header.match(/<header /gu)).toHaveLength(1);
+  });
   it('uses platform access resolved by the server', async () => {
     const request = vi.fn().mockResolvedValue({ permissionCodes: ['subscriptions.read'] });
     await expect(resolveSessionAudience(request)).resolves.toBe('platform');
@@ -237,22 +246,24 @@ describe('public shell session routing', () => {
       .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce({ status: 403 })
+      .mockRejectedValueOnce({ status: 404 })
       .mockResolvedValueOnce({
         items: [{ tenantId: 'tenant-1', permissionCodes: ['tenant.appointments.read'] }],
       });
     await expect(resolveSessionAudience(request)).resolves.toBe('tenant');
-    expect(request).toHaveBeenNthCalledWith(3, '/session/tenants');
+    expect(request).toHaveBeenNthCalledWith(3, '/customer/me');
+    expect(request).toHaveBeenNthCalledWith(4, '/session/tenants');
   });
 
-  it('recognizes a customer after higher-privilege workspace probes deny access', async () => {
+  it('recognizes the customer hub before the clinic member destination', async () => {
     const request = vi
       .fn()
       .mockRejectedValueOnce({ status: 403 })
       .mockRejectedValueOnce({ status: 403 })
-      .mockRejectedValueOnce({ status: 403 })
       .mockResolvedValueOnce({ account: { fullName: 'Synthetic customer' } });
     await expect(resolveSessionAudience(request)).resolves.toBe('customer');
-    expect(request).toHaveBeenNthCalledWith(4, '/customer/me');
+    expect(request).toHaveBeenNthCalledWith(3, '/customer/me');
+    expect(request).not.toHaveBeenCalledWith('/session/tenants');
   });
 
   it('does not hide a server outage by falling through to a lower-privilege account', async () => {
