@@ -1,0 +1,46 @@
+'use strict';
+
+let accessToken = null;
+const TOKEN_EXPIRY_GRACE_MS = 30_000;
+
+function isUsableAccessToken(token) {
+  if (typeof token !== 'string' || token.length > 16_384) return false;
+  const segments = token.split('.');
+  if (segments.length !== 3 || !segments[1]) return false;
+
+  try {
+    const encoded = segments[1].replace(/-/gu, '+').replace(/_/gu, '/');
+    const payload = JSON.parse(atob(encoded));
+    return (
+      Number.isFinite(payload.exp) &&
+      payload.exp * 1000 > Date.now() + TOKEN_EXPIRY_GRACE_MS
+    );
+  } catch {
+    return false;
+  }
+}
+
+self.onconnect = (event) => {
+  const port = event.ports[0];
+  if (!port) return;
+
+  port.onmessage = (messageEvent) => {
+    const message = messageEvent.data;
+    if (!message || typeof message.requestId !== 'string') return;
+
+    let response = { requestId: message.requestId, ok: true };
+    if (message.type === 'get') {
+      response.accessToken = isUsableAccessToken(accessToken) ? accessToken : null;
+      if (!response.accessToken) accessToken = null;
+    } else if (message.type === 'set') {
+      accessToken = isUsableAccessToken(message.token) ? message.token : null;
+    } else if (message.type === 'clear') {
+      accessToken = null;
+    } else {
+      response = { requestId: message.requestId, ok: false };
+    }
+
+    port.postMessage(response);
+  };
+  port.start?.();
+};

@@ -5,6 +5,108 @@
   const AUTH_ROOT = `${API_ROOT}/auth`;
   let accessToken = null;
   const pendingMutationKeys = new Map();
+  const SESSION_WORKER_URL = '/assets/thanarah-session-worker.js';
+  const SESSION_TAB_ID_KEY = 'thanarah:session-tab-id';
+  let sessionWorkerPort = null;
+  let sessionWorkerUnavailable = false;
+  let sessionWorkerRequestSequence = 0;
+  const pendingSessionWorkerRequests = new Map();
+
+  function sessionAudience() {
+    const path = root.location?.pathname || '';
+    if (path.startsWith('/patient-portal/')) return 'patient-portal';
+    if (path.startsWith('/platform-user-setup/')) return 'account-setup';
+    return 'workspace';
+  }
+
+  function createSessionTabId() {
+    try {
+      const storage = root.sessionStorage;
+      const existing = storage.getItem(SESSION_TAB_ID_KEY);
+      if (typeof existing === 'string' && /^[a-z0-9-]{16,80}$/iu.test(existing)) return existing;
+
+      const randomUUID = root.crypto?.randomUUID;
+      if (typeof randomUUID !== 'function') return null;
+      const tabId = randomUUID.call(root.crypto);
+      storage.setItem(SESSION_TAB_ID_KEY, tabId);
+      return tabId;
+    } catch {
+      return null;
+    }
+  }
+
+  function getSessionWorkerPort() {
+    if (sessionWorkerPort) return sessionWorkerPort;
+    if (sessionWorkerUnavailable || typeof root.SharedWorker !== 'function') return null;
+
+    const tabId = createSessionTabId();
+    if (!tabId) return null;
+
+    try {
+      const worker = new root.SharedWorker(SESSION_WORKER_URL, {
+        name: `thanarah-session-${sessionAudience()}-${tabId}`,
+      });
+      const port = worker.port;
+      const onMessage = (event) => {
+        const message = event.data;
+        if (!message || typeof message.requestId !== 'string') return;
+        const pending = pendingSessionWorkerRequests.get(message.requestId);
+        if (!pending) return;
+        pendingSessionWorkerRequests.delete(message.requestId);
+        root.clearTimeout(pending.timer);
+        pending.resolve(message);
+      };
+      if (typeof port.addEventListener === 'function') {
+        port.addEventListener('message', onMessage);
+      } else {
+        port.onmessage = onMessage;
+      }
+      port.start?.();
+      sessionWorkerPort = port;
+      return port;
+    } catch {
+      sessionWorkerUnavailable = true;
+      return null;
+    }
+  }
+
+  function requestSessionWorker(type, token) {
+    const port = getSessionWorkerPort();
+    if (!port) return Promise.resolve(null);
+
+    const requestId = `session-${++sessionWorkerRequestSequence}`;
+    return new Promise((resolve) => {
+      const timer = root.setTimeout(() => {
+        pendingSessionWorkerRequests.delete(requestId);
+        resolve(null);
+      }, 150);
+      pendingSessionWorkerRequests.set(requestId, { resolve, timer });
+      try {
+        port.postMessage({
+          requestId,
+          type,
+          ...(typeof token === 'string' ? { token } : {}),
+        });
+      } catch {
+        root.clearTimeout(timer);
+        pendingSessionWorkerRequests.delete(requestId);
+        resolve(null);
+      }
+    });
+  }
+
+  async function restoreSharedAccessToken() {
+    const response = await requestSessionWorker('get');
+    return typeof response?.accessToken === 'string' ? response.accessToken : null;
+  }
+
+  async function shareAccessToken(token) {
+    await requestSessionWorker('set', token);
+  }
+
+  function clearSharedAccessToken() {
+    void requestSessionWorker('clear');
+  }
 
   const safeMessages = {
     APPOINTMENT_INPUT_INVALID: 'راجع بيانات الموعد ثم حاول مرة أخرى.',
@@ -179,9 +281,11 @@
     }
     if (!response.ok || !payload || typeof payload.accessToken !== 'string') {
       accessToken = null;
+      clearSharedAccessToken();
       return false;
     }
     accessToken = payload.accessToken;
+    await shareAccessToken(accessToken);
     return true;
   }
 
@@ -196,7 +300,10 @@
     ) {
       const refreshed = await refreshAccessToken();
       if (refreshed) response = await rawRequest(path, options, accessToken);
-      else accessToken = null;
+      else {
+        accessToken = null;
+        clearSharedAccessToken();
+      }
     }
 
     const payload = await readPayload(response);
@@ -206,8 +313,13 @@
 
   async function requestBlob(path) {
     let response = await rawRequest(path, {}, accessToken);
-    if (response.status === 401 && (await refreshAccessToken())) {
-      response = await rawRequest(path, {}, accessToken);
+    if (response.status === 401) {
+      if (await refreshAccessToken()) {
+        response = await rawRequest(path, {}, accessToken);
+      } else {
+        accessToken = null;
+        clearSharedAccessToken();
+      }
     }
     if (!response.ok) throw responseError(response, await readPayload(response));
     return response.blob();
@@ -322,6 +434,11 @@
     ApiError,
 
     async restoreSession() {
+      const sharedToken = await restoreSharedAccessToken();
+      if (sharedToken) {
+        accessToken = sharedToken;
+        return true;
+      }
       accessToken = null;
       return refreshAccessToken();
     },
@@ -333,6 +450,7 @@
         false,
       );
       accessToken = payload.accessToken;
+      await shareAccessToken(accessToken);
       return true;
     },
 
@@ -345,11 +463,13 @@
         if (accessToken) await request('/auth/logout', { method: 'POST' });
       } finally {
         accessToken = null;
+        clearSharedAccessToken();
       }
     },
 
     clearSession() {
       accessToken = null;
+      clearSharedAccessToken();
     },
 
     listWorkspaces() {

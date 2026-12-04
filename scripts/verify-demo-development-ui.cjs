@@ -83,7 +83,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       })
     }).then(response => response.status)`);
     assert.equal(loginStatus, 200, 'Demo owner login must succeed');
-    async function visit(path, expected, requireParallelPatientLoad = false) {
+    async function visit(path, expected, options = {}) {
       await send('Page.navigate', { url: `${origin}${path}` });
       let found = false;
       for (let i = 0; i < 120; i++) {
@@ -106,6 +106,47 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         })`) }));
       }
       assert.ok(found, `Seeded demo content must render on ${path}`);
+      if (Number.isInteger(options.expectedRefreshCount)) {
+        const refreshCount = await evaluate(`performance.getEntriesByType('resource')
+          .filter(entry => new URL(entry.name).pathname === '/api/v1/auth/refresh').length`);
+        if (refreshCount !== options.expectedRefreshCount) {
+          const diagnostic = await evaluate(`(async () => {
+            const tabId = sessionStorage.getItem('thanarah:session-tab-id');
+            const audience = location.pathname.startsWith('/patient-portal/')
+              ? 'patient-portal' : location.pathname.startsWith('/platform-user-setup/')
+                ? 'account-setup' : 'workspace';
+            const assetStatus = await fetch('/assets/thanarah-session-worker.js')
+              .then(response => response.status).catch(() => 0);
+            const cached = tabId && typeof SharedWorker === 'function'
+              ? await new Promise(resolve => {
+                const shared = new SharedWorker('/assets/thanarah-session-worker.js', {
+                  name: 'thanarah-session-' + audience + '-' + tabId
+                });
+                const timeout = setTimeout(() => resolve('timeout'), 500);
+                shared.port.onmessage = event => {
+                  clearTimeout(timeout);
+                  resolve(typeof event.data.accessToken === 'string');
+                };
+                shared.port.start();
+                shared.port.postMessage({ requestId: 'diagnostic', type: 'get' });
+              })
+              : false;
+            return {
+              sharedWorkerType: typeof SharedWorker,
+              tabIdPresent: Boolean(tabId),
+              assetStatus,
+              cachedTokenPresent: cached === true,
+              workerResponded: cached !== 'timeout'
+            };
+          })()`);
+          console.log(JSON.stringify({ sessionWorkerDiagnostic: diagnostic }));
+        }
+        assert.equal(
+          refreshCount,
+          options.expectedRefreshCount,
+          `Only the first clinic page should refresh the session in this tab (${path})`,
+        );
+      }
       if (process.argv.includes('--timings')) {
         const timing = await evaluate(`(() => {
           const nav = performance.getEntriesByType('navigation')[0];
@@ -121,8 +162,10 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
               })),
           };
         })()`);
+        if (options.expectedRefreshCount !== undefined) timing.refreshRequestCount =
+          timing.api.filter(entry => entry.path === '/api/v1/auth/refresh').length;
         console.log(JSON.stringify({ browserPageTiming: timing }));
-        if (requireParallelPatientLoad) {
+        if (options.requireParallelPatientLoad) {
           const workspaceRequest = timing.api.find(entry => entry.path === '/api/v1/session/tenants');
           const patientRequest = timing.api.find(entry => /\/patients$/u.test(entry.path));
           assert.ok(workspaceRequest && patientRequest, 'Warm workspace loading must issue both authorized reads');
@@ -132,7 +175,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       }
     }
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
-      document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`, { expectedRefreshCount: 1 });
     // Let the batched shell observer settle after the route's final render.
     await delay(200);
     assert.equal(await evaluate('document.querySelectorAll("#thanarah-generated-workspace-nav").length'),
@@ -172,9 +215,12 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       'Demo patient list must fit on mobile');
     if (process.argv.includes('--capture-refined')) await capture('patients-refined-mobile');
     await visit('/appointments/', `!!document.querySelector('.app-frame') &&
-      document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`, { expectedRefreshCount: 0 });
     await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
-      document.body.innerText.includes('عيادة ثنارة التجريبية')`, true);
+      document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
+      expectedRefreshCount: 0,
+      requireParallelPatientLoad: true,
+    });
     if (process.argv.includes('--capture-refined')) await capture('appointments-refined-mobile');
     console.log(JSON.stringify({ demoUiVerified: true, ownerSignedIn: true,
       syntheticPatientsVisible: true, clinicWorkspaceVisible: true, mobileWidth: 402 }));
