@@ -75,19 +75,6 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       } catch {}
       await delay(100);
     }
-    if (process.argv.includes('--db-ping-timings')) {
-      const timings = await evaluate(`(async () => {
-        const samples = [];
-        for (let index = 0; index < 5; index++) {
-          const start = performance.now();
-          const response = await fetch('/ready', { cache: 'no-store' });
-          await response.text();
-          samples.push({ status: response.status, durationMs: Math.round(performance.now() - start) });
-        }
-        return samples;
-      })()`);
-      console.log(JSON.stringify({ devMongoPingTimings: timings }));
-    }
     if (!process.argv.includes('--customer-landing')) {
       const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
       method: 'POST', credentials: 'include',
