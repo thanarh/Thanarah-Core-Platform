@@ -196,6 +196,46 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
       await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
     }
+    if (process.argv.includes('--customer-order-entry')) {
+      await visit('/customer/', `!!document.querySelector('.customer-systems[aria-busy="false"]') &&
+        document.querySelector('.customer-systems')?.innerText.includes('عيادة ثنارة التجريبية')`);
+      const control = await evaluate(`(() => {
+        const openOrder = document.getElementById('open-current-order') ||
+          document.querySelector('#customer-journey-next[data-journey-action="open-order"]');
+        const newOrder = document.getElementById('new-order') ||
+          document.querySelector('#customer-journey-next[data-journey-action="new-order"]');
+        const button = openOrder || newOrder;
+        if (!button || button.disabled)
+          return { found: !!button, disabled: !!button?.disabled };
+        button.click();
+        return { found: true, disabled: false, flow: openOrder ? 'existing-order' : 'new-order' };
+      })()`);
+      assert.ok(control.found && !control.disabled, 'The demo owner must have an order entry path');
+      const expected = control.flow === 'existing-order'
+        ? `!!document.querySelector('#order-view h2')?.innerText.includes('تفاصيل الطلب')`
+        : `!!document.querySelector('.customer-order-create')`;
+      await visit('/customer/', expected,
+        { alreadyNavigated: true });
+      const notice = await evaluate(`document.querySelector('#order-view .customer-payment-note')?.innerText ||
+        document.querySelector('.customer-order-create .customer-preliminary-note')?.innerText || ''`);
+      assert.ok(notice.includes('الدفع بالبطاقة وTabby وTamara'),
+        'The customer order path must state that card and installment providers are unavailable');
+      const noChargeAtCreation = notice.includes('لا يتم تحصيل أي مبلغ عند إنشاء الطلب');
+      const safeTransferInstruction = notice.includes('لا تحوّل مبلغًا حتى يظهر اشتراك مفعّل');
+      const subscriptionInstructions = notice.includes('بوابة الاشتراك');
+      assert.ok(noChargeAtCreation || subscriptionInstructions,
+        'The customer must see whether payment is due or where active-subscription instructions live');
+      console.log(JSON.stringify({
+        customerOrderEntryVerified: true,
+        noChargeAtCreation,
+        unavailablePaymentMethodsClear: true,
+        safeTransferInstructionShown: safeTransferInstruction,
+        activeSubscriptionInstructionsShown: subscriptionInstructions,
+        openedFlow: control.flow,
+        orderSubmitted: false,
+      }));
+      return;
+    }
     if (process.argv.includes('--customer-landing')) {
       await visit('/', `!!document.querySelector('[data-thanarah-auth="login"]')`);
       await evaluate(`document.querySelector('[data-thanarah-auth="login"]').click()`);

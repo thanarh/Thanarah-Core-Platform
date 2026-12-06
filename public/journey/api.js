@@ -71,7 +71,11 @@
     publishCatalog: input => change('/customer-admin/catalog/publish', 'POST', input),
     adminOrders: options => call(query('/customer-admin/orders', options)),
     adminOrder: id => call(adminOrderPath(id)),
+    customerFile: id => call(`/customer-admin/customers/${encode(id)}`),
     adminAction: (id, input) => change(`${adminOrderPath(id)}/actions`, 'POST', input),
+    adminInquiries: () => call('/customer-admin/inquiries'),
+    inquiryAction: (id, input) =>
+      change(`/customer-admin/inquiries/${encode(id)}/actions`, 'POST', input),
     reviewDocument: (id, input) => change(`/customer-admin/documents/${encode(id)}/review`, 'POST', input),
     adminDownloadDocument: id => auth.download(`/customer-admin/documents/${encode(id)}/download`),
     createInvoice: (id, input) => change(`${adminOrderPath(id)}/invoices`, 'POST', input),

@@ -423,6 +423,55 @@
   });
   Object.assign(entries['/customer-admin/'], {
     'مرجع إعادة المحاولة:': 'Retry reference:',
+    'ملف العميل': 'Customer file',
+    'استفسارات العملاء': 'Customer inquiries',
+    'استقبل استفسارات الموقع، استلمها أو وزّعها، وتابع حالتها من هنا.':
+      'Receive website inquiries, claim or assign them, and track their status here.',
+    'استفسارات الموقع': 'Website inquiries',
+    'كل استفسار أرسله العميل يظهر هنا. المسودات غير المرسلة لا تظهر للفريق.':
+      'Each submitted customer inquiry appears here. Unsent drafts are not shown.',
+    'صندوق الاستفسارات': 'Inquiry inbox',
+    'الحالة': 'Status', 'كل الحالات': 'All statuses', 'قيد المتابعة': 'In progress',
+    'جديد': 'New', 'مغلق': 'Closed', 'استلام لنفسي': 'Claim for myself',
+    'تعيين المسؤول': 'Assign owner', 'الموظف المسؤول': 'Assigned employee',
+    'اختر موظفًا': 'Select an employee', 'سبب الإجراء': 'Reason for action',
+    'اكتب ملاحظة قصيرة توضح الإجراء': 'Add a short note explaining this action',
+    'إغلاق الاستفسار': 'Close inquiry', 'إعادة فتح الاستفسار': 'Reopen inquiry',
+    'تم تحديث حالة الاستفسار.': 'Inquiry status updated.',
+    'تعذر تحميل استفسارات العملاء': 'Could not load customer inquiries',
+    'تعذر تحديث الاستفسار.': 'Could not update the inquiry.',
+    'تعذر فتح ملف العميل': 'Could not open the customer file',
+    'العودة للطلب': 'Back to request',
+    'الحساب والمنشأة': 'Account and organization',
+    'العيادة والموقع': 'Clinic and website', 'الفواتير والتحويلات': 'Invoices and transfers',
+    'مستندات الطلبات': 'Request documents', 'الاستخدام المسجل': 'Recorded usage',
+    'مشاريع العميل وGitHub': 'Customer projects and GitHub',
+    'استخدام الميزات الطبية': 'Clinical feature usage', 'غير مقاس': 'Not measured',
+    'المعرّف المنشور': 'Published identifier', 'تاريخ النشر': 'Published on',
+    'السجل التجاري': 'Commercial registration', 'الرقم الضريبي': 'Tax number',
+    'ممثل المنشأة': 'Organization contact', 'العنوان': 'Address',
+    'البريد': 'Email', 'الجوال': 'Mobile',
+    'الدفع بالبطاقة وTabby وTamara غير متاح حاليًا. التحويل البنكي وإيصالاته تُدار من بوابة الاشتراكات؛ رفع الإيصال لا يفعّل اشتراكًا ولا يسجل السداد تلقائيًا.':
+      'Card, Tabby, and Tamara payments are currently unavailable. Bank transfers and receipts are managed through the subscription portal; uploading a receipt does not activate a subscription or automatically record payment.',
+    'فتح إعدادات الاشتراك والتحويل': 'Open subscription and transfer settings',
+    'غير مربوط داخل ثنارة': 'Not connected in Thanarah',
+    'فتح الموقع المنشور': 'Open published website', 'فتح المستودع': 'Open repository',
+    'فتح الطلب': 'Open request', 'استفسار': 'inquiry',
+    'هذه الشاشة تحفظ الاستفسار وحالته داخل ثنارة. لا يوجد إرسال بريد أو واتساب تلقائي من هنا.':
+      'This screen stores the inquiry and its status in Thanarah. It does not send email or WhatsApp automatically.',
+    'يمكنك قراءة الاستفسار، لكن استلام الطلب أو توزيعه غير متاح لصلاحيات حسابك.':
+      'You can read the inquiry, but your permissions do not allow claiming or assigning it.',
+    'لا يوجد حاليًا عداد موثوق لاستخدام الميزات الطبية؛ لا تُعرض أرقام تقديرية.':
+      'There is no trusted clinical feature-usage meter yet, so no estimated numbers are shown.',
+    'لا تظهر التفاصيل المالية دون صلاحية المالية.':
+      'Financial details are hidden without finance permissions.',
+    'هذا الجزء يتطلب صلاحية إدارة المشاريع؛ لم تُعرض بياناته لحسابك.':
+      'This section requires project-management permission; its data was not shown.',
+    'لم تُربط عيادة بطلب العميل بعد.': 'No clinic is linked to this customer request yet.',
+    'لا توجد مشاريع مرتبطة.': 'No linked projects.',
+    'لا توجد فواتير محفوظة.': 'No invoices saved.',
+    'لا توجد تحويلات مسجلة.': 'No transfers recorded.',
+    'لا توجد مستندات للطلبات.': 'No request documents.',
     'هناك عملية سابقة غير مؤكدة. أعد المحاولة بالبيانات نفسها أولًا.':
       'A previous operation has an uncertain result. Retry it with the same data first.',
     'مراجعة مسؤولة': 'Responsible review',

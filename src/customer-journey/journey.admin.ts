@@ -10,6 +10,7 @@ import {
   adminActionSchema,
   command,
   documentSchema,
+  invoiceSchema,
   orderSchema,
   orderStatus,
   reason,
@@ -33,6 +34,51 @@ import {
   subscriptionSchema,
   tenantSchema,
 } from '../platform-mongo/platform-mongo.models';
+import { clinicWebsiteSlugSchema } from '../tenant/clinic-website.model';
+
+const customerProjectFileSchema = z.object({
+  _id: z.string().uuid(),
+  name: z.string().min(1).max(191),
+  summary: z.string().max(2000).optional().default(''),
+  mode: z.enum(['ISOLATED_SITE', 'SOFTWARE_PROJECT']),
+  status: z.enum(['PLANNING', 'ACTIVE', 'PAUSED', 'ARCHIVED']),
+  tenantId: z.string().uuid().nullable().optional().default(null),
+  repository: z
+    .object({
+      provider: z.literal('GITHUB'),
+      status: z.enum(['NOT_CONNECTED', 'PENDING_VERIFICATION', 'VERIFIED']),
+      fullName: z.string().max(140).nullable(),
+      url: z
+        .string()
+        .url()
+        .refine((value) => /^https:\/\/github\.com\/[^/]+\/[^/]+(?:\/|$)/u.test(value))
+        .nullable(),
+    })
+    .optional(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+const customerWebsiteSummarySchema = z.object({
+  _id: z.string().uuid(),
+  draft: z.object({ slug: clinicWebsiteSlugSchema }).optional(),
+  published: z
+    .object({
+      slug: clinicWebsiteSlugSchema,
+      publishedAt: z.date(),
+    })
+    .nullable()
+    .optional(),
+});
+const customerTransferSummarySchema = z.object({
+  _id: z.string().uuid(),
+  subscriptionId: z.string().uuid(),
+  status: z.enum(['PENDING_REVIEW', 'APPROVED', 'REJECTED']),
+  amountMinor: z.string().nullable(),
+  currencyCode: z.string().nullable(),
+  submittedAt: z.date(),
+  reviewedAt: z.date().nullable(),
+  reviewReason: z.string().nullable(),
+});
 
 @Injectable()
 export class JourneyAdmin {
@@ -365,6 +411,288 @@ export class JourneyAdmin {
         ),
       );
       return { ...(await this.orders.detail(w, order)), account };
+    });
+  }
+  async customerFile(userId: string, customerId: string) {
+    return this.readCustomerOrders(userId, async (w) => {
+      const orders = (
+        await collection(w, 'customer_orders')
+          .find({ $and: [this.store.scope(w), { customerId }] }, { session: w.session })
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(100)
+          .toArray()
+      ).map((raw) => stored(orderSchema, raw));
+      if (!orders.length)
+        fail('CUSTOMER_ACCOUNT_NOT_FOUND', 'ملف العميل غير متاح ضمن نطاق صلاحياتك.', 404);
+
+      const rawAccount = await collection(w, 'customer_accounts').findOne(
+        { _id: customerId },
+        { session: w.session },
+      );
+      if (!rawAccount) fail('CUSTOMER_ACCOUNT_NOT_FOUND', 'ملف العميل غير متاح.', 404);
+      const account = stored(accountSchema, rawAccount);
+      const orderIds = orders.map((order) => order._id);
+      const tenantIds = [
+        ...new Set(orders.flatMap((order) => (order.tenantId ? [order.tenantId] : []))),
+      ];
+      const subscriptionIds = [
+        ...new Set(orders.flatMap((order) => (order.subscriptionId ? [order.subscriptionId] : []))),
+      ];
+      const tenants = (
+        await collection(w, 'tenants')
+          .find({ _id: { $in: tenantIds } }, { session: w.session })
+          .toArray()
+      ).map((raw) => stored(tenantSchema, raw));
+      const subscriptions = (
+        await collection(w, 'subscriptions')
+          .find({ _id: { $in: subscriptionIds } }, { session: w.session })
+          .toArray()
+      ).map((raw) => stored(subscriptionSchema, raw));
+      const planIds = [...new Set(subscriptions.map((subscription) => subscription.planId))];
+      const plans = (
+        await collection(w, 'platform_plans')
+          .find({ _id: { $in: planIds } }, { session: w.session })
+          .toArray()
+      ).map((raw) => stored(platformPlanSchema, raw));
+      const websiteRows = await collection(w, 'clinic_website_sites')
+        .find(
+          { _id: { $in: tenantIds } },
+          {
+            session: w.session,
+            projection: {
+              _id: 1,
+              'draft.slug': 1,
+              'published.slug': 1,
+              'published.publishedAt': 1,
+            },
+          },
+        )
+        .toArray();
+      const websites = new Map(
+        websiteRows.map((raw) => {
+          const website = stored(customerWebsiteSummarySchema, raw);
+          return [website._id, website] as const;
+        }),
+      );
+
+      const financialRead = w.actor.permissions.some((permission) =>
+        ['finance.read', 'finance.manage', 'finance.post'].includes(permission),
+      );
+      const invoices = financialRead
+        ? (
+            await collection(w, 'customer_invoices')
+              .find({ customerId, orderId: { $in: orderIds } }, { session: w.session })
+              .sort({ createdAt: -1 })
+              .limit(100)
+              .toArray()
+          ).map((raw) => {
+            const invoice = stored(invoiceSchema, raw);
+            return {
+              id: invoice._id,
+              orderId: invoice.orderId,
+              number: invoice.number,
+              status: invoice.status,
+              subtotalMinor: invoice.subtotalMinor,
+              taxMinor: invoice.taxMinor,
+              totalMinor: invoice.totalMinor,
+              currency: invoice.currency,
+              dueDate: invoice.dueDate,
+            };
+          })
+        : [];
+      const transfers =
+        financialRead && subscriptionIds.length
+          ? (
+              await collection(w, 'subscription_transfers')
+                .find(
+                  { subscriptionId: { $in: subscriptionIds } },
+                  {
+                    session: w.session,
+                    projection: {
+                      _id: 1,
+                      subscriptionId: 1,
+                      status: 1,
+                      amountMinor: 1,
+                      currencyCode: 1,
+                      submittedAt: 1,
+                      reviewedAt: 1,
+                      reviewReason: 1,
+                    },
+                  },
+                )
+                .sort({ submittedAt: -1 })
+                .limit(100)
+                .toArray()
+            ).map((raw) => {
+              const transfer = stored(customerTransferSummarySchema, raw);
+              return {
+                id: transfer._id,
+                subscriptionId: transfer.subscriptionId,
+                status: transfer.status,
+                amountMinor: transfer.amountMinor,
+                currencyCode: transfer.currencyCode,
+                submittedAt: transfer.submittedAt,
+                reviewedAt: transfer.reviewedAt,
+                reviewReason: transfer.reviewReason,
+              };
+            })
+          : [];
+
+      let projects: Array<z.infer<typeof customerProjectFileSchema>> = [];
+      let projectChangeCount = 0;
+      if (w.actor.permissions.includes('requests.manage')) {
+        const projectTenantScope =
+          tenantIds.length > 0
+            ? { $or: [{ tenantId: { $in: tenantIds } }, { tenantId: null }] }
+            : { tenantId: null };
+        const projectRows = await collection(w, 'customer_projects')
+          .find(
+            { $and: [{ customerId }, projectTenantScope] },
+            {
+              session: w.session,
+              projection: {
+                _id: 1,
+                name: 1,
+                summary: 1,
+                mode: 1,
+                status: 1,
+                tenantId: 1,
+                'repository.provider': 1,
+                'repository.status': 1,
+                'repository.fullName': 1,
+                'repository.url': 1,
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            },
+          )
+          .sort({ updatedAt: -1, _id: 1 })
+          .limit(100)
+          .toArray();
+        projects = projectRows.map((raw) => stored(customerProjectFileSchema, raw));
+        if (projects.length)
+          projectChangeCount = await collection(w, 'project_change_requests').countDocuments(
+            { customerId, projectId: { $in: projects.map((project) => project._id) } },
+            { session: w.session },
+          );
+      }
+      const documents = await collection(w, 'customer_documents')
+        .find(
+          { orderId: { $in: orderIds }, superseded: false },
+          {
+            session: w.session,
+            projection: {
+              _id: 1,
+              orderId: 1,
+              key: 1,
+              fileName: 1,
+              status: 1,
+              reason: 1,
+              uploadedAt: 1,
+            },
+          },
+        )
+        .sort({ uploadedAt: -1, _id: 1 })
+        .limit(200)
+        .toArray();
+      const safeDocuments = documents.map((raw) => ({
+        id: String(raw._id),
+        orderId: String(raw.orderId),
+        key: typeof raw.key === 'string' ? raw.key : '',
+        fileName: typeof raw.fileName === 'string' ? raw.fileName : '',
+        status: ['PENDING', 'APPROVED', 'REJECTED'].includes(String(raw.status))
+          ? String(raw.status)
+          : 'PENDING',
+        reason: typeof raw.reason === 'string' ? raw.reason : null,
+        uploadedAt: raw.uploadedAt instanceof Date ? raw.uploadedAt : null,
+      }));
+
+      return {
+        account: {
+          id: account._id,
+          fullName: account.fullName,
+          email: account.email,
+          phoneVerification: account.phoneVerification.status,
+          createdAt: account.createdAt,
+          updatedAt: account.updatedAt,
+        },
+        profile: account.profile,
+        orders: orders.map((order) => ({
+          id: order._id,
+          purpose: order.purpose,
+          packageCode: order.packageCode,
+          status: order.status,
+          preliminary: order.preliminary,
+          tenantId: order.tenantId,
+          subscriptionId: order.subscriptionId,
+          managerId: order.managerId,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+          deliveredAt: order.deliveredAt,
+          reason: order.reason,
+        })),
+        documents: safeDocuments,
+        tenants: tenants.map((tenant) => {
+          const website = websites.get(tenant._id);
+          const publishedSlug = website?.published?.slug ?? null;
+          return {
+            id: tenant._id,
+            slug: tenant.slug,
+            legalName: tenant.legalName,
+            displayName: tenant.displayName,
+            status: tenant.status,
+            website: {
+              status: publishedSlug ? 'PUBLISHED' : website ? 'DRAFT' : 'NOT_CREATED',
+              slug: publishedSlug ?? website?.draft?.slug ?? null,
+              publicPath: publishedSlug
+                ? `/clinic-sites/?slug=${encodeURIComponent(publishedSlug)}`
+                : null,
+              publishedAt: website?.published?.publishedAt ?? null,
+              customDomain: 'NOT_MANAGED',
+            },
+            subscription: subscriptions
+              .filter((subscription) => subscription.tenantId === tenant._id)
+              .map((subscription) => ({
+                id: subscription._id,
+                status: subscription.status,
+                planName:
+                  plans.find((plan) => plan._id === subscription.planId)?.name ?? 'خطة غير متاحة',
+                startsAt: subscription.startsAt,
+                endsAt: subscription.endsAt,
+              })),
+          };
+        }),
+        invoices,
+        transfers,
+        projects: projects.map((project) => ({
+          id: project._id,
+          name: project.name,
+          summary: project.summary,
+          mode: project.mode,
+          status: project.status,
+          tenantId: project.tenantId ?? null,
+          repository: project.repository
+            ? {
+                provider: project.repository.provider,
+                status: project.repository.status,
+                fullName: project.repository.fullName,
+                url: project.repository.url,
+              }
+            : null,
+          createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
+        })),
+        usage: {
+          projectCount: projects.length,
+          projectChangeCount,
+          clinicalUsage: null,
+          note: 'لا يوجد حاليًا عداد موثوق لاستخدام الميزات الطبية؛ لا تُعرض أرقام تقديرية.',
+        },
+        access: {
+          canReadFinance: financialRead,
+          canReadProjects: w.actor.permissions.includes('requests.manage'),
+        },
+      };
     });
   }
   async action(userId: string, orderId: string, input: unknown): Promise<Order> {

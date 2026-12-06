@@ -8,8 +8,10 @@ import { createHash } from 'node:crypto';
 import { MongoServerError } from 'mongodb';
 import { z } from 'zod';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
-import { JourneyStore } from './journey.store';
+import { JourneyStore, parse, stored, type Row } from './journey.store';
 import { id, packageCode } from './journey.model';
+import { fail } from '../internal-operations/operations.errors';
+import type { Permission } from '../internal-operations/operations.model';
 
 /** Business inquiries only. No patient records, authentication, or provider side effects. */
 export const inquiryInputSchema = z
@@ -46,8 +48,23 @@ const inquiryRecordSchema = z
     reference: z.string(),
     fingerprint: z.string(),
     payload: inquiryPayloadSchema,
-    status: z.literal('NEW'),
+    status: z.enum(['NEW', 'CLAIMED', 'CLOSED']).default('NEW'),
+    managerId: id.nullable().default(null),
+    version: z.number().int().positive().default(1),
+    reason: z.string().max(500).nullable().default(null),
+    assignedAt: z.date().nullable().default(null),
+    closedAt: z.date().nullable().default(null),
     createdAt: z.date(),
+    updatedAt: z.date().optional(),
+  })
+  .strict();
+const inquiryActionSchema = z
+  .object({
+    operationId: id,
+    version: z.number().int().positive(),
+    action: z.enum(['claim', 'assign', 'close', 'reopen']),
+    reason: z.string().trim().min(3).max(500),
+    managerId: id.nullable().optional(),
   })
   .strict();
 
@@ -81,7 +98,13 @@ export class JourneyInquiries {
       fingerprint,
       payload,
       status: 'NEW' as const,
+      managerId: null,
+      version: 1,
+      reason: null,
+      assignedAt: null,
+      closedAt: null,
       createdAt: new Date(),
+      updatedAt: new Date(),
     };
     let raw: unknown;
     try {
@@ -116,30 +139,206 @@ export class JourneyInquiries {
   }
 
   async list(userId: string): Promise<{
-    items: Array<z.infer<typeof inquiryPayloadSchema> & { reference: string; receivedAt: string }>;
+    items: Array<
+      z.infer<typeof inquiryPayloadSchema> & {
+        id: string;
+        reference: string;
+        receivedAt: string;
+        status: 'NEW' | 'CLAIMED' | 'CLOSED';
+        managerId: string | null;
+        version: number;
+        reason: string | null;
+      }
+    >;
     limit: number;
   }> {
-    // Public callers and tenant members cannot read leads. Reuse the existing
-    // central authorization snapshot; only company-wide customer managers.
-    return this.store.company.read(userId, 'customers.manage_all', async (work) => {
+    // Customer readers see only leads assigned to them. Reviewers may also see
+    // the unassigned queue; company-wide managers can see the whole inbox.
+    return this.store.company.read(userId, undefined, async (work) => {
+      if (
+        work.actor.isRoot ||
+        !work.actor.permissions.some((permission) =>
+          [
+            'customers.read',
+            'customers.manage',
+            'customers.review',
+            'customers.manage_all',
+          ].includes(permission),
+        )
+      )
+        fail('COMPANY_PERMISSION_DENIED', 'لا تملك صلاحية الاطلاع على استفسارات العملاء.', 403);
+      const scope: Record<string, unknown> = work.actor.permissions.includes('customers.manage_all')
+        ? {}
+        : work.actor.permissions.includes('customers.review')
+          ? {
+              $or: [{ managerId: work.actor.employeeId ?? '__none__' }, { managerId: null }],
+            }
+          : { managerId: work.actor.employeeId ?? '__none__' };
       const rows = await work.db
         .collection('customer_inquiries')
-        .find({}, { session: work.session })
-        .sort({ createdAt: -1, _id: -1 })
+        .find(scope, { session: work.session })
+        .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
         .limit(50)
         .toArray();
       return {
         items: rows.map((row) => {
-          const record = inquiryRecordSchema.safeParse(row);
-          if (!record.success) throw unavailable();
+          const record = stored(inquiryRecordSchema, row);
           return {
-            ...record.data.payload,
-            reference: record.data.reference,
-            receivedAt: record.data.createdAt.toISOString(),
+            ...record.payload,
+            id: record._id,
+            reference: record.reference,
+            receivedAt: record.createdAt.toISOString(),
+            status: record.status,
+            managerId: record.managerId,
+            version: record.version,
+            reason: record.reason,
           };
         }),
         limit: 50,
       };
     });
+  }
+
+  async action(userId: string, inquiryId: string, input: unknown) {
+    const data = parse(inquiryActionSchema, input);
+    const permission: Permission =
+      data.action === 'claim'
+        ? 'customers.review'
+        : data.action === 'assign' || data.action === 'reopen'
+          ? 'customers.manage_all'
+          : await this.store.company.read(userId, undefined, async (work) =>
+              work.actor.permissions.includes('customers.manage_all')
+                ? 'customers.manage_all'
+                : work.actor.permissions.includes('customers.review')
+                  ? 'customers.review'
+                  : 'customers.manage',
+            );
+    return this.store.company.command(
+      userId,
+      data.operationId,
+      `customer.inquiry.${data.action}`,
+      { inquiryId, ...data },
+      async (work) => {
+        if (work.actor.isRoot)
+          fail(
+            'COMPANY_PERMISSION_DENIED',
+            'استفسارات العملاء ليست ضمن صلاحيات إدارة المنصة.',
+            403,
+          );
+        const raw = await work.db
+          .collection<Row>('customer_inquiries')
+          .findOne({ _id: inquiryId }, { session: work.session });
+        if (!raw) fail('CUSTOMER_INQUIRY_NOT_FOUND', 'الاستفسار غير متاح.', 404);
+        const current = stored(inquiryRecordSchema, raw);
+        if (current.version !== data.version)
+          fail('CUSTOMER_INQUIRY_VERSION_CONFLICT', 'تغير الاستفسار؛ حدّث القائمة ثم أعد المحاولة.');
+
+        const reviewer = work.actor.permissions.includes('customers.review');
+        const manager = work.actor.permissions.includes('customers.manage_all');
+        const assignedToActor = Boolean(
+          work.actor.employeeId && current.managerId === work.actor.employeeId,
+        );
+        let changes: Partial<z.infer<typeof inquiryRecordSchema>> = {
+          reason: data.reason,
+          updatedAt: new Date(),
+        };
+        if (data.action === 'claim') {
+          if (
+            !reviewer ||
+            !work.actor.employeeId ||
+            current.status !== 'NEW' ||
+            current.managerId !== null
+          )
+            fail('CUSTOMER_INQUIRY_CLAIM_UNAVAILABLE', 'لم يعد الاستفسار متاحًا للاستلام.');
+          changes = {
+            ...changes,
+            status: 'CLAIMED',
+            managerId: work.actor.employeeId,
+            assignedAt: new Date(),
+            closedAt: null,
+          };
+        } else if (data.action === 'assign') {
+          if (!manager || current.status === 'CLOSED' || !data.managerId)
+            fail('CUSTOMER_INQUIRY_ASSIGNMENT_DENIED', 'تعيين الاستفسار يتطلب مديرًا نشطًا.', 403);
+          const employee = await this.store.company.get(work, 'employees', data.managerId);
+          if (employee.data.status !== 'ACTIVE' || !employee.data.userId)
+            fail('CUSTOMER_MANAGER_UNAVAILABLE', 'اختر موظفًا نشطًا مرتبطًا بحساب دخول.');
+          const target = await this.store.company.context(
+            work.db,
+            employee.data.userId,
+            work.session,
+          );
+          if (
+            !target.permissions.some((code) =>
+              ['customers.manage', 'customers.review'].includes(code),
+            )
+          )
+            fail(
+              'CUSTOMER_MANAGER_UNAVAILABLE',
+              'الموظف لا يملك صلاحية استقبال استفسارات العملاء.',
+            );
+          changes = {
+            ...changes,
+            status: 'CLAIMED',
+            managerId: employee._id,
+            assignedAt: new Date(),
+            closedAt: null,
+          };
+        } else if (data.action === 'close') {
+          if (
+            (!manager && !assignedToActor) ||
+            current.status !== 'CLAIMED' ||
+            !work.actor.permissions.some((code) =>
+              ['customers.manage', 'customers.review', 'customers.manage_all'].includes(code),
+            )
+          )
+            fail('CUSTOMER_INQUIRY_CLOSE_DENIED', 'لا تملك صلاحية إغلاق هذا الاستفسار.', 403);
+          changes = { ...changes, status: 'CLOSED', closedAt: new Date() };
+        } else {
+          if (!manager || current.status !== 'CLOSED')
+            fail(
+              'CUSTOMER_INQUIRY_REOPEN_DENIED',
+              'إعادة فتح الاستفسار تتطلب إدارة جميع العملاء.',
+              403,
+            );
+          changes = {
+            ...changes,
+            status: 'NEW',
+            managerId: null,
+            assignedAt: null,
+            closedAt: null,
+          };
+        }
+        const updated = inquiryRecordSchema.parse({
+          ...current,
+          ...changes,
+          version: current.version + 1,
+        });
+        const versionFilter =
+          typeof raw.version === 'number'
+            ? { version: current.version }
+            : { version: { $exists: false } };
+        const result = await work.db
+          .collection<Row>('customer_inquiries')
+          .replaceOne({ _id: inquiryId, ...versionFilter }, updated, { session: work.session });
+        if (result.matchedCount !== 1)
+          fail('CUSTOMER_INQUIRY_VERSION_CONFLICT', 'تغير الاستفسار؛ حدّث القائمة ثم أعد المحاولة.');
+        return {
+          result: {
+            id: updated._id,
+            status: updated.status,
+            managerId: updated.managerId,
+            version: updated.version,
+            reason: updated.reason,
+            updatedAt: (updated.updatedAt ?? updated.createdAt).toISOString(),
+          },
+          recordId: inquiryId,
+          resource: 'customer_inquiry',
+          fromVersion: current.version,
+          toVersion: updated.version,
+        };
+      },
+      permission,
+    );
   }
 }

@@ -192,6 +192,10 @@ export class JourneyAdminController {
   get(@CurrentPlatformUser() a: AuthenticatedPlatformUser, @Param('id') value: string) {
     return boundary(() => this.admin.get(a.userId, parse(id, value)));
   }
+  @Get('customers/:id')
+  customerFile(@CurrentPlatformUser() a: AuthenticatedPlatformUser, @Param('id') value: string) {
+    return boundary(() => this.admin.customerFile(a.userId, parse(id, value)));
+  }
   @Post('orders/:id/actions')
   @HttpCode(200)
   action(

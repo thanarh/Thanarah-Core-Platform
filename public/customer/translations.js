@@ -14,6 +14,9 @@
     'مرحبًا،': 'Welcome,',
     'تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.': 'Track your clinic profile, requests, and review history here.',
     'طلب جديد': 'New request',
+    'الدفع في هذه الخطوة': 'Payment at this stage',
+    'لا يتم تحصيل أي مبلغ عند إنشاء الطلب. الدفع بالبطاقة وTabby وTamara غير مفعّل حاليًا. لا تحوّل مبلغًا حتى يظهر اشتراك مفعّل وتعليمات تحويل معتمدة في بوابة المنشأة.':
+      'No money is collected when you create a request. Card, Tabby, and Tamara payments are not currently enabled. Do not transfer money until an active subscription and approved transfer instructions appear in the organization portal.',
     'إجمالي الطلبات': 'Total requests',
     'جميع طلباتك وتجديداتك': 'All requests and renewals',
     'تحتاج إلى إجراء': 'Action needed',

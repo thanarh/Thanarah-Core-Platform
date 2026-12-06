@@ -194,13 +194,9 @@ describe('Public inquiries: validation, idempotency and HTTP boundaries', () => 
     expect(response.json().error.code).toBe('INQUIRY_STORAGE_UNAVAILABLE');
     expect(response.body).not.toContain('sensitive internal');
   });
-  it('requires the existing company-wide management permission to read leads', async () => {
+  it('uses the company authorization snapshot for the employee-scoped inbox', async () => {
     read.mockRejectedValueOnce(new Error('denied'));
     await expect(service.list('synthetic-staff')).rejects.toThrow('denied');
-    expect(read).toHaveBeenCalledWith(
-      'synthetic-staff',
-      'customers.manage_all',
-      expect.any(Function),
-    );
+    expect(read).toHaveBeenCalledWith('synthetic-staff', undefined, expect.any(Function));
   });
 });
