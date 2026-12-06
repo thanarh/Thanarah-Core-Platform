@@ -21,3 +21,264 @@ body.clinic-workspace #app > .app-frame > .sidebar {
     height: auto;
   }
 }
+
+.clinic-day-agenda {
+  margin-top: 22px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  border-color: #dce6df;
+  box-shadow: 0 12px 30px rgba(30, 66, 47, 0.06);
+}
+
+.clinic-agenda-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 24px 18px;
+  background: linear-gradient(110deg, #f4f8f2, #fffefa 72%);
+}
+
+.clinic-agenda-title h2 {
+  margin: 5px 0 5px;
+  color: var(--ink);
+  font-size: clamp(20px, 2vw, 25px);
+  letter-spacing: -0.025em;
+}
+
+.clinic-agenda-title p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.clinic-agenda-date {
+  color: var(--green-deep);
+  font: 12px var(--font-mono);
+}
+
+.clinic-agenda-controls {
+  display: flex;
+  align-items: end;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.clinic-agenda-facility {
+  display: grid;
+  gap: 5px;
+  min-width: 190px;
+}
+
+.clinic-agenda-facility label,
+.clinic-agenda-facility-name {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clinic-agenda-facility .control {
+  min-height: 38px;
+  padding-block: 6px;
+}
+
+.clinic-agenda-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.clinic-agenda-policy {
+  padding: 9px 24px;
+  border-top: 1px solid #e8eee9;
+  background: #fbfcf9;
+  color: #64746a;
+  font-size: 11px;
+}
+
+.clinic-agenda-list {
+  display: grid;
+  padding: 0 18px 12px;
+}
+
+.clinic-agenda-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 80px;
+  padding: 12px 8px;
+  border-bottom: 1px solid #e9efea;
+}
+
+.clinic-agenda-row:last-child {
+  border-bottom: 0;
+}
+
+.clinic-agenda-time {
+  display: grid;
+  gap: 3px;
+  color: var(--green-deep);
+}
+
+.clinic-agenda-time time {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.clinic-agenda-time small {
+  color: #728178;
+  font-size: 10px;
+}
+
+.clinic-agenda-patient {
+  min-width: 0;
+}
+
+.clinic-agenda-patient-link,
+.clinic-agenda-patient-name {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.clinic-agenda-patient-link:hover {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clinic-agenda-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin-top: 5px;
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.clinic-agenda-details span + span::before {
+  content: "·";
+  margin-inline-end: 12px;
+  color: #9cac9f;
+}
+
+.clinic-agenda-status {
+  padding: 5px 9px;
+  border: 1px solid #d9e9dd;
+  border-radius: 999px;
+  background: #eef6ef;
+  color: #315e43;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.clinic-agenda-open {
+  min-height: 36px;
+  border: 1px solid #d7e2d9;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--green);
+  padding: 0 12px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.clinic-agenda-open:hover {
+  background: #f0f6f0;
+  border-color: #a8bfad;
+}
+
+.clinic-agenda-message,
+.clinic-agenda-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 20px 20px;
+  padding: 20px;
+  border: 1px dashed #d6e2d8;
+  border-radius: 12px;
+  background: #f8faf7;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.clinic-agenda-error {
+  border-color: #e8c6bd;
+  background: #fff7f4;
+  color: #8f4036;
+}
+
+.clinic-agenda-empty {
+  justify-content: flex-start;
+}
+
+.clinic-agenda-empty strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.clinic-agenda-empty p {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.clinic-agenda-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #e8f1e8;
+  color: var(--green);
+  font-size: 18px;
+  flex: 0 0 auto;
+}
+
+.clinic-agenda-loading {
+  display: grid;
+  gap: 10px;
+  padding: 8px 22px 22px;
+}
+
+.clinic-agenda-skeleton {
+  min-height: 58px;
+  border: 1px solid #ebf0eb;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #f6f8f5 25%, #edf2ed 50%, #f6f8f5 75%);
+  background-size: 200% 100%;
+  animation: clinic-agenda-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes clinic-agenda-shimmer {
+  to { background-position-x: -200%; }
+}
+
+@media (max-width: 760px) {
+  .clinic-day-agenda { margin-top: 16px; border-radius: 13px; }
+  .clinic-agenda-header { align-items: stretch; flex-direction: column; padding: 18px 16px 14px; }
+  .clinic-agenda-controls { justify-content: stretch; }
+  .clinic-agenda-facility { min-width: 100%; }
+  .clinic-agenda-actions { width: 100%; }
+  .clinic-agenda-actions .btn { flex: 1; }
+  .clinic-agenda-policy { padding-inline: 16px; }
+  .clinic-agenda-list { padding: 0 12px 8px; }
+  .clinic-agenda-row { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 10px; padding: 12px 4px; }
+  .clinic-agenda-time time { font-size: 15px; }
+  .clinic-agenda-status { grid-column: 2; justify-self: start; }
+  .clinic-agenda-open { grid-column: 3; grid-row: 1 / span 2; padding-inline: 8px; }
+  .clinic-agenda-message, .clinic-agenda-empty { align-items: flex-start; flex-direction: column; margin: 0 12px 12px; padding: 15px; }
+  .clinic-agenda-message .btn { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clinic-agenda-skeleton { animation: none; }
+}

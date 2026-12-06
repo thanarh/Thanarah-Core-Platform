@@ -21,6 +21,13 @@ function renderOverview(input: {
   };
   const state = {
     workspace: { displayName: input.workspaceName || 'Synthetic clinic', slug: 'synthetic-clinic' },
+    facilities: [],
+    doctors: [],
+    services: [],
+    overviewFacilityId: '',
+    overviewAgenda: {
+      loading: false, error: null, items: [], total: 0, localDate: '', timeZone: '', facilityId: '',
+    },
     subscriptionPortal:
       input.subscription === undefined &&
       input.bankTransfer === undefined &&
@@ -37,7 +44,7 @@ function renderOverview(input: {
   };
   const permissions = new Set(input.permissionCodes);
   const run = runInNewContext(
-    `(function (document, state, permission, PERMISSIONS, dateLocale, browserZone, escapeHtml, apiMessage) {
+    `(function (document, state, permission, PERMISSIONS, dateLocale, browserZone, escapeHtml, apiMessage, dashboard, formatNumber) {
       ${overviewSource}
       return renderOverview;
     })`,
@@ -75,6 +82,8 @@ function renderOverview(input: {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;'),
     (error) => error.message || 'Unavailable',
+    { renderAgenda: () => '' },
+    (value: number) => String(value),
   );
   render();
   return content.innerHTML;

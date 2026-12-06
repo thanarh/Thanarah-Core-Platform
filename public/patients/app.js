@@ -2,6 +2,7 @@
   'use strict';
 
   const api = window.ThanarahApi;
+  const historyView = window.ThanarahPatientHistory;
   window.addEventListener('thanarah:authenticated', event => {
     if (event.detail.audience === 'staff') void bootstrap();
   });
@@ -9,6 +10,13 @@
   const toastRegion = document.getElementById('toast-region');
   const READ = 'tenant.patients.read';
   const MANAGE = 'tenant.patients.manage';
+  const HISTORY_PERMISSIONS = [
+    'tenant.encounters.patient-history.read',
+    'tenant.encounters.diagnoses.read',
+    'tenant.encounters.services.read',
+  ];
+  const HISTORY_PAGE_SIZE = 10;
+  const PATIENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
   const PAGE_SIZE = 20;
   const LAST_WORKSPACE_KEY = 'thanarah.last-workspace';
   let workspacePrefetch = null;
@@ -19,6 +27,7 @@
     loading: false, error: null, requestId: 0, patient: null, detailLoading: false,
     detailError: null, formError: null, formDraft: null, saving: false, profileId: null,
     pendingAction: false, email: '', screenMessage: '',
+    patientHistory: null, historyLoading: false, historyError: null, historyOffset: 0,
   };
 
   const escapeHtml = (value) => String(value == null ? '' : value)
@@ -28,6 +37,7 @@
   const can = (code) => !!state.workspace && Array.isArray(state.workspace.permissionCodes) && state.workspace.permissionCodes.includes(code);
   const hasRead = () => can(READ);
   const hasManage = () => can(MANAGE);
+  const canReadHistory = () => HISTORY_PERMISSIONS.every(can);
   const safeMessage = (error) => error && typeof error.message === 'string' ? error.message : 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   const fullName = (patient) => [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
   const patientName = (patient) => patient.preferredName || fullName(patient) || 'مريض';
@@ -101,6 +111,7 @@
       } else {
         await loadPatients();
       }
+      await openRequestedPatient();
     }
   }
 
@@ -132,6 +143,7 @@
     state.search = ''; state.status = ''; state.loading = false; state.error = null;
     state.patient = null; state.profileId = null; state.detailError = null;
     state.formError = null; state.formDraft = null; state.saving = false; state.pendingAction = false;
+    state.patientHistory = null; state.historyLoading = false; state.historyError = null; state.historyOffset = 0;
   }
 
   function expireSession() {
@@ -166,6 +178,10 @@
     if (!hasRead() || !state.workspace || !id) return;
     state.view = 'profile'; state.profileId = String(id);
     state.patient = null; state.detailLoading = true; state.detailError = null; render();
+    state.patientHistory = null;
+    state.historyLoading = canReadHistory();
+    state.historyError = null;
+    state.historyOffset = 0;
     const requestId = ++state.requestId;
     try {
       const patient = await api.getPatient(state.workspace.tenantId, id);
@@ -177,6 +193,66 @@
       state.detailLoading = false; state.detailError = error;
     }
     render();
+    if (state.patient && state.profileId === String(id) && canReadHistory()) {
+      await loadPatientHistory(String(id), 0);
+    }
+  }
+
+  function requestedPatientId() {
+    try {
+      const value = new URL(window.location.href).searchParams.get('patientId') || '';
+      return PATIENT_ID_PATTERN.test(value) ? value : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  async function openRequestedPatient() {
+    const patientId = requestedPatientId();
+    if (!patientId || !hasRead()) return;
+    await openPatient(patientId);
+    if (state.patient && state.profileId === patientId) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('patientId');
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch (_) {
+        /* Removing the navigation hint is optional; the API still authorizes every read. */
+      }
+    }
+  }
+
+  async function loadPatientHistory(patientId, offset = 0, append = false) {
+    if (!canReadHistory() || !state.workspace || !patientId) return;
+    const requestId = state.requestId;
+    state.historyLoading = true;
+    state.historyError = null;
+    render();
+    try {
+      const response = await api.listPatientEncounterHistory(
+        state.workspace.tenantId,
+        patientId,
+        { limit: HISTORY_PAGE_SIZE, offset },
+      );
+      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      const previousItems = append && state.patientHistory && Array.isArray(state.patientHistory.items)
+        ? state.patientHistory.items
+        : [];
+      state.patientHistory = {
+        ...response,
+        items: [...previousItems, ...(Array.isArray(response.items) ? response.items : [])],
+      };
+      state.historyOffset = offset;
+    } catch (error) {
+      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      if (error && error.status === 401) { expireSession(); return; }
+      state.historyError = error;
+    } finally {
+      if (requestId === state.requestId && state.profileId === patientId) {
+        state.historyLoading = false;
+        render();
+      }
+    }
   }
 
   function render() {
@@ -249,7 +325,22 @@
       ['النوع', p.gender], ['الهاتف', p.phone, true], ['البريد الإلكتروني', p.email, true],
       ['رقم الهوية', p.nationalId, true], ['العنوان', p.address], ['تاريخ إنشاء السجل', formatDate(p.createdAt), true],
     ];
-    content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">دليل المرضى / الملف</span><h1>بيانات المريض</h1><p>تُعرض التفاصيل بعد التحقق من صلاحية قراءة المرضى.</p></div><button class="btn btn-secondary" type="button" data-action="back-directory">العودة إلى الدليل</button></div><section class="panel"><div class="profile-hero"><div class="profile-identity"><div class="avatar-mark" aria-hidden="true">${escapeHtml((patientName(p).trim()[0] || 'م'))}</div><div><span class="eyebrow">ملف المريض</span><h1>${escapeHtml(patientName(p))}</h1><div class="profile-meta"><bdi dir="ltr">${escapeHtml(p.patientNumber || '—')}</bdi><span class="status-pill ${active ? '' : 'inactive'}">${escapeHtml(statusLabel(p.status))}</span></div></div></div><div class="detail-actions"><button class="btn btn-secondary" type="button" data-action="back-directory">العودة إلى الدليل</button>${hasManage() ? `<button class="btn btn-primary" type="button" data-action="edit-patient">تعديل البيانات</button><button class="btn ${active ? 'btn-danger' : 'btn-secondary'}" type="button" data-action="${active ? 'deactivate-patient' : 'activate-patient'}" ${state.pendingAction ? 'disabled' : ''}>${state.pendingAction ? 'جارٍ التحديث…' : active ? 'إيقاف التفعيل' : 'إعادة التفعيل'}</button>` : ''}</div></div><div class="profile-body"><div class="detail-grid">${fields.map(([label,value,mono]) => `<div class="detail-item"><small>${escapeHtml(label)}</small><strong class="${mono ? 'mono' : ''}">${value == null || value === '' ? '—' : escapeHtml(value)}</strong></div>`).join('')}</div><p class="form-note" style="margin:16px 0 0">آخر تحديث: <bdi dir="ltr">${escapeHtml(formatDate(p.updatedAt))}</bdi></p>${!hasManage() ? '<p class="form-note">لديك صلاحية قراءة الملف فقط. إجراءات التعديل وإدارة الحالة غير متاحة.</p>' : ''}</div></section>`;
+    const patientHistoryHtml = historyView
+      ? historyView.render(
+          {
+            authorized: canReadHistory(),
+            loading: state.historyLoading,
+            error: state.historyError ? safeMessage(state.historyError) : '',
+            history: state.patientHistory,
+            formatDate: formatEncounterDate,
+            formatNumber: (value) => window.ThanarahLocale
+              ? window.ThanarahLocale.formatNumber(value)
+              : Number(value).toLocaleString('ar'),
+          },
+          escapeHtml,
+        )
+      : '';
+    content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">دليل المرضى / الملف</span><h1>بيانات المريض</h1><p>تُعرض التفاصيل بعد التحقق من صلاحية قراءة المرضى.</p></div><button class="btn btn-secondary" type="button" data-action="back-directory">العودة إلى الدليل</button></div><section class="panel"><div class="profile-hero"><div class="profile-identity"><div class="avatar-mark" aria-hidden="true">${escapeHtml((patientName(p).trim()[0] || 'م'))}</div><div><span class="eyebrow">ملف المريض</span><h1>${escapeHtml(patientName(p))}</h1><div class="profile-meta"><bdi dir="ltr">${escapeHtml(p.patientNumber || '—')}</bdi><span class="status-pill ${active ? '' : 'inactive'}">${escapeHtml(statusLabel(p.status))}</span></div></div></div><div class="detail-actions"><button class="btn btn-secondary" type="button" data-action="back-directory">العودة إلى الدليل</button>${hasManage() ? `<button class="btn btn-primary" type="button" data-action="edit-patient">تعديل البيانات</button><button class="btn ${active ? 'btn-danger' : 'btn-secondary'}" type="button" data-action="${active ? 'deactivate-patient' : 'activate-patient'}" ${state.pendingAction ? 'disabled' : ''}>${state.pendingAction ? 'جارٍ التحديث…' : active ? 'إيقاف التفعيل' : 'إعادة التفعيل'}</button>` : ''}</div></div><div class="profile-body"><div class="detail-grid">${fields.map(([label,value,mono]) => `<div class="detail-item"><small>${escapeHtml(label)}</small><strong class="${mono ? 'mono' : ''}">${value == null || value === '' ? '—' : escapeHtml(value)}</strong></div>`).join('')}</div><p class="form-note" style="margin:16px 0 0">آخر تحديث: <bdi dir="ltr">${escapeHtml(formatDate(p.updatedAt))}</bdi></p>${!hasManage() ? '<p class="form-note">لديك صلاحية قراءة الملف فقط. إجراءات التعديل وإدارة الحالة غير متاحة.</p>' : ''}</div></section>${patientHistoryHtml}`;
   }
 
   function formatDate(value) {
@@ -260,6 +351,17 @@
       : new Intl.DateTimeFormat(
           window.ThanarahLocale ? window.ThanarahLocale.dateLocale('ar') : 'ar',
           { year: 'numeric', month: 'short', day: 'numeric' },
+        ).format(date);
+  }
+
+  function formatEncounterDate(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? String(value)
+      : new Intl.DateTimeFormat(
+          window.ThanarahLocale ? window.ThanarahLocale.dateLocale('ar') : 'ar',
+          { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
         ).format(date);
   }
 
@@ -360,6 +462,13 @@
       state.profileId = null; state.patient = null; state.formDraft = null; state.formError = null; state.view = 'form'; render(); return;
     }
     if (action === 'open-patient') { await openPatient(button.dataset.id); return; }
+    if (action === 'retry-history') { await loadPatientHistory(state.profileId, 0); return; }
+    if (action === 'more-history') {
+      if (state.patientHistory && state.patientHistory.hasNext && !state.historyLoading) {
+        await loadPatientHistory(state.profileId, state.historyOffset + HISTORY_PAGE_SIZE, true);
+      }
+      return;
+    }
     if (action === 'back-directory') { state.view = 'directory'; state.patient = null; state.profileId = null; state.formError = null; state.formDraft = null; render(); return; }
     if (action === 'retry-list') { await loadPatients(); return; }
     if (action === 'reset-filters') { state.search = ''; state.status = ''; state.offset = 0; render(); await loadPatients(); return; }

@@ -6,6 +6,7 @@
     if (event.detail.audience === 'staff') void boot();
   });
   const timezone = window.ThanarahTimezone;
+  const dashboard = window.ThanarahClinicDashboard;
   const serviceAvailability = window.ThanarahAppointmentServiceAvailability;
   const serviceAvailabilityRequests =
     serviceAvailability && serviceAvailability.createRequestGuard();
@@ -86,6 +87,16 @@
     resourceErrors: {},
     listError: null,
     listLoading: false,
+    overviewFacilityId: '',
+    overviewAgenda: {
+      loading: false,
+      error: null,
+      items: [],
+      total: 0,
+      localDate: '',
+      timeZone: '',
+      facilityId: '',
+    },
     timeZones: {},
     timeZoneError: null,
     policy: null,
@@ -101,6 +112,7 @@
     timeZoneRequestId: 0,
     policyRequestId: 0,
     detailRequestId: 0,
+    overviewAgendaRequestId: 0,
     filterBranchRequestId: 0,
     createBranchRequestId: 0,
     createServiceAvailableIds: [],
@@ -160,20 +172,7 @@
     return error && error.rule ? `${safe} (${error.rule})` : safe;
   };
   const statusLabel = (status) =>
-    ({
-      SCHEDULED: 'مجدول',
-      BOOKED: 'مؤكد',
-      CONFIRMED: 'مؤكد',
-      PENDING: 'بانتظار التأكيد',
-      CHECKED_IN: 'تم الوصول',
-      IN_PROGRESS: 'جارٍ',
-      COMPLETED: 'مكتمل',
-      CANCELLED: 'ملغي',
-      CANCELED: 'ملغي',
-      NO_SHOW: 'لم يحضر',
-    })[status] ||
-    status ||
-    'غير محدد';
+    ({ SCHEDULED: 'مجدول', CANCELLED: 'ملغي' })[status] || 'غير محدد';
   const timeZoneFor = (facilityId) => {
     const policyZone = facilityId && state.timeZones[String(facilityId)];
     return (policyZone && policyZone.timeZone) || browserZone;
@@ -258,6 +257,7 @@
   const clearTenantData = () => {
     stopPatientSearch();
     state.workspaceEpoch += 1;
+    state.overviewAgendaRequestId += 1;
     state.appointments = [];
     state.total = 0;
     state.offset = 0;
@@ -277,6 +277,16 @@
     state.patients = [];
     state.doctors = [];
     state.facilities = [];
+    state.overviewFacilityId = '';
+    state.overviewAgenda = {
+      loading: false,
+      error: null,
+      items: [],
+      total: 0,
+      localDate: '',
+      timeZone: '',
+      facilityId: '',
+    };
     state.branches = [];
     state.services = [];
     state.subscriptionPortal = null;
@@ -376,6 +386,7 @@
     if (epoch !== state.workspaceEpoch || !hasWorkspace()) return;
     if (state.view === 'appointments') await loadAppointments();
     else if (state.view === 'policy') await loadPolicyFacilities();
+    else if (state.view === 'overview') await loadOverviewAgenda();
   }
 
   async function loadReferences() {
@@ -430,6 +441,12 @@
     }
     if (!state.policyFacilityId && state.facilities.length)
       state.policyFacilityId = String(state.facilities[0].id);
+    if (
+      !state.overviewFacilityId ||
+      !state.facilities.some((facility) => String(facility.id) === state.overviewFacilityId)
+    ) {
+      state.overviewFacilityId = state.facilities.length ? String(state.facilities[0].id) : '';
+    }
     if (state.screen === 'workspace') render();
   }
 
@@ -488,6 +505,80 @@
       );
     }
     return result;
+  }
+
+  async function loadOverviewAgenda(forceRefresh) {
+    if (!permission(PERMISSIONS.appointmentsRead) || !hasWorkspace()) return;
+    const epoch = state.workspaceEpoch;
+    const requestId = ++state.overviewAgendaRequestId;
+    const facilityId =
+      state.overviewFacilityId ||
+      (state.facilities.length ? String(state.facilities[0].id) : '');
+    state.overviewFacilityId = facilityId;
+    state.overviewAgenda = {
+      loading: true,
+      error: null,
+      items: [],
+      total: 0,
+      localDate: '',
+      timeZone: '',
+      facilityId,
+    };
+    render();
+    try {
+      if (!facilityId || !permission(PERMISSIONS.facilitiesRead)) {
+        throw new Error('لا تتوفر منشأة ضمن صلاحيات الحساب لتحديد توقيت جدول اليوم.');
+      }
+      const effectiveZone = await ensureFacilityTimeZone(facilityId, forceRefresh);
+      if (epoch !== state.workspaceEpoch || requestId !== state.overviewAgendaRequestId) return;
+      if (effectiveZone.status !== 'ACTIVE_POLICY' || !effectiveZone.timeZone) {
+        throw new Error(
+          'لا توجد سياسة توقيت نشطة للمنشأة. فعّل سياسة الجدولة قبل عرض طابور اليوم.',
+        );
+      }
+      if (!dashboard || typeof dashboard.getFacilityDayWindow !== 'function') {
+        throw new Error('تعذّر تحميل أدوات جدول العيادة اليومي.');
+      }
+      const range = dashboard.getFacilityDayWindow(new Date(), effectiveZone.timeZone);
+      const response = await api.listAppointments(state.workspace.tenantId, {
+        facilityId,
+        from: range.from,
+        to: range.to,
+        status: 'SCHEDULED',
+        limit: 8,
+        offset: 0,
+      });
+      if (epoch !== state.workspaceEpoch || requestId !== state.overviewAgendaRequestId) return;
+      state.overviewAgenda = {
+        loading: false,
+        error: null,
+        items: itemList(response),
+        total: Number.isFinite(Number(response && response.total))
+          ? Number(response.total)
+          : itemList(response).length,
+        localDate: range.localDate,
+        timeZone: effectiveZone.timeZone,
+        facilityId,
+      };
+    } catch (error) {
+      if (epoch !== state.workspaceEpoch || requestId !== state.overviewAgendaRequestId) return;
+      if (error.status === 401) {
+        expireSession();
+        return;
+      }
+      state.overviewAgenda = {
+        loading: false,
+        error: error.code === 'APPOINTMENT_TIME_ZONE_UNAVAILABLE'
+          ? 'لا توجد سياسة توقيت نشطة للمنشأة. فعّل سياسة الجدولة قبل عرض طابور اليوم.'
+          : apiMessage(error),
+        items: [],
+        total: 0,
+        localDate: '',
+        timeZone: '',
+        facilityId,
+      };
+    }
+    render();
   }
 
   async function loadAppointments() {
@@ -634,6 +725,7 @@
     if (view === 'overview' && OVERVIEW_PERMISSIONS.some(permission)) {
       state.view = 'overview';
       render();
+      await loadOverviewAgenda();
     } else if (view === 'appointments' && permission(PERMISSIONS.appointmentsRead)) {
       state.view = 'appointments';
       render();
@@ -970,6 +1062,55 @@
           ${subscriptionContent}
         </article>
       </section>
+      ${dashboard && permission(PERMISSIONS.appointmentsRead)
+        ? dashboard.renderAgenda(
+            {
+              visible: true,
+              loading: state.overviewAgenda.loading,
+              error: state.overviewAgenda.error,
+              items: state.overviewAgenda.items.map((appointment) => ({
+                id: appointment.id,
+                time: formatTime(appointment.startsAt, appointment.facilityId),
+                patientName: patientLabel(appointment),
+                patientHref:
+                  permission(PERMISSIONS.patientsRead) && appointment.patientId
+                    ? `/patients/?patientId=${encodeURIComponent(appointment.patientId)}`
+                    : '',
+                doctorName: permission(PERMISSIONS.doctorsRead)
+                  ? authorizedLabel(
+                      state.doctors,
+                      appointment.doctorId,
+                      PERMISSIONS.doctorsRead,
+                      'بيانات الممارس غير متاحة',
+                    )
+                  : '',
+                serviceName: permission(PERMISSIONS.servicesRead)
+                  ? authorizedLabel(
+                      state.services,
+                      appointment.serviceId,
+                      PERMISSIONS.servicesRead,
+                      'الخدمة غير متاحة',
+                    )
+                  : '',
+              })),
+              total: state.overviewAgenda.total,
+              countLabel: formatNumber(state.overviewAgenda.total),
+              facilities: permission(PERMISSIONS.facilitiesRead)
+                ? state.facilities.map((facility) => ({
+                    id: facility.id,
+                    label: humanName(facility) || 'منشأة',
+                  }))
+                : [],
+              facilityId: state.overviewFacilityId,
+              localDate: state.overviewAgenda.localDate,
+              timeZoneLabel: state.overviewAgenda.timeZone
+                ? `توقيت المنشأة · ${state.overviewAgenda.timeZone}`
+                : '',
+              canCreate: permission(PERMISSIONS.create),
+            },
+            escapeHtml,
+          )
+        : ''}
       <section class="overview-modules" aria-labelledby="overview-modules-title">
         <div class="overview-section-heading"><div><span class="eyebrow">مسارات العمل</span><h2 id="overview-modules-title">أدوات العيادة</h2></div><span class="overview-muted">تظهر الأدوات التي يتيحها دورك فقط</span></div>
         ${modules.length
@@ -1467,7 +1608,7 @@
   }
 
   function renderAppointmentDetail(a) {
-    const terminal = ['CANCELLED', 'CANCELED', 'COMPLETED', 'NO_SHOW'].includes(a.status);
+    const terminal = a.status === 'CANCELLED';
     const details = [
       ['المريض', patientLabel(a)],
       [
@@ -1936,6 +2077,22 @@
     else if (action === 'view-appointments') await changeView('appointments');
     else if (action === 'view-policy') await changeView('policy');
     else if (action === 'retry-appointments') await loadAppointments();
+    else if (action === 'retry-overview-agenda') await loadOverviewAgenda(true);
+    else if (action === 'view-today-appointments') {
+      if (!state.overviewAgenda.localDate || !state.overviewFacilityId) return;
+      state.filters = {
+        search: '',
+        from: state.overviewAgenda.localDate,
+        to: state.overviewAgenda.localDate,
+        status: 'SCHEDULED',
+        facilityId: state.overviewFacilityId,
+        doctorId: '',
+        branchId: '',
+        serviceId: '',
+      };
+      state.offset = 0;
+      await changeView('appointments');
+    }
     else if (action === 'clear-filters') {
       state.filters = {
         search: '',
@@ -2070,6 +2227,10 @@
       void refreshCreateServiceAvailability(createForm);
     }
     if (target.id === 'policy-facility' && target.value) await loadPolicy(target.value);
+    if (target.id === 'overview-facility') {
+      state.overviewFacilityId = String(target.value || '');
+      await loadOverviewAgenda();
+    }
     if (target.id === 'filter-facility') {
       const facilityId = target.value;
       state.filters.facilityId = facilityId;

@@ -51,8 +51,26 @@ facilities and only each facility ID, effective active-policy timezone, and
 whether an active policy is absent. This route does not grant access to policy
 rules or revision history. Appointment display and local datetime input use
 the facility's active policy timezone when present. When no active policy
-exists, the UI explicitly labels and uses the browser's own timezone; if that
-timezone is unavailable, local-time entry is blocked.
+exists, the appointment list explicitly labels and uses the browser's own
+timezone for display and local input; date filters remain unavailable.
+
+The clinic overview displays a short queue of scheduled appointments from the
+current instant to the next local midnight in the selected facility's active
+policy timezone. It does not query this queue when the facility has no active
+timezone policy, and it does not substitute the device timezone. The queue uses
+the existing appointment read scope, shows patient names only when
+`tenant.patients.read` is also present, and links to the patient profile only
+under that permission. Appointment details still load through the existing
+authorized detail route.
+
+The patient profile may show recent encounter history only when the user has
+`tenant.encounters.patient-history.read`,
+`tenant.encounters.diagnoses.read`, and `tenant.encounters.services.read`.
+It uses the existing tenant-scoped patient-history API, which additionally
+checks its own authorization and facility/branch scope. The profile omits
+internal notes and does not invent allergies, orders, or fields absent from
+stored encounter records. Visit timestamps are display-only and are labeled
+as using the device timezone.
 
 Only `SCHEDULED` appointments can be updated or rescheduled; cancellation
 changes the state to `CANCELLED` and cannot be reversed. Repeating cancellation
@@ -173,5 +191,6 @@ audit events include the appointment ID and action, but not the reason, patient
 details, or appointment notes. No patient-number or patient duplicate
 prevention behavior was changed.
 
-There is no tenant frontend in this repository; the integration boundary is
-the versioned API above.
+The staff and patient workspaces consume the versioned API above. Their
+navigation and clinical sections are presentation controls only; the server
+remains the authorization boundary.
