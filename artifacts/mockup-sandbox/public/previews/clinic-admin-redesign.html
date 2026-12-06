@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f1e9">
+  <title>مساحة العيادة · ثنارة</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/previews/clinic-admin-redesign.css">
+</head>
+<body>
+  <div class="demo-ribbon"><span class="demo-dot"></span><span data-ar="معاينة تصميم — بيانات توضيحية فقط" data-en="DESIGN PREVIEW — illustrative interface only">معاينة تصميم — بيانات توضيحية فقط</span></div>
+  <div class="workspace" id="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="التنقل الرئيسي">
+      <div class="brand-row">
+        <a class="brand" href="/appointments/" aria-label="ثنارة — مساحة العيادة">
+          <img src="/assets/logo-mark.svg" alt="" class="brand-mark">
+          <span class="brand-wordmark"><strong data-ar="ثنارة" data-en="Thanarah">ثنارة</strong><small>CLINIC WORKSPACE</small></span>
+        </a>
+        <button class="icon-btn sidebar-close" id="closeSidebar" aria-label="إغلاق القائمة" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+
+      <button class="clinic-switcher" id="clinicSwitcher" type="button" aria-expanded="false" aria-controls="clinicMenu">
+        <span class="clinic-avatar">ن</span>
+        <span class="clinic-identity"><small data-ar="مساحة العمل" data-en="WORKSPACE">مساحة العمل</small><strong data-ar="عيادات نَسَق التجريبية" data-en="Nasaq Demo Clinics">عيادات نَسَق التجريبية</strong></span>
+        <svg class="switch-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+      </button>
+      <div class="popover clinic-popover" id="clinicMenu" hidden>
+        <strong data-ar="العيادة الحالية" data-en="Current workspace">العيادة الحالية</strong>
+        <span data-ar="عيادات نَسَق التجريبية" data-en="Nasaq Demo Clinics">عيادات نَسَق التجريبية</span>
+        <small data-ar="بيئة عرض — لا توجد بيانات مرضى" data-en="Demo environment — no patient data">بيئة عرض — لا توجد بيانات مرضى</small>
+      </div>
+
+      <nav class="primary-nav" aria-label="التنقل الرئيسي">
+        <div class="nav-section">
+          <button class="group-toggle" type="button" aria-expanded="true" aria-controls="care-links">
+            <span class="group-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></svg><span data-ar="الرعاية اليومية" data-en="DAILY CARE">الرعاية اليومية</span></span>
+            <svg class="group-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+          </button>
+          <div class="nav-links" id="care-links">
+            <a class="nav-link selected" href="/appointments/" aria-current="page">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg>
+              <span data-ar="المواعيد" data-en="Appointments">المواعيد</span><span class="active-mark"></span>
+            </a>
+            <a class="nav-link" href="/patients/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M17 8h4M19 6v4M16 15.5a5.2 5.2 0 0 1 5.2 4.5"/></svg>
+              <span data-ar="المرضى" data-en="Patients">المرضى</span>
+            </a>
+            <a class="nav-link" href="/encounters/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 20V5a1.5 1.5 0 0 1 2-1.5Z"/><path d="M14 4v4h4M8 12h8M8 16h6"/></svg>
+              <span data-ar="السجلات الطبية" data-en="Medical records">السجلات الطبية</span>
+            </a>
+            <a class="nav-link policy-link" href="/appointments/#policy">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2M5.8 5.8l-1.5-1.5M18.2 5.8l1.5-1.5"/></svg>
+              <span data-ar="سياسة المواعيد" data-en="Appointment policy">سياسة المواعيد</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="nav-section">
+          <button class="group-toggle" type="button" aria-expanded="true" aria-controls="setup-links">
+            <span class="group-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-4 8 4v12M2.5 20h19M8 10h1M15 10h1M8 14h1M15 14h1M10 20v-3h4v3"/></svg><span data-ar="إعداد العيادة" data-en="CLINIC SETUP">إعداد العيادة</span></span>
+            <svg class="group-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+          </button>
+          <div class="nav-links" id="setup-links">
+            <a class="nav-link" href="/clinic-setup/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M5 20V8l7-4 7 4v12M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg>
+              <span data-ar="الفروع والمنشآت" data-en="Branches & facilities">الفروع والمنشآت</span>
+            </a>
+            <a class="nav-link" href="/doctor-setup/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0M12 14v4M10 16h4"/></svg>
+              <span data-ar="الأطباء" data-en="Doctors">الأطباء</span>
+            </a>
+            <a class="nav-link" href="/team-setup/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 4 5"/></svg>
+              <span data-ar="الفريق والصلاحيات" data-en="Team & access">الفريق والصلاحيات</span>
+            </a>
+            <a class="nav-link" href="/catalog-setup/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5M8 16h3"/></svg>
+              <span data-ar="الخدمات والتخصصات" data-en="Services & specialties">الخدمات والتخصصات</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="nav-section">
+          <button class="group-toggle" type="button" aria-expanded="true" aria-controls="operations-links">
+            <span class="group-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M7.5 12h9"/></svg><span data-ar="إدارة وتشغيل" data-en="OPERATIONS">إدارة وتشغيل</span></span>
+            <svg class="group-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+          </button>
+          <div class="nav-links" id="operations-links">
+            <a class="nav-link" href="/finance/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17M7 14h4"/></svg>
+              <span data-ar="الفوترة والماليات" data-en="Billing & finance">الفوترة والماليات</span>
+            </a>
+            <a class="nav-link" href="/communications/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v12H9l-5 3v-15Z"/><path d="M8 10h8M8 13.5h5"/></svg>
+              <span data-ar="التواصل" data-en="Communications">التواصل</span>
+            </a>
+            <a class="nav-link" href="/website-builder/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M7 6.8h.01M10 6.8h.01M8 13h4M8 16h8"/></svg>
+              <span data-ar="محرر الموقع العام" data-en="Public website editor">محرر الموقع العام</span><span class="surface-tag" data-ar="عام" data-en="PUBLIC">عام</span>
+            </a>
+            <a class="nav-link" href="/website-inquiries/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4.5 7l7.5 6L19.5 7"/></svg>
+              <span data-ar="استفسارات الموقع" data-en="Website inquiries">استفسارات الموقع</span>
+            </a>
+            <a class="nav-link" href="/ai-admin/">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M5.9 5.9 8 8M16 16l2.1 2.1M18.1 5.9 16 8M8 16l-2.1 2.1"/><circle cx="12" cy="12" r="4.2"/></svg>
+              <span data-ar="إدارة الذكاء الاصطناعي" data-en="AI administration">إدارة الذكاء الاصطناعي</span>
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <a class="public-surface" href="/__mockup/previews/clinic-site-redesign.html" target="_blank" rel="noopener">
+          <span class="public-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg></span>
+          <span><strong data-ar="معاينة موقع العيادة" data-en="Clinic website preview">معاينة موقع العيادة</strong><small data-ar="تصميم مستقل — غير منشور" data-en="Separate design — not published">تصميم مستقل — غير منشور</small></span>
+          <svg class="external-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h8v8M13 3 6 10M11 9v4H3V5h4"/></svg>
+        </a>
+        <div class="session-footer">
+          <span class="session-avatar">م</span>
+          <span class="session-copy"><strong data-ar="مسؤول العيادة" data-en="Clinic administrator">مسؤول العيادة</strong><small data-ar="جلسة عرض تجريبية" data-en="Demo session">جلسة عرض تجريبية</small></span>
+          <button class="icon-btn session-menu-button" id="sessionButton" aria-label="خيارات الجلسة" aria-expanded="false" aria-controls="sessionMenu" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          </button>
+          <div class="popover session-popover" id="sessionMenu" hidden>
+            <button type="button" id="switchClinic" data-ar="تبديل مساحة العمل" data-en="Switch workspace">تبديل مساحة العمل</button>
+            <button type="button" id="endSession" data-ar="إنهاء جلسة العرض" data-en="End demo session">إنهاء جلسة العرض</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="main">
+      <header class="topbar">
+        <div class="topbar-leading">
+          <button class="icon-btn mobile-menu-button" id="openSidebar" aria-label="فتح القائمة" aria-controls="sidebar" aria-expanded="false" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+          </button>
+          <div class="breadcrumb"><span data-ar="مساحة العيادة" data-en="Clinic workspace">مساحة العيادة</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><strong data-ar="نظرة عامة" data-en="Overview">نظرة عامة</strong></div>
+        </div>
+        <div class="topbar-actions">
+          <span class="demo-context"><span class="context-dot"></span><span data-ar="بيئة عرض توضيحية" data-en="Illustrative demo environment">بيئة عرض توضيحية</span></span>
+          <button class="language-button" id="languageToggle" type="button" aria-label="Switch language to English"><span class="language-globe">文</span><span id="languageLabel">English</span></button>
+          <button class="top-user" id="topUser" type="button" aria-expanded="false" aria-controls="sessionMenu">
+            <span class="top-user-avatar">م</span><span class="top-user-name" data-ar="مسؤول العيادة" data-en="Clinic admin">مسؤول العيادة</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="content-wrap">
+        <section class="welcome-row">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span><span data-ar="مساحة عمل العيادة" data-en="CLINIC WORKSPACE">مساحة عمل العيادة</span></div>
+            <h1 data-ar="صباح الخير، فريق نَسَق" data-en="Good morning, Nasaq team">صباح الخير، فريق نَسَق</h1>
+            <p class="intro" data-ar="كل ما تحتاجه لتسيير يوم العيادة، في مساحة واحدة واضحة." data-en="The essential tools for the clinic day, in one focused workspace.">كل ما تحتاجه لتسيير يوم العيادة، في مساحة واحدة واضحة.</p>
+          </div>
+          <div class="date-plate"><span class="date-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg></span><span><small data-ar="اليوم" data-en="TODAY">اليوم</small><strong id="todayDate">—</strong></span></div>
+        </section>
+
+        <section class="clinic-banner" aria-label="العيادة الحالية">
+          <div class="banner-pattern" aria-hidden="true"></div>
+          <div class="banner-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 6v28M6 20h28"/><circle cx="20" cy="20" r="16"/></svg></div>
+          <div class="banner-copy">
+            <span class="banner-kicker"><span class="mini-pulse"></span><span data-ar="مساحة تجريبية" data-en="DEMO WORKSPACE">مساحة تجريبية</span></span>
+            <h2 data-ar="عيادات نَسَق التجريبية" data-en="Nasaq Demo Clinics">عيادات نَسَق التجريبية</h2>
+            <p data-ar="معاينة لتجربة مساحة الفريق. لا تُعرض هنا بيانات سريرية أو إحصاءات تشغيلية." data-en="A preview of the staff workspace. No clinical records or operational statistics are shown.">معاينة لتجربة مساحة الفريق. لا تُعرض هنا بيانات سريرية أو إحصاءات تشغيلية.</p>
+          </div>
+          <span class="demo-seal" data-ar="عرض فقط" data-en="PREVIEW ONLY">عرض فقط</span>
+        </section>
+
+        <section class="work-section" aria-labelledby="work-title">
+          <div class="section-heading">
+            <div><div class="eyebrow"><span class="eyebrow-line"></span><span data-ar="مسارات العمل" data-en="WORKFLOWS">مسارات العمل</span></div><h2 id="work-title" data-ar="ابدأ من هنا" data-en="Start here">ابدأ من هنا</h2></div>
+            <p data-ar="اختر مساحة العمل المناسبة لمهمتك" data-en="Choose the workspace for your next task">اختر مساحة العمل المناسبة لمهمتك</p>
+          </div>
+          <div class="workflow-list">
+            <a class="workflow-row primary-workflow" href="/appointments/">
+              <span class="workflow-index">01</span>
+              <span class="workflow-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg></span>
+              <span class="workflow-copy"><strong data-ar="المواعيد" data-en="Appointments">المواعيد</strong><small data-ar="تنظيم الجدول وسياسة الحجز" data-en="Manage scheduling and booking policy">تنظيم الجدول وسياسة الحجز</small></span>
+              <span class="workflow-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </a>
+            <a class="workflow-row" href="/patients/">
+              <span class="workflow-index">02</span>
+              <span class="workflow-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M17 8h4M19 6v4"/></svg></span>
+              <span class="workflow-copy"><strong data-ar="دليل المرضى" data-en="Patient directory">دليل المرضى</strong><small data-ar="الوصول إلى ملف المريض" data-en="Open a patient's record">الوصول إلى ملف المريض</small></span>
+              <span class="workflow-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </a>
+            <a class="workflow-row" href="/encounters/">
+              <span class="workflow-index">03</span>
+              <span class="workflow-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 20V5a1.5 1.5 0 0 1 2-1.5Z"/><path d="M14 4v4h4M8 12h8M8 16h6"/></svg></span>
+              <span class="workflow-copy"><strong data-ar="السجلات الطبية" data-en="Medical records">السجلات الطبية</strong><small data-ar="مراجعة الزيارات والسجلات" data-en="Review visits and records">مراجعة الزيارات والسجلات</small></span>
+              <span class="workflow-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </a>
+          </div>
+        </section>
+
+        <section class="lower-grid">
+          <article class="quiet-card setup-card">
+            <div class="quiet-card-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M5.9 5.9 8 8M16 16l2.1 2.1M18.1 5.9 16 8M8 16l-2.1 2.1"/><circle cx="12" cy="12" r="4.2"/></svg></div>
+            <div class="quiet-card-copy"><span class="eyebrow"><span data-ar="إعدادات العمل" data-en="WORKSPACE SETUP">إعدادات العمل</span></span><h3 data-ar="جهّز مساحة العيادة" data-en="Set up your workspace">جهّز مساحة العيادة</h3><p data-ar="الفروع، الأطباء، الفريق، والخدمات — كل إعداد في مكانه." data-en="Branches, doctors, team, and services — each in its place.">الفروع، الأطباء، الفريق، والخدمات — كل إعداد في مكانه.</p><a href="/clinic-setup/" class="text-link"><span data-ar="استكشف إعداد العيادة" data-en="Explore clinic setup">استكشف إعداد العيادة</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a></div>
+            <div class="setup-tiles">
+              <a href="/clinic-setup/" aria-label="الفروع والمنشآت"><span>01</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M5 20V8l7-4 7 4v12M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg></a>
+              <a href="/doctor-setup/" aria-label="الأطباء"><span>02</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></a>
+              <a href="/team-setup/" aria-label="الفريق والصلاحيات"><span>03</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/></svg></a>
+              <a href="/catalog-setup/" aria-label="الخدمات والتخصصات"><span>04</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM8 9h8M8 13h5"/></svg></a>
+            </div>
+          </article>
+
+          <article class="quiet-card public-card">
+            <div class="public-card-top">
+              <div class="quiet-card-mark public-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M7 6.8h.01M10 6.8h.01M8 13h4M8 16h8"/></svg></div>
+              <span class="separate-label"><span data-ar="سطح منفصل" data-en="SEPARATE SURFACE">سطح منفصل</span></span>
+            </div>
+            <div class="quiet-card-copy"><span class="eyebrow"><span data-ar="واجهة الزوار" data-en="VISITOR EXPERIENCE">واجهة الزوار</span></span><h3 data-ar="الموقع العام للعيادة" data-en="Clinic public website">الموقع العام للعيادة</h3><p data-ar="محرر الموقع واستفسارات الزوار منفصلان عن مساحة إدارة الفريق." data-en="The website editor and visitor inquiries sit apart from staff administration.">محرر الموقع واستفسارات الزوار منفصلان عن مساحة إدارة الفريق.</p></div>
+            <div class="public-actions">
+              <a href="/website-builder/"><span data-ar="محرر الموقع" data-en="Website editor">محرر الموقع</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+              <a href="/website-inquiries/"><span data-ar="صندوق الاستفسارات" data-en="Inquiry inbox">صندوق الاستفسارات</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+            </div>
+          </article>
+        </section>
+
+        <footer class="page-foot"><span><span class="foot-mark">T</span><span data-ar="ثنارة — مساحة عمل سريرية للفريق" data-en="Thanarah — a clinical workspace for your team">ثنارة — مساحة عمل سريرية للفريق</span></span><span data-ar="معاينة تصميم ثابتة · لا تتصل بالنظام" data-en="Static design preview · not connected to the system">معاينة تصميم ثابتة · لا تتصل بالنظام</span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script>
+  (() => {
+    const html = document.documentElement;
+    let language = 'ar';
+    const toast = document.getElementById('toast');
+    let toastTimer;
+    const say = (ar, en) => language === 'ar' ? ar : en;
+    const showToast = (ar, en) => {
+      toast.textContent = say(ar, en);
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+    };
+    const setLanguage = (next) => {
+      language = next;
+      html.lang = next;
+      html.dir = next === 'ar' ? 'rtl' : 'ltr';
+      document.querySelectorAll('[data-ar][data-en]').forEach((node) => {
+        node.textContent = node.dataset[next];
+      });
+      document.getElementById('languageLabel').textContent = next === 'ar' ? 'English' : 'العربية';
+      document.getElementById('languageToggle').setAttribute('aria-label', next === 'ar' ? 'Switch language to English' : 'تغيير اللغة إلى العربية');
+      document.querySelector('.sidebar').setAttribute('aria-label', say('التنقل الرئيسي', 'Primary navigation'));
+      document.getElementById('todayDate').textContent = new Intl.DateTimeFormat(next === 'ar' ? 'ar-SA-u-ca-gregory' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+      document.title = say('مساحة العيادة · ثنارة', 'Clinic workspace · Thanarah');
+    };
+    setLanguage('ar');
+    document.getElementById('languageToggle').addEventListener('click', () => setLanguage(language === 'ar' ? 'en' : 'ar'));
+
+    document.querySelectorAll('.group-toggle').forEach((button) => {
+      button.addEventListener('click', () => {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        button.setAttribute('aria-expanded', String(!expanded));
+        document.getElementById(button.getAttribute('aria-controls')).hidden = expanded;
+      });
+    });
+    const clinicButton = document.getElementById('clinicSwitcher');
+    const clinicMenu = document.getElementById('clinicMenu');
+    clinicButton.addEventListener('click', () => {
+      const open = clinicButton.getAttribute('aria-expanded') !== 'true';
+      clinicButton.setAttribute('aria-expanded', String(open));
+      clinicMenu.hidden = !open;
+      document.getElementById('sessionMenu').hidden = true;
+      document.getElementById('sessionButton').setAttribute('aria-expanded', 'false');
+      document.getElementById('topUser').setAttribute('aria-expanded', 'false');
+    });
+    const sessionMenu = document.getElementById('sessionMenu');
+    const openSessionMenu = (button) => {
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      sessionMenu.hidden = !open;
+      document.getElementById('sessionButton').setAttribute('aria-expanded', String(open));
+      document.getElementById('topUser').setAttribute('aria-expanded', String(open));
+      clinicMenu.hidden = true;
+      clinicButton.setAttribute('aria-expanded', 'false');
+    };
+    document.getElementById('sessionButton').addEventListener('click', () => openSessionMenu(document.getElementById('sessionButton')));
+    document.getElementById('topUser').addEventListener('click', () => openSessionMenu(document.getElementById('topUser')));
+    document.getElementById('switchClinic').addEventListener('click', () => {
+      sessionMenu.hidden = true;
+      showToast('هذه معاينة لعيادة واحدة فقط.', 'This preview includes one demo clinic.');
+    });
+    document.getElementById('endSession').addEventListener('click', () => {
+      sessionMenu.hidden = true;
+      showToast('جلسة العرض مستمرة — لا توجد مصادقة في هذا النموذج.', 'Demo session remains active — this mockup has no authentication.');
+    });
+
+    const sidebar = document.getElementById('sidebar');
+    const scrim = document.getElementById('sidebarScrim');
+    const openSidebar = document.getElementById('openSidebar');
+    const closeSidebar = document.getElementById('closeSidebar');
+    const setSidebar = (open) => {
+      sidebar.classList.toggle('is-open', open);
+      scrim.hidden = !open;
+      openSidebar.setAttribute('aria-expanded', String(open));
+      if (open) closeSidebar.focus();
+    };
+    openSidebar.addEventListener('click', () => setSidebar(true));
+    closeSidebar.addEventListener('click', () => { setSidebar(false); openSidebar.focus(); });
+    scrim.addEventListener('click', () => { setSidebar(false); openSidebar.focus(); });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        setSidebar(false);
+        clinicMenu.hidden = true;
+        sessionMenu.hidden = true;
+        clinicButton.setAttribute('aria-expanded', 'false');
+        document.getElementById('sessionButton').setAttribute('aria-expanded', 'false');
+        document.getElementById('topUser').setAttribute('aria-expanded', 'false');
+      }
+    });
+    window.addEventListener('resize', () => { if (window.innerWidth > 800) setSidebar(false); });
+  })();
+  </script>
+</body>
+</html>

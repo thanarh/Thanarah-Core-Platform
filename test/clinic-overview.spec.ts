@@ -59,6 +59,7 @@ function renderOverview(input: {
       subscriptionsRead: 'tenant.subscriptions.read',
       subscriptionPaymentsSubmit: 'tenant.subscriptions.payments.submit',
       appointmentsRead: 'tenant.appointments.read',
+      patientsRead: 'tenant.patients.read',
       doctorsRead: 'tenant.doctors.read',
       servicesRead: 'tenant.services.read',
       departmentsRead: 'tenant.departments.read',
@@ -93,6 +94,7 @@ describe('clinic owner overview', () => {
       permissionCodes: [
         'tenant.subscriptions.read',
         'tenant.appointments.read',
+        'tenant.patients.read',
         'tenant.finance.read',
       ],
       subscription: {
@@ -105,6 +107,7 @@ describe('clinic owner overview', () => {
     expect(html).toContain('نشطة');
     expect(html).toContain('&lt;Clinic One&gt;');
     expect(html).toContain('data-action="view-appointments"');
+    expect(html).toContain('href="/patients/"');
     expect(html).toContain('href="/finance/"');
     expect(html).not.toContain('href="/team-setup/"');
   });
@@ -116,6 +119,7 @@ describe('clinic owner overview', () => {
     });
     expect(html).not.toContain('Private Plan');
     expect(html).not.toContain('href="/finance/"');
+    expect(html).not.toContain('href="/patients/"');
     expect(html).not.toContain('data-action="view-appointments"');
     expect(html).toContain('لا تتوفر لحسابك صلاحية عرض بيانات الباقة.');
   });

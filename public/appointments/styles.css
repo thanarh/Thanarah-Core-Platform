@@ -76,7 +76,22 @@ button:disabled { cursor: not-allowed !important; opacity: .48; }
   letter-spacing: .05em;
   padding: 15px 12px 8px;
 }
-.side-nav { display: grid; gap: 5px; }
+.side-nav {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.side-nav-local-group { display: grid; gap: 5px; }
+.side-nav-group-title {
+  padding: 6px 12px 2px;
+  color: #93aa99;
+  font-size: 11px;
+  font-weight: 700;
+}
 .nav-item {
   min-height: 46px;
   border: 0;
@@ -97,6 +112,54 @@ button:disabled { cursor: not-allowed !important; opacity: .48; }
 .nav-item.active { background: #315f46; color: #fff; box-shadow: inset -3px 0 #d9e8a6; }
 .nav-icon { width: 19px; height: 19px; display: grid; place-items: center; color: #b7c7b7; }
 .nav-icon svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.thanarah-tenant-workspace-links {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.14);
+}
+.thanarah-tenant-nav-group {
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 9px;
+}
+.thanarah-tenant-nav-group summary {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  color: #d4e0d5;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.thanarah-tenant-nav-group summary::-webkit-details-marker { display: none; }
+.thanarah-tenant-nav-group summary::after {
+  content: '+';
+  color: #a9bcae;
+  font: 17px/1 var(--font-mono);
+}
+.thanarah-tenant-nav-group[open] summary { color: #fff; background: rgba(255,255,255,.07); }
+.thanarah-tenant-nav-group[open] summary::after { content: '−'; }
+.thanarah-tenant-nav-items { display: grid; gap: 3px; padding: 4px; }
+.thanarah-tenant-nav-items a {
+  min-height: 39px;
+  display: flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 7px;
+  color: #c6d4c8;
+  font-size: 13px;
+  text-decoration: none;
+}
+.thanarah-tenant-nav-items a:hover,
+.thanarah-tenant-nav-items a[aria-current="page"] {
+  color: #fff;
+  background: rgba(255,255,255,.1);
+}
 .side-bottom { margin-top: auto; }
 .scope-note {
   border-top: 1px solid rgba(255,255,255,.13);

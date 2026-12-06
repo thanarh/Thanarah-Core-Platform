@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f3ed">
+  <title>عيادات سُدرة — العرض الحالي</title>
+  <link rel="stylesheet" href="../source/clinic-site-current-styles.css">
+  <style>
+    @font-face { font-family: Tajawal; src: url("../assets/tajawal-regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: Tajawal; src: url("../assets/tajawal-bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+    body { background: #fbfcf8; }
+    .fixture-label { position: sticky; top: 0; z-index: 2; padding: 7px 18px; background: #fff6de; color: #74582c; border-bottom: 1px solid #ead9ad; text-align: center; font-size: 12px; font-weight: 700; }
+  </style>
+  <script src="../source/clinic-site-current-renderer.js" defer></script>
+</head>
+<body>
+  <div class="fixture-label">نموذج بصري — بيانات توضيحية</div>
+  <main id="public-site"></main>
+  <script>
+    window.addEventListener('DOMContentLoaded', function () {
+      const fixture = {
+        templateId: 'clinic-calm',
+        brand: {
+          name: 'عيادات سُدرة',
+          tagline: 'رعاية قريبة، واهتمام يطمئن',
+          logoText: 'سُدرة',
+          primaryColor: '#315d48',
+          accentColor: '#8b6849',
+          fontFamily: 'Tajawal'
+        },
+        pages: [{
+          id: 'fixture-home', title: 'الرئيسية', slug: 'home', visible: true,
+          sections: [
+            { id: 'fixture-hero', type: 'hero', content: { heading: 'صحتك أولويتنا في كل زيارة', body: 'نموذج توضيحي لواجهة عيادة مستقلة. نتطلع إلى استقبالكم وتقديم رعاية صحية قريبة من احتياجاتكم.', buttonText: 'اطلب موعدًا' } },
+            { id: 'fixture-about', type: 'richText', content: { title: 'عن العيادة', text: 'في عيادات سُدرة، نؤمن أن الرعاية تبدأ بالاستماع. نحرص على أن تكون المعلومات واضحة، وأن يعرف كل مراجع الخطوة التالية في رحلته الصحية.' } },
+            { id: 'fixture-services', type: 'serviceList', content: { title: 'خدماتنا' }, sourceIds: ['service-1', 'service-2', 'service-3'] },
+            { id: 'fixture-team', type: 'doctorList', content: { title: 'فريق الرعاية' }, sourceIds: ['doctor-1', 'doctor-2'] },
+            { id: 'fixture-contact', type: 'contact', content: { title: 'تواصل معنا', text: 'يمكنكم إرسال طلب موعد، وسيتواصل فريق العيادة لتأكيد التفاصيل.' } },
+            { id: 'fixture-booking', type: 'booking', content: { title: 'طلب موعد', text: 'أرسلوا طلبكم وسنتواصل معكم لتأكيد الموعد.' }, sourceIds: ['service-1', 'service-2', 'service-3', 'doctor-1', 'doctor-2'] }
+          ]
+        }]
+      };
+      const catalog = {
+        services: [
+          { id: 'service-1', name: 'طب الأسرة', description: 'استشارات صحية أولية ومتابعة عامة.' },
+          { id: 'service-2', name: 'طب الأطفال', description: 'رعاية صحية للأطفال ومتابعة نموهم.' },
+          { id: 'service-3', name: 'الاستشارات الصحية', description: 'تقييم الحالة والإجابة عن استفساراتكم.' }
+        ],
+        doctors: [
+          { id: 'doctor-1', displayName: 'د. ليان السالمي', title: 'طبيبة أسرة', bio: 'تهتم بالرعاية الوقائية ومتابعة صحة الأسرة.', specialties: ['طب الأسرة'] },
+          { id: 'doctor-2', displayName: 'د. نواف العتيبي', title: 'طبيب أطفال', bio: 'يركز على الرعاية اليومية لصحة الطفل.', specialties: ['طب الأطفال'] }
+        ],
+        facilities: [], branches: []
+      };
+      ThanarahClinicRenderer.render(document.getElementById('public-site'), fixture, catalog, { privatePreview: true });
+    });
+  </script>
+</body>
+</html>

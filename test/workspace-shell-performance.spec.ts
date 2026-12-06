@@ -22,6 +22,7 @@ function setupWorkspaceObserver(customerPage: boolean) {
   const observations: Array<{ target: object; options: MutationObserverInit }> = [];
   const renderTenantSidebars = vi.fn();
   const ensureCustomerLanguageControl = vi.fn();
+  const ensureTenantLanguageControl = vi.fn();
   const enhanceWorkspaceNavigation = vi.fn();
 
   class FakeMutationObserver {
@@ -49,6 +50,7 @@ function setupWorkspaceObserver(customerPage: boolean) {
       customerPage,
       renderTenantSidebars,
       ensureCustomerLanguageControl,
+      ensureTenantLanguageControl,
       enhanceWorkspaceNavigation,
     },
   ) as () => void;
@@ -61,6 +63,7 @@ function setupWorkspaceObserver(customerPage: boolean) {
     schedule: run,
     renderTenantSidebars,
     ensureCustomerLanguageControl,
+    ensureTenantLanguageControl,
     enhanceWorkspaceNavigation,
   };
 }
@@ -89,6 +92,8 @@ describe('workspace shell mutation handling', () => {
       root: { ThanarahWorkspaceNavigation: { getItems: () => [{ path: '/patients/' }] } },
       isStaffRoute: true,
       isTenantWorkspaceRoute: true,
+      tenantRoutesWithNativeSidebar: ['/patients'],
+      path: '/patients',
       customerPage: false,
       language: 'ar',
     });
@@ -103,6 +108,7 @@ describe('workspace shell mutation handling', () => {
       schedule,
       renderTenantSidebars,
       ensureCustomerLanguageControl,
+      ensureTenantLanguageControl,
       enhanceWorkspaceNavigation,
     } = setupWorkspaceObserver(false);
     schedule();
@@ -113,6 +119,7 @@ describe('workspace shell mutation handling', () => {
     frames[0]();
     expect(renderTenantSidebars).toHaveBeenCalledOnce();
     expect(ensureCustomerLanguageControl).toHaveBeenCalledOnce();
+    expect(ensureTenantLanguageControl).toHaveBeenCalledOnce();
     expect(enhanceWorkspaceNavigation).toHaveBeenCalledOnce();
     schedule();
     expect(frames).toHaveLength(2);

@@ -20,6 +20,9 @@ const headerSource = source.slice(headerStart, headerEnd);
 const languageStart = source.indexOf('  function languageControl(ar, extraClass) {');
 const languageEnd = source.indexOf('\n  function header(ar) {', languageStart);
 const languageAndCustomerSource = source.slice(languageStart, languageEnd);
+const tenantLanguageStart = source.indexOf('  function ensureTenantLanguageControl() {');
+const tenantLanguageEnd = source.indexOf('\n  function header(ar) {', tenantLanguageStart);
+const tenantLanguageSource = source.slice(tenantLanguageStart, tenantLanguageEnd);
 
 function resolveSessionAudience(request: ReturnType<typeof vi.fn>) {
   const run = runInNewContext(
@@ -229,6 +232,40 @@ describe('public shell session routing', () => {
     expect(authHead.insertBefore).toHaveBeenCalledWith(control, null);
     expect(actions.insertBefore).not.toHaveBeenCalled();
     expect(authDialog.addEventListener).toHaveBeenCalledWith('close', expect.any(Function));
+  });
+
+  it('moves the tenant language selector into the page toolbar and retires the extra header', () => {
+    const control = { parentElement: null as unknown };
+    const target = {
+      firstChild: {},
+      insertBefore: vi.fn(),
+    };
+    const body = { classList: { add: vi.fn() } };
+    const document = {
+      body,
+      querySelector: (selector: string) => {
+        if (selector === '#app .main-area > .topbar .top-actions') return target;
+        if (selector.includes('thanarah-shell-skip')) return null;
+        if (selector.includes('.thanarah-shell-header-workspace')) return control;
+        return null;
+      },
+      createElement: vi.fn(),
+    };
+    const move = runInNewContext(
+      `(function () {
+        var isTenantWorkspaceRoute = true;
+        var language = 'ar';
+        function languageControl() { return ''; }
+        ${tenantLanguageSource}
+        return ensureTenantLanguageControl;
+      })()`,
+      { document },
+    ) as () => void;
+
+    move();
+
+    expect(target.insertBefore).toHaveBeenCalledWith(control, target.firstChild);
+    expect(body.classList.add).toHaveBeenCalledWith('thanarah-workspace-language-inline');
   });
 
   it('routes internal staff only after the platform permission check denies access', async () => {

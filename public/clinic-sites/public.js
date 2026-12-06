@@ -212,7 +212,29 @@
         show('الموقع غير متاح', 'لا توجد نسخة منشورة قابلة للعرض لهذا الرابط.');
         return;
       }
-      document.title = (draft.brand && draft.brand.name ? draft.brand.name : 'موقع العيادة') + ' · موقع العيادة';
+      const brandName = draft.brand && draft.brand.name ? draft.brand.name : 'موقع العيادة';
+      const currentPage = draft.pages.find(page => page.slug === pageSlug) ||
+        draft.pages.find(page => page.visible !== false);
+      const hero = currentPage && Array.isArray(currentPage.sections)
+        ? currentPage.sections.find(section => section.type === 'hero')
+        : null;
+      const heroContent = hero && hero.content && typeof hero.content === 'object'
+        ? hero.content
+        : {};
+      document.title = [brandName, currentPage && currentPage.title].filter(Boolean).join(' · ');
+      const description = String(
+        draft.brand?.tagline || heroContent.body || heroContent.text || ''
+      ).slice(0, 300);
+      const descriptionMeta = document.querySelector('meta[name="description"]');
+      const socialTitle = document.querySelector('meta[property="og:title"]');
+      const socialDescription = document.querySelector('meta[property="og:description"]');
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (descriptionMeta && description) descriptionMeta.setAttribute('content', description);
+      if (socialTitle) socialTitle.setAttribute('content', brandName);
+      if (socialDescription && description) socialDescription.setAttribute('content', description);
+      if (themeColor && /^#[0-9a-f]{6}$/i.test(draft.brand?.primaryColor || '')) {
+        themeColor.setAttribute('content', draft.brand.primaryColor);
+      }
       host.className = '';
       host.replaceChildren();
       window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });

@@ -28,9 +28,9 @@
       parent.append(el('p', 'site-empty', 'لا توجد عناصر منشورة في هذا القسم.'));
       return;
     }
-    const list = el('div', 'site-list');
+    const list = el('div', `site-card-grid site-card-grid--${kind}`);
     found.forEach(record => {
-      const item = el('article', 'site-item');
+      const item = el('article', `site-card site-card--${kind}`);
       const name = record.displayName || record.name || '';
       item.append(el('strong', '', name));
       const detail = kind === 'doctor'
@@ -200,59 +200,153 @@
     site.style.setProperty('--site-accent', accent);
     site.style.setProperty('--site-font', fonts[brand.fontFamily] || fonts.Tajawal);
     site.dataset.template = ['clinic-calm', 'editorial', 'coastal'].includes(draft.templateId) ? draft.templateId : 'clinic-calm';
+    const sections = page && Array.isArray(page.sections)
+      ? page.sections.filter(section => labels[section.type])
+      : [];
+    const sectionId = index => `clinic-section-${index + 1}`;
+    const bookingIndex = sections.findIndex(section => section.type === 'booking');
+    const contactIndex = sections.findIndex(section => section.type === 'contact');
+    const servicesIndex = sections.findIndex(section => section.type === 'serviceList');
+    const primaryTarget = bookingIndex >= 0
+      ? sectionId(bookingIndex)
+      : contactIndex >= 0 ? sectionId(contactIndex) : '';
     const header = el('header', 'site-top');
-    header.append(el('div', 'site-logo', brand.logoText || brand.name || ''));
+    const brandName = clean(brand.logoText || brand.name);
+    const identity = options && options.slug && !privatePreview
+      ? el('a', 'site-brand')
+      : el('div', 'site-brand');
+    if (options && options.slug && !privatePreview) {
+      identity.href = `/clinic-sites/?slug=${encodeURIComponent(options.slug)}`;
+      identity.setAttribute('aria-label', brand.name || brandName);
+    }
+    identity.append(el('span', 'site-brand-mark', brandName ? brandName.slice(0, 1) : ''));
+    identity.append(el('span', 'site-logo', brandName));
+    header.append(identity);
     const nav = el('nav', 'site-nav');
+    nav.setAttribute('aria-label', 'صفحات العيادة');
     pages.filter(row => privatePreview || row.visible !== false).forEach(row => {
       if (privatePreview || !options || !options.slug) {
-        nav.append(el('span', '', row.title || ''));
+        nav.append(el('span', row.slug === page?.slug ? 'site-nav-current' : '', row.title || ''));
         return;
       }
-      const link = el('a', '', row.title || '');
+      const link = el('a', row.slug === page?.slug ? 'site-nav-current' : '', row.title || '');
       link.href = `/clinic-sites/?slug=${encodeURIComponent(options.slug)}&page=${encodeURIComponent(row.slug)}`;
+      if (row.slug === page?.slug) link.setAttribute('aria-current', 'page');
       nav.append(link);
     });
     header.append(nav);
+    if (primaryTarget) {
+      const callToAction = el('a', 'site-header-cta', bookingIndex >= 0 ? 'اطلب موعدًا' : 'تواصل مع العيادة');
+      callToAction.href = `#${primaryTarget}`;
+      header.append(callToAction);
+    }
     site.append(header);
+    const main = el('main', 'site-main');
     if (page) {
-      (page.sections || []).filter(section => labels[section.type]).forEach(section => {
+      sections.forEach((section, index) => {
         const data = contentOf(section);
         const sectionTitle = clean(data.title);
         if (section.type === 'hero') {
           const hero = el('section', 'site-hero');
-          if (clean(brand.tagline)) hero.append(el('p', 'site-tagline', brand.tagline));
-          hero.append(el('h1', '', data.heading || data.title || brand.name || ''));
-          if (clean(data.body || data.text)) hero.append(el('p', '', data.body || data.text));
-          site.append(hero);
+          hero.id = sectionId(index);
+          const copy = el('div', 'site-hero-copy');
+          if (clean(brand.tagline)) copy.append(el('p', 'site-tagline', brand.tagline));
+          copy.append(el('h1', '', data.heading || data.title || brand.name || ''));
+          if (clean(data.body || data.text)) copy.append(el('p', 'site-hero-description', data.body || data.text));
+          const actions = el('div', 'site-hero-actions');
+          if (primaryTarget) {
+            const primaryAction = el('a', 'site-action site-action-primary',
+              bookingIndex >= 0 ? 'اطلب موعدًا' : 'تواصل مع العيادة');
+            primaryAction.href = `#${primaryTarget}`;
+            actions.append(primaryAction);
+          }
+          if (servicesIndex >= 0) {
+            const servicesAction = el('a', 'site-action site-action-secondary', 'استكشف الخدمات');
+            servicesAction.href = `#${sectionId(servicesIndex)}`;
+            actions.append(servicesAction);
+          }
+          if (actions.childElementCount) copy.append(actions);
+          if (bookingIndex >= 0) {
+            copy.append(el('p', 'site-hero-note',
+              'إرسال الطلب لا يؤكد الموعد؛ ستتواصل العيادة معك لتأكيده.'));
+          }
+          hero.append(copy);
+          const artwork = el('div', 'site-hero-art');
+          artwork.setAttribute('aria-hidden', 'true');
+          artwork.append(
+            el('span', 'site-art-orbit site-art-orbit-one'),
+            el('span', 'site-art-orbit site-art-orbit-two'),
+            el('span', 'site-art-cross'),
+            el('span', 'site-art-core'),
+            el('span', 'site-art-panel')
+          );
+          hero.append(artwork);
+          main.append(hero);
           return;
         }
-        const block = el('section', `site-section${section.type === 'contact' ? ' site-contact' : ''}`);
-        if (sectionTitle) block.append(el('h2', '', sectionTitle));
+        const sectionClasses = {
+          richText: 'site-section site-story',
+          doctorList: 'site-section site-team',
+          serviceList: 'site-section site-services',
+          contact: 'site-section site-contact',
+          booking: 'site-section site-booking'
+        };
+        const block = el('section', sectionClasses[section.type] || 'site-section');
+        block.id = sectionId(index);
+        block.dataset.sectionType = section.type;
+        const inner = el('div', 'site-section-inner');
+        if (sectionTitle) inner.append(el('h2', 'site-section-title', sectionTitle));
         if (section.type === 'richText') {
           if (clean(data.text || data.body)) {
-            const copy = el('div', 'site-copy');
-            copy.append(el('p', '', data.text || data.body));
-            block.append(copy);
+            inner.append(el('p', 'site-copy', data.text || data.body));
           }
         } else if (section.type === 'doctorList') {
-          appendItems(block, section.sourceIds, catalog && catalog.doctors, 'doctor');
+          appendItems(inner, section.sourceIds, catalog && catalog.doctors, 'doctor');
         } else if (section.type === 'serviceList') {
-          appendItems(block, section.sourceIds, catalog && catalog.services, 'service');
+          appendItems(inner, section.sourceIds, catalog && catalog.services, 'service');
         } else if (section.type === 'contact' || section.type === 'booking') {
           const copy = clean(data.text || data.body || data.note);
-          if (copy) block.append(el('p', 'site-copy', copy));
           if (section.type === 'contact') {
-            if (clean(data.phone)) block.append(el('p', 'site-copy', `الهاتف: ${data.phone}`));
-            if (clean(data.email)) block.append(el('p', 'site-copy', `البريد الإلكتروني: ${data.email}`));
+            if (copy) inner.append(el('p', 'site-copy', copy));
+            const contactDetails = el('div', 'site-contact-details');
+            if (clean(data.phone)) {
+              const phone = el('a', 'site-contact-link');
+              phone.href = `tel:${clean(data.phone).replace(/[^\d+]/gu, '')}`;
+              phone.append(el('span', '', 'الهاتف: '));
+              const phoneValue = el('bdi', 'site-contact-value', data.phone);
+              phoneValue.dir = 'ltr';
+              phone.append(phoneValue);
+              contactDetails.append(phone);
+            }
+            if (clean(data.email)) {
+              const email = el('a', 'site-contact-link');
+              email.href = `mailto:${clean(data.email)}`;
+              email.append(el('span', '', 'البريد الإلكتروني: '));
+              const emailValue = el('bdi', 'site-contact-value', data.email);
+              emailValue.dir = 'ltr';
+              email.append(emailValue);
+              contactDetails.append(email);
+            }
+            if (contactDetails.childElementCount) inner.append(contactDetails);
           }
-          if (section.type === 'booking') bookingForm(block, section, catalog || {}, options || {}, copy);
+          if (section.type === 'booking') {
+            if (copy) inner.append(el('p', 'site-copy', copy));
+            const panel = el('div', 'site-booking-panel');
+            bookingForm(panel, section, catalog || {}, options || {});
+            inner.append(panel);
+          }
         }
-        site.append(block);
+        block.append(inner);
+        main.append(block);
       });
     } else {
-      site.append(el('section', 'site-hero', 'لا توجد صفحة متاحة للعرض.'));
+      main.append(el('section', 'site-empty-page', 'لا توجد صفحة متاحة للعرض.'));
     }
-    site.append(el('footer', 'site-footer', brand.name || ''));
+    site.append(main);
+    const footer = el('footer', 'site-footer');
+    footer.append(el('span', 'site-footer-brand', brand.name || brandName));
+    if (clean(brand.tagline)) footer.append(el('span', 'site-footer-tagline', brand.tagline));
+    site.append(footer);
     target.append(site);
     return site;
   }

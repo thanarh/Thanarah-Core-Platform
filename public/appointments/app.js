@@ -754,15 +754,6 @@
     const showOverview = OVERVIEW_PERMISSIONS.some(permission);
     const showAppointments = permission(PERMISSIONS.appointmentsRead);
     const showPolicy = permission(PERMISSIONS.policyManage);
-    const showEncounters = permission('tenant.encounters.read');
-    const showFinance = permission('tenant.finance.read');
-    const showCommunications = permission('tenant.communications.read');
-    const showTeamSetup = permission('tenant.members.read') || permission('tenant.staff.read');
-    const showCatalogSetup =
-      permission(PERMISSIONS.servicesRead) ||
-      permission(PERMISSIONS.departmentsRead) ||
-      permission(PERMISSIONS.specialtiesRead);
-    const showDoctorSetup = permission(PERMISSIONS.doctorsRead);
     return `
       <div class="app-frame">
         <aside class="sidebar" aria-label="التنقل الرئيسي">
@@ -772,15 +763,15 @@
           </a>
           <div class="side-kicker">العمليات السريرية</div>
           <nav class="side-nav">
-            ${showOverview ? `<button class="nav-item ${state.view === 'overview' ? 'active' : ''}" type="button" data-action="view-overview" ${state.view === 'overview' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>لوحة العيادة</span></button>` : ''}
-            ${showAppointments ? `<button class="nav-item ${state.view === 'appointments' ? 'active' : ''}" type="button" data-action="view-appointments" ${state.view === 'appointments' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('calendar')}</span><span>المواعيد</span></button>` : ''}
-            ${showEncounters ? `<a class="nav-item" href="/encounters/" style="text-decoration:none"><span class="nav-icon">${icon('calendar')}</span><span>السجلات الطبية</span></a>` : ''}
-            ${showFinance ? `<a class="nav-item" href="/finance/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>الفوترة والماليات</span></a>` : ''}
-            ${showCommunications ? `<a class="nav-item" href="/communications/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>قنوات التواصل</span></a>` : ''}
-            ${showTeamSetup ? `<a class="nav-item" href="/team-setup/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>الأعضاء والفريق</span></a>` : ''}
-            ${showCatalogSetup ? `<a class="nav-item" href="/catalog-setup/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>التخصصات والخدمات</span></a>` : ''}
-            ${showDoctorSetup ? `<a class="nav-item" href="/doctor-setup/" style="text-decoration:none"><span class="nav-icon">${icon('policy')}</span><span>الأطباء</span></a>` : ''}
-            ${showPolicy ? `<button class="nav-item ${state.view === 'policy' ? 'active' : ''}" type="button" data-action="view-policy" ${state.view === 'policy' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>سياسة الجدولة</span></button>` : ''}
+            ${showOverview || showAppointments ? `<section class="side-nav-local-group" aria-label="سير العمل اليومي">
+              <span class="side-nav-group-title">الرئيسية</span>
+              ${showOverview ? `<button class="nav-item ${state.view === 'overview' ? 'active' : ''}" type="button" data-action="view-overview" data-workspace-path="/appointments" ${state.view === 'overview' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>لوحة العيادة</span></button>` : ''}
+              ${showAppointments ? `<button class="nav-item ${state.view === 'appointments' ? 'active' : ''}" type="button" data-action="view-appointments" data-workspace-path="/appointments" ${state.view === 'appointments' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('calendar')}</span><span>المواعيد</span></button>` : ''}
+            </section>` : ''}
+            ${showPolicy ? `<section class="side-nav-local-group" aria-label="إعداد الجدولة">
+              <span class="side-nav-group-title">إعداد الجدولة</span>
+              <button class="nav-item ${state.view === 'policy' ? 'active' : ''}" type="button" data-action="view-policy" data-workspace-path="/appointments" ${state.view === 'policy' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>سياسة المواعيد</span></button>
+            </section>` : ''}
           </nav>
           <div class="side-bottom">
             <div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span></div>
@@ -943,6 +934,8 @@
     const modules = [];
     if (permission(PERMISSIONS.appointmentsRead))
       modules.push('<button class="overview-link" type="button" data-action="view-appointments"><span>المواعيد</span><span aria-hidden="true">←</span></button>');
+    if (permission(PERMISSIONS.patientsRead))
+      modules.push('<a class="overview-link" href="/patients/"><span>ملفات المرضى</span><span aria-hidden="true">←</span></a>');
     if (permission('tenant.encounters.read'))
       modules.push('<a class="overview-link" href="/encounters/"><span>السجلات الطبية</span><span aria-hidden="true">←</span></a>');
     if (permission('tenant.finance.read'))

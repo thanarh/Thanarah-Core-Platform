@@ -12,6 +12,9 @@ const tenantNavigation = runInNewContext(
 const renderStart = shellSource.indexOf('  function renderTenantSidebars()');
 const renderEnd = shellSource.indexOf('\n  root.ThanarahWorkspaceNavigation', renderStart);
 const renderTenantSidebarsSource = shellSource.slice(renderStart, renderEnd);
+const groupsStart = shellSource.indexOf('  function tenantNavigationMarkup(items, activePath) {');
+const groupsEnd = shellSource.indexOf('\n  function renderTenantSidebars()', groupsStart);
+const tenantNavigationMarkupSource = shellSource.slice(groupsStart, groupsEnd);
 
 const workspaceRoutes = [
   'platform-setup',
@@ -74,6 +77,31 @@ describe('shared workspace visual foundation', () => {
     expect(styles).toContain('body.thanarah-injected-workspace-nav #app .ai-bottom-mobile');
   });
 
+  it('renders tenant destinations as expandable, grouped links', () => {
+    const renderMarkup = runInNewContext(
+      `(function (items, escapeHtml) {
+        var language = 'ar';
+        ${tenantNavigationMarkupSource}
+        return tenantNavigationMarkup(items, '/patients');
+      })`,
+    ) as (
+      items: Array<{ path: string; group: string; ar: string; en: string }>,
+      escapeHtml: (value: unknown) => string,
+    ) => string;
+    const markup = renderMarkup(
+      [
+        { path: '/patients', group: 'care', ar: 'المرضى', en: 'Patients' },
+        { path: '/finance', group: 'operations', ar: 'المالية', en: 'Finance' },
+      ],
+      (value) => String(value),
+    );
+
+    expect(markup).toContain('data-workspace-nav-group="care" open');
+    expect(markup).toContain('href="/patients/" aria-current="page">المرضى</a>');
+    expect(markup).toContain('data-workspace-nav-group="operations"');
+    expect(markup).toContain('href="/finance/">المالية</a>');
+  });
+
   it('uses a vertical mobile workspace drawer without revealing permission-hidden links', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const shellStyles = readFileSync('public/assets/thanarah-shell.css', 'utf8');
@@ -83,9 +111,12 @@ describe('shared workspace visual foundation', () => {
     expect(styles).toContain('.side-nav > .nav-item[hidden]');
     expect(styles).toContain('display: none !important;');
     expect(shellStyles).toContain('.thanarah-workspace-menu-toggle');
+    expect(shellStyles).toContain('#app .workspace-layout > .rail');
     expect(shellStyles).toContain(
       'body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open',
     );
+    expect(shellStyles).toContain('thanarah-workspace-language-inline');
+    expect(styles).toContain('.thanarah-tenant-nav-group');
   });
 });
 
@@ -109,7 +140,7 @@ function renderAiWorkspaceLinks(
     { className?: string; dataset: Record<string, string>; innerHTML?: string } | undefined;
   const document = {
     body: {},
-    querySelector: () => sidebar,
+      querySelector: (selector: string) => selector === '#app .ai-sidebar' ? sidebar : null,
     querySelectorAll: () => [],
     createElement: () => {
       generatedSection = { dataset: {}, innerHTML: '' };
@@ -118,6 +149,7 @@ function renderAiWorkspaceLinks(
   };
   runInNewContext(
     `(function () {
+      ${tenantNavigationMarkupSource}
       ${renderTenantSidebarsSource}
       renderTenantSidebars();
     })()`,

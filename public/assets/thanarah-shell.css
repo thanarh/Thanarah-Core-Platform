@@ -726,6 +726,7 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
   body.thanarah-injected-workspace-nav #app .ai-sidebar,
   body.thanarah-injected-workspace-nav #app .cw-sidebar,
   body.thanarah-injected-workspace-nav #app .service-sidebar,
+  body.thanarah-injected-workspace-nav #app .workspace-layout > .rail,
   body.thanarah-injected-workspace-nav .thanarah-generated-workspace-nav {
     position: fixed !important;
     z-index: 1202 !important;
@@ -741,7 +742,7 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
     border: 0 !important;
     border-inline-end: 1px solid var(--thanarah-workspace-line, #dfe5e1) !important;
     border-radius: 0 !important;
-     background: #f8faf7 !important;
+     background: var(--thanarah-workspace-drawer-bg, #f8faf7) !important;
     transform: translateX(var(--thanarah-workspace-drawer-offset, -105%));
     transition: transform 180ms ease;
   }
@@ -750,6 +751,7 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open #app .ai-sidebar,
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open #app .cw-sidebar,
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open #app .service-sidebar,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open #app .workspace-layout > .rail,
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open .thanarah-generated-workspace-nav {
     display: flex !important;
     transform: translateX(0);
@@ -806,7 +808,8 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
   body.thanarah-injected-workspace-nav.thanarah-workspace-route #app :is(.app-frame, .app-shell) > .sidebar,
   body.thanarah-injected-workspace-nav.thanarah-workspace-route #app .ai-sidebar,
   body.thanarah-injected-workspace-nav.thanarah-workspace-route #app .cw-sidebar,
-  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app .service-sidebar {
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app .service-sidebar,
+  body.thanarah-injected-workspace-nav.thanarah-workspace-route #app .workspace-layout > .rail {
     display: flex !important;
   }
 
@@ -1085,6 +1088,58 @@ body.thanarah-workspace-route {
   background: #fffefa;
   color: #26372f;
   font-size: 12px;
+}
+
+body.thanarah-workspace-language-inline > .thanarah-shell-header-workspace {
+  display: none !important;
+}
+
+body.thanarah-workspace-language-inline #app :is(
+  .top-actions,
+  .topbar-right,
+  .ai-top-actions,
+  .appbar-inner > div:last-child,
+  .cw-top-actions,
+  .encounter-actions,
+  .cw-heading-actions,
+  .main-area > .topbar,
+  .encounter-header,
+  .cw-heading
+) > .thanarah-shell-language-wrap {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+body.thanarah-workspace-language-inline #app :is(
+  .top-actions,
+  .topbar-right,
+  .ai-top-actions,
+  .appbar-inner > div:last-child,
+  .cw-top-actions,
+  .encounter-actions,
+  .cw-heading-actions,
+  .main-area > .topbar,
+  .encounter-header,
+  .cw-heading
+) {
+  position: relative;
+}
+
+body.thanarah-workspace-language-inline #app .thanarah-shell-skip {
+  position: absolute;
+  z-index: 110;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  padding: 8px 12px;
+  transform: translateY(-160%);
+  border-radius: 6px;
+  color: #203d36;
+  background: #e8f0e9;
+  text-decoration: none;
+}
+
+body.thanarah-workspace-language-inline #app .thanarah-shell-skip:focus {
+  transform: translateY(0);
 }
 
 .thanarah-auth .thanarah-customer-language {
