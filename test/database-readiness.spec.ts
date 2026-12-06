@@ -319,4 +319,35 @@ describe('application dependency readiness', () => {
     expect(controller.health().status).toBe('ok');
     await expect(controller.ready()).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
+
+  it('runs independent readiness probes concurrently', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const central = { isReady: vi.fn(() => gate.then(() => true)) };
+    const tenant = { checkReadiness: vi.fn(() => gate.then(() => true)) };
+    const platform = {
+      configured: true,
+      checkReadiness: vi.fn(() => gate.then(() => true)),
+    };
+    const controller = new AppController(
+      central as unknown as MongoCentralReadinessService,
+      tenant as unknown as TenantStorageReadinessService,
+      platform as unknown as PlatformMongoClientManager,
+    );
+
+    const result = controller.ready();
+    expect(central.isReady).toHaveBeenCalledOnce();
+    expect(tenant.checkReadiness).toHaveBeenCalledOnce();
+    expect(platform.checkReadiness).toHaveBeenCalledOnce();
+    release();
+
+    await expect(result).resolves.toMatchObject({
+      status: 'ready',
+      database: 'available',
+      tenantStorage: 'available',
+      platformMongo: 'available',
+    });
+  });
 });

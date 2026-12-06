@@ -182,34 +182,34 @@ export class MongoSubscriptionPaymentService implements Pick<
   async getTenantPortal(
     tenantId: string,
   ): ReturnType<SubscriptionPaymentService['getTenantPortal']> {
-    const subscription = await this.run(async (tx) => {
-      const raw = await tx.db
-        .collection<SubscriptionDocument>('subscriptions')
-        .findOne(
-          { tenantId },
-          { session: tx.session, sort: { startsAt: -1, createdAt: -1, _id: -1 } },
-        );
-      if (!raw) return null;
-      const row = parseMongoDocument(subscriptionSchema, raw);
-      const rawPlan = await tx.db
-        .collection<PlatformPlanDocument>('platform_plans')
-        .findOne({ _id: row.planId }, { session: tx.session });
-      if (!rawPlan) throw new SubscriptionPaymentStorageUnavailableError();
-      const plan = parseMongoDocument(platformPlanSchema, rawPlan);
-      const monthlyPrice = await this.monthlyPrice(tx, row);
-      return {
-        id: row._id,
-        planName: plan.name,
-        planKey: plan.key,
-        status: row.status,
-        startsAt: row.startsAt,
-        endsAt: row.endsAt,
-        cancelledAt: row.cancelledAt,
-        monthlyAmountMinor: monthlyPrice?.amountMinor ?? null,
-        monthlyCurrencyCode: monthlyPrice?.currencyCode ?? null,
-      };
-    });
-    const [settings, transfers] = await Promise.all([
+    const [subscription, settings, transfers] = await Promise.all([
+      this.run(async (tx) => {
+        const raw = await tx.db
+          .collection<SubscriptionDocument>('subscriptions')
+          .findOne(
+            { tenantId },
+            { session: tx.session, sort: { startsAt: -1, createdAt: -1, _id: -1 } },
+          );
+        if (!raw) return null;
+        const row = parseMongoDocument(subscriptionSchema, raw);
+        const rawPlan = await tx.db
+          .collection<PlatformPlanDocument>('platform_plans')
+          .findOne({ _id: row.planId }, { session: tx.session });
+        if (!rawPlan) throw new SubscriptionPaymentStorageUnavailableError();
+        const plan = parseMongoDocument(platformPlanSchema, rawPlan);
+        const monthlyPrice = await this.monthlyPrice(tx, row);
+        return {
+          id: row._id,
+          planName: plan.name,
+          planKey: plan.key,
+          status: row.status,
+          startsAt: row.startsAt,
+          endsAt: row.endsAt,
+          cancelledAt: row.cancelledAt,
+          monthlyAmountMinor: monthlyPrice?.amountMinor ?? null,
+          monthlyCurrencyCode: monthlyPrice?.currencyCode ?? null,
+        };
+      }),
       this.getSettings(),
       this.listTransfers({ tenantId, limit: 50, offset: 0 }),
     ]);

@@ -47,19 +47,24 @@ export class AppController {
   @ApiOkResponse({ description: 'The application and required storage are ready' })
   @ApiServiceUnavailableResponse({ description: 'A required storage dependency is unavailable' })
   async ready(): Promise<ReadinessResponse> {
-    if (!(await this.database.isReady())) {
+    const [databaseReady, tenantStorageReady, platformMongoReady] = await Promise.all([
+      this.database.isReady(),
+      this.tenantStorage.checkReadiness(),
+      this.platformMongo?.checkReadiness() ?? Promise.resolve(true),
+    ]);
+    if (!databaseReady) {
       throw new ServiceUnavailableException({
         code: 'DATABASE_UNAVAILABLE',
         message: 'Central database is unavailable',
       });
     }
-    if (!(await this.tenantStorage.checkReadiness())) {
+    if (!tenantStorageReady) {
       throw new ServiceUnavailableException({
         code: 'TENANT_STORAGE_UNAVAILABLE',
         message: 'Required tenant storage is unavailable',
       });
     }
-    if (this.platformMongo && !(await this.platformMongo.checkReadiness())) {
+    if (!platformMongoReady) {
       throw new ServiceUnavailableException({
         code: 'PLATFORM_STORAGE_UNAVAILABLE',
         message: 'Platform storage is unavailable',

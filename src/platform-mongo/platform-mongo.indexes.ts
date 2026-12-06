@@ -409,36 +409,42 @@ export async function provisionPlatformMongoIndexes(db: Db): Promise<void> {
 
 export async function verifyPlatformMongoIndexes(db: Db): Promise<void> {
   try {
-    for (const [collectionName, required] of Object.entries(PLATFORM_MONGO_INDEXES)) {
-      const actual = await db.collection(collectionName).listIndexes().toArray();
-      for (const expected of required) {
-        const found = actual.find((index) => index.name === expected.name);
-        const keyMatches =
-          Boolean(found) && JSON.stringify(found.key) === JSON.stringify(expected.key);
-        const uniqueMatches = Boolean(found?.unique) === Boolean(expected.unique);
-        const collationMatches =
-          !expected.collation ||
-          (found?.collation?.locale === expected.collation.locale &&
-            found?.collation?.strength === expected.collation.strength);
-        const partialFilterMatches =
-          !expected.partialFilterExpression ||
-          JSON.stringify(found?.partialFilterExpression) ===
-            JSON.stringify(expected.partialFilterExpression);
-        if (!keyMatches || !uniqueMatches || !collationMatches || !partialFilterMatches) {
-          if (process.env.THANARAH_TEST_MONGO_DIAGNOSTICS === '1') {
-            console.error('Platform Mongo index verification mismatch', {
-              collectionName,
-              indexName: expected.name,
-              found: Boolean(found),
-              keyMatches,
-              uniqueMatches,
-              collationMatches,
-              partialFilterMatches,
-            });
+    const collections = Object.entries(PLATFORM_MONGO_INDEXES);
+    const concurrency = 4;
+    for (let start = 0; start < collections.length; start += concurrency) {
+      await Promise.all(
+        collections.slice(start, start + concurrency).map(async ([collectionName, required]) => {
+          const actual = await db.collection(collectionName).listIndexes().toArray();
+          for (const expected of required) {
+            const found = actual.find((index) => index.name === expected.name);
+            const keyMatches =
+              Boolean(found) && JSON.stringify(found.key) === JSON.stringify(expected.key);
+            const uniqueMatches = Boolean(found?.unique) === Boolean(expected.unique);
+            const collationMatches =
+              !expected.collation ||
+              (found?.collation?.locale === expected.collation.locale &&
+                found?.collation?.strength === expected.collation.strength);
+            const partialFilterMatches =
+              !expected.partialFilterExpression ||
+              JSON.stringify(found?.partialFilterExpression) ===
+                JSON.stringify(expected.partialFilterExpression);
+            if (!keyMatches || !uniqueMatches || !collationMatches || !partialFilterMatches) {
+              if (process.env.THANARAH_TEST_MONGO_DIAGNOSTICS === '1') {
+                console.error('Platform Mongo index verification mismatch', {
+                  collectionName,
+                  indexName: expected.name,
+                  found: Boolean(found),
+                  keyMatches,
+                  uniqueMatches,
+                  collationMatches,
+                  partialFilterMatches,
+                });
+              }
+              throw new PlatformMongoUnavailableError();
+            }
           }
-          throw new PlatformMongoUnavailableError();
-        }
-      }
+        }),
+      );
     }
   } catch (error) {
     if (
