@@ -12,10 +12,7 @@ import {
 
 @Injectable()
 export class TenantAuthorizationService implements TenantAuthorizationContract {
-  private readonly grantedPermissionsByContext = new WeakMap<
-    TrustedTenantContext,
-    Set<string>
-  >();
+  private readonly grantedPermissionsByContext = new WeakMap<TrustedTenantContext, Set<string>>();
 
   constructor(
     @Inject(TENANT_MEMBERSHIP_ROLE_PERSISTENCE)
@@ -25,6 +22,14 @@ export class TenantAuthorizationService implements TenantAuthorizationContract {
 
   getEffectivePermissionCodes(context: TrustedTenantContext): Promise<string[]> {
     return this.memberships.resolvePermissionCodes(context);
+  }
+
+  resolveActivePermissionCodes(context: {
+    tenantId: string;
+    membershipId: string;
+    platformUserId: string;
+  }): Promise<string[] | null> {
+    return this.memberships.resolveActivePermissionCodes(context);
   }
 
   async authorize(context: TrustedTenantContext, permissionCode: string): Promise<void> {

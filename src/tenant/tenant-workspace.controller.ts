@@ -15,10 +15,6 @@ import {
   TENANT_MEMBERSHIP_PERSISTENCE,
   type TenantMembershipPersistencePort,
 } from '../persistence/platform-persistence.ports';
-import {
-  TenantMembershipValidatorService,
-  TrustedTenantContextFactoryService,
-} from './tenant-context.service';
 import { TenantWorkspaceListResponseDto } from './tenant-workspace.openapi';
 
 @ApiTags('Tenant Workspace')
@@ -29,8 +25,6 @@ export class TenantWorkspaceController {
   constructor(
     @Inject(TENANT_MEMBERSHIP_PERSISTENCE)
     private readonly memberships: TenantMembershipPersistencePort,
-    private readonly membershipValidator: TenantMembershipValidatorService,
-    private readonly tenantContextFactory: TrustedTenantContextFactoryService,
     private readonly authorization: TenantAuthorizationService,
   ) {}
 
@@ -46,14 +40,14 @@ export class TenantWorkspaceController {
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ): Promise<TenantWorkspaceListResponseDto> {
     const memberships = await this.memberships.listActiveForPlatformUser(actor.userId);
-    const items = await Promise.all(
+    const resolvedItems = await Promise.all(
       memberships.map(async (membership) => {
-        const validated = await this.membershipValidator.validateMembership({
-          authenticatedPlatformUser: actor,
-          tenantIdCandidate: membership.tenantId,
+        const permissionCodes = await this.authorization.resolveActivePermissionCodes({
+          tenantId: membership.tenantId,
+          membershipId: membership.id,
+          platformUserId: actor.userId,
         });
-        const context = this.tenantContextFactory.fromValidatedMembership(validated);
-        const permissionCodes = await this.authorization.getEffectivePermissionCodes(context);
+        if (permissionCodes === null) return null;
 
         return {
           tenantId: membership.tenantId,
@@ -64,6 +58,7 @@ export class TenantWorkspaceController {
         };
       }),
     );
+    const items = resolvedItems.filter((item) => item !== null);
 
     return { items };
   }

@@ -49,11 +49,20 @@ export class ClinicWebsiteStore {
   async get(tenantId: string, actorId: string): Promise<ClinicWebsiteState> {
     const db = await this.mongo.getDatabase();
     const sites = db.collection<WebsiteRow>('clinic_website_sites');
+    const existing = await sites.findOne({ _id: tenantId });
+    if (existing) return this.toState(this.parseRecord(existing));
+
     const now = new Date();
     const initial = this.newRecord(tenantId, actorId, now);
-    await sites.updateOne({ _id: tenantId }, { $setOnInsert: initial }, { upsert: true });
-    const raw = await sites.findOne({ _id: tenantId });
-    return this.toState(this.parseRecord(raw));
+    try {
+      await sites.insertOne(initial);
+      return this.toState(this.parseRecord(initial));
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      const raced = await sites.findOne({ _id: tenantId });
+      if (!raced) throw error;
+      return this.toState(this.parseRecord(raced));
+    }
   }
 
   async saveDraft(

@@ -196,6 +196,14 @@ export class MongoTenantAuthorizationContext {
    * must not turn a role revoke into a partially observed authorization decision.
    */
   async permissionCodes(tenantId: string, membershipId: string, userId: string): Promise<string[]> {
+    return (await this.permissionResolution(tenantId, membershipId, userId)).permissionCodes;
+  }
+
+  async permissionResolution(
+    tenantId: string,
+    membershipId: string,
+    userId: string,
+  ): Promise<{ active: boolean; permissionCodes: string[] }> {
     const rows = await this.db
       .collection<Document & { _id: string }>('tenant_memberships')
       .aggregate<Document & Record<string, unknown>>(
@@ -217,10 +225,7 @@ export class MongoTenantAuthorizationContext {
                 {
                   $match: {
                     $expr: {
-                      $and: [
-                        { $eq: ['$_id', '$$tenant'] },
-                        { $eq: ['$status', 'ACTIVE'] },
-                      ],
+                      $and: [{ $eq: ['$_id', '$$tenant'] }, { $eq: ['$status', 'ACTIVE'] }],
                     },
                   },
                 },
@@ -331,10 +336,7 @@ export class MongoTenantAuthorizationContext {
                 {
                   $match: {
                     $expr: {
-                      $and: [
-                        { $eq: ['$tenantId', '$$tenant'] },
-                        { $in: ['$_id', '$$roleIds'] },
-                      ],
+                      $and: [{ $eq: ['$tenantId', '$$tenant'] }, { $in: ['$_id', '$$roleIds'] }],
                     },
                   },
                 },
@@ -350,9 +352,7 @@ export class MongoTenantAuthorizationContext {
                   $map: { input: '$roles', as: 'role', in: '$$role._id' },
                 },
               },
-              pipeline: [
-                { $match: { $expr: { $in: ['$tenantRoleId', '$$roleIds'] } } },
-              ],
+              pipeline: [{ $match: { $expr: { $in: ['$tenantRoleId', '$$roleIds'] } } }],
               as: 'rolePermissionAssignments',
             },
           },
@@ -382,30 +382,28 @@ export class MongoTenantAuthorizationContext {
       )
       .toArray();
     const row = rows[0];
-    if (!row) return [];
+    if (!row) return { active: false, permissionCodes: [] };
 
     const membership = parseMongoDocument(tenantMembershipSchema, row.membership);
     parseMongoDocument(tenantSchema, row.tenant);
     const staffRows = Array.isArray(row.staff) ? row.staff : [];
     if (staffRows.length > 1) throw new PlatformMongoUnavailableError();
-    const staff = staffRows[0]
-      ? parseMongoDocument(tenantStaffSchema, staffRows[0])
-      : null;
+    const staff = staffRows[0] ? parseMongoDocument(tenantStaffSchema, staffRows[0]) : null;
     if (membership.platformUserId !== userId) throw new PlatformMongoUnavailableError();
     if (staff && staff.userId !== membership.platformUserId) {
       throw new PlatformMongoUnavailableError();
     }
-    if (staff && staff.status !== 'ACTIVE') return [];
+    if (staff && staff.status !== 'ACTIVE') return { active: true, permissionCodes: [] };
 
     const membershipRoleRows = Array.isArray(row.membershipRoles) ? row.membershipRoles : [];
     const staffRoleRows = Array.isArray(row.staffRoles) ? row.staffRoles : [];
     const roleIds = [
       ...new Set([
-        ...membershipRoleRows.map((value) =>
-          parseMongoDocument(tenantMembershipRoleSchema, value).tenantRoleId,
+        ...membershipRoleRows.map(
+          (value) => parseMongoDocument(tenantMembershipRoleSchema, value).tenantRoleId,
         ),
-        ...staffRoleRows.map((value) =>
-          parseMongoDocument(tenantStaffRoleSchema, value).tenantRoleId,
+        ...staffRoleRows.map(
+          (value) => parseMongoDocument(tenantStaffRoleSchema, value).tenantRoleId,
         ),
       ]),
     ];
@@ -422,9 +420,7 @@ export class MongoTenantAuthorizationContext {
     const rolePermissions = rolePermissionRows.map((value) =>
       parseMongoDocument(tenantRolePermissionSchema, value),
     );
-    const permissionRows = Array.isArray(row.permissionDocuments)
-      ? row.permissionDocuments
-      : [];
+    const permissionRows = Array.isArray(row.permissionDocuments) ? row.permissionDocuments : [];
     const permissionById = new Map(
       permissionRows.map((value) => {
         const permission = parseMongoDocument(tenantPermissionSchema, value);
@@ -440,7 +436,7 @@ export class MongoTenantAuthorizationContext {
       if (!permission) throw new PlatformMongoUnavailableError();
       codes.add(permission.code);
     }
-    return [...codes].sort();
+    return { active: true, permissionCodes: [...codes].sort() };
   }
 
   async hasRoleCode(

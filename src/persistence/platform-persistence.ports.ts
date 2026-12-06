@@ -203,6 +203,16 @@ export interface TenantMembershipRolePersistencePort {
     membershipId: string;
     platformUserId: string;
   }): Promise<string[]>;
+  /**
+   * Resolve the workspace list decision in one authorization snapshot.
+   * `null` means the candidate membership or tenant is no longer active;
+   * an empty array means the active member currently has no effective grants.
+   */
+  resolveActivePermissionCodes(context: {
+    tenantId: string;
+    membershipId: string;
+    platformUserId: string;
+  }): Promise<string[] | null>;
   hasRoleCode(tenantId: string, membershipId: string, roleCode: string): Promise<boolean>;
   listForMembership(
     tenantId: string,

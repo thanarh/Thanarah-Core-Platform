@@ -18,6 +18,14 @@ export class TenantMembershipRoleRepository implements TenantMembershipRolePersi
   constructor(private readonly prisma: PrismaService) {}
 
   async resolvePermissionCodes(context: TrustedTenantContext): Promise<string[]> {
+    return (await this.resolveActivePermissionCodes(context)) ?? [];
+  }
+
+  async resolveActivePermissionCodes(context: {
+    tenantId: string;
+    membershipId: string;
+    platformUserId: string;
+  }): Promise<string[] | null> {
     const membership = await this.prisma.tenantMembership.findFirst({
       where: {
         id: context.membershipId,
@@ -57,7 +65,7 @@ export class TenantMembershipRoleRepository implements TenantMembershipRolePersi
       },
     });
 
-    if (!membership) return [];
+    if (!membership) return null;
     if (membership.staffProfile && membership.staffProfile.status !== StaffStatus.ACTIVE) return [];
 
     return [

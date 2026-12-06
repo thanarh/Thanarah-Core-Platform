@@ -31,6 +31,21 @@ export class MongoTenantMembershipRoleRepository implements TenantMembershipRole
     );
   }
 
+  resolveActivePermissionCodes(context: {
+    tenantId: string;
+    membershipId: string;
+    platformUserId: string;
+  }): Promise<string[] | null> {
+    return Context.run(this.manager, async (tx) => {
+      const resolution = await tx.permissionResolution(
+        context.tenantId,
+        context.membershipId,
+        context.platformUserId,
+      );
+      return resolution.active ? resolution.permissionCodes : null;
+    });
+  }
+
   hasRoleCode(tenantId: string, membershipId: string, roleCode: string): Promise<boolean> {
     return Context.run(this.manager, (tx) => tx.hasRoleCode(tenantId, membershipId, roleCode));
   }

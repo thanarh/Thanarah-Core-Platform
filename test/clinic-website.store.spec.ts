@@ -52,6 +52,9 @@ function makeStore() {
         return { matchedCount: 1 };
       }),
       insertOne: vi.fn(async (row) => {
+        if (rows!.has(row._id)) {
+          throw Object.assign(new Error('duplicate key'), { code: 11000 });
+        }
         rows!.set(row._id, structuredClone(row));
         return { acknowledged: true };
       }),
@@ -83,6 +86,25 @@ function makeStore() {
 }
 
 describe('ClinicWebsiteStore', () => {
+  it('reads an existing site without issuing a write', async () => {
+    const { store, data } = makeStore();
+    const first = await store.get(tenantId, actorId);
+    const second = await store.get(tenantId, actorId);
+
+    expect(second).toEqual(first);
+    expect(data.get('clinic_website_sites')?.size).toBe(1);
+  });
+
+  it('returns the concurrently created default site after an insert race', async () => {
+    const { store } = makeStore();
+    const [first, second] = await Promise.all([
+      store.get(tenantId, actorId),
+      store.get(tenantId, actorId),
+    ]);
+
+    expect(second).toEqual(first);
+  });
+
   it('recognizes old published history entries when reading the new visibility marker', () => {
     const legacyVersion = clinicWebsiteVersionSchema.parse({
       _id: `${tenantId}:v2`,
