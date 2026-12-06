@@ -313,22 +313,95 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         syntheticClinicalOrderVisible: true,
       }));
     }
-    await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
-      document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
-      expectedRefreshCount: process.argv.includes('--customer-hub') ? 0 : 1,
-      requireParallelPatientLoad: process.argv.includes('--customer-hub'),
-    });
-    // Let the batched shell observer settle after the route's final render.
-    await delay(200);
-    assert.equal(await evaluate('document.querySelectorAll("#thanarah-generated-workspace-nav").length'),
-      0, 'The native patient sidebar must replace the temporary navigation');
-    assert.equal(await evaluate('document.querySelectorAll(".side-nav .nav-item[aria-current=\\"page\\"], .side-nav a[href=\\"/patients/\\"]").length'),
-      1, 'The current patient destination must not be duplicated');
+    if (!process.argv.includes('--clinic-dashboard')) {
+      await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
+        document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
+        expectedRefreshCount: process.argv.includes('--customer-hub') ? 0 : 1,
+        requireParallelPatientLoad: process.argv.includes('--customer-hub'),
+      });
+      // Let the batched shell observer settle after the route's final render.
+      await delay(200);
+      assert.equal(await evaluate('document.querySelectorAll("#thanarah-generated-workspace-nav").length'),
+        0, 'The native patient sidebar must replace the temporary navigation');
+      assert.equal(await evaluate('document.querySelectorAll(".side-nav .nav-item[aria-current=\\"page\\"], .side-nav a[href=\\"/patients/\\"]").length'),
+        1, 'The current patient destination must not be duplicated');
+    }
     async function capture(name) {
       const dir = 'generated-artifacts/workspace-repair';
       await mkdir(dir, { recursive: true });
       const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
       await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
+    }
+    if (process.argv.includes('--clinic-dashboard')) {
+      const agendaReadySelector = '.clinic-day-agenda .clinic-agenda-list, .clinic-day-agenda .clinic-agenda-empty, .clinic-day-agenda .clinic-agenda-error';
+      await visit('/appointments/', `!!document.querySelector('.clinic-day-agenda') &&
+        document.body.innerText.includes('عيادة ثنارة التجريبية') &&
+        !!document.querySelector('${agendaReadySelector}') &&
+        !document.querySelector('.clinic-day-agenda .clinic-agenda-loading')`);
+      const agendaReady = await evaluate(`!!document.querySelector(
+        '.clinic-day-agenda .clinic-agenda-list, .clinic-day-agenda .clinic-agenda-empty, .clinic-day-agenda .clinic-agenda-error'
+      ) && !document.querySelector('.clinic-day-agenda .clinic-agenda-loading')`);
+      assert.ok(agendaReady, 'The daily agenda must finish in a list, empty, or explicit policy/error state');
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+        'Clinic dashboard must fit the desktop viewport');
+
+      await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
+        document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+      const patientId = await evaluate(`(() => {
+        const row = Array.from(document.querySelectorAll('.patients-table tbody tr'))
+          .find(item => item.innerText.includes('DEMO-001'));
+        return row?.querySelector('[data-action="open-patient"]')?.dataset.id || '';
+      })()`);
+      assert.ok(patientId, 'The synthetic DEMO-001 patient must be present in the directory');
+      await send('Page.navigate', {
+        url: `${origin}/patients/?patientId=${encodeURIComponent(patientId)}`,
+      });
+      await visit('/patients/', `!!document.querySelector('.profile-history-panel') &&
+        (!!document.querySelector('.profile-history-entry') ||
+          !!document.querySelector('.profile-history-empty')) &&
+        !document.querySelector('.profile-history-notice')`, { alreadyNavigated: true });
+      assert.ok(await evaluate(`document.body.innerText.includes('الزيارات والتوثيق')`),
+        'Authorized patient history must render on the patient profile');
+      const patientHistoryRecordsPresent = await evaluate(
+        `!!document.querySelector('.profile-history-entry')`,
+      );
+      await evaluate(`window.ThanarahLocale.setLocale('en')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'en' &&
+        document.body.innerText.includes('Clinical history') &&
+        document.body.innerText.includes('Visits and notes')`),
+      'Patient history must translate to English');
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
+      });
+      assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
+        'Patient profile and clinical history must fit a phone');
+
+      await visit('/appointments/', `!!document.querySelector('.clinic-day-agenda') &&
+        document.body.innerText.includes('Upcoming clinic appointments')`);
+      assert.ok(await evaluate(`document.documentElement.lang === 'en' &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        !document.querySelector('.clinic-day-agenda').innerText.includes('No-show')`),
+      'The clinic agenda must stay translated, responsive, and free of unsupported appointment states');
+      await evaluate(`window.ThanarahLocale.setLocale('ar')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'ar' &&
+        document.body.innerText.includes('مواعيد العيادة القادمة')`),
+      'The clinic agenda must switch back to Arabic');
+      await capture('clinic-dashboard-mobile');
+      console.log(JSON.stringify({
+        clinicDashboardVerified: true,
+        facilityDayQueueResolved: true,
+        patientDeepLinkOpened: true,
+        patientHistoryVisible: true,
+        patientHistoryRecordsPresent,
+        arabicAndEnglishVerified: true,
+        mobileWidth: 402,
+        patientId: 'DEMO-001',
+        appointmentsSubmitted: false,
+        recordsChanged: false,
+      }));
+      return;
     }
     if (process.argv.includes('--capture-design') || process.argv.includes('--capture-refined')) {
       const html = await evaluate(`(() => {
