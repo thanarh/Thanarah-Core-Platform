@@ -298,6 +298,15 @@
     if (control.parentElement !== target) {
       target.insertBefore(control, skip && skip.parentElement === target ? skip.nextSibling : target.firstChild);
     }
+    var primaryLanguageToggle = control.querySelector('[data-locale-toggle]');
+    if (primaryLanguageToggle) {
+      Array.prototype.forEach.call(target.querySelectorAll('[data-locale-toggle]'), function (candidate) {
+        if (candidate === primaryLanguageToggle) return;
+        var duplicateWrap = candidate.closest('.thanarah-shell-language-wrap');
+        if (duplicateWrap && duplicateWrap !== control) duplicateWrap.remove();
+        else candidate.remove();
+      });
+    }
     document.body.classList.add('thanarah-workspace-language-inline');
   }
 

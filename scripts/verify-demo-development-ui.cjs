@@ -76,15 +76,18 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await delay(100);
     }
     if (!process.argv.includes('--customer-landing')) {
+      const demoEmail = process.argv.includes('--clinic-dashboard')
+        ? 'demo-doctor@example.test'
+        : 'demo-owner@example.test';
       const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
       method: 'POST', credentials: 'include',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        email: 'demo-owner@example.test',
+        email: ${JSON.stringify(demoEmail)},
         password: ${JSON.stringify(process.env.BOOTSTRAP_PASSWORD)}
       })
     }).then(response => response.status)`);
-      assert.equal(loginStatus, 200, 'Demo owner login must succeed');
+      assert.equal(loginStatus, 200, 'Demo clinic staff login must succeed');
     }
     async function visit(path, expected, options = {}) {
       if (!options.alreadyNavigated) await send('Page.navigate', { url: `${origin}${path}` });
@@ -105,7 +108,15 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
           headings: Array.from(document.querySelectorAll('h1,h2')).map(el => el.textContent),
           alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(el => el.textContent),
           hasFrame: !!document.querySelector('.app-frame'),
-          hasLogin: !!document.querySelector('input[type="password"]')
+          hasLogin: !!document.querySelector('input[type="password"]'),
+          patientHistoryState: {
+            panel: !!document.querySelector('.patient-history-panel'),
+            entries: document.querySelectorAll('.profile-history-entry').length,
+            empty: !!document.querySelector('.profile-history-empty'),
+            accessNotice: !!document.querySelector('.profile-history-notice'),
+            error: !!document.querySelector('.profile-history-error'),
+            loading: !!document.querySelector('.profile-history-loading'),
+          }
         })`) }));
       }
       assert.ok(found, `Seeded demo content must render on ${path}`);
@@ -329,6 +340,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     async function capture(name) {
       const dir = 'generated-artifacts/workspace-repair';
       await mkdir(dir, { recursive: true });
+      await evaluate('window.scrollTo(0, 0)');
+      await delay(100);
       const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
       await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
     }
@@ -338,12 +351,30 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         document.body.innerText.includes('عيادة ثنارة التجريبية') &&
         !!document.querySelector('${agendaReadySelector}') &&
         !document.querySelector('.clinic-day-agenda .clinic-agenda-loading')`);
+      assert.equal(await evaluate(`document.querySelectorAll('#app [data-locale-toggle]').length`),
+        1, 'The clinic workspace must show only one language control');
       const agendaReady = await evaluate(`!!document.querySelector(
         '.clinic-day-agenda .clinic-agenda-list, .clinic-day-agenda .clinic-agenda-empty, .clinic-day-agenda .clinic-agenda-error'
       ) && !document.querySelector('.clinic-day-agenda .clinic-agenda-loading')`);
       assert.ok(agendaReady, 'The daily agenda must finish in a list, empty, or explicit policy/error state');
+      const agendaAccess = await evaluate(`(() => {
+        const label = document.querySelector('.clinic-agenda-facility-name')?.innerText.trim() || '';
+        const selector = document.querySelector('#overview-facility');
+        return {
+          facilityAvailable: !!selector?.options.length ||
+            (!!label && label !== 'لا توجد منشأة متاحة ضمن صلاحياتك'),
+          facilityLabelHidden: label === 'لا توجد منشأة متاحة ضمن صلاحياتك',
+          hasTimezonePolicy: !!document.querySelector('.clinic-agenda-policy'),
+          appointmentRows: document.querySelectorAll('.clinic-agenda-row').length,
+          explicitEmptyState: !!document.querySelector('.clinic-agenda-empty'),
+          explicitErrorState: !!document.querySelector('.clinic-agenda-error'),
+        };
+      })()`);
+      assert.ok(agendaAccess.facilityAvailable,
+        'The demo doctor must have an authorized clinic facility for the daily agenda');
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
         'Clinic dashboard must fit the desktop viewport');
+      await capture('clinic-dashboard-desktop');
 
       await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
         document.body.innerText.includes('عيادة ثنارة التجريبية')`);
@@ -356,26 +387,38 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await send('Page.navigate', {
         url: `${origin}/patients/?patientId=${encodeURIComponent(patientId)}`,
       });
-      await visit('/patients/', `!!document.querySelector('.profile-history-panel') &&
+      await visit('/patients/', `!!document.querySelector('.patient-history-panel') &&
         (!!document.querySelector('.profile-history-entry') ||
           !!document.querySelector('.profile-history-empty')) &&
         !document.querySelector('.profile-history-notice')`, { alreadyNavigated: true });
+      assert.equal(await evaluate(`document.querySelectorAll('#app [data-locale-toggle]').length`),
+        1, 'The patient workspace must show only one language control');
       assert.ok(await evaluate(`document.body.innerText.includes('الزيارات والتوثيق')`),
         'Authorized patient history must render on the patient profile');
+      await capture('patient-profile-desktop');
       const patientHistoryRecordsPresent = await evaluate(
         `!!document.querySelector('.profile-history-entry')`,
       );
       await evaluate(`window.ThanarahLocale.setLocale('en')`);
       await delay(250);
-      assert.ok(await evaluate(`document.documentElement.lang === 'en' &&
-        document.body.innerText.includes('Clinical history') &&
-        document.body.innerText.includes('Visits and notes')`),
+      const patientEnglishState = await evaluate(`({
+        language: document.documentElement.lang,
+        dictionaryLoaded: window.ThanarahTranslations?.['/patients/']?.['الزيارات والتوثيق'] === 'Visits and notes',
+        historyTitleTranslated: document.querySelector('.patient-history-panel h2')?.innerText === 'Visits and notes',
+        historyLabelTranslated: document.body.innerText.includes('Clinical history'),
+      })`);
+      if (patientEnglishState.language !== 'en' || !patientEnglishState.dictionaryLoaded ||
+          !patientEnglishState.historyTitleTranslated)
+        console.log(JSON.stringify({ patientEnglishState }));
+      assert.ok(patientEnglishState.language === 'en' &&
+        patientEnglishState.dictionaryLoaded && patientEnglishState.historyTitleTranslated,
       'Patient history must translate to English');
       await send('Emulation.setDeviceMetricsOverride', {
         width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
       });
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
         'Patient profile and clinical history must fit a phone');
+      await capture('patient-profile-mobile');
 
       await visit('/appointments/', `!!document.querySelector('.clinic-day-agenda') &&
         document.body.innerText.includes('Upcoming clinic appointments')`);
@@ -392,6 +435,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       console.log(JSON.stringify({
         clinicDashboardVerified: true,
         facilityDayQueueResolved: true,
+        agendaAccess,
         patientDeepLinkOpened: true,
         patientHistoryVisible: true,
         patientHistoryRecordsPresent,

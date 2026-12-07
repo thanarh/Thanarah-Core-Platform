@@ -225,6 +225,7 @@
   async function loadPatientHistory(patientId, offset = 0, append = false) {
     if (!canReadHistory() || !state.workspace || !patientId) return;
     const requestId = state.requestId;
+    state.historyOffset = offset;
     state.historyLoading = true;
     state.historyError = null;
     render();
@@ -242,7 +243,6 @@
         ...response,
         items: [...previousItems, ...(Array.isArray(response.items) ? response.items : [])],
       };
-      state.historyOffset = offset;
     } catch (error) {
       if (requestId !== state.requestId || state.profileId !== patientId) return;
       if (error && error.status === 401) { expireSession(); return; }
@@ -462,7 +462,14 @@
       state.profileId = null; state.patient = null; state.formDraft = null; state.formError = null; state.view = 'form'; render(); return;
     }
     if (action === 'open-patient') { await openPatient(button.dataset.id); return; }
-    if (action === 'retry-history') { await loadPatientHistory(state.profileId, 0); return; }
+    if (action === 'retry-history') {
+      await loadPatientHistory(
+        state.profileId,
+        state.historyOffset,
+        state.historyOffset > 0 && !!state.patientHistory,
+      );
+      return;
+    }
     if (action === 'more-history') {
       if (state.patientHistory && state.patientHistory.hasNext && !state.historyLoading) {
         await loadPatientHistory(state.profileId, state.historyOffset + HISTORY_PAGE_SIZE, true);
