@@ -256,30 +256,34 @@ export class PatientPortalService {
 
   private canSendOtp(): boolean {
     return (
-      this.config.thanarahApiKey.trim().length > 0 && this.config.whatsappOtpHmacSecret.length >= 32
+      this.config.isDevelopment &&
+      this.config.qiroxWhatsappOtpEnabled &&
+      this.config.qiroxWhatsappOtpApiUrl.trim().length > 0 &&
+      this.config.qiroxWhatsappOtpApiKey.trim().length > 0 &&
+      this.config.whatsappOtpHmacSecret.length >= 32
     );
   }
 
   private async sendOtp(phone: string, code: string, operationId: string): Promise<void> {
-    const endpoint = new URL('/api/whatsapp/messages', this.config.thanarahApiBaseUrl);
+    const endpoint = new URL(this.config.qiroxWhatsappOtpApiUrl);
     const response = await fetch(endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'content-type': 'application/json',
-        'x-api-key': this.config.thanarahApiKey.trim(),
+        authorization: `Bearer ${this.config.qiroxWhatsappOtpApiKey.trim()}`,
         'idempotency-key': operationId,
       },
       body: JSON.stringify({
-        to: phone,
-        type: 'text',
-        text: `رمز التحقق من فواتير العيادة: ${code}. صالح لمدة خمس دقائق.`,
-        consentReference: operationId,
+        recipient: { phone, name: 'مراجع' },
+        platformName: 'ثنارة',
+        clientName: 'بوابة المريض',
+        code,
+        message: `رمز التحقق من بوابة المريض في ثنارة: ${code}. صالح لمدة خمس دقائق.`,
       }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return;
-    const payload: unknown = await response.json().catch(() => null);
-    if (!queueRequestId(payload)) return;
+    if (!response.ok) throw new Error('WhatsApp OTP delivery failed');
   }
 }
 
@@ -358,8 +362,3 @@ function otpDigest(secret: string, operationId: string, code: string): string {
     .digest('hex');
 }
 
-function queueRequestId(payload: unknown): string | null {
-  if (!payload || typeof payload !== 'object') return null;
-  const value = 'requestId' in payload ? payload.requestId : 'id' in payload ? payload.id : null;
-  return typeof value === 'string' && /^[a-z0-9._:-]{1,191}$/iu.test(value) ? value : null;
-}

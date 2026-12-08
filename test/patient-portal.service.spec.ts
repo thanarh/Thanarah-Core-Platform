@@ -76,8 +76,11 @@ function fixture(matches: PatientRecord[] = [patient]) {
     }),
   };
   const config = {
-    thanarahApiBaseUrl: 'https://messages.example.test',
-    thanarahApiKey: 'synthetic-api-key',
+    isDevelopment: true,
+    qiroxWhatsappOtpEnabled: true,
+    qiroxWhatsappOtpApiUrl:
+      'https://qiroxstudio.online/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp',
+    qiroxWhatsappOtpApiKey: 'synthetic-qirox-api-key',
     whatsappOtpHmacSecret: 's'.repeat(40),
   };
   const service = new PatientPortalService(
@@ -118,10 +121,25 @@ describe('PatientPortalService', () => {
     expect(response.message).not.toContain(patient.email);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    const payload = JSON.parse(String(request.body)) as { to: string; text: string };
-    expect(payload.to).toBe('+966501234567');
-    const code = payload.text.match(/\b\d{6}\b/u)?.[0];
+    const headers = new Headers(request.headers);
+    const payload = JSON.parse(String(request.body)) as {
+      recipient: { phone: string; name: string };
+      platformName: string;
+      clientName: string;
+      code: string;
+      message: string;
+    };
+    expect(headers.get('authorization')).toBe('Bearer synthetic-qirox-api-key');
+    expect(headers.get('idempotency-key')).toBe(operationId);
+    expect(request.redirect).toBe('error');
+    expect(payload.recipient.phone).toBe('+966501234567');
+    expect(payload.recipient.name).toBe('مراجع');
+    expect(payload.platformName).toBe('ثنارة');
+    expect(payload.clientName).toBe('بوابة المريض');
+    expect(payload.message).not.toContain(patient.firstName);
+    const code = payload.code;
     expect(code).toMatch(/^\d{6}$/u);
+    expect(payload.message).toContain(code);
     expect(patients.startPortalClaim).toHaveBeenCalledOnce();
 
     await expect(
@@ -194,7 +212,7 @@ describe('PatientPortalService', () => {
 
   it('fails closed when the approved message channel is not configured', async () => {
     const fixtureState = fixture();
-    fixtureState.config.thanarahApiKey = '';
+    fixtureState.config.qiroxWhatsappOtpApiKey = '';
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -207,6 +225,38 @@ describe('PatientPortalService', () => {
     expect(response.status).toBe('CHECK_PHONE');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(fixtureState.patients.startPortalClaim).not.toHaveBeenCalled();
+  });
+
+  it('keeps a generic response when QIROX rejects OTP delivery', async () => {
+    const { service } = fixture();
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await service.startClaim(
+      tenantId,
+      { operationId, consentAccepted: true },
+      actor,
+    );
+
+    expect(response.message).not.toContain(patient.phone);
+    expect(response.message).not.toContain(patient.email);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('does not send when QIROX OTP is enabled outside development', async () => {
+    const fixtureState = fixture();
+    fixtureState.config.isDevelopment = false;
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await fixtureState.service.startClaim(
+      tenantId,
+      { operationId, consentAccepted: true },
+      actor,
+    );
+
+    expect(response.status).toBe('CHECK_PHONE');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('requires the verified portal link and passes no patient record to the assistant', async () => {

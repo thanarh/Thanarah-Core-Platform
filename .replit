@@ -17,6 +17,8 @@ TENANT_STORAGE_PROVIDER = "mongodb"
 TENANT_STORAGE_LAYOUT = "shared"
 THANARAH_EMBED_ALLOWED_ORIGINS = "https://thanarah.com,https://68445d38-0ae6-4308-a310-953d54402b3a-00-1bflpp4diulbd.sisko.replit.dev,https://68445d38-0ae6-4308-a310-953d54402b3a-00-1bflpp4diulbd.sisko.replit.dev:5000"
 PLATFORM_MONGO_DATABASE = "thanarah_platform_dev_probe"
+QIROX_WHATSAPP_OTP_API_URL = "https://qiroxstudio.online/api/v1/projects/6b14fddee9e9836fcb3043c1/whatsapp"
+QIROX_WHATSAPP_OTP_ENABLED = "true"
 
 [userenv.production]
 AUTH_REFRESH_COOKIE_SECURE = "true"
@@ -52,10 +54,6 @@ waitForPort = 5000
 [[ports]]
 localPort = 5000
 externalPort = 80
-
-[[ports]]
-localPort = 23636
-externalPort = 3000
 
 [deployment]
 deploymentTarget = "autoscale"

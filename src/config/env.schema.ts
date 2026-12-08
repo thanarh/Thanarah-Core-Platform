@@ -97,6 +97,12 @@ export const envSchema = z
       .default('6afa6048869da5a0dc6f4c21'),
     THANARAH_EMBED_ALLOWED_ORIGINS: z.string().default('https://thanarah.com'),
     WHATSAPP_OTP_HMAC_SECRET: z.string().default(''),
+    QIROX_WHATSAPP_OTP_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    QIROX_WHATSAPP_OTP_API_URL: z.string().default(''),
+    QIROX_WHATSAPP_OTP_API_KEY: z.string().default(''),
     AUTH_TRUSTED_PROXIES: trustedProxySchema,
     THROTTLE_TTL: z.coerce.number().int().positive().default(60000),
     THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
@@ -273,6 +279,39 @@ export const envSchema = z
         path: ['WHATSAPP_OTP_HMAC_SECRET'],
         message: 'A separate OTP signing secret of at least 32 characters is required',
       });
+    }
+    if (config.QIROX_WHATSAPP_OTP_ENABLED && config.NODE_ENV !== 'development') {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['QIROX_WHATSAPP_OTP_ENABLED'],
+        message: 'QIROX WhatsApp OTP can only be enabled in development',
+      });
+    }
+    if (config.QIROX_WHATSAPP_OTP_API_URL.trim()) {
+      try {
+        const qiroxUrl = new URL(config.QIROX_WHATSAPP_OTP_API_URL.trim());
+        if (
+          qiroxUrl.protocol !== 'https:' ||
+          qiroxUrl.origin !== 'https://qiroxstudio.online' ||
+          qiroxUrl.username ||
+          qiroxUrl.password ||
+          qiroxUrl.search ||
+          qiroxUrl.hash ||
+          !/^\/api\/v1\/projects\/[a-f0-9]{24}\/whatsapp$/iu.test(qiroxUrl.pathname)
+        ) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['QIROX_WHATSAPP_OTP_API_URL'],
+            message: 'QIROX WhatsApp OTP URL must be the approved HTTPS project endpoint',
+          });
+        }
+      } catch {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['QIROX_WHATSAPP_OTP_API_URL'],
+          message: 'QIROX WhatsApp OTP URL is invalid',
+        });
+      }
     }
   });
 

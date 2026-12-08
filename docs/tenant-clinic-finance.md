@@ -91,12 +91,16 @@ patient sees only issued invoices linked to the verified record. The link is
 revoked if the record's email or phone changes. Issued invoices that were not
 linked before issuance are not shown in the portal.
 
-OTP delivery fails closed unless the Thanarah WhatsApp API key and OTP HMAC
-secret are configured. Saudi local mobile numbers are normalized to `+966`;
-other numbers must already be in international format. The portal never
-confirms whether an email matched. Codes expire after five minutes and allow
-at most five verification attempts. This OTP request is a messaging action
-only; it does not initiate a payment.
+OTP delivery fails closed unless the development-only QIROX WhatsApp endpoint,
+its API key, an explicit development enable flag, and a separate OTP HMAC secret
+are configured. The key and HMAC secret belong in Replit Secrets. The endpoint
+receives only the stored phone, a generic recipient label, the OTP, and its
+message; it does not receive the patient's name or clinical details. This
+workspace must not use the development key for production. Saudi local mobile
+numbers are normalized to `+966`; other numbers must already be in
+international format. The portal never confirms whether an email matched. Codes
+expire after five minutes and allow at most five verification attempts. This
+OTP request is a messaging action only; it does not initiate a payment.
 
 No payment provider is called by these manual receipt flows. Paymob remains a
 separate final roadmap stage after both manual-transfer paths and product

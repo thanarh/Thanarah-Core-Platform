@@ -29,13 +29,18 @@ not retroactively mark Phase 01 as accepted or authorize production rollout.
 Geidea and publishing remain deferred.
 
 The user then explicitly requested Phase 03 (customer journey and packages),
-with closure requiring the real journey from registration through account receipt,
-and asked to continue without connecting WhatsApp. Phase 03 development is
-authorized, but WhatsApp must remain honestly unconfigured and activation/handoff
-must not bypass verification. See `docs/PHASE_03_CUSTOMER_JOURNEY.md`; no earlier
-phase or production rollout is implicitly accepted. Configure and independently
-publish real package terms, document requirements, and seller information instead
-of inventing prices, legal policies, or tax rates.
+with closure requiring the real journey from registration through account receipt.
+Customer-journey WhatsApp delivery remains unconfigured unless separately
+approved. The user has separately approved the QIROX WhatsApp project API for
+patient-portal OTP in development only. Keep its API key and the distinct OTP
+HMAC secret in Replit Secrets, enable sending only in development, and never send
+real test messages or activate production delivery without separate approval.
+Before publishing, replace development credentials with production-specific
+credentials in the production app secrets. Patient verification and stored-phone
+matching remain mandatory. See `docs/PHASE_03_CUSTOMER_JOURNEY.md`; no production
+rollout is implicitly accepted. Configure and independently publish real package
+terms, document requirements, and seller information instead of inventing
+prices, legal policies, or tax rates.
 
 ## Stack
 

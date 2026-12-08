@@ -367,6 +367,33 @@ describe('authentication configuration', () => {
       }),
     ).toThrow(/Secure cookies are required with SameSite=None/);
   });
+
+  it('restricts QIROX WhatsApp OTP to its HTTPS project endpoint and development', () => {
+    const endpoint =
+      'https://qiroxstudio.online/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp';
+    expect(
+      validateEnv({
+        QIROX_WHATSAPP_OTP_ENABLED: 'true',
+        QIROX_WHATSAPP_OTP_API_URL: endpoint,
+      }),
+    ).toMatchObject({
+      QIROX_WHATSAPP_OTP_ENABLED: true,
+      QIROX_WHATSAPP_OTP_API_URL: endpoint,
+    });
+
+    expect(() =>
+      validateEnv({
+        QIROX_WHATSAPP_OTP_ENABLED: 'true',
+        NODE_ENV: 'production',
+      }),
+    ).toThrow(/only be enabled in development/);
+    expect(() =>
+      validateEnv({
+        QIROX_WHATSAPP_OTP_API_URL:
+          'https://example.test/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp',
+      }),
+    ).toThrow(/approved HTTPS project endpoint/);
+  });
 });
 
 describe('PlatformSessionService', () => {

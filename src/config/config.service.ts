@@ -173,4 +173,16 @@ export class ConfigService {
   get whatsappOtpHmacSecret(): string {
     return this.config.get('WHATSAPP_OTP_HMAC_SECRET', { infer: true });
   }
+
+  get qiroxWhatsappOtpEnabled(): boolean {
+    return this.config.get('QIROX_WHATSAPP_OTP_ENABLED', { infer: true });
+  }
+
+  get qiroxWhatsappOtpApiUrl(): string {
+    return this.config.get('QIROX_WHATSAPP_OTP_API_URL', { infer: true });
+  }
+
+  get qiroxWhatsappOtpApiKey(): string {
+    return this.config.get('QIROX_WHATSAPP_OTP_API_KEY', { infer: true });
+  }
 }
