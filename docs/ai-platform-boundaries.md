@@ -39,10 +39,22 @@ contracts.
   to the clinic assistant. Existing generic run grants remain clinic-only for
   compatibility. A user with both `tenant.ai.manage` and `tenant.ai.run` has an
   explicit administrative override for synthetic tests.
-- The patient assistant is currently a synthetic-only persona in the clinic AI
-  workspace; it is not connected to the patient portal and cannot use patient
-  records. Patient access requires a separate authenticated portal integration
-  and privacy review.
+- The patient assistant is reachable only through the authenticated patient
+  portal after the existing email-and-stored-phone OTP link has been verified.
+  The portal constructs its own patient context; callers cannot supply a
+  patient or agent ID, and no staff membership or tenant AI permission is used.
+- Patient inference receives only the patient's logistics question and
+  tenant-local `PATIENT` knowledge explicitly marked for the patient audience.
+  Shared, legacy, clinic, and other-audience knowledge are excluded. The
+  assistant has no patient repository, appointment, invoice, or medical tool;
+  its fixed instructions and request scope allow general clinic logistics only.
+  Personal data and obvious clinical questions are rejected, and clinical
+  responses are replaced with a safe contact-the-clinic response.
+- Patient-portal inference is disabled by default. The separate
+  `AI_PATIENT_PORTAL_PRIVACY_APPROVED` setting defaults to `false` and must be
+  enabled only after privacy approval; the selected provider must also pass its
+  existing independent enablement and credential checks. No provider is enabled
+  by this setting alone.
 - The tool registry still exposes knowledge search only. No assistant can
   perform clinical, financial, scheduling, or account mutations.
 

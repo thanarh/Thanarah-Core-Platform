@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
 import { DatabaseModule } from '../database/database.module';
@@ -73,6 +73,7 @@ import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
 import { ClinicWebsiteAvailabilityService } from './clinic-website-availability.service';
 import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
 import { ClinicalWorkflowService } from './clinical-workflow.service';
+import { AiPlatformModule } from '../ai-platform/ai-platform.module';
 
 @Module({
   imports: [
@@ -92,6 +93,7 @@ import { ClinicalWorkflowService } from './clinical-workflow.service';
     FacilitySchedulingPolicyPersistenceModule,
     DoctorPersistenceModule,
     SubscriptionsModule,
+    forwardRef(() => AiPlatformModule),
   ],
   controllers: [
     TenantController,

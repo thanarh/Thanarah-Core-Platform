@@ -12,6 +12,8 @@
     busy: false,
     error: null,
     info: '',
+    assistantMessages: [],
+    assistantError: '',
   };
   const esc = (value) => String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -143,7 +145,14 @@
     const list = state.invoices.length
       ? `<div class="portal-invoice-list">${state.invoices.map(invoiceCard).join('')}</div>`
       : '<div class="portal-empty">لا توجد فواتير صادرة مرتبطة بسجل المريض الذي تم التحقق منه.</div>';
-    return `<div class="portal-heading"><div><span class="portal-kicker">وصول موثّق</span><h1>فواتير العيادة</h1><p>تظهر هنا الفواتير الصادرة المرتبطة بسجل المريض فقط.</p></div><div class="portal-toolbar"><button class="btn btn-secondary btn-small" type="button" data-action="refresh">تحديث</button><button class="btn btn-secondary btn-small" type="button" data-action="logout">خروج</button></div></div>${state.error ? `<div class="portal-message error" role="alert">${esc(state.error)}</div>` : ''}${list}${state.selectedInvoice ? detailMarkup(state.selectedInvoice) : ''}`;
+    return `<div class="portal-heading"><div><span class="portal-kicker">وصول موثّق</span><h1>فواتير العيادة</h1><p>تظهر هنا الفواتير الصادرة المرتبطة بسجل المريض فقط.</p></div><div class="portal-toolbar"><button class="btn btn-secondary btn-small" type="button" data-action="refresh">تحديث</button><button class="btn btn-secondary btn-small" type="button" data-action="logout">خروج</button></div></div>${state.error ? `<div class="portal-message error" role="alert">${esc(state.error)}</div>` : ''}${list}${state.selectedInvoice ? detailMarkup(state.selectedInvoice) : ''}${assistantMarkup()}`;
+  }
+
+  function assistantMarkup() {
+    const messages = state.assistantMessages.length
+      ? state.assistantMessages.map((message) => `<div class="portal-assistant-message" data-role="${message.role}"><strong>${message.role === 'patient' ? 'أنت' : 'مساعد العيادة'}</strong><p>${esc(message.text)}</p></div>`).join('')
+      : '<p class="portal-note">يمكن للمساعد الإجابة عن معلومات العيادة العامة المعتمدة، مثل ساعات العمل والموقع والحجز. لا يطّلع على سجلك أو مواعيدك، ولا يقدم معلومات طبية.</p>';
+    return `<section class="portal-assistant" aria-labelledby="portal-assistant-title"><div class="portal-heading"><div><span class="portal-kicker">معلومات عامة فقط</span><h2 id="portal-assistant-title">اسأل مساعد العيادة</h2></div></div><div class="portal-assistant-messages" role="log" aria-live="polite">${messages}</div>${state.assistantError ? `<div class="portal-message error" role="alert">${esc(state.assistantError)}</div>` : ''}<form class="portal-form" data-form="assistant-question"><label class="field"><span>سؤالك عن معلومات العيادة</span><textarea class="control" name="prompt" maxlength="1000" placeholder="مثال: ما ساعات العمل؟" required></textarea></label><label class="portal-consent"><input type="checkbox" name="consent" required><span>أوافق على إرسال السؤال لمساعد العيادة. لن أشارك بيانات شخصية أو طبية.</span></label><button class="btn btn-primary" type="submit" ${state.busy ? 'disabled' : ''}>${state.busy ? 'جارٍ الإرسال…' : 'إرسال السؤال'}</button></form></section>`;
   }
 
   function invoiceCard(invoice) {
@@ -220,7 +229,7 @@
   async function onSubmit(event) {
     const form = event.target;
     const kind = form.dataset.form;
-    if (!['claim', 'verify', 'transfer'].includes(kind)) return;
+    if (!['claim', 'verify', 'transfer', 'assistant-question'].includes(kind)) return;
     event.preventDefault();
     state.busy = true;
     state.error = null;
@@ -238,6 +247,13 @@
         state.busy = false;
         await loadInvoices();
         return;
+      } else if (kind === 'assistant-question') {
+        const formData = new FormData(form);
+        const prompt = String(formData.get('prompt') || '').trim();
+        const result = await api.askPatientPortalAssistant(tenantId, prompt, true);
+        state.assistantMessages.push({ role: 'patient', text: prompt });
+        state.assistantMessages.push({ role: 'assistant', text: result.text });
+        state.assistantError = '';
       } else {
         const file = new FormData(form).get('receipt');
         if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) {
@@ -263,6 +279,8 @@
       }
       if (kind === 'transfer' && error?.status === 409) {
         state.info = 'هناك إيصال قيد المراجعة أو مقبول. حدّث الفاتورة للاطلاع على حالته.';
+      } else if (kind === 'assistant-question') {
+        state.assistantError = apiMessage(error);
       } else {
         state.error = apiMessage(error);
       }
@@ -294,6 +312,8 @@
       state.screen = 'signin';
       state.invoices = [];
       state.selectedInvoice = null;
+      state.assistantMessages = [];
+      state.assistantError = '';
       render();
       window.ThanarahAuth?.open({ audience: 'staff', mode: 'login' });
     }

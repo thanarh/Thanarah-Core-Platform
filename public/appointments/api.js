@@ -835,6 +835,12 @@
         body: { challengeId, code },
       });
     },
+    askPatientPortalAssistant(tenantId, prompt, consentAccepted) {
+      return request(patientPortalPath(tenantId, '/assistant'), {
+        method: 'POST',
+        body: { prompt, consentAccepted },
+      });
+    },
     listPatientPortalInvoices(tenantId) {
       return request(patientPortalPath(tenantId, '/invoices'));
     },

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
 import { ConfigService } from '../config/config.service';
@@ -16,7 +16,7 @@ import { AiRuntimeClient } from './ai-runtime.client';
 import { AiPlatformService } from './ai-platform.service';
 
 @Module({
-  imports: [AuthModule, ConfigModule, TenantModule],
+  imports: [AuthModule, ConfigModule, forwardRef(() => TenantModule)],
   controllers: [AiPlatformController],
   providers: [
     MongoAiTenantStore,
@@ -44,5 +44,6 @@ import { AiPlatformService } from './ai-platform.service';
     { provide: AI_INFERENCE_RUNTIME, useExisting: AiRuntimeClient },
     AiPlatformService,
   ],
+  exports: [AiPlatformService],
 })
 export class AiPlatformModule {}

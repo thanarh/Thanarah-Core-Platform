@@ -59,6 +59,7 @@ function makeService(
     externalEnabled?: boolean;
     apiKey?: string;
     ollamaEnabled?: boolean;
+    patientPortalPrivacyApproved?: boolean;
     permissions?: string[];
   } = {},
 ) {
@@ -73,6 +74,7 @@ function makeService(
     aiExternalInferenceEnabled: options.externalEnabled ?? false,
     aiOpenAiBaseUrl: 'https://api.openai.com/v1',
     aiOllamaEnabled: options.ollamaEnabled ?? false,
+    aiPatientPortalPrivacyApproved: options.patientPortalPrivacyApproved ?? false,
   } as ConfigService;
   const effectivePermissions = options.permissions ?? [
     'tenant.ai.run',
@@ -256,7 +258,7 @@ describe('Thanarah tenant AI platform', () => {
     expect(agents.find).toHaveBeenNthCalledWith(2, {
       _tenantId: TENANT_A,
       status: 'ACTIVE',
-      $or: [{ audience: 'PATIENT' }, { audience: 'SHARED' }, { audience: { $exists: false } }],
+      audience: 'PATIENT',
     });
   });
 

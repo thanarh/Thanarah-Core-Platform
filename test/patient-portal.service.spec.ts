@@ -69,6 +69,12 @@ function fixture(matches: PatientRecord[] = [patient]) {
       .mockResolvedValue({ currencyCode: 'SAR', bankTransfer: null }),
   };
   const audit = { recordAudit: vi.fn().mockResolvedValue(undefined) };
+  const ai = {
+    runPatientPortalAssistant: vi.fn().mockResolvedValue({
+      text: 'The clinic opens at nine.',
+      sources: [{ id: 'source-1', title: 'Opening hours' }],
+    }),
+  };
   const config = {
     thanarahApiBaseUrl: 'https://messages.example.test',
     thanarahApiKey: 'synthetic-api-key',
@@ -81,8 +87,9 @@ function fixture(matches: PatientRecord[] = [patient]) {
     finance as never,
     audit as never,
     config as never,
+    ai as never,
   );
-  return { service, patients, platformUsers, finance, audit, config };
+  return { service, patients, platformUsers, finance, audit, config, ai };
 }
 
 afterEach(() => {
@@ -200,5 +207,41 @@ describe('PatientPortalService', () => {
     expect(response.status).toBe('CHECK_PHONE');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(fixtureState.patients.startPortalClaim).not.toHaveBeenCalled();
+  });
+
+  it('requires the verified portal link and passes no patient record to the assistant', async () => {
+    const { service, patients, ai } = fixture();
+    await expect(
+      service.askAssistant(
+        tenantId,
+        { prompt: 'What are your opening hours?', consentAccepted: true },
+        actor,
+      ),
+    ).resolves.toEqual({
+      text: 'The clinic opens at nine.',
+      sources: [{ id: 'source-1', title: 'Opening hours' }],
+    });
+
+    expect(patients.findPatientByPortalUser).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, platformUserId: userId }),
+    );
+    expect(ai.runPatientPortalAssistant).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId, platformUserId: userId }),
+      { prompt: 'What are your opening hours?' },
+      userId,
+    );
+    expect(ai.runPatientPortalAssistant.mock.calls[0]?.[1]).not.toHaveProperty('patient');
+
+    patients.findPatientByPortalUser.mockResolvedValueOnce(null);
+    await expect(
+      service.askAssistant(
+        tenantId,
+        { prompt: 'What are your opening hours?', consentAccepted: true },
+        actor,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'PATIENT_PORTAL_LINK_REQUIRED' },
+    });
+    expect(ai.runPatientPortalAssistant).toHaveBeenCalledOnce();
   });
 });

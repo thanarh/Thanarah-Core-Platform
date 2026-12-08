@@ -1,5 +1,11 @@
 import { createHmac } from 'node:crypto';
-import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  forwardRef,
+} from '@nestjs/common';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import {
   PLATFORM_USER_PERSISTENCE,
@@ -16,6 +22,8 @@ import { ClinicFinanceService } from './clinic-finance.service';
 import { ConfigService } from '../config/config.service';
 import { TenantNotFoundError } from './tenant.errors';
 import type { ReceiptUpload } from '../common/receipt-upload';
+import { AiPlatformService } from '../ai-platform/ai-platform.service';
+import type { PatientPortalAssistantInput } from './patient-portal.dto';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const OTP_PATTERN = /^\d{6}$/u;
@@ -33,6 +41,8 @@ export class PatientPortalService {
     private readonly finance: ClinicFinanceService,
     private readonly audit: PlatformAuditService,
     private readonly config: ConfigService,
+    @Inject(forwardRef(() => AiPlatformService))
+    private readonly ai: AiPlatformService,
   ) {}
 
   async startClaim(
@@ -209,6 +219,18 @@ export class PatientPortalService {
       actor,
       idempotencyKey,
     );
+  }
+
+  async askAssistant(
+    tenantIdCandidate: string,
+    input: PatientPortalAssistantInput,
+    actor: AuthenticatedPlatformUser,
+  ) {
+    if (input.consentAccepted !== true) throw new PatientPortalRequestError();
+    const { context } = await this.createContext(tenantIdCandidate, actor);
+    const patient = await this.patients.findPatientByPortalUser(context);
+    if (!patient) throw new PatientPortalLinkRequiredError();
+    return this.ai.runPatientPortalAssistant(context, { prompt: input.prompt }, actor.userId);
   }
 
   private async createContext(

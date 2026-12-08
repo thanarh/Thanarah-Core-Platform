@@ -45,6 +45,15 @@ body { background: #f1f2eb; color: var(--portal-ink); }
 .portal-transfer[data-status="REJECTED"] { background: #fbefeb; color: #863b33; }
 .portal-transfer[data-status="APPROVED"] { background: #e5eee5; color: #28583f; }
 .portal-transfer-form { display: grid; gap: 12px; margin-top: 16px; max-width: 540px; }
+.portal-assistant { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--portal-line); }
+.portal-assistant h2 { margin: 0; font-size: 22px; }
+.portal-assistant-messages { display: grid; gap: 10px; max-height: 320px; overflow-y: auto; padding: 14px; border: 1px solid var(--portal-line); border-radius: 10px; background: #fff; }
+.portal-assistant-message { max-width: 90%; padding: 10px 12px; border-radius: 9px; background: #f5f7f1; line-height: 1.75; overflow-wrap: anywhere; }
+.portal-assistant-message[data-role="patient"] { justify-self: start; background: #e8f0e8; }
+.portal-assistant-message strong { color: var(--portal-green); font-size: 12px; }
+.portal-assistant-message p { margin: 4px 0 0; white-space: pre-wrap; }
+.portal-assistant .portal-form { max-width: none; }
+.portal-assistant .portal-form textarea { min-height: 92px; }
 .portal-toolbar { display: flex; align-items: center; gap: 8px; }
 .portal-toolbar .btn { min-height: 39px; }
 .portal-empty { padding: 26px 18px; border: 1px dashed #cdd8cc; border-radius: 10px; color: var(--portal-soft); text-align: center; line-height: 1.9; }

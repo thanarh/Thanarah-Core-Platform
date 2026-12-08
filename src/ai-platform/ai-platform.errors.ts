@@ -78,3 +78,12 @@ export class AiPersonalDataBlockedError extends ForbiddenException {
     });
   }
 }
+
+export class AiPatientPortalScopeError extends ForbiddenException {
+  constructor() {
+    super({
+      code: 'AI_PATIENT_PORTAL_SCOPE_RESTRICTED',
+      message: 'مساعد البوابة يجيب عن معلومات العيادة العامة فقط، ولا يقدم معلومات طبية.',
+    });
+  }
+}

@@ -32,6 +32,8 @@ import { PatientPortalService } from './patient-portal.service';
 import {
   startPatientPortalClaimSchema,
   verifyPatientPortalClaimSchema,
+  patientPortalAssistantSchema,
+  type PatientPortalAssistantInput,
   type StartPatientPortalClaimInput,
   type VerifyPatientPortalClaimInput,
 } from './patient-portal.dto';
@@ -80,6 +82,27 @@ export class PatientPortalController {
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
     return this.portal.verifyClaim(tenantId, body, actor);
+  }
+
+  @Post('assistant')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Ask the patient assistant about general clinic information',
+    description:
+      'Requires a verified patient portal link and explicit consent. The assistant receives no patient record data and only searches patient-approved non-clinical knowledge.',
+  })
+  @ApiOkResponse({ description: 'A response based only on approved general clinic information' })
+  @ApiBadRequestResponse({ description: 'Consent or the question is invalid or outside scope' })
+  @ApiForbiddenResponse({ description: 'Patient ownership must be verified first' })
+  @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
+  askAssistant(
+    @Param('tenantId') tenantId: string,
+    @Body(new ZodValidationPipe(patientPortalAssistantSchema))
+    body: PatientPortalAssistantInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.portal.askAssistant(tenantId, body, actor);
   }
 
   @Get('invoices')

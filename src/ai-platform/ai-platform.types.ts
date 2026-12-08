@@ -1,4 +1,7 @@
-import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import type {
+  TrustedPatientPortalContext,
+  TrustedTenantContext,
+} from '../tenant/tenant-context.contract';
 import type { TenantPermissionCode } from '../tenant/tenant-authorization.constants';
 
 export type AiProviderId = 'openai-compatible' | 'ollama';
@@ -11,6 +14,7 @@ export const AI_ASSISTANT_TYPES = ['ACCOUNT_MANAGER', 'TECH_SUPPORT', 'CLINIC', 
 export type AiAssistantType = (typeof AI_ASSISTANT_TYPES)[number];
 export const AI_KNOWLEDGE_AUDIENCES = [...AI_ASSISTANT_TYPES, 'SHARED'] as const;
 export type AiKnowledgeAudience = (typeof AI_KNOWLEDGE_AUDIENCES)[number];
+export type AiTenantContext = TrustedTenantContext | TrustedPatientPortalContext;
 
 export const AI_ASSISTANT_RUN_PERMISSIONS: Record<AiAssistantType, TenantPermissionCode> = {
   ACCOUNT_MANAGER: 'tenant.ai.assistant.account-manager.run',
@@ -109,56 +113,52 @@ export interface AiInferenceResult {
 }
 
 export interface AiTenantStore {
-  listAgents(context: TrustedTenantContext): Promise<AiAgent[]>;
-  findAgent(context: TrustedTenantContext, id: string): Promise<AiAgent | null>;
+  listAgents(context: AiTenantContext): Promise<AiAgent[]>;
+  findAgent(context: AiTenantContext, id: string): Promise<AiAgent | null>;
   saveAgent(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiAgent, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiAgent>;
-  listKnowledge(context: TrustedTenantContext): Promise<AiKnowledgeSource[]>;
+  listKnowledge(context: AiTenantContext): Promise<AiKnowledgeSource[]>;
   createKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiKnowledgeSource, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiKnowledgeSource>;
-  deleteKnowledge(context: TrustedTenantContext, id: string): Promise<boolean>;
+  deleteKnowledge(context: AiTenantContext, id: string): Promise<boolean>;
   searchKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     query: string,
     limit: number,
     audience?: AiKnowledgeAudience,
   ): Promise<AiKnowledgeSource[]>;
-  getBudget(context: TrustedTenantContext): Promise<AiBudget>;
+  getBudget(context: AiTenantContext): Promise<AiBudget>;
   saveBudget(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Pick<AiBudget, 'monthlyTokenLimit' | 'maxInputTokens' | 'maxOutputTokens'>,
   ): Promise<AiBudget>;
-  getMonthlyUsage(
-    context: TrustedTenantContext,
-    month: string,
-    limit: number,
-  ): Promise<AiMonthlyUsage>;
+  getMonthlyUsage(context: AiTenantContext, month: string, limit: number): Promise<AiMonthlyUsage>;
   reserveTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     limit: number,
     amount: number,
   ): Promise<boolean>;
   settleTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     reserved: number,
     actual: number,
   ): Promise<void>;
-  recordUsage(
-    context: TrustedTenantContext,
-    record: Omit<AiUsageRecord, 'tenantId'>,
-  ): Promise<void>;
-  listUsage(context: TrustedTenantContext, limit: number): Promise<AiUsageRecord[]>;
-  recordAudit(
-    context: TrustedTenantContext,
-    record: Omit<AiAuditRecord, 'tenantId'>,
-  ): Promise<void>;
-  listAudit(context: TrustedTenantContext, limit: number): Promise<AiAuditRecord[]>;
+  recordUsage(context: AiTenantContext, record: Omit<AiUsageRecord, 'tenantId'>): Promise<void>;
+  listUsage(context: AiTenantContext, limit: number): Promise<AiUsageRecord[]>;
+  recordAudit(context: AiTenantContext, record: Omit<AiAuditRecord, 'tenantId'>): Promise<void>;
+  listAudit(context: AiTenantContext, limit: number): Promise<AiAuditRecord[]>;
+  findPatientAgent(context: TrustedPatientPortalContext): Promise<AiAgent | null>;
+  searchPatientKnowledge(
+    context: TrustedPatientPortalContext,
+    query: string,
+    limit: number,
+  ): Promise<AiKnowledgeSource[]>;
 }
 
 export const AI_TENANT_STORE = Symbol('AI_TENANT_STORE');

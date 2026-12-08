@@ -9,6 +9,7 @@ import {
   AiBudgetNotConfiguredError,
   AiInputLimitExceededError,
   AiKnowledgeSafetyError,
+  AiPatientPortalScopeError,
   AiPersonalDataBlockedError,
   AiProviderUnavailableError,
   AiSyntheticInputRequiredError,
@@ -22,6 +23,7 @@ import type {
   AiKnowledgeSource,
   AiProviderId,
   AiProviderStatus,
+  AiTenantContext,
   AiTenantStore,
   AiUsageRecord,
 } from './ai-platform.types';
@@ -38,10 +40,23 @@ import type {
   SaveAiBudgetInput,
   UpdateAiAgentInput,
 } from './ai-platform.dto';
+import type {
+  TrustedPatientPortalContext,
+  TrustedTenantContext,
+} from '../tenant/tenant-context.contract';
+import { isWellFormedTrustedPatientPortalContext } from '../tenant/tenant-context.contract';
 
 const TOOL_REGISTRY = [
   { id: 'knowledge.search', label: 'Search tenant-approved knowledge' },
 ] as const;
+const PATIENT_PORTAL_LOGISTICS_PATTERN =
+  /\b(?:hours?|opening|open|close|location|address|directions?|contact|phone|appointment|book(?:ing)?|schedule|invoice|payment|transfer|insurance|reception)\b|ساعات|أوقات العمل|مواعيد الدوام|موقع|عنوان|اتجاهات|تواصل|اتصل|موعد|حجز|فاتورة|دفع|تحويل|استقبال/iu;
+const PATIENT_CLINICAL_CONTENT_PATTERN =
+  /\b(?:symptom|diagnos\w*|treat\w*|medicine|medication|drug|dose|prescription|pain|fever|surgery|clinical|medical advice|blood test|lab result)\b|ألم|اعراض|أعراض|تشخيص|علاج|دواء|جرعة|وصفة|جراحة|حرارة|نزيف|تحليل|نتيجة الفحص|سكري|ضغط/iu;
+const PATIENT_PERSONAL_CONTEXT_PATTERN =
+  /\b(?:my|mine|i have|for me|my appointment|my invoice|my record)\b|أنا|لدي|عندي|موعدي|فاتورتي|سجلي|اسمي|رقم هويتي|رقم ملفي/iu;
+const PATIENT_ASSISTANT_INSTRUCTIONS =
+  'You are a patient-portal assistant for general clinic logistics only. Answer only from the supplied patient-approved reference text. You have no access to patient records, appointments, invoices, or medical systems. Never provide medical advice, diagnosis, treatment, or personalized recommendations. If the references do not answer a logistics question, tell the patient to contact the clinic. Never infer missing facts.';
 const KNOWLEDGE_PERSONAL_DATA_PATTERNS = [
   /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/iu,
   /\b(?:patient|mrn|medical\s*record|national\s*id|iqama|diagnosis|date\s*of\s*birth)\s*[:#-]/iu,
@@ -80,7 +95,7 @@ export class AiPlatformService {
     return TOOL_REGISTRY;
   }
 
-  async listAgents(context: Parameters<AiTenantStore['listAgents']>[0]): Promise<AiAgent[]> {
+  async listAgents(context: TrustedTenantContext): Promise<AiAgent[]> {
     const [agents, permissions] = await Promise.all([
       this.store.listAgents(context),
       this.authorization.getEffectivePermissionCodes(context),
@@ -95,7 +110,7 @@ export class AiPlatformService {
   }
 
   async createAgent(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     input: CreateAiAgentInput,
     actorUserId: string,
   ): Promise<AiAgent> {
@@ -118,7 +133,7 @@ export class AiPlatformService {
   }
 
   async updateAgent(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     id: string,
     input: UpdateAiAgentInput,
     actorUserId: string,
@@ -148,9 +163,7 @@ export class AiPlatformService {
     return saved;
   }
 
-  async listKnowledge(
-    context: Parameters<AiTenantStore['listAgents']>[0],
-  ): Promise<AiKnowledgeSource[]> {
+  async listKnowledge(context: TrustedTenantContext): Promise<AiKnowledgeSource[]> {
     const [sources, permissions] = await Promise.all([
       this.store.listKnowledge(context),
       this.authorization.getEffectivePermissionCodes(context),
@@ -167,11 +180,15 @@ export class AiPlatformService {
   }
 
   async createKnowledge(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     input: CreateAiKnowledgeInput,
     actorUserId: string,
   ): Promise<AiKnowledgeSource> {
-    if (containsPotentialPersonalInformation(input.content)) {
+    if (
+      containsPotentialPersonalInformation(input.content) ||
+      (input.audience === 'PATIENT' &&
+        PATIENT_CLINICAL_CONTENT_PATTERN.test(`${input.title}\n${input.content}`))
+    ) {
       throw new AiKnowledgeSafetyError();
     }
     const source = await this.store.createKnowledge(context, {
@@ -196,12 +213,12 @@ export class AiPlatformService {
     return removed;
   }
 
-  getBudget(context: Parameters<AiTenantStore['listAgents']>[0]): Promise<AiBudget> {
+  getBudget(context: TrustedTenantContext): Promise<AiBudget> {
     return this.store.getBudget(context);
   }
 
   async saveBudget(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     input: SaveAiBudgetInput,
     actorUserId: string,
   ): Promise<AiBudget> {
@@ -212,7 +229,7 @@ export class AiPlatformService {
     return budget;
   }
 
-  async getUsage(context: Parameters<AiTenantStore['listAgents']>[0]): Promise<{
+  async getUsage(context: TrustedTenantContext): Promise<{
     monthly: Awaited<ReturnType<AiTenantStore['getMonthlyUsage']>>;
     items: AiUsageRecord[];
   }> {
@@ -237,12 +254,12 @@ export class AiPlatformService {
     };
   }
 
-  listAudit(context: Parameters<AiTenantStore['listAgents']>[0]): Promise<AiAuditRecord[]> {
+  listAudit(context: TrustedTenantContext): Promise<AiAuditRecord[]> {
     return this.store.listAudit(context, 100);
   }
 
   async runAgent(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     id: string,
     input: RunAiAgentInput,
     actorUserId: string,
@@ -348,8 +365,130 @@ export class AiPlatformService {
     };
   }
 
+  async runPatientPortalAssistant(
+    context: TrustedPatientPortalContext,
+    input: { prompt: string },
+    actorUserId: string,
+  ): Promise<{ text: string; sources: Array<{ id: string; title: string }> }> {
+    if (
+      !isWellFormedTrustedPatientPortalContext(context) ||
+      context.platformUserId !== actorUserId
+    ) {
+      throw new AiProviderUnavailableError();
+    }
+    if (!this.config.aiPatientPortalPrivacyApproved) throw new AiProviderUnavailableError();
+    if (
+      containsPotentialPersonalInformation(input.prompt) ||
+      PATIENT_PERSONAL_CONTEXT_PATTERN.test(input.prompt)
+    ) {
+      throw new AiPersonalDataBlockedError();
+    }
+    if (
+      input.prompt.length < 3 ||
+      input.prompt.length > 1000 ||
+      PATIENT_CLINICAL_CONTENT_PATTERN.test(input.prompt) ||
+      !PATIENT_PORTAL_LOGISTICS_PATTERN.test(input.prompt)
+    ) {
+      throw new AiPatientPortalScopeError();
+    }
+
+    const agent = await this.store.findPatientAgent(context);
+    if (!agent || agent.status !== 'ACTIVE' || !agent.allowedTools.includes('knowledge.search')) {
+      throw new AiProviderUnavailableError();
+    }
+    const provider = this.listProviders().find((candidate) => candidate.id === agent.provider);
+    if (!provider?.enabled) throw new AiProviderUnavailableError();
+
+    const sources = (await this.store.searchPatientKnowledge(context, input.prompt, 4)).filter(
+      (source) =>
+        source.audience === 'PATIENT' &&
+        !containsPotentialPersonalInformation(`${source.title}\n${source.content}`) &&
+        !PATIENT_CLINICAL_CONTENT_PATTERN.test(`${source.title}\n${source.content}`),
+    );
+    if (sources.length === 0) {
+      return {
+        text: 'لم أجد معلومة عامة معتمدة لهذا السؤال. يرجى التواصل مباشرة مع العيادة.',
+        sources: [],
+      };
+    }
+
+    const prompt = buildPrompt(input.prompt, sources);
+    const budget = await this.store.getBudget(context);
+    if (!budget.monthlyTokenLimit) throw new AiBudgetNotConfiguredError();
+    const inputEstimate = estimateTokens(`${PATIENT_ASSISTANT_INSTRUCTIONS}\n${prompt}`);
+    if (inputEstimate > budget.maxInputTokens) throw new AiInputLimitExceededError();
+    const reservation = inputEstimate + budget.maxOutputTokens;
+    const month = currentMonth();
+    if (!(await this.store.reserveTokens(context, month, budget.monthlyTokenLimit, reservation))) {
+      throw new AiBudgetExceededError();
+    }
+
+    const startedAt = performance.now();
+    let result;
+    try {
+      result = await this.runtime.generate({
+        provider: agent.provider,
+        model: agent.model,
+        instructions: PATIENT_ASSISTANT_INSTRUCTIONS,
+        prompt,
+        maxOutputTokens: budget.maxOutputTokens,
+      });
+    } catch {
+      await this.store.settleTokens(context, month, reservation, 0);
+      await this.store.recordUsage(context, {
+        id: randomUUID(),
+        agentId: agent.id,
+        assistantType: 'PATIENT',
+        provider: agent.provider,
+        model: agent.model,
+        inputTokenEstimate: inputEstimate,
+        outputTokenEstimate: 0,
+        durationMs: elapsedMilliseconds(startedAt),
+        status: 'FAILED',
+        occurredAt: new Date().toISOString(),
+      });
+      await this.audit(context, actorUserId, 'INFERENCE_FAILED', agent.id, {
+        provider: agent.provider,
+        model: agent.model,
+        tokenEstimate: inputEstimate,
+      });
+      throw new AiProviderUnavailableError();
+    }
+
+    const outputEstimate = Math.min(
+      budget.maxOutputTokens,
+      result.outputTokens ?? estimateTokens(result.text),
+    );
+    const actualUsage = Math.min(reservation, inputEstimate + outputEstimate);
+    await this.store.settleTokens(context, month, reservation, actualUsage);
+    await this.store.recordUsage(context, {
+      id: randomUUID(),
+      agentId: agent.id,
+      assistantType: 'PATIENT',
+      provider: agent.provider,
+      model: agent.model,
+      inputTokenEstimate: inputEstimate,
+      outputTokenEstimate: outputEstimate,
+      durationMs: elapsedMilliseconds(startedAt),
+      status: 'SUCCEEDED',
+      occurredAt: new Date().toISOString(),
+    });
+    await this.audit(context, actorUserId, 'INFERENCE_SUCCEEDED', agent.id, {
+      provider: agent.provider,
+      model: agent.model,
+      tokenEstimate: actualUsage,
+    });
+
+    return {
+      text: PATIENT_CLINICAL_CONTENT_PATTERN.test(result.text)
+        ? 'لا أستطيع تقديم معلومات طبية. يرجى التواصل مباشرة مع العيادة.'
+        : result.text,
+      sources: sources.map(({ id: sourceId, title }) => ({ id: sourceId, title })),
+    };
+  }
+
   private async assertAssistantRunPermission(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: TrustedTenantContext,
     assistantType: AiAssistantType,
   ): Promise<void> {
     const permissions = await this.authorization.getEffectivePermissionCodes(context);
@@ -370,7 +509,7 @@ export class AiPlatformService {
   }
 
   private audit(
-    context: Parameters<AiTenantStore['listAgents']>[0],
+    context: AiTenantContext,
     actorUserId: string,
     action: AiAuditRecord['action'],
     targetId: string,
@@ -400,7 +539,11 @@ function estimateTokens(value: string): number {
 }
 
 function containsPotentialPersonalInformation(value: string): boolean {
-  return KNOWLEDGE_PERSONAL_DATA_PATTERNS.some((pattern) => pattern.test(value));
+  const normalized = value
+    .normalize('NFKC')
+    .replace(/[٠-٩]/gu, (digit) => String(digit.charCodeAt(0) - '٠'.charCodeAt(0)))
+    .replace(/[۰-۹]/gu, (digit) => String(digit.charCodeAt(0) - '۰'.charCodeAt(0)));
+  return KNOWLEDGE_PERSONAL_DATA_PATTERNS.some((pattern) => pattern.test(normalized));
 }
 
 function buildPrompt(prompt: string, sources: AiKnowledgeSource[]): string {

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Collection, Document } from 'mongodb';
-import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import type { Collection, Document, Filter } from 'mongodb';
+import type { TrustedPatientPortalContext } from '../tenant/tenant-context.contract';
 import {
   TenantContextInvalidError,
-  isWellFormedTrustedTenantContext,
+  isWellFormedTrustedPatientPortalContext,
+  isWellFormedTrustedTenantStorageContext,
 } from '../tenant/tenant-context.contract';
 import {
   TenantStorageNotConfiguredError,
@@ -23,6 +24,7 @@ import type {
   AiAssistantType,
   AiAuditRecord,
   AiBudget,
+  AiTenantContext,
   AiKnowledgeSource,
   AiKnowledgeAudience,
   AiMonthlyUsage,
@@ -68,7 +70,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     private readonly clients: TenantMongoClientManager,
   ) {}
 
-  async listAgents(context: TrustedTenantContext): Promise<AiAgent[]> {
+  async listAgents(context: AiTenantContext): Promise<AiAgent[]> {
     const collection = await this.collection<AgentDocument>(context, AGENTS);
     const documents = await collection
       .find({ _tenantId: context.tenantId })
@@ -78,7 +80,22 @@ export class MongoAiTenantStore implements AiTenantStore {
     return documents.map((document) => agentFromDocument(context.tenantId, document));
   }
 
-  async findAgent(context: TrustedTenantContext, id: string): Promise<AiAgent | null> {
+  async findPatientAgent(context: TrustedPatientPortalContext): Promise<AiAgent | null> {
+    const document = await (
+      await this.collection<AgentDocument>(context, AGENTS)
+    )
+      .find({
+        _tenantId: context.tenantId,
+        assistantType: 'PATIENT',
+        status: 'ACTIVE',
+      })
+      .sort({ updatedAt: -1, _id: 1 })
+      .limit(1)
+      .next();
+    return document ? agentFromDocument(context.tenantId, document) : null;
+  }
+
+  async findAgent(context: AiTenantContext, id: string): Promise<AiAgent | null> {
     const document = await (
       await this.collection<AgentDocument>(context, AGENTS)
     ).findOne({
@@ -89,7 +106,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async saveAgent(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiAgent, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiAgent> {
     const collection = await this.collection<AgentDocument>(context, AGENTS);
@@ -115,7 +132,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     return agentFromDocument(context.tenantId, document);
   }
 
-  async listKnowledge(context: TrustedTenantContext): Promise<AiKnowledgeSource[]> {
+  async listKnowledge(context: AiTenantContext): Promise<AiKnowledgeSource[]> {
     const documents = await (
       await this.collection<KnowledgeDocument>(context, KNOWLEDGE)
     )
@@ -127,7 +144,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async createKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiKnowledgeSource, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiKnowledgeSource> {
     const now = new Date().toISOString();
@@ -146,7 +163,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     return knowledgeFromDocument(context.tenantId, document);
   }
 
-  async deleteKnowledge(context: TrustedTenantContext, id: string): Promise<boolean> {
+  async deleteKnowledge(context: AiTenantContext, id: string): Promise<boolean> {
     const result = await (
       await this.collection<KnowledgeDocument>(context, KNOWLEDGE)
     ).deleteOne({
@@ -157,7 +174,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async searchKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     query: string,
     limit: number,
     audience: AiKnowledgeAudience = 'CLINIC',
@@ -165,12 +182,12 @@ export class MongoAiTenantStore implements AiTenantStore {
     const terms = tokenize(query);
     if (terms.length === 0) return [];
     const collection = await this.collection<KnowledgeDocument>(context, KNOWLEDGE);
+    const audienceFilter: Filter<KnowledgeDocument> =
+      audience === 'PATIENT'
+        ? { audience: 'PATIENT' }
+        : { $or: [{ audience }, { audience: 'SHARED' }, { audience: { $exists: false } }] };
     const candidates = await collection
-      .find({
-        _tenantId: context.tenantId,
-        status: 'ACTIVE',
-        $or: [{ audience }, { audience: 'SHARED' }, { audience: { $exists: false } }],
-      })
+      .find({ _tenantId: context.tenantId, status: 'ACTIVE', ...audienceFilter })
       .limit(500)
       .toArray();
     return candidates
@@ -189,7 +206,15 @@ export class MongoAiTenantStore implements AiTenantStore {
       .map(({ document }) => knowledgeFromDocument(context.tenantId, document));
   }
 
-  async getBudget(context: TrustedTenantContext): Promise<AiBudget> {
+  searchPatientKnowledge(
+    context: TrustedPatientPortalContext,
+    query: string,
+    limit: number,
+  ): Promise<AiKnowledgeSource[]> {
+    return this.searchKnowledge(context, query, limit, 'PATIENT');
+  }
+
+  async getBudget(context: AiTenantContext): Promise<AiBudget> {
     const document = await (
       await this.collection<BudgetDocument>(context, BUDGETS)
     ).findOne({
@@ -207,7 +232,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async saveBudget(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Pick<AiBudget, 'monthlyTokenLimit' | 'maxInputTokens' | 'maxOutputTokens'>,
   ): Promise<AiBudget> {
     const now = new Date().toISOString();
@@ -226,7 +251,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async getMonthlyUsage(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     limit: number,
   ): Promise<AiMonthlyUsage> {
@@ -245,7 +270,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async reserveTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     limit: number,
     amount: number,
@@ -289,7 +314,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async settleTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     reserved: number,
     actual: number,
@@ -311,7 +336,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async recordUsage(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     record: Omit<AiUsageRecord, 'tenantId'>,
   ): Promise<void> {
     const document: UsageDocument = {
@@ -328,7 +353,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     await (await this.collection<UsageDocument>(context, USAGE)).insertOne(document);
   }
 
-  async listUsage(context: TrustedTenantContext, limit: number): Promise<AiUsageRecord[]> {
+  async listUsage(context: AiTenantContext, limit: number): Promise<AiUsageRecord[]> {
     const documents = await (
       await this.collection<UsageDocument>(context, USAGE)
     )
@@ -340,7 +365,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   async recordAudit(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     record: Omit<AiAuditRecord, 'tenantId'>,
   ): Promise<void> {
     const document: AuditDocument = {
@@ -357,7 +382,7 @@ export class MongoAiTenantStore implements AiTenantStore {
     await (await this.collection<AuditDocument>(context, AUDIT)).insertOne(document);
   }
 
-  async listAudit(context: TrustedTenantContext, limit: number): Promise<AiAuditRecord[]> {
+  async listAudit(context: AiTenantContext, limit: number): Promise<AiAuditRecord[]> {
     const documents = await (
       await this.collection<AuditDocument>(context, AUDIT)
     )
@@ -379,10 +404,10 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   private async collection<T extends ScopedDocument>(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     name: string,
   ): Promise<Collection<T>> {
-    if (!context || !isWellFormedTrustedTenantContext(context)) {
+    if (!context || !isWellFormedTrustedTenantStorageContext(context)) {
       throw new TenantContextInvalidError();
     }
     const route = await this.routes.resolve(context);
@@ -393,7 +418,7 @@ export class MongoAiTenantStore implements AiTenantStore {
   }
 
   private async resolveTarget(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     route: TenantStorageRoute,
   ): Promise<TenantStorageTargetRecord> {
     if (!route || !Array.isArray(route.placements) || route.placements.length === 0) {
@@ -419,15 +444,22 @@ export class InMemoryAiTenantStore implements AiTenantStore {
   private readonly audit = new Map<string, AiAuditRecord[]>();
   private readonly months = new Map<string, { usedTokens: number; reservedTokens: number }>();
 
-  async listAgents(context: TrustedTenantContext): Promise<AiAgent[]> {
+  async listAgents(context: AiTenantContext): Promise<AiAgent[]> {
     return [...this.partition(this.agents, context).values()].map(cloneAgent);
   }
-  async findAgent(context: TrustedTenantContext, id: string): Promise<AiAgent | null> {
+  async findPatientAgent(context: TrustedPatientPortalContext): Promise<AiAgent | null> {
+    if (!isWellFormedTrustedPatientPortalContext(context)) throw new TenantContextInvalidError();
+    const agent = [...(this.agents.get(context.tenantId)?.values() ?? [])]
+      .filter((item) => item.assistantType === 'PATIENT' && item.status === 'ACTIVE')
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+    return agent ? cloneAgent(agent) : null;
+  }
+  async findAgent(context: AiTenantContext, id: string): Promise<AiAgent | null> {
     const value = this.partition(this.agents, context).get(id);
     return value ? cloneAgent(value) : null;
   }
   async saveAgent(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiAgent, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiAgent> {
     const agents = this.partition(this.agents, context);
@@ -443,11 +475,11 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     agents.set(value.id, value);
     return cloneAgent(value);
   }
-  async listKnowledge(context: TrustedTenantContext): Promise<AiKnowledgeSource[]> {
+  async listKnowledge(context: AiTenantContext): Promise<AiKnowledgeSource[]> {
     return [...this.partition(this.knowledge, context).values()].map(cloneKnowledge);
   }
   async createKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Omit<AiKnowledgeSource, 'tenantId' | 'createdAt' | 'updatedAt'>,
   ): Promise<AiKnowledgeSource> {
     const now = new Date().toISOString();
@@ -460,11 +492,11 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     this.partition(this.knowledge, context).set(value.id, value);
     return cloneKnowledge(value);
   }
-  async deleteKnowledge(context: TrustedTenantContext, id: string): Promise<boolean> {
+  async deleteKnowledge(context: AiTenantContext, id: string): Promise<boolean> {
     return this.partition(this.knowledge, context).delete(id);
   }
   async searchKnowledge(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     query: string,
     limit: number,
     audience: AiKnowledgeAudience = 'CLINIC',
@@ -474,7 +506,9 @@ export class InMemoryAiTenantStore implements AiTenantStore {
       .filter(
         (source) =>
           source.status === 'ACTIVE' &&
-          (source.audience === audience || source.audience === 'SHARED'),
+          (audience === 'PATIENT'
+            ? source.audience === 'PATIENT'
+            : source.audience === audience || source.audience === 'SHARED'),
       )
       .map((source) => ({
         source,
@@ -485,7 +519,17 @@ export class InMemoryAiTenantStore implements AiTenantStore {
       .slice(0, limit)
       .map(({ source }) => cloneKnowledge(source));
   }
-  async getBudget(context: TrustedTenantContext): Promise<AiBudget> {
+  searchPatientKnowledge(
+    context: TrustedPatientPortalContext,
+    query: string,
+    limit: number,
+  ): Promise<AiKnowledgeSource[]> {
+    if (!isWellFormedTrustedPatientPortalContext(context)) {
+      throw new TenantContextInvalidError();
+    }
+    return this.searchKnowledge(context, query, limit, 'PATIENT');
+  }
+  async getBudget(context: AiTenantContext): Promise<AiBudget> {
     return (
       this.budgets.get(this.key(context)) ?? {
         tenantId: context.tenantId,
@@ -497,7 +541,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     );
   }
   async saveBudget(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     input: Pick<AiBudget, 'monthlyTokenLimit' | 'maxInputTokens' | 'maxOutputTokens'>,
   ): Promise<AiBudget> {
     const budget = { ...input, tenantId: context.tenantId, updatedAt: new Date().toISOString() };
@@ -505,7 +549,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     return { ...budget };
   }
   async getMonthlyUsage(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     limit: number,
   ): Promise<AiMonthlyUsage> {
@@ -518,7 +562,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     };
   }
   async reserveTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     limit: number,
     amount: number,
@@ -531,7 +575,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     return true;
   }
   async settleTokens(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     month: string,
     reserved: number,
     actual: number,
@@ -542,7 +586,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     usage.usedTokens += actual;
   }
   async recordUsage(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     record: Omit<AiUsageRecord, 'tenantId'>,
   ): Promise<void> {
     const key = this.key(context);
@@ -550,7 +594,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     rows.push({ ...record, tenantId: context.tenantId });
     this.usage.set(key, rows);
   }
-  async listUsage(context: TrustedTenantContext, limit: number): Promise<AiUsageRecord[]> {
+  async listUsage(context: AiTenantContext, limit: number): Promise<AiUsageRecord[]> {
     return (this.usage.get(this.key(context)) ?? [])
       .slice()
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -558,7 +602,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
       .map((record) => ({ ...record }));
   }
   async recordAudit(
-    context: TrustedTenantContext,
+    context: AiTenantContext,
     record: Omit<AiAuditRecord, 'tenantId'>,
   ): Promise<void> {
     const key = this.key(context);
@@ -566,7 +610,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     rows.push({ ...record, tenantId: context.tenantId });
     this.audit.set(key, rows);
   }
-  async listAudit(context: TrustedTenantContext, limit: number): Promise<AiAuditRecord[]> {
+  async listAudit(context: AiTenantContext, limit: number): Promise<AiAuditRecord[]> {
     return (this.audit.get(this.key(context)) ?? [])
       .slice()
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -576,7 +620,7 @@ export class InMemoryAiTenantStore implements AiTenantStore {
 
   private partition<T>(
     store: Map<string, Map<string, T>>,
-    context: TrustedTenantContext,
+    context: AiTenantContext,
   ): Map<string, T> {
     this.assertContext(context);
     let partition = store.get(context.tenantId);
@@ -586,12 +630,12 @@ export class InMemoryAiTenantStore implements AiTenantStore {
     }
     return partition;
   }
-  private key(context: TrustedTenantContext): string {
+  private key(context: AiTenantContext): string {
     this.assertContext(context);
     return context.tenantId;
   }
-  private assertContext(context: TrustedTenantContext): void {
-    if (!context || !isWellFormedTrustedTenantContext(context))
+  private assertContext(context: AiTenantContext): void {
+    if (!context || !isWellFormedTrustedTenantStorageContext(context))
       throw new TenantContextInvalidError();
   }
 }
@@ -607,6 +651,9 @@ export class UnconfiguredAiTenantStore implements AiTenantStore {
   findAgent(): Promise<AiAgent | null> {
     return Promise.reject(this.unavailable());
   }
+  findPatientAgent(): Promise<AiAgent | null> {
+    return Promise.reject(this.unavailable());
+  }
   saveAgent(): Promise<AiAgent> {
     return Promise.reject(this.unavailable());
   }
@@ -620,6 +667,9 @@ export class UnconfiguredAiTenantStore implements AiTenantStore {
     return Promise.reject(this.unavailable());
   }
   searchKnowledge(): Promise<AiKnowledgeSource[]> {
+    return Promise.reject(this.unavailable());
+  }
+  searchPatientKnowledge(): Promise<AiKnowledgeSource[]> {
     return Promise.reject(this.unavailable());
   }
   getBudget(): Promise<AiBudget> {

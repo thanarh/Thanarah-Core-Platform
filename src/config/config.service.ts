@@ -154,6 +154,10 @@ export class ConfigService {
     return this.config.get('AI_OLLAMA_ENABLED', { infer: true });
   }
 
+  get aiPatientPortalPrivacyApproved(): boolean {
+    return this.config.get('AI_PATIENT_PORTAL_PRIVACY_APPROVED', { infer: true });
+  }
+
   get thanarahApiBaseUrl(): string {
     return this.config.get('THANARAH_API_BASE_URL', { infer: true });
   }

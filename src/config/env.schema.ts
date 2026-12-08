@@ -90,6 +90,10 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    AI_PATIENT_PORTAL_PRIVACY_APPROVED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     THANARAH_API_BASE_URL: z.string().url().default('https://ai.thanarah.com'),
     THANARAH_API_KEY: z.string().default(''),
     THANARAH_EMBED_KEY: z.string().default(''),
