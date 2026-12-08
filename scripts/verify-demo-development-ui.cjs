@@ -494,15 +494,34 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
           facilityLabelHidden: label === 'لا توجد منشأة متاحة ضمن صلاحياتك',
           hasTimezonePolicy: !!document.querySelector('.clinic-agenda-policy'),
           appointmentRows: document.querySelectorAll('.clinic-agenda-row').length,
+          patientLinks: document.querySelectorAll('.clinic-agenda-row .clinic-agenda-patient-link').length,
           explicitEmptyState: !!document.querySelector('.clinic-agenda-empty'),
           explicitErrorState: !!document.querySelector('.clinic-agenda-error'),
         };
       })()`);
       assert.ok(agendaAccess.facilityAvailable,
         'The demo doctor must have an authorized clinic facility for the daily agenda');
+      assert.ok(agendaAccess.appointmentRows > 0,
+        'The doctor dashboard must show an upcoming scheduled appointment today');
+      assert.ok(agendaAccess.patientLinks > 0,
+        'An appointment card must provide an authorized patient profile link');
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth + 1'),
         'Clinic dashboard must fit the desktop viewport');
       await capture('clinic-dashboard-desktop');
+
+      const agendaPatientHref = await evaluate(`(() => {
+        const row = Array.from(document.querySelectorAll('.clinic-agenda-row'))
+          .find(item => item.innerText.includes('مريض تجريبي 5'));
+        return row?.querySelector('.clinic-agenda-patient-link')?.getAttribute('href') || '';
+      })()`);
+      assert.match(agendaPatientHref, /^\/patients\/\?patientId=[0-9a-f-]+$/iu,
+        'The synthetic agenda appointment must link to its patient profile');
+      await send('Page.navigate', { url: `${origin}${agendaPatientHref}` });
+      await visit('/patients/', `!!document.querySelector('.patient-history-panel') &&
+        document.body.innerText.includes('DEMO-005')`, { alreadyNavigated: true });
+      assert.equal(await evaluate(`new URLSearchParams(location.search).get('patientId')`),
+        decodeURIComponent(new URL(agendaPatientHref, origin).searchParams.get('patientId')),
+        'The patient profile opened from the appointment card must match its link');
 
       await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
         document.body.innerText.includes('عيادة ثنارة التجريبية')`);
@@ -565,6 +584,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         facilityDayQueueResolved: true,
         agendaAccess,
         patientDeepLinkOpened: true,
+        appointmentCardPatientLinkOpened: true,
         patientHistoryVisible: true,
         patientHistoryRecordsPresent,
         arabicAndEnglishVerified: true,

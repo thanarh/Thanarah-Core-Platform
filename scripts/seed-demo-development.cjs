@@ -1,6 +1,6 @@
 // Explicit development-only fixture. No deletion, password reset, or new platform-admin grants.
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { MongoClient } = require('mongodb');
 
 const FIXTURE = 'thanarah-demo-clinic';
@@ -12,6 +12,88 @@ const ACTORS = [
   ['ceo', 'الرئيس التنفيذي التجريبي', null],
   ['cto', 'الرئيس التقني التجريبي', null],
 ];
+const AGENDA_APPOINTMENT_KEY = 'thanarah-demo-doctor-agenda';
+const AGENDA_APPOINTMENT_REASON = 'موعد عرض تجريبي آلي';
+
+function deterministicAppointmentId(tenantId, actorUserId, idempotencyKey) {
+  const digest = createHash('sha256')
+    .update(`${tenantId.toLowerCase()}\u0000${actorUserId.toLowerCase()}\u0000${idempotencyKey}`)
+    .digest('hex')
+    .slice(0, 32)
+    .split('');
+  digest[12] = '5';
+  digest[16] = ((Number.parseInt(digest[16], 16) & 0x3) | 0x8).toString(16);
+  const hex = digest.join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function localDateTimeParts(instant, timeZone) {
+  const values = new Map(
+    new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(instant)
+      .filter(part => part.type !== 'literal')
+      .map(part => [part.type, Number(part.value)]),
+  );
+  return {
+    date: `${String(values.get('year')).padStart(4, '0')}-${String(values.get('month')).padStart(2, '0')}-${String(values.get('day')).padStart(2, '0')}`,
+    minuteOfDay: values.get('hour') * 60 + values.get('minute'),
+  };
+}
+
+function policyMinute(value) {
+  if (value === '24:00') return 24 * 60;
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/u.exec(value || '');
+  assert.ok(match, 'The active facility policy has invalid operating hours');
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function nextUpcomingDemoSlot(now, timeZone, localDateTimeToUtc, rules, busyAppointments = []) {
+  const { date, minuteOfDay } = localDateTimeParts(now, timeZone);
+  const day = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][
+    new Date(`${date}T00:00:00.000Z`).getUTCDay()
+  ];
+  const windows = rules?.operatingHours?.[day] || [];
+  assert.ok(Array.isArray(windows) && windows.length,
+    `The active facility policy has no operating hours for ${day}`);
+  const duration = rules?.allowedDurationsMinutes?.includes(30) ? 30 : null;
+  assert.ok(duration, 'The active facility policy must allow a 30-minute demo appointment');
+  const minimumNotice = Math.max(5, Number(rules.minimumAdvanceNoticeMinutes || 0));
+  const earliestMinute = minuteOfDay + minimumNotice;
+  for (const window of windows) {
+    const opensAt = policyMinute(window.start);
+    const closesAt = policyMinute(window.end);
+    const firstCandidate = Math.max(opensAt, earliestMinute);
+    for (let minute = Math.ceil(firstCandidate / 30) * 30;
+      minute + duration <= closesAt;
+      minute += 30) {
+      const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+      let startsAt;
+      try {
+        startsAt = localDateTimeToUtc(date, time, timeZone);
+      } catch (error) {
+        if (error instanceof RangeError) continue;
+        throw error;
+      }
+      const endsAt = new Date(startsAt.getTime() + duration * 60 * 1000);
+      const overlaps = busyAppointments.some(appointment =>
+        new Date(appointment.startsAt).getTime() < endsAt.getTime() &&
+        new Date(appointment.endsAt).getTime() > startsAt.getTime(),
+      );
+      if (!overlaps &&
+          startsAt.getTime() >= now.getTime() + (minimumNotice + 2) * 60 * 1000) {
+        return { date, startsAt, endsAt };
+      }
+    }
+  }
+  throw new Error(`No future 30-minute appointment slot remains today in ${timeZone}`);
+}
 
 function assertTarget(env) {
   assert.equal(env.NODE_ENV, 'development', 'Development mode is required');
@@ -116,6 +198,16 @@ async function main() {
       assert.ok([].concat(status).includes(response.statusCode),
         `${method} ${url}: expected ${status}, received ${response.statusCode}`);
       return response.body ? response.json() : { ok: true };
+    }
+    async function findAppointment(id, headers) {
+      const response = await app.inject({
+        method: 'GET',
+        url: `${prefix}/appointments/${encodeURIComponent(id)}`,
+        headers,
+      });
+      assert.ok([200, 404].includes(response.statusCode),
+        `GET appointment: expected 200 or 404, received ${response.statusCode}`);
+      return response.statusCode === 404 ? null : response.json();
     }
     const login = email => request('POST', '/api/v1/auth/login',
       { email, password: process.env.BOOTSTRAP_PASSWORD }, 200);
@@ -233,6 +325,90 @@ async function main() {
         startsAt: startsAt.toISOString(), endsAt: new Date(+startsAt + 1800000).toISOString(),
       }, 201, ownerAuth));
     }
+    stage = 'appointment_today';
+    const effectiveZones = await request('GET',
+      `${prefix}/appointments/effective-time-zones?facilityIds=${encodeURIComponent(facility.id)}`,
+      undefined, 200, ownerAuth);
+    const effectiveZone = effectiveZones.items.find(item => item.facilityId === facility.id);
+    assert.ok(effectiveZone?.status === 'ACTIVE_POLICY' && effectiveZone.timeZone,
+      'An active facility timezone policy is required for the demo doctor agenda');
+    const activePolicy = await request('GET', policyUrl, undefined, 200, ownerAuth);
+    assert.equal(activePolicy.status, 'ACTIVE', 'The demo scheduling policy must remain active');
+    assert.equal(activePolicy.timeZone, effectiveZone.timeZone,
+      'The active policy and effective facility timezone must match');
+    const { localDateTimeToUtc } = require('../dist/tenant/appointment-timezone');
+    const currentLocalDate = localDateTimeParts(new Date(), effectiveZone.timeZone).date;
+    const daySchedule = await request('GET',
+      `${prefix}/appointments?facilityId=${encodeURIComponent(facility.id)}` +
+      `&doctorId=${encodeURIComponent(doctor.id)}&fromDate=${currentLocalDate}` +
+      `&toDate=${currentLocalDate}&status=SCHEDULED&limit=100`,
+      undefined, 200, ownerAuth);
+    assert.equal(daySchedule.hasNext, false,
+      'The demo doctor agenda must inspect all scheduled appointments for the local day');
+    const appointmentId = deterministicAppointmentId(
+      tenant.id, users.owner.id, AGENDA_APPOINTMENT_KEY,
+    );
+    const appointmentUrl = `${prefix}/appointments/${encodeURIComponent(appointmentId)}`;
+    const busyAppointments = daySchedule.items.filter(item => item.id !== appointmentId);
+    let todayAppointment = await findAppointment(appointmentId, ownerAuth);
+    if (todayAppointment) {
+      assert.equal(todayAppointment.id, appointmentId);
+      assert.equal(todayAppointment.patientId, patients[4].id,
+        'The agenda appointment must belong to its reserved synthetic patient');
+      assert.equal(todayAppointment.doctorId, doctor.id);
+      assert.equal(todayAppointment.facilityId, facility.id);
+      assert.equal(todayAppointment.serviceId, service.id);
+      assert.equal(todayAppointment.status, 'SCHEDULED');
+      assert.equal(todayAppointment.reason, AGENDA_APPOINTMENT_REASON,
+        'Only the marked synthetic agenda appointment may be maintained');
+    } else {
+      const slot = nextUpcomingDemoSlot(
+        new Date(), effectiveZone.timeZone, localDateTimeToUtc, activePolicy.rules, busyAppointments,
+      );
+      todayAppointment = await request('POST', `${prefix}/appointments`, {
+        patientId: patients[4].id,
+        doctorId: doctor.id,
+        facilityId: facility.id,
+        serviceId: service.id,
+        startsAt: slot.startsAt.toISOString(),
+        endsAt: slot.endsAt.toISOString(),
+        reason: AGENDA_APPOINTMENT_REASON,
+      }, 201, { ...ownerAuth, 'idempotency-key': AGENDA_APPOINTMENT_KEY });
+      assert.equal(todayAppointment.id, appointmentId,
+        'The idempotent agenda appointment must use its reserved identifier');
+    }
+    const isUpcomingToday = todayAppointment.status === 'SCHEDULED' &&
+      localDateTimeParts(new Date(todayAppointment.startsAt), effectiveZone.timeZone).date === currentLocalDate &&
+      new Date(todayAppointment.startsAt).getTime() > Date.now();
+    if (!isUpcomingToday) {
+      const slot = nextUpcomingDemoSlot(
+        new Date(), effectiveZone.timeZone, localDateTimeToUtc, activePolicy.rules, busyAppointments,
+      );
+      todayAppointment = await request('POST', `${appointmentUrl}/reschedule`, {
+        startsAt: slot.startsAt.toISOString(),
+        endsAt: slot.endsAt.toISOString(),
+      }, 200, ownerAuth);
+    }
+    assert.equal(todayAppointment.id, appointmentId);
+    const savedAgenda = await manifests.updateOne(
+      { _id: FIXTURE, runId, running: true },
+      { $set: {
+        'steps.appointment_today': {
+          id: todayAppointment.id,
+          patientId: todayAppointment.patientId,
+          facilityId: todayAppointment.facilityId,
+          timeZone: effectiveZone.timeZone,
+        },
+        updatedAt: new Date(),
+      } },
+    );
+    assert.equal(savedAgenda.modifiedCount, 1, 'Agenda appointment journal could not be saved');
+    completed.appointment_today = {
+      id: todayAppointment.id,
+      patientId: todayAppointment.patientId,
+      facilityId: todayAppointment.facilityId,
+      timeZone: effectiveZone.timeZone,
+    };
     // CEO/CTO use the existing internal roles, never platform administrator roles.
     const operations = app.get(OperationsRecords);
     const opsCollection = app.get(OperationsStore).collection(db);
@@ -274,7 +450,8 @@ async function main() {
     await request('GET', `${prefix}/appointments`, undefined, 200, ownerAuth);
     await manifests.updateOne({ _id: FIXTURE, runId }, { $set: { verifiedAt: new Date() } });
     console.log(JSON.stringify({
-      demoReady: true, clinic: tenant.displayName, patients: patients.length, appointments: 3,
+      demoReady: true, clinic: tenant.displayName, patients: patients.length, appointments: 4,
+      doctorAgendaAppointment: 'upcoming today in active facility timezone',
       accounts: ACTORS.map(([key, name, role]) => ({ email: users[key].email, name, role: role || key.toUpperCase() })),
       passwordSource: 'Saved BOOTSTRAP_PASSWORD; value never printed', newPlatformAdminGrants: 0,
     }));
@@ -291,5 +468,5 @@ async function main() {
   }
 }
 
-module.exports = { assertTarget };
+module.exports = { assertTarget, localDateTimeParts, nextUpcomingDemoSlot };
 if (require.main === module) main();
