@@ -76,9 +76,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await delay(100);
     }
     if (!process.argv.includes('--customer-landing')) {
-      const demoEmail = process.argv.includes('--clinic-dashboard')
-        ? 'demo-doctor@example.test'
-        : 'demo-owner@example.test';
+      const demoEmail = process.argv.includes('--receptionist-dashboard')
+        ? 'demo-reception@example.test'
+        : process.argv.includes('--clinic-dashboard')
+          ? 'demo-doctor@example.test'
+          : 'demo-owner@example.test';
       const loginStatus = await evaluate(`fetch('/api/v1/auth/login', {
       method: 'POST', credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -108,6 +110,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
           headings: Array.from(document.querySelectorAll('h1,h2')).map(el => el.textContent),
           alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(el => el.textContent),
           hasFrame: !!document.querySelector('.app-frame'),
+          appointmentPageReady: location.pathname === '/appointments/' &&
+            !!document.querySelector('.app-frame'),
+          demoClinicVisible: document.body.innerText.includes('عيادة ثنارة التجريبية'),
           hasLogin: !!document.querySelector('input[type="password"]'),
           patientHistoryState: {
             panel: !!document.querySelector('.patient-history-panel'),
@@ -324,7 +329,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         syntheticClinicalOrderVisible: true,
       }));
     }
-    if (!process.argv.includes('--clinic-dashboard')) {
+    if (!process.argv.includes('--clinic-dashboard') &&
+        !process.argv.includes('--receptionist-dashboard')) {
       await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
         document.body.innerText.includes('عيادة ثنارة التجريبية')`, {
         expectedRefreshCount: process.argv.includes('--customer-hub') ? 0 : 1,
@@ -344,6 +350,128 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await delay(100);
       const image = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 });
       await writeFile(join(dir, `${name}.jpg`), Buffer.from(image.data, 'base64'));
+    }
+    if (process.argv.includes('--receptionist-dashboard')) {
+      await visit('/appointments/', `!!document.querySelector(".app-frame")`);
+      const workspace = await evaluate(`window.ThanarahApi.listWorkspaces().then(response => {
+        const items = Array.isArray(response.items) ? response.items : [];
+        return items.find(item => item.displayName === 'عيادة ثنارة التجريبية') || null;
+      })`);
+      assert.ok(workspace, 'Reception must open its authorized clinic workspace');
+      assert.ok(workspace.permissionCodes.includes('tenant.appointments.read') &&
+        workspace.permissionCodes.includes('tenant.patients.read'),
+      'Reception must retain appointment and basic patient access');
+      assert.ok(!workspace.permissionCodes.some(code =>
+        /^tenant\\.(encounters|prescriptions|labs|imaging)\\./u.test(code)),
+      'Reception must not receive clinical permissions');
+
+      const appointmentAction = await evaluate(`(() => {
+        const button = document.querySelector('#app [data-action="view-appointments"]') ||
+          Array.from(document.querySelectorAll('#app .overview-link'))
+            .find(item => item.innerText.includes('المواعيد'));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      assert.ok(appointmentAction,
+        'Reception must have a visible route from the clinic dashboard to appointments');
+      await visit('/appointments/', `!!document.querySelector('.appointments-table tbody tr') &&
+        document.body.innerText.includes('المواعيد')`, { alreadyNavigated: true });
+      assert.ok(await evaluate(`Array.from(document.querySelectorAll('.appointments-table tbody tr'))
+        .some(row => row.innerText.includes('المركز الطبي التجريبي'))`),
+      'The receptionist appointment list must show appointments in the authorized clinic');
+      assert.ok(await evaluate(`!document.querySelector('[data-action="view-policy"]') &&
+        !!document.querySelector('.appointments-table')`),
+      'Reception must see appointments without clinic policy controls');
+
+      await visit('/patients/', `document.body.innerText.includes('DEMO-001') &&
+        document.body.innerText.includes('عيادة ثنارة التجريبية')`);
+      const patientRecordId = await evaluate(`(() => {
+        const row = Array.from(document.querySelectorAll('.patients-table tbody tr'))
+          .find(item => item.innerText.includes('DEMO-001'));
+        return row?.querySelector('[data-action="open-patient"]')?.dataset.id || '';
+      })()`);
+      assert.ok(patientRecordId, 'The receptionist must be able to open the basic patient file');
+      await send('Page.navigate', {
+        url: `${origin}/patients/?patientId=${encodeURIComponent(patientRecordId)}`,
+      });
+      await visit('/patients/', `!!document.querySelector('.profile-hero') &&
+        !!document.querySelector('.detail-grid') &&
+        !document.querySelector('.patient-history-panel')`, { alreadyNavigated: true });
+      const patientRequests = await evaluate(`performance.getEntriesByType('resource')
+        .map(entry => new URL(entry.name).pathname)
+        .filter(path => path.startsWith('/api/v1/tenants/'))`);
+      assert.ok(!patientRequests.some(path =>
+        (path.includes('/patients/') && path.includes('/encounters')) ||
+        (path.includes('/clinical-work/patients/') && path.endsWith('/orders'))),
+      'Reception patient profile must not request visits, diagnoses, notes, or clinical orders');
+      assert.ok(await evaluate(`!document.body.innerText.includes('السجل السريري') &&
+        !document.body.innerText.includes('التشخيصات') &&
+        !document.body.innerText.includes('الزيارات والتوثيق')`),
+      'Reception patient profile must not display clinical history labels or content');
+
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
+      });
+      await evaluate(`window.ThanarahLocale.setLocale('en')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'en' &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        !!document.querySelector('.profile-hero') &&
+        document.querySelector('.page-heading h1')?.innerText === 'Patient Data' &&
+        !document.querySelector('.patient-history-panel')`),
+      'The receptionist patient profile must remain translated, private, and phone-friendly in English');
+      await evaluate(`window.ThanarahLocale.setLocale('ar')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'ar' &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        !!document.querySelector('.profile-hero') &&
+        document.querySelector('.page-heading h1')?.innerText === 'بيانات المريض' &&
+        !document.querySelector('.patient-history-panel')`),
+      'The receptionist patient profile must remain private and phone-friendly in Arabic');
+
+      await visit('/appointments/', `!!document.querySelector('.app-frame') &&
+        document.body.innerText.includes('المواعيد')`);
+      const mobileAppointmentAction = await evaluate(`(() => {
+        const button = document.querySelector('#app [data-action="view-appointments"]') ||
+          Array.from(document.querySelectorAll('#app .overview-link'))
+            .find(item => item.innerText.includes('المواعيد'));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      assert.ok(mobileAppointmentAction,
+        'Reception must be able to open the appointment list on a phone');
+      await visit('/appointments/', `!!document.querySelector('.appointments-table') &&
+        document.querySelector('.page-heading h1')?.innerText === 'المواعيد'`,
+      { alreadyNavigated: true });
+      await evaluate(`window.ThanarahLocale.setLocale('en')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'en' &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        document.querySelector('.page-heading h1')?.innerText === 'Appointments' &&
+        !!document.querySelector('.appointments-table')`),
+      'The English receptionist appointment list must fit a phone');
+      await evaluate(`window.ThanarahLocale.setLocale('ar')`);
+      await delay(250);
+      assert.ok(await evaluate(`document.documentElement.lang === 'ar' &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        document.querySelector('.page-heading h1')?.innerText === 'المواعيد' &&
+        !!document.querySelector('.appointments-table')`),
+      'The Arabic receptionist appointment list must fit a phone');
+      console.log(JSON.stringify({
+        receptionistDashboardVerified: true,
+        authorizedClinicOpened: true,
+        appointmentsVisible: true,
+        basicPatientProfileVisible: true,
+        clinicalHistoryRequests: 0,
+        clinicalHistoryDisplayed: false,
+        arabicAndEnglishVerified: true,
+        mobileWidth: 402,
+        appointmentChangesSubmitted: false,
+        recordsChanged: false,
+      }));
+      return;
     }
     if (process.argv.includes('--clinic-dashboard')) {
       const agendaReadySelector = '.clinic-day-agenda .clinic-agenda-list, .clinic-day-agenda .clinic-agenda-empty, .clinic-day-agenda .clinic-agenda-error';

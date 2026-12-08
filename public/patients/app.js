@@ -390,7 +390,7 @@
       ['النوع', p.gender], ['الهاتف', p.phone, true], ['البريد الإلكتروني', p.email, true],
       ['رقم الهوية', p.nationalId, true], ['العنوان', p.address], ['تاريخ إنشاء السجل', formatDate(p.createdAt), true],
     ];
-    const patientHistoryHtml = historyView
+    const patientHistoryHtml = historyView && (canReadHistory() || canReadClinicalOrders())
       ? historyView.render(
           {
             authorized: canReadHistory(),

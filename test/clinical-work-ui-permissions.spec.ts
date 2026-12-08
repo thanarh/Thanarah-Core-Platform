@@ -69,4 +69,21 @@ describe('clinical-work UI permissions', () => {
     expect(access.rowActions('INSURANCE', 'SUBMITTED', approver)).toEqual(['review-insurance']);
     expect(access.rowActions('INSURANCE', 'SUBMITTED', preparer)).toEqual([]);
   });
+
+  it('keeps reception within patient and appointment operations only', () => {
+    const receptionist = grantsFor('RECEPTIONIST');
+
+    expect(receptionist).toEqual(expect.arrayContaining([
+      'tenant.patients.read',
+      'tenant.patients.manage',
+      'tenant.appointments.read',
+      'tenant.appointments.create',
+      'tenant.appointments.update',
+      'tenant.appointments.reschedule',
+      'tenant.appointments.cancel',
+    ]));
+    expect(receptionist.filter((permission) =>
+      /^tenant\.(encounters|prescriptions|labs|imaging)\./u.test(permission),
+    )).toEqual([]);
+  });
 });

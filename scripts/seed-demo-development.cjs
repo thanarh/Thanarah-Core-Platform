@@ -186,6 +186,20 @@ async function main() {
       { membershipId: users.doctor.membershipId, displayName: 'طبيب تجريبي' }, 201, ownerAuth));
     await step('staff_facility', () => request('POST', `${prefix}/staff/${staff.id}/facilities`,
       { facilityId: facility.id }, 201, ownerAuth));
+    const receptionStaff = await step('reception_staff', async () => {
+      const staffResponse = await request('GET', `${prefix}/staff?limit=100&offset=0`,
+        undefined, 200, ownerAuth);
+      const staffItems = Array.isArray(staffResponse.items) ? staffResponse.items : [];
+      const existing = staffItems.find(item => item.membershipId === users.reception.membershipId);
+      return existing
+        ? { id: existing.id }
+        : request('POST', `${prefix}/staff`,
+          { membershipId: users.reception.membershipId, displayName: 'موظف استقبال تجريبي' },
+          201, ownerAuth);
+    });
+    await step('reception_staff_facility', () => request('POST',
+      `${prefix}/staff/${receptionStaff.id}/facilities`,
+      { facilityId: facility.id }, 201, ownerAuth));
     const doctor = await step('doctor', () => request('POST', `${prefix}/doctors`,
       { staffId: staff.id, professionalDisplayName: 'طبيب ثنارة التجريبي' }, 201, ownerAuth));
     const service = await step('service', () => request('POST', `${prefix}/services`,
