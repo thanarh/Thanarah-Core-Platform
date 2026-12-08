@@ -556,6 +556,30 @@ is included.
 - Production initialization/migration requires separate approval, a source/target
   inventory, backup and recovery plan, and security/operational acceptance.
 
+## Production backup and recovery approval gate
+
+- The recovery implementation and evidence in this repository are disposable
+  development/test exercises only. They do not define production RPO/RTO or
+  approve a production backup service.
+- Before any production backup is captured or stored outside test, the owner
+  must approve the MongoDB topology and covered data, RPO/RTO, isolated restore
+  destination, backup location and residency, retention/deletion rules, access
+  controls, operational owner, encryption-key custody/recovery, security and
+  privacy review, and spending limit. Record the decisions and approvers in
+  `PHASE_63_DISPOSABLE_MONGO_RECOVERY_ACCEPTANCE.md`.
+- The owner approved the objective values on 2026-12-08: RPO ≤ 1 hour, RTO ≤ 8
+  hours, hourly recovery points, 35-day rolling retention, and quarterly restore
+  drills. This does not approve a provider, schedule, production connection,
+  off-test storage, or spending; the remaining operational/security/privacy
+  approvals are tracked in the decision record.
+- The owner specified Saudi Arabia as the desired recovery-copy country and
+  named a technical operator on 2026-12-08. This is not a selected cloud
+  provider, account, exact region, or configured restore target.
+- Until those approvals are recorded, do not create a backup schedule, configure
+  a production recovery source/target connection, store backup data outside
+  disposable tests, or incur backup/recovery charges. Existing production
+  runtime configuration is not approval to connect it to recovery tooling.
+
 ## Historical Prisma workflow — not current runtime instructions
 
 ```bash

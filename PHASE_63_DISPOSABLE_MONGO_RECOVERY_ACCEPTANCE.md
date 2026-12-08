@@ -45,7 +45,7 @@ The measurements cover only this small local fixture, including logical snapshot
 - The test used standalone MongoDB processes, not a replica set or sharded cluster. It does not verify transaction snapshots, oplog-based point-in-time recovery, consistent snapshots during concurrent writes, failover, interruption recovery, network partitions, or restore into a production-equivalent topology.
 - The logical fixture contains collections, documents, and indexes. It does not cover collection validators/options, database users and roles, sharding metadata, encryption-at-rest key custody, off-host backup storage, retention, scheduled backup jobs, or operational alerts.
 - The test-only restore helper is not a production backup service or runbook. Its one-run in-memory keys and temporary encrypted artifact are not a production key-management design.
-- No production RPO/RTO, recovery guarantee, or deployment readiness is claimed. Production provider/topology, transaction profile, recovery objectives, security review, and a separately approved restore target remain open.
+- No production recovery guarantee or deployment readiness is claimed. The owner-approved targets recorded below are not demonstrated by this historical fixture; production provider/topology, transaction profile, security review, and a separately approved restore target remain open.
 
 The historical Phase 61 and Phase 62 reports remain accurate for their respective dates. The original standalone acceptance above did not test transaction snapshots; the follow-up below adds local replica-set snapshot evidence but still does not provide production-equivalent acceptance.
 
@@ -86,7 +86,7 @@ The historical Phase 61 and Phase 62 reports remain accurate for their respectiv
 - This verifies the local backup-capture and restore fixture against a three-member replica set; it is not an application-wide transaction audit, a production backup service, or a production-equivalent restore.
 - The read transaction covered document data across two databases on one replica set. It does not make separate MongoDB clusters atomic. Index and collection metadata were not read in the transaction, and concurrent DDL was not tested.
 - The test does not cover failover during capture/restore, interrupted acknowledgements, sharding, point-in-time recovery, large data volumes, independent backup storage, retention, alerts, operational ownership, or managed-service behavior.
-- These local measurements do not set RPO/RTO or establish production readiness. The owner still needs to decide recovery objectives, coverage, retention, key custody, alerting, and restore authorization before production recovery can be accepted.
+- These local measurements do not set RPO/RTO or establish production readiness. The owner has since approved initial RPO/RTO and retention objectives in the decision record below; data coverage, key custody, alerting, restore authorization, and production-equivalent evidence remain open.
 
 ### Revalidation — 2026-12-03
 
@@ -98,3 +98,56 @@ database reads did not change the captured snapshot generation (`0` versus live
 generation `1`). Measured backup time was 38.65 ms and restore time was 54.96 ms.
 These measurements cover only this small local fixture; they are not recovery
 objectives or production readiness evidence.
+
+## Production recovery decision record — pending owner approval
+
+**Decision status:** BLOCKED — the owner approved the service objective values
+below, named a technical operator, and specified Saudi Arabia as the desired
+recovery-copy country on **2026-12-08**. No production backup or recovery
+operation is approved. The local acceptance results above do not supply
+production policy values. Do not infer topology, provider, or cost limits from
+the fixture.
+
+The table distinguishes owner-approved service objectives from recommended
+controls that still need review. Approved objectives are not permission to
+configure a provider. Record remaining decisions with dated evidence before any
+backup is captured from production or retained outside disposable tests. Do not
+put credentials, connection strings, or key material in this record.
+
+| Decision | Approved target or recommended control | Owner decision / evidence |
+|---|---|---|
+| Business and technical recovery owner; 24/7 escalation contact | Business owner accountable; technical operator coordinates the approved runbook and escalation | **Technical operator named: يوسف — 2026-12-08; business accountability and escalation/contact path remain pending** |
+| Production MongoDB provider, version, topology, replica/shard layout, and transaction profile | Select a managed deployment that supports the app's transaction profile, documented TLS validation, and required recovery features; do not infer topology from local replica-set tests | **PENDING — provider and architecture evidence required** |
+| Covered databases, tenant stores, metadata, configuration, and exclusions | Inventory central platform and all tenant storage, indexes/options, identity/authorization data, and configuration required to restore service; explicitly document exclusions | **PENDING — inventory and owner approval required** |
+| Maximum data loss (RPO), measurement point, and approved objective | No more than 1 hour of acknowledged writes lost; measure from last recoverable point to incident time. Requires a provider capability that can meet it | **OWNER APPROVED — 2026-12-08; capability not yet verified** |
+| Maximum service restoration time (RTO), scope, and approved objective | Service restored and verified within 8 hours after incident declaration, covering platform identity and clinic/tenant operations | **OWNER APPROVED — 2026-12-08; capability not yet verified** |
+| Backup destination/account, region, residency, network isolation, and separate restore target | Company-controlled account separate from production, in Saudi Arabia, with an isolated non-production restore cluster and no production write route | **Owner specified Saudi Arabia as the desired recovery-copy country — 2026-12-08; provider, account, exact region, isolation design, and restore target remain unselected/unapproved** |
+| Backup cadence, retention periods, deletion, legal hold, and immutable-copy requirements | Recovery points at least hourly and 35-day rolling retention; no long-term archive until privacy/legal review sets permitted duration and deletion rules | **OBJECTIVE APPROVED — 2026-12-08; deletion/legal-hold rules and implementation remain pending** |
+| Access roles, least privilege, MFA, approval separation, audit, and emergency access | Named operators only; MFA, least privilege, logged access, separate backup/key administration, and two-person approval for restore or export; documented break-glass access | **PENDING — security approval and named roles required** |
+| Encryption in transit/at rest, key custodian, key recovery, rotation, and signing-key handling | Provider-managed or company-controlled KMS under company ownership; separate key administration from backup operators; documented recovery and rotation; protect signing keys separately | **PENDING — security approval and custody plan required** |
+| Privacy/security review, sensitive-data handling, provider terms, and data residency | Complete independent security/privacy review of health-data scope, residency, provider terms, access, retention, and restore sanitization before off-test storage | **PENDING — review evidence required before off-test storage** |
+| Monitoring, failure alerts, escalation, restore authorization, and drill frequency | Alert on missed/failed backups and when recoverable-point age threatens the 1-hour RPO; quarterly restore drill against the approved RTO | **QUARTERLY DRILL OBJECTIVE APPROVED — 2026-12-08; alerts, escalation, and runbook remain pending** |
+| Estimated recurring/restore charges and maximum approved spend | Cost estimate must include storage, transfer, point-in-time recovery, retained copies, and restore drills; no default budget is assumed | **PENDING — no spend authorized** |
+| Final approver(s), approval date, and evidence reference | Record separate business, operations, security, and privacy approvals where applicable | **Owner approved objectives on 2026-12-08; operations, security, and privacy approvals remain pending** |
+
+### Required release gate
+
+All of the following must be true before production recovery is enabled:
+
+1. The owner has completed and approved every decision above, including named
+   operation ownership and explicit RPO/RTO targets. The approved objectives
+   define targets only; they do not approve a provider, schedule, or connection.
+2. Security and privacy reviewers have approved data scope, residency, access,
+   retention/deletion, encryption, and key custody before any backup leaves
+   disposable test storage.
+3. An isolated restore destination is approved and shown to be separated from
+   production writes, with its access and sanitization controls documented.
+4. A production-equivalent recovery exercise and operational runbook meet the
+   approved objectives; fixture timings are not used as objectives.
+5. The service owner approves the cost estimate and explicit spending limit.
+
+Until then, backup scheduling remains disabled; no production recovery source
+or target connection may be configured or used; backup data must remain within
+disposable tests; and no storage, transfer, or restore charges may be incurred.
+The test-only artifact's in-memory encryption/signing keys are not an approved
+production key-management design.
