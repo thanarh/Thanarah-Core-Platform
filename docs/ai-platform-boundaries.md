@@ -60,25 +60,83 @@ contracts.
 
 ## Model providers and privacy
 
-- Provider selection is represented by an adapter contract. OpenAI-compatible
-  hosted models and a loopback-only Ollama adapter are supported.
-- Both adapters are inactive unless their server-side enablement and required
-  secret configuration are present. Provider credentials are never stored in
-  tenant records, returned by APIs, or written to logs.
+- Thanarah AI is the intended AI provider. The existing integration at
+  `THANARAH_API_BASE_URL` currently supports embedded-session bootstrap and
+  WhatsApp messaging; these routes are not a model-inference API. The Core app
+  does not yet implement the Thanarah AI chat route or document its model,
+  pricing, or provider-side retention terms. Do not substitute OpenAI or reuse
+  `THANARAH_API_KEY` / `THANARAH_EMBED_KEY` for inference.
+- The selected Thanarah AI source repository
+  (`https://github.com/thanarh/ai-platformcore-thanarahsystem`) documents a
+  tenant-authenticated `POST /api/ai/chat` route. It requires a conversation
+  identifier and Thanarah AI tenant/user identity; its API keys are tenant-bound
+  and need the `chat` scope. The internal FastAPI `/chat` route has no
+  authentication and must not be exposed as the cross-platform integration.
+  The current Thanarah Core and Thanarah AI tenant identities do not yet have a
+  documented mapping, so this route is not yet a validated service-to-service
+  contract for this application.
+- The Thanarah AI API returns the product alias `thanarah-intelligence`, not a
+  stable underlying model ID. The checked source has conflicting model values:
+  `qwen2.5:0.5b` as a local default, `qwen2.5:1.5b` in its local benchmark
+  recommendation, and `qwen2.5:7b` in its Render manifest. That manifest also
+  enables an OpenAI-compatible paid backend, which conflicts with the owner's
+  Thanarah-AI-only direction. The public service currently reports that it is
+  suspended, so its active deployment configuration cannot be verified.
+- The source stores chat messages in MongoDB without a documented expiry policy.
+  Its persistent response cache stores a normalized query and answer for
+  604,800 seconds (7 days); the in-memory response cache defaults to 21,600
+  seconds (6 hours). These are implementation facts, not an approved retention
+  policy. No authoritative Thanarah AI privacy, residency, or deletion terms
+  were found.
+- Thanarah AI's API has daily request/coin quotas, but these are product limits,
+  not a documented monetary price for model inference. The local Ollama option
+  has no per-token vendor charge, but the hosting cost is not established here.
+  There is not yet an approved hosted model or verified production cost basis.
+- The supplied draft package deck lists the WhatsApp "Smart Employee" at SAR
+  299/month and voice AI as usage-based, but gives no model inference price,
+  usage allowance, or overage rate. The deck labels its prices preliminary;
+  package revenue is not the provider's inference cost.
+- The supplied privacy-policy draft gives only general retention language and
+  says storage location depends on the service/provider. It does not identify
+  Thanarah AI's model, AI subprocessors, prompt use/training, exact retention,
+  or inference region, and still contains legal-entity placeholders. It is not
+  sufficient evidence to approve AI processing of health data.
+- The repository contains a legacy OpenAI-compatible adapter, but it is not the
+  approved provider and must remain unusable. Until Thanarah AI's inference
+  contract, pricing, and privacy/retention terms are documented and approved,
+  keep hosted inference disabled and do not send prompts to any external
+  provider. Any future Thanarah inference credential must be stored only in
+  Replit/runtime secrets; never in tenant configuration, a database, source
+  control, browser code, or logs.
+- Provider credentials are never stored in tenant records, returned by APIs,
+  or written to logs.
 - The selected source is `thanarh/ai-platformcore-thanarahsystem`. Only its
   bilingual response profile and local Ollama `/api/chat` contract are adapted
   through the existing isolated runtime. The standalone FastAPI application,
   its database, web search, memory, voice, hosted-provider registry, and
   Thanarah Core adapter are not imported.
+- The local Ollama adapter is self-hosted inference with Thanarah response
+  behavior; it is not a connection to the hosted Thanarah AI service.
+- The owner approved a temporary local synthetic evaluation using
+  `qwen2.5:1.5b`, the local model recommended by the Thanarah source benchmark.
+  One synthetic prompt succeeded through the existing Ollama adapter. This
+  incurs no per-request model API charge and sends no prompt to an external
+  inference provider; production compute cost remains unpriced. This is not
+  approval to enable live or patient-data inference. Keep
+  `AI_OLLAMA_ENABLED=false` outside isolated testing.
+- The temporary evaluation did not persist its prompt or response. In the
+  application path, audit and usage records contain operational metadata, not
+  prompt or completion text. Local testing does not establish a production
+  retention policy for any hosted Thanarah AI service.
 - The Ollama destination is fixed to `127.0.0.1:11434`; callers cannot select
   another host. Platform instructions remain ahead of the source style profile.
 - The adapter is opt-in and fails closed. This workspace has no Ollama binary
   or model installed, so local inference has not been demonstrated. Adapter
   tests use synthetic inputs and a mocked local response; they do not claim live
   model output.
-- No live provider is selected or enabled by this change. Synthetic acceptance
-  tests use a deterministic test runtime, not a live model. No real patient data
-  is used. The admin interface and API warn against entering patient information.
+- No live provider is selected or enabled. Synthetic acceptance tests use a
+  deterministic test runtime, not a live model. No real patient data is used.
+  The admin interface and API warn against entering patient information.
 - Telemetry records only tenant, agent, provider/model identifiers, token
   estimates, assistant type, inference duration, status, and timestamps;
   prompts, completions, and knowledge text are excluded.
@@ -95,8 +153,8 @@ contracts.
 - Synthetic acceptance cases verify the expected tenant/audience source for all
   four assistant types, record input/output token estimates and model duration,
   and deny unauthorized personas. Token estimates are not a monetary cost;
-  financial cost remains unavailable until an approved provider/model and its
-  pricing are configured.
+  financial cost remains unavailable until Thanarah AI's model and pricing are
+  documented and approved.
 
 ## Deferred boundary
 

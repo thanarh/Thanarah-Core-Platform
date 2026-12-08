@@ -56,8 +56,6 @@ function makeService(
   options: {
     store?: InMemoryAiTenantStore;
     runtime?: AiInferenceRuntime;
-    externalEnabled?: boolean;
-    apiKey?: string;
     ollamaEnabled?: boolean;
     patientPortalPrivacyApproved?: boolean;
     permissions?: string[];
@@ -70,9 +68,6 @@ function makeService(
       .mockResolvedValue({ text: 'Synthetic answer', inputTokens: 12, outputTokens: 4 }),
   };
   const config = {
-    aiOpenAiApiKey: options.apiKey ?? '',
-    aiExternalInferenceEnabled: options.externalEnabled ?? false,
-    aiOpenAiBaseUrl: 'https://api.openai.com/v1',
     aiOllamaEnabled: options.ollamaEnabled ?? false,
     aiPatientPortalPrivacyApproved: options.patientPortalPrivacyApproved ?? false,
   } as ConfigService;
@@ -321,13 +316,13 @@ describe('Thanarah tenant AI platform', () => {
     expect(clients.getDatabase).not.toHaveBeenCalled();
   });
 
-  it('keeps hosted providers disabled until both explicit enablement and a secret exist', () => {
-    const { service } = makeService({ apiKey: 'test-only-secret', externalEnabled: false });
+  it('keeps unapproved hosted providers disabled', () => {
+    const { service } = makeService();
     const hosted = service.listProviders().find(({ id }) => id === 'openai-compatible');
     expect(hosted).toEqual({
       id: 'openai-compatible',
-      label: 'OpenAI-compatible hosted model',
-      configured: true,
+      label: 'OpenAI-compatible hosted model (not approved)',
+      configured: false,
       enabled: false,
     });
   });
@@ -518,10 +513,10 @@ describe('Thanarah tenant AI platform', () => {
     expect((await store.listUsage(context, 10))[0]?.status).toBe('FAILED');
   });
 
-  it('switches provider adapters without changing tenant ownership', async () => {
+  it('rejects an unapproved hosted provider before inference', async () => {
     const store = new InMemoryAiTenantStore();
     const context = tenantContext(TENANT_A);
-    const agent = activeAgent('ollama');
+    const agent = { ...activeAgent('openai-compatible'), model: 'synthetic-test-model' };
     await store.saveAgent(context, agent);
     await store.saveBudget(context, {
       monthlyTokenLimit: 1000,
@@ -533,41 +528,16 @@ describe('Thanarah tenant AI platform', () => {
         .fn()
         .mockResolvedValue({ text: 'Synthetic answer', inputTokens: 5, outputTokens: 4 }),
     };
-    const { service } = makeService({
-      store,
-      runtime,
-      ollamaEnabled: true,
-      externalEnabled: true,
-      apiKey: 'test-only-secret',
-    });
-
-    await service.runAgent(
-      context,
-      agent.id,
-      { prompt: '[SYNTHETIC] first adapter test' },
-      context.platformUserId,
-    );
-    await service.updateAgent(
-      context,
-      agent.id,
-      { provider: 'openai-compatible', model: 'hosted-test-model' },
-      context.platformUserId,
-    );
-    await service.runAgent(
-      context,
-      agent.id,
-      { prompt: '[SYNTHETIC] second adapter test' },
-      context.platformUserId,
-    );
-
-    expect(runtime.generate).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ provider: 'ollama' }),
-    );
-    expect(runtime.generate).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ provider: 'openai-compatible', model: 'hosted-test-model' }),
-    );
+    const { service } = makeService({ store, runtime });
+    await expect(
+      service.runAgent(
+        context,
+        agent.id,
+        { prompt: '[SYNTHETIC] do not send external request' },
+        context.platformUserId,
+      ),
+    ).rejects.toBeInstanceOf(AiProviderUnavailableError);
+    expect(runtime.generate).not.toHaveBeenCalled();
   });
 
   it('never passes free-form database tools to an agent', async () => {

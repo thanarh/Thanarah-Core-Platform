@@ -77,10 +77,9 @@ export class AiPlatformService {
     return [
       {
         id: 'openai-compatible',
-        label: 'OpenAI-compatible hosted model',
-        configured: Boolean(this.config.aiOpenAiApiKey.trim()),
-        enabled:
-          this.config.aiExternalInferenceEnabled && Boolean(this.config.aiOpenAiApiKey.trim()),
+        label: 'OpenAI-compatible hosted model (not approved)',
+        configured: false,
+        enabled: false,
       },
       {
         id: 'ollama',

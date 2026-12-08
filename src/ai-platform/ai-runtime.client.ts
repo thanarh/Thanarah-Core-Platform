@@ -35,11 +35,7 @@ export class AiRuntimeClient implements AiInferenceRuntime, OnApplicationShutdow
     prompt: string;
     maxOutputTokens: number;
   }): Promise<AiInferenceResult> {
-    const apiKey = input.provider === 'openai-compatible' ? this.config.aiOpenAiApiKey : undefined;
-    if (
-      input.provider === 'openai-compatible' &&
-      (!this.config.aiExternalInferenceEnabled || !apiKey)
-    ) {
+    if (input.provider === 'openai-compatible') {
       throw new AiProviderUnavailableError();
     }
     if (input.provider === 'ollama' && !this.config.aiOllamaEnabled) {
@@ -62,10 +58,6 @@ export class AiRuntimeClient implements AiInferenceRuntime, OnApplicationShutdow
           type: 'generate',
           input: {
             ...input,
-            ...(apiKey ? { apiKey } : {}),
-            ...(input.provider === 'openai-compatible'
-              ? { baseUrl: this.config.aiOpenAiBaseUrl }
-              : {}),
           },
         },
         (error) => {
@@ -110,7 +102,6 @@ export class AiRuntimeClient implements AiInferenceRuntime, OnApplicationShutdow
           cwd: process.cwd(),
           env: {
             NODE_ENV: this.config.nodeEnv,
-            AI_EXTERNAL_INFERENCE_ENABLED: String(this.config.aiExternalInferenceEnabled),
             AI_OLLAMA_ENABLED: String(this.config.aiOllamaEnabled),
           },
           execArgv: [],

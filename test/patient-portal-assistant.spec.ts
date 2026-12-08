@@ -46,9 +46,6 @@ function makeService(privacyApproved: boolean) {
     store,
     runtime,
     {
-      aiOpenAiApiKey: '',
-      aiExternalInferenceEnabled: false,
-      aiOpenAiBaseUrl: 'https://api.openai.com/v1',
       aiOllamaEnabled: true,
       aiPatientPortalPrivacyApproved: privacyApproved,
     } as never,

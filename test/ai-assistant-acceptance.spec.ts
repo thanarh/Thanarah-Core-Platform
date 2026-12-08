@@ -78,9 +78,6 @@ describe('synthetic assistant acceptance and cost measurements', () => {
         store,
         runtime,
         {
-          aiOpenAiApiKey: '',
-          aiExternalInferenceEnabled: false,
-          aiOpenAiBaseUrl: 'https://api.openai.com/v1',
           aiOllamaEnabled: true,
         } as ConfigService,
         authorization as never,
