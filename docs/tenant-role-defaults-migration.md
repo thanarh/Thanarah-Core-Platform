@@ -6,10 +6,16 @@ The explicit development migration updates the system-role names and permission 
 
 The `ADMIN` and `MEMBER` role codes remain stable for existing assignments. Their names and grants change to Clinic Manager and Viewer. Users assigned only those roles lose finance, AI, communications, website, subscription, patient, or appointment permissions that are no longer part of those profiles. Assign specialist roles only after reviewing each person's work.
 
-The script refuses non-development environments and database names that do not look like `dev` or `test`. It is not run automatically. To execute it against the configured development/test database:
+The script refuses non-development environments, database names that do not look like `dev` or `test`, and MongoDB host names that look production-like. It is not run automatically. First review the read-only impact report:
 
 ```sh
 npm run build
+NODE_ENV=development node scripts/migrate-tenant-role-defaults-dev.cjs --dry-run
+```
+
+The dry run does not initialize reference data or write to the database. It reports changes by tenant ordinal and built-in role, including permission additions/removals. The apply mode also refuses to initialize a missing permission catalog; provision that separately before running this role-only migration. Review the report and obtain explicit approval before applying. Then execute it against the configured development/test database:
+
+```sh
 NODE_ENV=development node scripts/migrate-tenant-role-defaults-dev.cjs --apply-tenant-role-defaults-v4
 ```
 
