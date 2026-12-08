@@ -132,6 +132,7 @@ export interface ClinicalWorkAccessScope {
 
 export interface ClinicalWorkListFilter {
   kind?: ClinicalWorkKind;
+  patientId?: string;
   encounterId?: string;
   status?: ClinicalWorkStatus;
   accessScope: ClinicalWorkAccessScope;

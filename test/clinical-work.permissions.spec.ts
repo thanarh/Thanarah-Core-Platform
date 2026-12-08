@@ -129,6 +129,9 @@ describe('clinical workflow role permissions', () => {
 
   it('guards each clinical workflow route with its dedicated permission', () => {
     const controller = TenantClinicalWorkflowController.prototype;
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.patientOrders)).toEqual([
+      'tenant.patients.read',
+    ]);
     expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.createPrescription)).toEqual(
       ['tenant.prescriptions.create', 'tenant.encounters.read'],
     );

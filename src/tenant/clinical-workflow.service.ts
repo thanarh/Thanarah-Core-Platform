@@ -11,16 +11,19 @@ import type {
   CreateLabOrderInput,
   CreatePrescriptionInput,
   ListClinicalWorkQuery,
+  ListPatientClinicalOrdersQuery,
   RecordImagingReportInput,
   RecordLabResultInput,
   ReviewInsuranceRequestInput,
 } from './clinical-workflow.dto';
+import { clinicalWorkIdSchema } from './clinical-workflow.dto';
 import {
   ClinicalWorkInputValidationError,
   ClinicalWorkNotFoundError,
   ClinicalWorkScopeForbiddenError,
   ClinicalWorkStateConflictError,
 } from './clinical-workflow.errors';
+import { TenantPermissionDeniedError } from './tenant-authorization.errors';
 import type { EncounterRecord } from './encounter.model';
 import type {
   ClinicalWorkAccessScope,
@@ -70,6 +73,85 @@ export class ClinicalWorkflowService {
       ...result,
       items: result.items.map((record) => this.orderSummary(record)),
     };
+  }
+
+  async listPatientOrders(
+    context: TrustedTenantContext,
+    patientId: string,
+    query: ListPatientClinicalOrdersQuery,
+  ) {
+    await this.authorization.authorize(context, 'tenant.patients.read');
+    const parsedPatientId = clinicalWorkIdSchema.safeParse(patientId);
+    if (!parsedPatientId.success) throw new ClinicalWorkInputValidationError();
+    const kinds = [
+      {
+        kind: 'PRESCRIPTION' as const,
+        permission: 'tenant.prescriptions.read',
+        key: 'prescriptions' as const,
+      },
+      {
+        kind: 'LAB' as const,
+        permission: 'tenant.labs.orders.read',
+        key: 'laboratory' as const,
+      },
+      {
+        kind: 'IMAGING' as const,
+        permission: 'tenant.imaging.orders.read',
+        key: 'imaging' as const,
+      },
+    ];
+    const accessible: Record<(typeof kinds)[number]['key'], boolean> = {
+      prescriptions: false,
+      laboratory: false,
+      imaging: false,
+    };
+
+    for (const item of kinds) {
+      try {
+        await this.authorization.authorize(context, item.permission);
+        accessible[item.key] = true;
+      } catch (error) {
+        if (!(error instanceof TenantPermissionDeniedError)) throw error;
+      }
+    }
+
+    const scope = await this.accessScope(context);
+    const pages = await Promise.all(
+      kinds.map(async ({ kind, key }) => {
+        if (!accessible[key]) {
+          return [
+            key,
+            {
+              authorized: false,
+              items: [],
+              total: 0,
+              limit: query.limit,
+              offset: query.offset,
+              hasNext: false,
+            },
+          ] as const;
+        }
+        const page = await this.records.list(context, {
+          kind,
+          patientId: parsedPatientId.data,
+          accessScope: scope,
+          limit: query.limit,
+          offset: query.offset,
+        });
+        return [
+          key,
+          {
+            authorized: true,
+            items: page.items.map((record) => this.patientOrderSummary(record)),
+            total: page.total,
+            limit: page.limit,
+            offset: page.offset,
+            hasNext: page.hasNext,
+          },
+        ] as const;
+      }),
+    );
+    return Object.fromEntries(pages);
   }
 
   async createPrescription(
@@ -580,6 +662,52 @@ export class ClinicalWorkflowService {
     if (order.kind === 'LAB') return { ...order, labResult: null, history: [] };
     if (order.kind === 'IMAGING') return { ...order, imagingReport: null, history: [] };
     return { ...order, history: [] };
+  }
+
+  private patientOrderSummary(order: ClinicalWorkOrder) {
+    const common = {
+      id: order.id,
+      encounterId: order.encounterId,
+      facilityId: order.facilityId,
+      branchId: order.branchId,
+      status: order.status,
+      createdAt: order.createdAt,
+    };
+    if (order.kind === 'PRESCRIPTION') {
+      const details = order.details as Extract<
+        ClinicalWorkOrder['details'],
+        { medicationName: string }
+      >;
+      return {
+        ...common,
+        medication: {
+          medicationName: details.medicationName,
+          strength: details.strength,
+          dose: details.dose,
+          route: details.route,
+          frequency: details.frequency,
+          durationDays: details.durationDays,
+          quantity: details.quantity,
+          refills: details.refills,
+          instructions: details.instructions,
+        },
+      };
+    }
+    if (order.kind === 'LAB') {
+      const details = order.details as Extract<ClinicalWorkOrder['details'], { tests: unknown[] }>;
+      return {
+        ...common,
+        tests: details.tests.map(({ name, specimen }) => ({ name, specimen })),
+        priority: details.priority,
+      };
+    }
+    const details = order.details as Extract<ClinicalWorkOrder['details'], { modality: string }>;
+    return {
+      ...common,
+      modality: details.modality,
+      bodyRegion: details.bodyRegion,
+      priority: details.priority,
+    };
   }
 
   private readPermission(kind: ClinicalWorkKind): string {

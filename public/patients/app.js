@@ -15,7 +15,13 @@
     'tenant.encounters.diagnoses.read',
     'tenant.encounters.services.read',
   ];
+  const ORDER_PERMISSIONS = [
+    'tenant.prescriptions.read',
+    'tenant.labs.orders.read',
+    'tenant.imaging.orders.read',
+  ];
   const HISTORY_PAGE_SIZE = 10;
+  const ORDER_PAGE_SIZE = 100;
   const PATIENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
   const PAGE_SIZE = 20;
   const LAST_WORKSPACE_KEY = 'thanarah.last-workspace';
@@ -28,6 +34,8 @@
     detailError: null, formError: null, formDraft: null, saving: false, profileId: null,
     pendingAction: false, email: '', screenMessage: '',
     patientHistory: null, historyLoading: false, historyError: null, historyOffset: 0,
+    clinicalOrders: null, clinicalOrdersLoading: false, clinicalOrdersError: null,
+    clinicalOrdersOffset: 0,
   };
 
   const escapeHtml = (value) => String(value == null ? '' : value)
@@ -38,6 +46,7 @@
   const hasRead = () => can(READ);
   const hasManage = () => can(MANAGE);
   const canReadHistory = () => HISTORY_PERMISSIONS.every(can);
+  const canReadClinicalOrders = () => ORDER_PERMISSIONS.some(can);
   const safeMessage = (error) => error && typeof error.message === 'string' ? error.message : 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   const fullName = (patient) => [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
   const patientName = (patient) => patient.preferredName || fullName(patient) || 'مريض';
@@ -144,6 +153,8 @@
     state.patient = null; state.profileId = null; state.detailError = null;
     state.formError = null; state.formDraft = null; state.saving = false; state.pendingAction = false;
     state.patientHistory = null; state.historyLoading = false; state.historyError = null; state.historyOffset = 0;
+    state.clinicalOrders = null; state.clinicalOrdersLoading = false;
+    state.clinicalOrdersError = null; state.clinicalOrdersOffset = 0;
   }
 
   function expireSession() {
@@ -182,6 +193,10 @@
     state.historyLoading = canReadHistory();
     state.historyError = null;
     state.historyOffset = 0;
+    state.clinicalOrders = null;
+    state.clinicalOrdersLoading = canReadClinicalOrders();
+    state.clinicalOrdersError = null;
+    state.clinicalOrdersOffset = 0;
     const requestId = ++state.requestId;
     try {
       const patient = await api.getPatient(state.workspace.tenantId, id);
@@ -193,8 +208,11 @@
       state.detailLoading = false; state.detailError = error;
     }
     render();
-    if (state.patient && state.profileId === String(id) && canReadHistory()) {
-      await loadPatientHistory(String(id), 0);
+    if (state.patient && state.profileId === String(id)) {
+      const loads = [];
+      if (canReadHistory()) loads.push(loadPatientHistory(String(id), 0));
+      if (canReadClinicalOrders()) loads.push(loadPatientClinicalOrders(String(id), 0));
+      await Promise.all(loads);
     }
   }
 
@@ -250,6 +268,53 @@
     } finally {
       if (requestId === state.requestId && state.profileId === patientId) {
         state.historyLoading = false;
+        render();
+      }
+    }
+  }
+
+  async function loadPatientClinicalOrders(patientId, offset = 0, append = false) {
+    if (!canReadClinicalOrders() || !state.workspace || !patientId) return;
+    const requestId = state.requestId;
+    state.clinicalOrdersOffset = offset;
+    state.clinicalOrdersLoading = true;
+    state.clinicalOrdersError = null;
+    render();
+    try {
+      const response = await api.listPatientClinicalOrders(
+        state.workspace.tenantId,
+        patientId,
+        { limit: ORDER_PAGE_SIZE, offset },
+      );
+      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      const previous = append && state.clinicalOrders ? state.clinicalOrders : {};
+      state.clinicalOrders = Object.fromEntries(
+        ['prescriptions', 'laboratory', 'imaging'].map((key) => {
+          const current = response && response[key] ? response[key] : {
+            authorized: false,
+            items: [],
+            total: 0,
+            hasNext: false,
+          };
+          const previousItems = previous[key] && Array.isArray(previous[key].items)
+            ? previous[key].items
+            : [];
+          return [
+            key,
+            {
+              ...current,
+              items: [...previousItems, ...(Array.isArray(current.items) ? current.items : [])],
+            },
+          ];
+        }),
+      );
+    } catch (error) {
+      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      if (error && error.status === 401) { expireSession(); return; }
+      state.clinicalOrdersError = error;
+    } finally {
+      if (requestId === state.requestId && state.profileId === patientId) {
+        state.clinicalOrdersLoading = false;
         render();
       }
     }
@@ -332,6 +397,12 @@
             loading: state.historyLoading,
             error: state.historyError ? safeMessage(state.historyError) : '',
             history: state.patientHistory,
+            ordersAuthorized: canReadClinicalOrders(),
+            ordersLoading: state.clinicalOrdersLoading,
+            ordersError: state.clinicalOrdersError
+              ? safeMessage(state.clinicalOrdersError)
+              : '',
+            orders: state.clinicalOrders,
             formatDate: formatEncounterDate,
             formatNumber: (value) => window.ThanarahLocale
               ? window.ThanarahLocale.formatNumber(value)
@@ -473,6 +544,28 @@
     if (action === 'more-history') {
       if (state.patientHistory && state.patientHistory.hasNext && !state.historyLoading) {
         await loadPatientHistory(state.profileId, state.historyOffset + HISTORY_PAGE_SIZE, true);
+      }
+      return;
+    }
+    if (action === 'retry-clinical-orders') {
+      await loadPatientClinicalOrders(
+        state.profileId,
+        state.clinicalOrdersOffset,
+        state.clinicalOrdersOffset > 0 && !!state.clinicalOrders,
+      );
+      return;
+    }
+    if (action === 'more-clinical-orders') {
+      if (
+        state.clinicalOrders &&
+        Object.values(state.clinicalOrders).some((page) => page && page.hasNext) &&
+        !state.clinicalOrdersLoading
+      ) {
+        await loadPatientClinicalOrders(
+          state.profileId,
+          state.clinicalOrdersOffset + ORDER_PAGE_SIZE,
+          true,
+        );
       }
       return;
     }

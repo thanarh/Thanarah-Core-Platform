@@ -5,12 +5,15 @@ import {
   ClinicalWorkScopeForbiddenError,
   ClinicalWorkStateConflictError,
 } from '../src/tenant/clinical-workflow.errors';
+import { TenantPermissionDeniedError } from '../src/tenant/tenant-authorization.errors';
 import type { ClinicalWorkOrder } from '../src/tenant/clinical-workflow.model';
 import type { ClinicalWorkRepository } from '../src/tenant/clinical-workflow.repository';
 import type { EncounterRepository } from '../src/tenant/encounter.repository';
 import type { TenantAuthorizationService } from '../src/tenant/tenant-authorization.service';
 import type { TenantStaffScopeService } from '../src/tenant/tenant-staff-scope.service';
 import { ClinicalWorkflowService } from '../src/tenant/clinical-workflow.service';
+import { InMemoryClinicalWorkStorage } from '../src/tenant/in-memory-clinical-workflow.storage';
+import type { TenantStorageRoute } from '../src/tenant/tenant-storage.contract';
 
 const tenantId = '11111111-1111-4111-8111-111111111111';
 const actorId = '22222222-2222-4222-8222-222222222222';
@@ -158,6 +161,241 @@ describe('ClinicalWorkflowService', () => {
       }),
     );
     expect(authorization.authorize).toHaveBeenCalledWith(context, 'tenant.prescriptions.create');
+  });
+
+  it('aggregates only permitted patient orders and returns allowlisted fields in assigned scope', async () => {
+    const prescription = clinicalOrder({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      kind: 'PRESCRIPTION',
+      status: 'SIGNED',
+      details: {
+        medicationName: 'Example medication',
+        strength: '10 mg',
+        dose: 'One tablet',
+        route: 'Oral',
+        frequency: 'Daily',
+        durationDays: 7,
+        quantity: 7,
+        refills: 0,
+        instructions: 'Take with water',
+      },
+      cancellationReason: 'private cancellation reason',
+      history: [
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          action: 'SIGNED',
+          actorUserId: actorId,
+          occurredAt: now,
+          fromVersion: 1,
+          toVersion: 2,
+          changedFields: ['status'],
+        },
+      ],
+    });
+    const imaging = clinicalOrder({
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      kind: 'IMAGING',
+      status: 'REPORTED',
+      details: {
+        modality: 'XRAY',
+        bodyRegion: 'Chest',
+        priority: 'ROUTINE',
+        indication: 'private indication',
+      },
+      imagingReport: {
+        findings: 'private findings',
+        impression: 'private impression',
+        reportedAt: now,
+        reportedBy: actorId,
+      },
+    });
+    authorization.authorize.mockImplementation(async (_context, permission) => {
+      if (permission === 'tenant.labs.orders.read') throw new TenantPermissionDeniedError();
+    });
+    staffScopes.resolveMembershipScope.mockResolvedValue({
+      facilities: [{ id: facilityId }],
+      branches: [],
+    });
+    records.list.mockImplementation(async (_context, filter) => ({
+      items: filter.kind === 'PRESCRIPTION' ? [prescription] : [imaging],
+      total: 1,
+      limit: filter.limit,
+      offset: filter.offset,
+      hasNext: false,
+    }));
+
+    const result = await service.listPatientOrders(context, encounter.patientId, {
+      limit: 100,
+      offset: 0,
+    });
+
+    expect(result).toMatchObject({
+      prescriptions: {
+        authorized: true,
+        items: [
+          {
+            id: prescription.id,
+            encounterId,
+            facilityId,
+            branchId: null,
+            status: 'SIGNED',
+            medication: {
+              medicationName: 'Example medication',
+              strength: '10 mg',
+              dose: 'One tablet',
+            },
+          },
+        ],
+      },
+      laboratory: { authorized: false, items: [], total: 0 },
+      imaging: {
+        authorized: true,
+        items: [{ id: imaging.id, modality: 'XRAY', bodyRegion: 'Chest', status: 'REPORTED' }],
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('private cancellation reason');
+    expect(JSON.stringify(result)).not.toContain('private indication');
+    expect(JSON.stringify(result)).not.toContain('private findings');
+    expect(JSON.stringify(result)).not.toContain('private impression');
+    expect(JSON.stringify(result)).not.toContain(actorId);
+    expect(records.list).toHaveBeenCalledTimes(2);
+    expect(records.list).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({
+        patientId: encounter.patientId,
+        accessScope: { unrestricted: false, facilityIds: [facilityId], branchIds: [] },
+      }),
+    );
+    expect(records.list.mock.calls.map(([, filter]) => filter.kind)).toEqual([
+      'PRESCRIPTION',
+      'IMAGING',
+    ]);
+  });
+
+  it('never leaks laboratory result values and skips all queries when no order permissions exist', async () => {
+    const labOrder = clinicalOrder({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      kind: 'LAB',
+      status: 'RESULTED',
+      labResult: {
+        results: [
+          {
+            testName: 'Glucose',
+            value: '999-secret-lab-value',
+            unit: 'mg/dL',
+            referenceRange: '70-99',
+          },
+        ],
+        recordedAt: now,
+        recordedBy: actorId,
+      },
+    });
+    authorization.authorize.mockImplementation(async (_context, permission) => {
+      if (
+        permission === 'tenant.prescriptions.read' ||
+        permission === 'tenant.imaging.orders.read'
+      ) {
+        throw new TenantPermissionDeniedError();
+      }
+    });
+    records.list.mockResolvedValueOnce({
+      items: [labOrder],
+      total: 1,
+      limit: 25,
+      offset: 0,
+      hasNext: false,
+    });
+
+    const labOnlyResult = await service.listPatientOrders(context, encounter.patientId, {
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(labOnlyResult.laboratory.authorized).toBe(true);
+    expect(labOnlyResult.laboratory.items[0]).toMatchObject({
+      id: labOrder.id,
+      status: 'RESULTED',
+      tests: [{ name: 'CBC', specimen: 'Blood' }],
+      priority: 'ROUTINE',
+    });
+    expect(JSON.stringify(labOnlyResult)).not.toContain('999-secret-lab-value');
+    expect(labOnlyResult.prescriptions).toMatchObject({ authorized: false, items: [], total: 0 });
+    expect(labOnlyResult.imaging).toMatchObject({ authorized: false, items: [], total: 0 });
+
+    records.list.mockClear();
+    authorization.authorize.mockImplementation(async (_context, permission) => {
+      if (permission !== 'tenant.patients.read') throw new TenantPermissionDeniedError();
+    });
+
+    const noneResult = await service.listPatientOrders(context, encounter.patientId, {
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(noneResult.prescriptions.authorized).toBe(false);
+    expect(noneResult.laboratory.authorized).toBe(false);
+    expect(noneResult.imaging.authorized).toBe(false);
+    expect(records.list).not.toHaveBeenCalled();
+  });
+
+  it('rejects listPatientOrders when tenant.patients.read is denied', async () => {
+    authorization.authorize.mockRejectedValueOnce(new TenantPermissionDeniedError());
+
+    await expect(
+      service.listPatientOrders(context, encounter.patientId, { limit: 25, offset: 0 }),
+    ).rejects.toBeInstanceOf(TenantPermissionDeniedError);
+    expect(records.list).not.toHaveBeenCalled();
+  });
+
+  it('isolates in-memory clinical orders by patientId, tenantId, and facility scope', async () => {
+    const storage = new InMemoryClinicalWorkStorage();
+    const route = { placements: [] } as unknown as TenantStorageRoute;
+    const otherPatientId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const otherTenantContext = {
+      tenantId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      membershipId,
+      platformUserId: actorId,
+    } as unknown as TrustedTenantContext;
+
+    await storage.create(
+      context,
+      route,
+      clinicalOrder({
+        id: '10000000-0000-4000-8000-000000000001',
+        patientId: encounter.patientId,
+        facilityId,
+      }),
+    );
+    await storage.create(
+      context,
+      route,
+      clinicalOrder({
+        id: '10000000-0000-4000-8000-000000000002',
+        patientId: otherPatientId,
+        facilityId,
+      }),
+    );
+    await storage.create(
+      otherTenantContext,
+      route,
+      clinicalOrder({
+        id: '10000000-0000-4000-8000-000000000003',
+        patientId: encounter.patientId,
+        facilityId,
+      }),
+    );
+
+    const listed = await storage.list(context, route, {
+      kind: 'LAB',
+      patientId: encounter.patientId.toUpperCase(),
+      accessScope: { unrestricted: false, facilityIds: [facilityId], branchIds: [] },
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(listed.total).toBe(1);
+    expect(listed.items.map((item) => item.id)).toEqual(['10000000-0000-4000-8000-000000000001']);
+    expect(listed.items[0]?.patientId).toBe(encounter.patientId);
   });
 
   it('blocks order creation outside the membership facility scope', async () => {

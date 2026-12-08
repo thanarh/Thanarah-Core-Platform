@@ -37,6 +37,10 @@ const REQUIRED_INDEXES: ReadonlyArray<{ name: string; key: IndexSpecification; u
       key: { _tenantId: 1, encounterId: 1, kind: 1, createdAt: -1, _id: -1 },
     },
     {
+      name: 'tenant_clinical_work_patient_idx',
+      key: { _tenantId: 1, patientId: 1, kind: 1, createdAt: -1, _id: -1 },
+    },
+    {
       name: 'tenant_clinical_work_facility_idx',
       key: { _tenantId: 1, facilityId: 1, createdAt: -1, _id: -1 },
     },
@@ -234,6 +238,7 @@ export function buildClinicalWorkFilter(
 ): Filter<ClinicalWorkMongoDocument> {
   const clauses: Filter<ClinicalWorkMongoDocument>[] = [{ _tenantId: tenantId.toLowerCase() }];
   if (filter.kind) clauses.push({ kind: filter.kind });
+  if (filter.patientId) clauses.push({ patientId: filter.patientId });
   if (filter.encounterId) clauses.push({ encounterId: filter.encounterId });
   if (filter.status) clauses.push({ status: filter.status });
   if (!filter.accessScope.unrestricted) {

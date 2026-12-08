@@ -172,6 +172,13 @@ textarea.control { min-height:90px;resize:vertical;line-height:1.8 }
 .profile-clinical-text { margin:0;color:var(--ink);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere }
 .profile-history-empty-note { margin:0;color:var(--ink-faint);font-size:12px }
 .profile-history-footer { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px 16px;border-top:1px solid #edf1ed;color:var(--ink-faint);font-size:12px }
+.profile-order-type { padding:16px 20px 4px;border-top:1px solid #edf1ed }
+.profile-order-type:first-of-type { border-top:0 }
+.profile-order-type h3 { margin:0 0 10px;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:6px }
+.profile-order-type h3 span { color:var(--ink-faint);font-size:12px;font-weight:500 }
+.profile-order-type .profile-history-list { padding:0 }
+.profile-order-type .profile-history-notice,.profile-order-type .profile-history-empty { margin:0 0 12px }
+.profile-order-visit { display:block;margin:-4px 0 10px;color:var(--ink-faint);font-size:11px }
 
 @media(max-width:1100px) { .main-area{padding-inline:24px}.filters-panel{grid-template-columns:minmax(170px,1fr) minmax(140px,.7fr) auto} }
 @media(max-width:760px) {
@@ -180,7 +187,7 @@ textarea.control { min-height:90px;resize:vertical;line-height:1.8 }
   .main-area{padding:0 17px 80px}.topbar{min-height:58px}.page-content{padding-top:18px}.page-heading{align-items:start;flex-direction:column;margin-bottom:14px}.heading-actions{width:100%}.heading-actions .btn{flex:1}
   .filters-panel{grid-template-columns:1fr 1fr;padding:12px;gap:8px}.filters-panel .search-field{grid-column:1/-1}.filter-actions{grid-column:1/-1}.filter-actions .btn{flex:1}.patients-table{min-width:690px}.patients-table th,.patients-table td{padding-inline:12px}
   .profile-hero{align-items:flex-start;flex-direction:column;padding:18px}.profile-identity h1{font-size:26px}.profile-body{padding:14px}.detail-grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr;gap:12px}.span-all{grid-column:auto}.form-panel{padding:17px}.form-footer{align-items:stretch;flex-direction:column-reverse}.form-footer .btn{width:100%}
-  .profile-history-heading{align-items:flex-start;flex-direction:column;padding:16px}.profile-history-list{padding-inline:13px}.profile-history-entry{padding-block:13px}.profile-clinical-grid{grid-template-columns:1fr}.profile-history-footer{align-items:stretch;flex-direction:column;padding-inline:14px}.profile-history-footer .btn{width:100%}.profile-history-error{align-items:stretch;flex-direction:column}
+  .profile-history-heading{align-items:flex-start;flex-direction:column;padding:16px}.profile-history-list{padding-inline:13px}.profile-history-entry{padding-block:13px}.profile-clinical-grid{grid-template-columns:1fr}.profile-history-footer{align-items:stretch;flex-direction:column;padding-inline:14px}.profile-history-footer .btn{width:100%}.profile-history-error{align-items:stretch;flex-direction:column}.profile-order-type{padding-inline:13px}
 }
 @media(max-width:430px) { .top-actions{gap:7px}.user-chip{max-width:130px;padding-inline:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}h1{font-size:30px}.filters-panel{grid-template-columns:1fr}.filters-panel .search-field,.filter-actions{grid-column:auto}.detail-grid{grid-template-columns:1fr}.pagination{padding:12px}.page-heading p{font-size:14px} }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important} }

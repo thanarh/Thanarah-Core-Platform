@@ -19,6 +19,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -40,6 +41,7 @@ import {
   createLabOrderSchema,
   createPrescriptionSchema,
   listClinicalWorkQuerySchema,
+  listPatientClinicalOrdersQuerySchema,
   recordImagingReportSchema,
   recordLabResultSchema,
   reviewInsuranceRequestSchema,
@@ -51,6 +53,7 @@ import type {
   CreateLabOrderInput,
   CreatePrescriptionInput,
   ListClinicalWorkQuery,
+  ListPatientClinicalOrdersQuery,
   RecordImagingReportInput,
   RecordLabResultInput,
   ReviewInsuranceRequestInput,
@@ -66,6 +69,25 @@ export class TenantClinicalWorkflowController {
     @Inject(ClinicalWorkflowService)
     private readonly clinicalWork: ClinicalWorkflowService,
   ) {}
+
+  @Get('patients/:patientId/orders')
+  @RequireTenantPermissions('tenant.patients.read')
+  @ApiOperation({
+    summary: 'Read a patient clinical-order summary using each order type permission',
+  })
+  @ApiParam({ name: 'patientId', schema: { type: 'string', format: 'uuid' } })
+  @ApiOkResponse({ description: 'Authorized prescription, laboratory, and imaging summaries' })
+  @ApiBadRequestResponse()
+  @ApiForbiddenResponse()
+  @ApiUnauthorizedResponse()
+  patientOrders(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('patientId', new ZodValidationPipe(clinicalWorkIdSchema)) patientId: string,
+    @Query(new ZodValidationPipe(listPatientClinicalOrdersQuerySchema))
+    query: ListPatientClinicalOrdersQuery,
+  ) {
+    return this.clinicalWork.listPatientOrders(context, patientId, query);
+  }
 
   @Get('prescriptions')
   @RequireTenantPermissions('tenant.prescriptions.read')

@@ -1118,6 +1118,15 @@
       );
     },
 
+    listPatientClinicalOrders(tenantId, patientId, options = {}) {
+      return request(
+        withQuery(
+          tenantPath(tenantId, `/clinical-work/patients/${encodeURIComponent(patientId)}/orders`),
+          options,
+        ),
+      );
+    },
+
     getEncounter(tenantId, encounterId) {
       return request(tenantPath(tenantId, `/encounters/${encodeURIComponent(encounterId)}`));
     },

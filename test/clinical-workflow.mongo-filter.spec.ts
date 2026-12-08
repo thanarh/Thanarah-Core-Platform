@@ -5,6 +5,7 @@ describe('clinical-work Mongo query fence', () => {
   it('always scopes the query to the trusted tenant and assigned facility/branch', () => {
     const filter = buildClinicalWorkFilter('11111111-1111-4111-8111-111111111111', {
       kind: 'LAB',
+      patientId: '77777777-7777-4777-8777-777777777777',
       encounterId: '22222222-2222-4222-8222-222222222222',
       accessScope: {
         unrestricted: false,
@@ -19,6 +20,7 @@ describe('clinical-work Mongo query fence', () => {
       $and: [
         { _tenantId: '11111111-1111-4111-8111-111111111111' },
         { kind: 'LAB' },
+        { patientId: '77777777-7777-4777-8777-777777777777' },
         { encounterId: '22222222-2222-4222-8222-222222222222' },
         {
           $or: [

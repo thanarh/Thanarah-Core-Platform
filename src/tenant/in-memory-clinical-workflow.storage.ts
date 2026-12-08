@@ -39,6 +39,8 @@ export class InMemoryClinicalWorkStorage implements ClinicalWorkStorage {
         ({ tenantId, record }) =>
           tenantId === context.tenantId.toLowerCase() &&
           (!filter.kind || record.kind === filter.kind) &&
+          (!filter.patientId ||
+            record.patientId.toLowerCase() === filter.patientId.toLowerCase()) &&
           (!filter.encounterId || record.encounterId === filter.encounterId) &&
           (!filter.status || record.status === filter.status) &&
           this.inScope(record, filter.accessScope),
