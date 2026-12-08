@@ -151,3 +151,41 @@ or target connection may be configured or used; backup data must remain within
 disposable tests; and no storage, transfer, or restore charges may be incurred.
 The test-only artifact's in-memory encryption/signing keys are not an approved
 production key-management design.
+
+### Revalidation — 2026-12-08
+
+`npm run test:recovery:replicaset` passed against a disposable three-member
+MongoDB 7.0.17 loopback replica set and a separate local standalone restore
+target. The runner used fresh `tmpfs` database directories and synthetic
+fixtures only; it did not connect to an external or production database.
+
+| Check | Result |
+|---|---|
+| Replica-set members | **PASSED** — one primary and two healthy secondaries |
+| Concurrent transaction | **PASSED** — majority-acknowledged write committed between the platform and tenant snapshot reads |
+| Snapshot consistency | **PASSED** — both captured generation markers remained at `0`; live source markers were `1` |
+| Restore comparison | **PASSED** — 8 synthetic documents and 9 index definitions matched across 2 databases |
+| Tenant isolation | **PASSED** — tenant-filtered reads returned only the matching synthetic record |
+| Source preservation | **PASSED** — source data and index hashes were unchanged after restore |
+| Invalid artifacts | **PASSED** — damaged and incomplete recovery artifacts were rejected |
+| Artifact size | **3,250 bytes** |
+| Measured backup time | **30.77 ms** |
+| Measured restore and comparison time | **48.34 ms** |
+| Integration test elapsed time | **12.79 seconds** |
+
+These timings cover only this small local fixture. They are not RPO/RTO
+measurements and do not establish production readiness.
+
+### Limits
+
+- The snapshot transaction covered document reads across two databases on one
+  local replica set. Index definitions were inspected outside that transaction;
+  concurrent collection or index changes were not tested.
+- This run did not test failover, interruption recovery, network partitions,
+  sharding, point-in-time recovery, large data volumes, managed-service
+  behavior, independent backup storage, retention, alerts, or operational
+  ownership.
+- The separate restore target was a local standalone process, not a
+  production-equivalent cluster. The fixture does not establish application-wide
+  transaction coverage or a production backup service.
+- No RPO/RTO targets or production readiness are inferred from this acceptance.
