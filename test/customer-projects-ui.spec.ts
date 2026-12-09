@@ -86,6 +86,69 @@ it('renders customer project events and deployment attempts in one newest-first 
   expect(detail.innerHTML).not.toContain('توقفت محاولة النشر');
 });
 
+it('hides deploy and rollback actions when the provider is not configured', async () => {
+  const app = {
+    innerHTML: '',
+    querySelector: () => ({ addEventListener: () => undefined }),
+    querySelectorAll: () => [],
+  };
+  const approvedChange = {
+    id: 'change-1',
+    projectId: 'project-1',
+    title: 'Approved synthetic change',
+    description: 'A synthetic change with approval.',
+    changeType: 'FEATURE',
+    status: 'APPROVED',
+    version: 2,
+    pullRequest: {
+      number: 1,
+      url: 'https://github.com/example/project/pull/1',
+      headSha: 'a'.repeat(40),
+    },
+    checks: { status: 'PASSED', headSha: 'a'.repeat(40), workflowRunCount: 1 },
+  };
+  const window = {
+    CompanyApi: {
+      session: async () => ({
+        isRoot: false,
+        userId: 'manager-1',
+        permissions: ['requests.manage', 'requests.approve'],
+      }),
+      projects: async () => ({
+        projects: [],
+        changes: [approvedChange],
+        deployments: [
+          {
+            id: 'deployment-1',
+            projectId: 'project-1',
+            status: 'SUCCEEDED',
+            environment: 'STAGING',
+            sourceSha: 'a'.repeat(40),
+            reason: null,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        deploymentProviderStatus: 'NOT_CONFIGURED',
+      }),
+      projectCustomers: async () => ({ customers: [] }),
+      projectTemplates: async () => ({ templates: [] }),
+      projectTeamOptions: async () => ({ staff: [] }),
+    },
+    JourneyApi: { restoreSession: async () => true },
+  };
+
+  runInNewContext(readFileSync('public/projects/app.js', 'utf8'), {
+    document: { getElementById: () => app },
+    window,
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  expect(app.innerHTML).toContain('data-deployment-provider-state="not-configured"');
+  expect(app.innerHTML).toContain('النشر والاسترجاع غير متاحين');
+  expect(app.innerHTML).not.toContain('data-deploy-change');
+  expect(app.innerHTML).not.toContain('data-rollback-project');
+});
+
 async function renderReviewerChange(
   change: Record<string, unknown>,
   assignedReviewer = true,

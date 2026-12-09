@@ -80,7 +80,12 @@
     }
   }
 
-  function changeCard(change, staffSession = null, project = null) {
+  function changeCard(
+    change,
+    staffSession = null,
+    project = null,
+    deploymentProviderConfigured = false,
+  ) {
     const actions = [];
     const checksMatch = Boolean(
       change.pullRequest?.headSha &&
@@ -103,7 +108,11 @@
       actions.push(['CHANGES_REQUESTED', 'طلب تعديل']);
       actions.push(['REJECTED', 'رفض الطلب']);
     }
-    if (staffSession?.permissions?.includes('requests.manage') && change.status === 'APPROVED') {
+    if (
+      deploymentProviderConfigured &&
+      staffSession?.permissions?.includes('requests.manage') &&
+      change.status === 'APPROVED'
+    ) {
       actions.push(['DEPLOY_STAGING', 'محاولة نشر للاختبار']);
     }
     const approvalMessage = mayReview && !assignedReviewer
@@ -261,10 +270,12 @@
     const templates = templateResult.templates || [];
     const staff = staffResult.staff || [];
     const projectsById = new Map(board.projects.map((project) => [project.id, project]));
-    const canRollback = session.isRoot || (
-      session.permissions?.includes('requests.manage') &&
-      session.permissions?.includes('requests.approve')
-    );
+    const deploymentProviderConfigured = board.deploymentProviderStatus === 'CONFIGURED';
+    const canRollback =
+      deploymentProviderConfigured &&
+      (session.isRoot ||
+        (session.permissions?.includes('requests.manage') &&
+          session.permissions?.includes('requests.approve')));
     const linkableProjects = board.projects.filter(
       (project) => ['NOT_CONNECTED', 'PENDING_VERIFICATION'].includes(project.repository.status),
     );
@@ -286,7 +297,10 @@
         ? `تم التحقق من صلاحية ${verifiedRepositoryCount} مستودع GitHub.`
         : 'لا يوجد مستودع مرتبط بأي مشروع حتى الآن.';
     const repositoryNotice = `<div class="notice"><strong>${repositoryHeadline}</strong>طلبات التعديل تبقى داخل ثنارة. لا يعمل CI الخارجي أو النشر من هذه اللوحة حتى إعداد مستودع وبيئة نشر معتمدين.</div>`;
-    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}${repositoryNotice}${githubPanel}${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session, projectsById.get(change.projectId))).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
+    const deploymentNotice = deploymentProviderConfigured
+      ? ''
+      : '<div class="notice" data-deployment-provider-state="not-configured"><strong>النشر والاسترجاع غير متاحين.</strong> لم يُضبط موفّر تجريبي؛ لا يمكن تنفيذ أي نشر أو استرجاع من هذه اللوحة.</div>';
+    app.innerHTML = `${header('لوحة تقنية داخلية · صلاحيات النشر منفصلة عن إدارة الطلبات', '<a class="btn" href="/company/">عمليات الشركة</a><button class="btn" data-refresh>تحديث</button><button class="btn" data-logout>خروج</button>')}${repositoryNotice}${deploymentNotice}${githubPanel}${canCreate ? projectCreationMarkup(customerResult, templates) : ''}<div class="section-head"><h2>المشاريع</h2></div><div class="grid">${board.projects.length ? board.projects.map((project) => internalProjectCard(project, templates, staff, canCreate)).join('') : '<div class="empty">لا توجد مشاريع مسجلة بعد. إنشاء المشروع يدوي ولا يحدث تلقائيًا لكل عميل.</div>'}</div><div id="project-history"></div><div class="section-head"><h2>طلبات التعديل المفتوحة</h2></div><section class="panel"><div class="change-list">${board.changes.length ? board.changes.map((change) => changeCard(change, session, projectsById.get(change.projectId), deploymentProviderConfigured)).join('') : '<div class="empty">لا توجد طلبات مفتوحة.</div>'}</div></section><div class="section-head"><h2>محاولات النشر والاسترجاع</h2></div><section class="panel"><div class="change-list">${board.deployments.length ? board.deployments.map((deployment) => deploymentCard(deployment, canRollback)).join('') : '<div class="empty">لا توجد محاولات نشر؛ لم يُنفّذ نشر أو استرجاع من هذه اللوحة.</div>'}</div></section>`;
     app.querySelector('[data-refresh]').addEventListener('click', () => staffPage(session));
     app.querySelector('[data-logout]').addEventListener('click', async () => { await company.logout(); loginPage(); });
     const githubLoadButton = app.querySelector('[data-load-github-repositories]');
