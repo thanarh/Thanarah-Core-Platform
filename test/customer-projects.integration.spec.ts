@@ -670,6 +670,21 @@ suite('Customer projects on isolated MongoDB', () => {
     });
     expect(deployment.deployment.status).toBe('BLOCKED');
     expect(deployment.deployment.reason).toBe('DEPLOYMENT_PROVIDER_NOT_CONFIGURED');
+    const productionAttempt = await deployments.createDeploymentAttempt(
+      actor(ctoId),
+      project.project.id,
+      {
+        operationId: randomUUID(),
+        changeRequestId: requested.changeRequest.id,
+        environment: 'PRODUCTION',
+      },
+    );
+    expect(productionAttempt.deployment).toMatchObject({
+      status: 'BLOCKED',
+      environment: 'PRODUCTION',
+      reason: 'PRODUCTION_REQUIRES_SEPARATE_APPROVAL',
+      sourceSha: nextSha,
+    });
     const deploymentSha = 'c'.repeat(40);
     githubFixture.setState({ headSha: deploymentSha });
     const staleApprovalDeployment = await deployments.createDeploymentAttempt(
