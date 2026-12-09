@@ -170,6 +170,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
       const attributes: Record<string, string> = { href };
       return {
         hidden: false,
+        closest: () => null,
         getAttribute: (name: string) => attributes[name] ?? null,
         setAttribute: (name: string, value: string) => {
           attributes[name] = value;

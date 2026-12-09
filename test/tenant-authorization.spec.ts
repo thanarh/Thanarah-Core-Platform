@@ -172,17 +172,17 @@ describe('TenantAuthorizationService', () => {
     expect(audit.recordAudit).not.toHaveBeenCalled();
   });
 
-  it('reuses a granted permission only within the same trusted request context', async () => {
+  it('rechecks permissions so revocation applies to a reused trusted context', async () => {
     await authorization.authorize(context, 'tenant.roles.read');
     await authorization.authorize(context, 'tenant.roles.read');
 
-    expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(1);
+    expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(2);
 
     memberships.resolvePermissionCodes.mockResolvedValueOnce([]);
-    const nextRequestContext = Object.freeze({ ...context }) as TrustedTenantContext;
-    await expect(authorization.authorize(nextRequestContext, 'tenant.roles.read'))
+    await expect(authorization.authorize(context, 'tenant.roles.read'))
       .rejects.toBeInstanceOf(TenantPermissionDeniedError);
-    expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(2);
+    expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(3);
+    expect(audit.recordAudit).toHaveBeenCalledOnce();
   });
 
   it('denies platform permissions and never consults platform authorization', async () => {

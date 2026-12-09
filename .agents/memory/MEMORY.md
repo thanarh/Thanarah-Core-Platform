@@ -24,6 +24,7 @@
 - [Production MongoDB TLS](production-mongodb-tls.md) — production tenant MongoDB URIs must use TLS and retain certificate and hostname validation.
 - [Nest guard test overrides](nest-guard-test-overrides.md) — manually registering a guard alongside `overrideGuard` can still instantiate the real guard and its dependencies; omit the redundant provider.
 - [Mongo authorization read consistency](mongo-authorization-read-consistency.md) — cross-collection role and permission reads require one snapshot transaction and one shared session.
+- [Tenant authorization revocation](tenant-authorization-revocation.md) — don't reuse positive permission checks across a trusted context; role and membership revocations must take effect on the next authorization.
 - [MongoDB migration activation gate](mongodb-migration-activation-gate.md) — keep candidates unregistered until port behavior and dependent transaction parity are proven.
 - [Mongo cross-port locks](mongo-cross-port-locking.md) — a candidate lock document only serializes writers that share that lock; it does not reproduce MySQL parent-row locking across adapters.
 - [Mongo runtime boundary](mongodb-runtime-boundary.md) — absence of a Prisma provider does not prove SQL independence; legacy DI tokens and enum imports can still load the SQL client.

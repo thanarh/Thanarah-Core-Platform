@@ -235,7 +235,10 @@ describe('public shell session routing', () => {
   });
 
   it('moves the tenant language selector into the page toolbar and retires the extra header', () => {
-    const control = { parentElement: null as unknown };
+    const control = {
+      parentElement: null as unknown,
+      querySelector: () => null,
+    };
     const target = {
       firstChild: {},
       insertBefore: vi.fn(),
