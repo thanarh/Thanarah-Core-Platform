@@ -308,7 +308,7 @@
           ? `تم عرض ${result.repositories.length} مستودعًا يملك الحساب صلاحية الدفع إليها.`
           : result.hasMore
             ? 'لا توجد مستودعات قابلة للكتابة في هذه الصفحة؛ يمكنك عرض الصفحة التالية.'
-            : 'لم يعثر هذا الرمز على مستودعات خاصة بصلاحية كتابة. تأكد أن حساب الرمز يملك صلاحية كتابة على المستودع، وأنه مخوّل لقراءة PR وActions. حدّثه من أسرار المشروع في Replit، ولا ترسله في الدردشة.';
+            : 'لم يظهر مستودع قابل للربط. تأكد أن المستودع محدد في Repository access، وأن Metadata بصلاحية Read، وأن حساب الرمز يملك صلاحية كتابة عليه. لقراءة PR وActions، فعّل Pull requests وActions بصلاحية Read. لا تحدّث أسرار Replit إلا إذا أنشأت رمزًا جديدًا؛ لا ترسل الرمز في الدردشة.';
         githubNextButton.hidden = !result.hasMore || result.page >= 20;
         githubNextButton.dataset.page = String(result.page + 1);
       } catch (error) {

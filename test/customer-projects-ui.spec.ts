@@ -396,7 +396,10 @@ it('loads GitHub repository metadata only after a manager requests the read-only
   await loadRepositories?.();
   expect(calls).toBe(1);
   expect(message.textContent).toContain('حساب الرمز يملك صلاحية كتابة');
-  expect(message.textContent).toContain('أسرار المشروع في Replit');
+  expect(message.textContent).toContain('Repository access');
+  expect(message.textContent).toContain('Metadata بصلاحية Read');
+  expect(message.textContent).toContain('Pull requests وActions');
+  expect(message.textContent).toContain('إلا إذا أنشأت رمزًا جديدًا');
   await loadRepositories?.();
   expect(calls).toBe(2);
   expect(list.innerHTML).toContain('&lt;script&gt;synthetic&lt;/script&gt;');
