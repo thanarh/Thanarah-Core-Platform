@@ -512,8 +512,15 @@ describe('ClinicalWorkflowService', () => {
         changedFields: ['labResult', 'status'],
       }),
     );
-    const history = records.update.mock.calls[0]?.[5] as { changedFields: string[] };
-    expect(JSON.stringify(history)).not.toContain('5.2');
+    const history = records.update.mock.calls[0]?.[5] as {
+      changedFields: string[];
+      labResult?: unknown;
+      results?: unknown;
+    };
+    expect(history.changedFields).toEqual(['labResult', 'status']);
+    expect(history).not.toHaveProperty('labResult');
+    expect(history).not.toHaveProperty('results');
+    expect(JSON.stringify(history)).not.toContain('"value":"5.2"');
   });
 
   it('requires the finance review permission before deciding an insurance request', async () => {

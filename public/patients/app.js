@@ -21,7 +21,8 @@
     'tenant.imaging.orders.read',
   ];
   const HISTORY_PAGE_SIZE = 10;
-  const ORDER_PAGE_SIZE = 100;
+  const ORDER_PAGE_SIZE = 10;
+  const TIMELINE_PAGE_SIZE = 10;
   const PATIENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
   const PAGE_SIZE = 20;
   const LAST_WORKSPACE_KEY = 'thanarah.last-workspace';
@@ -35,7 +36,8 @@
     pendingAction: false, email: '', screenMessage: '',
     patientHistory: null, historyLoading: false, historyError: null, historyOffset: 0,
     clinicalOrders: null, clinicalOrdersLoading: false, clinicalOrdersError: null,
-    clinicalOrdersOffset: 0,
+    clinicalOrdersOffset: 0, timelineLimit: TIMELINE_PAGE_SIZE,
+    timelineRetryPending: false,
   };
 
   const escapeHtml = (value) => String(value == null ? '' : value)
@@ -155,6 +157,8 @@
     state.patientHistory = null; state.historyLoading = false; state.historyError = null; state.historyOffset = 0;
     state.clinicalOrders = null; state.clinicalOrdersLoading = false;
     state.clinicalOrdersError = null; state.clinicalOrdersOffset = 0;
+    state.timelineLimit = TIMELINE_PAGE_SIZE;
+    state.timelineRetryPending = false;
   }
 
   function expireSession() {
@@ -197,6 +201,8 @@
     state.clinicalOrdersLoading = canReadClinicalOrders();
     state.clinicalOrdersError = null;
     state.clinicalOrdersOffset = 0;
+    state.timelineLimit = TIMELINE_PAGE_SIZE;
+    state.timelineRetryPending = false;
     const requestId = ++state.requestId;
     try {
       const patient = await api.getPatient(state.workspace.tenantId, id);
@@ -241,9 +247,8 @@
   }
 
   async function loadPatientHistory(patientId, offset = 0, append = false) {
-    if (!canReadHistory() || !state.workspace || !patientId) return;
+    if (!canReadHistory() || !state.workspace || !patientId) return true;
     const requestId = state.requestId;
-    state.historyOffset = offset;
     state.historyLoading = true;
     state.historyError = null;
     render();
@@ -253,7 +258,7 @@
         patientId,
         { limit: HISTORY_PAGE_SIZE, offset },
       );
-      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
       const previousItems = append && state.patientHistory && Array.isArray(state.patientHistory.items)
         ? state.patientHistory.items
         : [];
@@ -261,10 +266,13 @@
         ...response,
         items: [...previousItems, ...(Array.isArray(response.items) ? response.items : [])],
       };
+      state.historyOffset = offset;
+      return true;
     } catch (error) {
-      if (requestId !== state.requestId || state.profileId !== patientId) return;
-      if (error && error.status === 401) { expireSession(); return; }
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
+      if (error && error.status === 401) { expireSession(); return false; }
       state.historyError = error;
+      return false;
     } finally {
       if (requestId === state.requestId && state.profileId === patientId) {
         state.historyLoading = false;
@@ -274,9 +282,8 @@
   }
 
   async function loadPatientClinicalOrders(patientId, offset = 0, append = false) {
-    if (!canReadClinicalOrders() || !state.workspace || !patientId) return;
+    if (!canReadClinicalOrders() || !state.workspace || !patientId) return true;
     const requestId = state.requestId;
-    state.clinicalOrdersOffset = offset;
     state.clinicalOrdersLoading = true;
     state.clinicalOrdersError = null;
     render();
@@ -286,7 +293,7 @@
         patientId,
         { limit: ORDER_PAGE_SIZE, offset },
       );
-      if (requestId !== state.requestId || state.profileId !== patientId) return;
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
       const previous = append && state.clinicalOrders ? state.clinicalOrders : {};
       state.clinicalOrders = Object.fromEntries(
         ['prescriptions', 'laboratory', 'imaging'].map((key) => {
@@ -308,16 +315,81 @@
           ];
         }),
       );
+      state.clinicalOrdersOffset = offset;
+      return true;
     } catch (error) {
-      if (requestId !== state.requestId || state.profileId !== patientId) return;
-      if (error && error.status === 401) { expireSession(); return; }
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
+      if (error && error.status === 401) { expireSession(); return false; }
       state.clinicalOrdersError = error;
+      return false;
     } finally {
       if (requestId === state.requestId && state.profileId === patientId) {
         state.clinicalOrdersLoading = false;
         render();
       }
     }
+  }
+
+  async function loadMorePatientTimeline() {
+    if (
+      state.historyLoading ||
+      state.clinicalOrdersLoading ||
+      ((!state.timelineRetryPending) && (state.historyError || state.clinicalOrdersError))
+    ) return;
+
+    const patientId = state.profileId;
+    const canLoadHistory =
+      canReadHistory() && !!(state.patientHistory && state.patientHistory.hasNext);
+    const canLoadOrders =
+      canReadClinicalOrders() &&
+      !!state.clinicalOrders &&
+      Object.values(state.clinicalOrders).some((page) => page && page.hasNext);
+    if (!canLoadHistory && !canLoadOrders) return;
+
+    const previous = {
+      patientHistory: state.patientHistory,
+      historyOffset: state.historyOffset,
+      clinicalOrders: state.clinicalOrders,
+      clinicalOrdersOffset: state.clinicalOrdersOffset,
+    };
+    const targetOffset = state.timelineLimit;
+    state.timelineRetryPending = false;
+    const requests = [];
+    if (canLoadHistory) {
+      requests.push(
+        ['history', loadPatientHistory(patientId, targetOffset, true)],
+      );
+    }
+    if (canLoadOrders) {
+      requests.push(
+        ['orders', loadPatientClinicalOrders(patientId, targetOffset, true)],
+      );
+    }
+    const outcomes = await Promise.all(
+      requests.map(async ([key, request]) => [key, await request]),
+    );
+    if (state.profileId !== patientId) return;
+    if (outcomes.every(([, loaded]) => loaded)) {
+      state.timelineLimit = targetOffset + TIMELINE_PAGE_SIZE;
+      state.timelineRetryPending = false;
+      render();
+      return;
+    }
+
+    const historyError = state.historyError;
+    const ordersError = state.clinicalOrdersError;
+    state.patientHistory = previous.patientHistory;
+    state.historyOffset = previous.historyOffset;
+    state.clinicalOrders = previous.clinicalOrders;
+    state.clinicalOrdersOffset = previous.clinicalOrdersOffset;
+    state.historyError = outcomes.some(([key, loaded]) => key === 'history' && !loaded)
+      ? historyError
+      : null;
+    state.clinicalOrdersError = outcomes.some(([key, loaded]) => key === 'orders' && !loaded)
+      ? ordersError
+      : null;
+    state.timelineRetryPending = true;
+    render();
   }
 
   function render() {
@@ -403,6 +475,8 @@
               ? safeMessage(state.clinicalOrdersError)
               : '',
             orders: state.clinicalOrders,
+            timelineLimit: state.timelineLimit,
+            timelineRetryPending: state.timelineRetryPending,
             formatDate: formatEncounterDate,
             formatNumber: (value) => window.ThanarahLocale
               ? window.ThanarahLocale.formatNumber(value)
@@ -541,12 +615,6 @@
       );
       return;
     }
-    if (action === 'more-history') {
-      if (state.patientHistory && state.patientHistory.hasNext && !state.historyLoading) {
-        await loadPatientHistory(state.profileId, state.historyOffset + HISTORY_PAGE_SIZE, true);
-      }
-      return;
-    }
     if (action === 'retry-clinical-orders') {
       await loadPatientClinicalOrders(
         state.profileId,
@@ -555,18 +623,12 @@
       );
       return;
     }
-    if (action === 'more-clinical-orders') {
-      if (
-        state.clinicalOrders &&
-        Object.values(state.clinicalOrders).some((page) => page && page.hasNext) &&
-        !state.clinicalOrdersLoading
-      ) {
-        await loadPatientClinicalOrders(
-          state.profileId,
-          state.clinicalOrdersOffset + ORDER_PAGE_SIZE,
-          true,
-        );
-      }
+    if (action === 'retry-patient-timeline') {
+      await loadMorePatientTimeline();
+      return;
+    }
+    if (action === 'more-patient-timeline') {
+      await loadMorePatientTimeline();
       return;
     }
     if (action === 'back-directory') { state.view = 'directory'; state.patient = null; state.profileId = null; state.formError = null; state.formDraft = null; render(); return; }

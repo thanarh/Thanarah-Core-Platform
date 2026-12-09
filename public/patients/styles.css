@@ -160,26 +160,23 @@ textarea.control { min-height:90px;resize:vertical;line-height:1.8 }
 .profile-history-notice,.profile-history-empty,.profile-history-error { margin:18px;padding:17px;border:1px dashed #d6e2d8;border-radius:9px;background:#f8faf7;color:var(--ink-soft);font-size:13px;line-height:1.8 }
 .profile-history-error { display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:#e8c6bd;background:#fff7f4;color:#8f4036 }
 .profile-history-loading { display:grid;gap:9px;padding:18px }
-.profile-history-list { display:grid;padding:8px 20px 0 }
-.profile-history-entry { padding:16px 4px;border-bottom:1px solid #e8eee9 }
-.profile-history-entry:last-child { border-bottom:0 }
-.profile-history-entry-head { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px }
+.patient-history-timeline { display:grid;gap:0;margin:0;padding:14px 22px 0;list-style:none }
+.patient-history-timeline-item { position:relative;padding:14px 16px;border-inline-start:2px solid #dfe8df;border-bottom:1px solid #e8eee9 }
+.patient-history-timeline-item::before { content:"";position:absolute;inset-block-start:21px;inset-inline-start:-6px;width:9px;height:9px;border:2px solid #fff;border-radius:50%;background:var(--green);box-shadow:0 0 0 1px #dfe8df }
+.patient-history-timeline-item article { min-width:0 }
+.patient-timeline-head { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px }
+.patient-timeline-head>div { display:flex;align-items:center;flex-wrap:wrap;gap:8px }
+.patient-timeline-kind { padding:4px 9px;border-radius:999px;background:#edf4ee;color:var(--green);font-size:11px;font-weight:700 }
+.profile-clinical-field-wide { grid-column:1/-1 }
+.profile-result-reference,.profile-result-date { display:block;margin-top:6px;color:var(--ink-faint);font-size:11px;line-height:1.6 }
 .profile-history-date { color:var(--ink);font-size:14px;font-weight:700;direction:ltr;unicode-bidi:isolate }
 .profile-history-status { padding:4px 9px;border-radius:999px;background:var(--green-pale);color:var(--green);font-size:11px;white-space:nowrap }
 .profile-clinical-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
 .profile-clinical-field { min-width:0;padding:11px 12px;border:1px solid #e5ebe6;border-radius:8px;background:#fcfdfa }
-.profile-clinical-field-wide { grid-column:1/-1 }
 .profile-clinical-field small { display:block;margin-bottom:4px;color:var(--ink-faint);font-size:11px;font-weight:600 }
 .profile-clinical-text { margin:0;color:var(--ink);font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere }
-.profile-result-reference,.profile-result-date { display:block;margin-top:6px;color:var(--ink-faint);font-size:11px;line-height:1.6 }
 .profile-history-empty-note { margin:0;color:var(--ink-faint);font-size:12px }
 .profile-history-footer { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px 16px;border-top:1px solid #edf1ed;color:var(--ink-faint);font-size:12px }
-.profile-order-type { padding:16px 20px 4px;border-top:1px solid #edf1ed }
-.profile-order-type:first-of-type { border-top:0 }
-.profile-order-type h3 { margin:0 0 10px;font-size:15px;color:var(--ink);display:flex;align-items:center;gap:6px }
-.profile-order-type h3 span { color:var(--ink-faint);font-size:12px;font-weight:500 }
-.profile-order-type .profile-history-list { padding:0 }
-.profile-order-type .profile-history-notice,.profile-order-type .profile-history-empty { margin:0 0 12px }
 .profile-order-visit { display:block;margin:-4px 0 10px;color:var(--ink-faint);font-size:11px }
 
 @media(max-width:1100px) { .main-area{padding-inline:24px}.filters-panel{grid-template-columns:minmax(170px,1fr) minmax(140px,.7fr) auto} }
@@ -189,7 +186,7 @@ textarea.control { min-height:90px;resize:vertical;line-height:1.8 }
   .main-area{padding:0 17px 80px}.topbar{min-height:58px}.page-content{padding-top:18px}.page-heading{align-items:start;flex-direction:column;margin-bottom:14px}.heading-actions{width:100%}.heading-actions .btn{flex:1}
   .filters-panel{grid-template-columns:1fr 1fr;padding:12px;gap:8px}.filters-panel .search-field{grid-column:1/-1}.filter-actions{grid-column:1/-1}.filter-actions .btn{flex:1}.patients-table{min-width:690px}.patients-table th,.patients-table td{padding-inline:12px}
   .profile-hero{align-items:flex-start;flex-direction:column;padding:18px}.profile-identity h1{font-size:26px}.profile-body{padding:14px}.detail-grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr;gap:12px}.span-all{grid-column:auto}.form-panel{padding:17px}.form-footer{align-items:stretch;flex-direction:column-reverse}.form-footer .btn{width:100%}
-  .profile-history-heading{align-items:flex-start;flex-direction:column;padding:16px}.profile-history-list{padding-inline:13px}.profile-history-entry{padding-block:13px}.profile-clinical-grid{grid-template-columns:1fr}.profile-history-footer{align-items:stretch;flex-direction:column;padding-inline:14px}.profile-history-footer .btn{width:100%}.profile-history-error{align-items:stretch;flex-direction:column}.profile-order-type{padding-inline:13px}
+  .profile-history-heading{align-items:flex-start;flex-direction:column;padding:16px}.patient-history-timeline{padding-inline:15px}.patient-history-timeline-item{padding-inline:12px}.patient-timeline-head{align-items:flex-start}.profile-clinical-grid{grid-template-columns:1fr}.profile-history-footer{align-items:stretch;flex-direction:column;padding-inline:14px}.profile-history-footer .btn{width:100%}.profile-history-error{align-items:stretch;flex-direction:column}
 }
 @media(max-width:430px) { .top-actions{gap:7px}.user-chip{max-width:130px;padding-inline:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}h1{font-size:30px}.filters-panel{grid-template-columns:1fr}.filters-panel .search-field,.filter-actions{grid-column:auto}.detail-grid{grid-template-columns:1fr}.pagination{padding:12px}.page-heading p{font-size:14px} }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important} }
