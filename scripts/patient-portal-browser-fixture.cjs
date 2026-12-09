@@ -8,6 +8,10 @@ const uri =
 const browserPort = Number(process.env.CUSTOMER_BROWSER_PORT || 5018);
 const database = `patient_portal_browser_${randomUUID().replaceAll('-', '')}`;
 const syntheticOtpSecret = 'synthetic-patient-portal-otp-secret-never-use-outside-tests';
+const syntheticQiroxOtpUrl =
+  'https://qiroxstudio.online/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp';
+const syntheticQiroxApiKey = 'synthetic-qirox-patient-portal-key';
+const operationIdForFixture = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const password = 'Synthetic-Patient-Portal!2026';
 const otpMessages = [];
 
@@ -23,6 +27,9 @@ Object.assign(process.env, {
   THANARAH_API_BASE_URL: 'https://patient-portal.synthetic.test',
   THANARAH_API_KEY: 'synthetic-patient-portal-key',
   WHATSAPP_OTP_HMAC_SECRET: syntheticOtpSecret,
+  QIROX_WHATSAPP_OTP_ENABLED: 'true',
+  QIROX_WHATSAPP_OTP_API_URL: syntheticQiroxOtpUrl,
+  QIROX_WHATSAPP_OTP_API_KEY: syntheticQiroxApiKey,
 });
 
 const nativeFetch = globalThis.fetch;
@@ -30,12 +37,16 @@ globalThis.fetch = async (input, init) => {
   const endpoint = new URL(
     typeof input === 'string' || input instanceof URL ? String(input) : input.url,
   );
-  if (
-    endpoint.origin === 'https://patient-portal.synthetic.test' &&
-    endpoint.pathname === '/api/whatsapp/messages'
-  ) {
+  if (endpoint.href === syntheticQiroxOtpUrl) {
+    assert.equal(init?.method, 'POST');
+    assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${syntheticQiroxApiKey}`);
+    assert.equal(new Headers(init?.headers).get('idempotency-key'), operationIdForFixture);
     const body = JSON.parse(String(init?.body || '{}'));
-    otpMessages.push({ to: body.to, text: body.text });
+    otpMessages.push({
+      to: body.recipient?.phone,
+      code: body.code,
+      text: body.message,
+    });
     return new Response(JSON.stringify({ requestId: `synthetic-portal-${randomUUID()}` }), {
       status: 202,
       headers: { 'content-type': 'application/json' },
@@ -379,7 +390,7 @@ async function main() {
         invoiceBId: beta.invoiceId,
       },
       patientPortalOtpSecret: syntheticOtpSecret,
-      patientPortalOperationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      patientPortalOperationId: operationIdForFixture,
       patientPortalChangeEmail: async () => {
         const response = await api(
           'PATCH',
@@ -394,6 +405,7 @@ async function main() {
 
     assert.equal(otpMessages.length, 1, 'Only the matched patient should receive a synthetic OTP');
     assert.equal(otpMessages[0]?.to, '+966501234567');
+    assert.match(otpMessages[0]?.code || '', /^\d{6}$/u);
     assert.equal(
       await db.collection('clinic_invoice_transfers').countDocuments({
         _tenantId: alpha.id,
