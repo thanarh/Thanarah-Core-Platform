@@ -46,7 +46,7 @@
 - [هوية بوابة المريض](thanarah-patient-portal-identity.md) — فواتير المريض تتطلب مطابقة بريد الحساب مع سجل العيادة ثم OTP إلى الجوال المحفوظ.
 - [نطاق Smart Clinic](thanarah-smart-clinic-scope.md) — المرحلة الرابعة؛ القبول بسيناريو عيادة اصطناعي من الحجز حتى إغلاق الزيارة واختبار واجهات الأدوار.
 - [نطاق Website Builder](thanarah-website-builder-scope.md) — المرحلة الخامسة؛ الإغلاق يتطلب موقع عيادة منشورًا على نطاق تجريبي، لا معاينة فقط.
-- [نطاق المشاريع وGitHub](thanarah-projects-github-scope.md) — المرحلة السادسة؛ الإغلاق بدورة تعديل تجريبي من الطلب إلى الاختبار والنشر والتوثيق.
+- [نطاق المشاريع وGitHub](thanarah-projects-github-scope.md) — أثبت دورة التغيير كاملة، واختبر اتصال Replit وهوية سرّ التطبيق كلًا على حدة.
 - [نطاق Thanarah AI](thanarah-ai-scope.md) — المرحلة السابعة؛ معرفة مستقلة لكل عيادة وقبول المعرفة والصلاحيات لكل نوع مساعد وقياس الجودة والسرعة والتكلفة.
 - [شخصية موقع ثنارة](thanarah-public-brand.md) — منظومة تقنية صحية ذات شخصية؛ لا قوالب SaaS مكررة أو صور مختلقة أو حركة زخرفية.
 - [QIROX reference boundary](thanarah-qirox-reference.md) — use QIROX workflows as UX inspiration; do not port source or assets without a clear license.

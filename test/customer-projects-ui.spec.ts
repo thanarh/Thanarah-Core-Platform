@@ -355,6 +355,9 @@ it('loads GitHub repository metadata only after a manager requests the read-only
       githubRepositories: async (page: number) => {
         calls += 1;
         expect(page).toBe(1);
+        if (calls === 1) {
+          return { repositories: [], page: 1, hasMore: false };
+        }
         return {
           repositories: [
             {
@@ -392,6 +395,10 @@ it('loads GitHub repository metadata only after a manager requests the read-only
   expect(loadRepositories).toBeTypeOf('function');
   await loadRepositories?.();
   expect(calls).toBe(1);
+  expect(message.textContent).toContain('حساب الرمز يملك صلاحية كتابة');
+  expect(message.textContent).toContain('أسرار المشروع في Replit');
+  await loadRepositories?.();
+  expect(calls).toBe(2);
   expect(list.innerHTML).toContain('&lt;script&gt;synthetic&lt;/script&gt;');
   expect(list.innerHTML).not.toContain('<script>');
   expect(message.textContent).toContain('مستودعًا');
