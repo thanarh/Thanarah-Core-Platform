@@ -19,6 +19,7 @@
     'tenant.prescriptions.read',
     'tenant.labs.orders.read',
     'tenant.imaging.orders.read',
+    'tenant.insurance.read',
   ];
   const HISTORY_PAGE_SIZE = 10;
   const ORDER_PAGE_SIZE = 10;
@@ -296,7 +297,7 @@
       if (requestId !== state.requestId || state.profileId !== patientId) return false;
       const previous = append && state.clinicalOrders ? state.clinicalOrders : {};
       state.clinicalOrders = Object.fromEntries(
-        ['prescriptions', 'laboratory', 'imaging'].map((key) => {
+        ['prescriptions', 'laboratory', 'imaging', 'insurance'].map((key) => {
           const current = response && response[key] ? response[key] : {
             authorized: false,
             items: [],

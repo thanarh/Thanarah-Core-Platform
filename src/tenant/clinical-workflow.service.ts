@@ -89,6 +89,7 @@ export class ClinicalWorkflowService {
         'tenant.labs.results.read',
         'tenant.imaging.orders.read',
         'tenant.imaging.reports.read',
+        'tenant.insurance.read',
       ]),
     );
     const kinds = [
@@ -106,6 +107,11 @@ export class ClinicalWorkflowService {
         kind: 'IMAGING' as const,
         permission: 'tenant.imaging.orders.read',
         key: 'imaging' as const,
+      },
+      {
+        kind: 'INSURANCE' as const,
+        permission: 'tenant.insurance.read',
+        key: 'insurance' as const,
       },
     ];
     const accessible = Object.fromEntries(
@@ -729,23 +735,39 @@ export class ClinicalWorkflowService {
           : {}),
       };
     }
-    const details = order.details as Extract<ClinicalWorkOrder['details'], { modality: string }>;
+    if (order.kind === 'IMAGING') {
+      const details = order.details as Extract<ClinicalWorkOrder['details'], { modality: string }>;
+      return {
+        ...common,
+        modality: details.modality,
+        bodyRegion: details.bodyRegion,
+        priority: details.priority,
+        ...(detailsAccess.imagingReportsAuthorized
+          ? {
+              imagingReport: order.imagingReport
+                ? {
+                    findings: order.imagingReport.findings,
+                    impression: order.imagingReport.impression,
+                    reportedAt: order.imagingReport.reportedAt,
+                  }
+                : null,
+            }
+          : {}),
+      };
+    }
+    const details = order.details as Extract<ClinicalWorkOrder['details'], { payerName: string }>;
     return {
       ...common,
-      modality: details.modality,
-      bodyRegion: details.bodyRegion,
-      priority: details.priority,
-      ...(detailsAccess.imagingReportsAuthorized
+      payerName: details.payerName,
+      serviceDescription: details.serviceDescription,
+      submittedAt: order.submittedAt,
+      insuranceDecision: order.insuranceDecision
         ? {
-            imagingReport: order.imagingReport
-              ? {
-                  findings: order.imagingReport.findings,
-                  impression: order.imagingReport.impression,
-                  reportedAt: order.imagingReport.reportedAt,
-                }
-              : null,
+            decision: order.insuranceDecision.decision,
+            reason: order.insuranceDecision.reason,
+            decidedAt: order.insuranceDecision.decidedAt,
           }
-        : {}),
+        : null,
     };
   }
 

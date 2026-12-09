@@ -217,7 +217,10 @@ describe('ClinicalWorkflowService', () => {
     });
     authorization.getGrantedPermissionCodes.mockImplementation(
       async (_context, permissionCodes) =>
-        permissionCodes.filter((permission) => permission !== 'tenant.labs.orders.read'),
+        permissionCodes.filter(
+          (permission) =>
+            permission !== 'tenant.labs.orders.read' && permission !== 'tenant.insurance.read',
+        ),
     );
     staffScopes.resolveMembershipScope.mockResolvedValue({
       facilities: [{ id: facilityId }],
@@ -259,6 +262,7 @@ describe('ClinicalWorkflowService', () => {
         authorized: true,
         items: [{ id: imaging.id, modality: 'XRAY', bodyRegion: 'Chest', status: 'REPORTED' }],
       },
+      insurance: { authorized: false, items: [], total: 0 },
     });
     expect(JSON.stringify(result)).not.toContain('private cancellation reason');
     expect(JSON.stringify(result)).not.toContain('private indication');
@@ -310,7 +314,8 @@ describe('ClinicalWorkflowService', () => {
           (permission) =>
             permission !== 'tenant.prescriptions.read' &&
             permission !== 'tenant.imaging.orders.read' &&
-            permission !== 'tenant.labs.results.read',
+            permission !== 'tenant.labs.results.read' &&
+            permission !== 'tenant.insurance.read',
         ),
     );
     records.list.mockResolvedValueOnce({
@@ -337,6 +342,7 @@ describe('ClinicalWorkflowService', () => {
     expect(JSON.stringify(labOnlyResult)).not.toContain('999-secret-lab-value');
     expect(labOnlyResult.prescriptions).toMatchObject({ authorized: false, items: [], total: 0 });
     expect(labOnlyResult.imaging).toMatchObject({ authorized: false, items: [], total: 0 });
+    expect(labOnlyResult.insurance).toMatchObject({ authorized: false, items: [], total: 0 });
 
     records.list.mockClear();
     authorization.getGrantedPermissionCodes.mockResolvedValue([]);
@@ -352,7 +358,76 @@ describe('ClinicalWorkflowService', () => {
     expect(noneResult.prescriptions.authorized).toBe(false);
     expect(noneResult.laboratory.authorized).toBe(false);
     expect(noneResult.imaging.authorized).toBe(false);
+    expect(noneResult.insurance.authorized).toBe(false);
     expect(records.list).not.toHaveBeenCalled();
+  });
+
+  it('returns patient insurance request statuses only with tenant.insurance.read and omits internal notes', async () => {
+    const insurance = clinicalOrder({
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      kind: 'INSURANCE',
+      status: 'APPROVED',
+      details: {
+        payerName: 'Synthetic Payer',
+        serviceDescription: 'Synthetic outpatient procedure',
+        requestNotes: 'private internal request note',
+      },
+      submittedAt: now,
+      submittedBy: actorId,
+      insuranceDecision: {
+        decision: 'APPROVED',
+        reason: 'Policy covers service',
+        decidedAt: now,
+        decidedBy: actorId,
+      },
+      cancellationReason: 'private cancellation note',
+    });
+    authorization.getGrantedPermissionCodes.mockResolvedValueOnce(['tenant.insurance.read']);
+    records.list.mockResolvedValueOnce({
+      items: [insurance],
+      total: 1,
+      limit: 25,
+      offset: 0,
+      hasNext: false,
+    });
+
+    const result = await service.listPatientOrders(context, encounter.patientId, {
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(result.insurance).toMatchObject({
+      authorized: true,
+      total: 1,
+      items: [
+        {
+          id: insurance.id,
+          encounterId,
+          status: 'APPROVED',
+          payerName: 'Synthetic Payer',
+          serviceDescription: 'Synthetic outpatient procedure',
+          submittedAt: now,
+          insuranceDecision: {
+            decision: 'APPROVED',
+            reason: 'Policy covers service',
+            decidedAt: now,
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain('private internal request note');
+    expect(JSON.stringify(result)).not.toContain('private cancellation note');
+    expect(JSON.stringify(result)).not.toContain('decidedBy');
+    expect(JSON.stringify(result)).not.toContain('submittedBy');
+    expect(JSON.stringify(result)).not.toContain(actorId);
+    expect(records.list).toHaveBeenCalledTimes(1);
+    expect(records.list).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({
+        kind: 'INSURANCE',
+        patientId: encounter.patientId,
+      }),
+    );
   });
 
   it('includes laboratory values only with the dedicated results permission', async () => {

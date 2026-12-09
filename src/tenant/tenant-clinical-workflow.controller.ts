@@ -76,7 +76,9 @@ export class TenantClinicalWorkflowController {
     summary: 'Read a patient clinical-order summary using each order type permission',
   })
   @ApiParam({ name: 'patientId', schema: { type: 'string', format: 'uuid' } })
-  @ApiOkResponse({ description: 'Authorized prescription, laboratory, and imaging summaries' })
+  @ApiOkResponse({
+    description: 'Authorized prescription, laboratory, imaging, and insurance summaries',
+  })
   @ApiBadRequestResponse()
   @ApiForbiddenResponse()
   @ApiUnauthorizedResponse()

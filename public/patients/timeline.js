@@ -6,6 +6,7 @@
     prescriptions: 'وصفة طبية',
     laboratory: 'طلب مختبر',
     imaging: 'طلب تصوير',
+    insurance: 'طلب تأمين',
   };
   const STATUS_LABELS = {
     DRAFT: 'مسودة',
@@ -16,6 +17,9 @@
     ORDERED: 'مطلوب',
     RESULTED: 'اكتملت النتائج',
     REPORTED: 'اكتمل التقرير',
+    SUBMITTED: 'مُرسَل للمراجعة',
+    APPROVED: 'موافق عليه',
+    DENIED: 'مرفوض',
   };
   const MODALITY_LABELS = {
     XRAY: 'أشعة سينية',
@@ -27,7 +31,7 @@
     OTHER: 'أخرى',
   };
   const PRIORITY_LABELS = { ROUTINE: 'اعتيادي', URGENT: 'عاجل' };
-  const ORDER_TYPES = ['prescriptions', 'laboratory', 'imaging'];
+  const ORDER_TYPES = ['prescriptions', 'laboratory', 'imaging', 'insurance'];
 
   function render(input, escapeHtml) {
     const escape = typeof escapeHtml === 'function'
@@ -128,7 +132,7 @@
   }
 
   function header() {
-    return `<div class="profile-history-heading"><div><span class="eyebrow">السجل السريري</span><h2>الخط الزمني للمريض</h2><p>الزيارات والوصفات وطلبات الفحوصات مرتبة حسب تاريخها، مع احترام صلاحيات كل نوع.</p><small>الأوقات المعروضة حسب توقيت الجهاز.</small></div></div>`;
+    return `<div class="profile-history-heading"><div><span class="eyebrow">السجل السريري</span><h2>الخط الزمني للمريض</h2><p>الزيارات والوصفات وطلبات الفحوصات والتأمين مرتبة حسب تاريخها، مع احترام صلاحيات كل نوع.</p><small>الأوقات المعروضة حسب توقيت الجهاز.</small></div></div>`;
   }
 
   function renderEvent(event, input, escape) {
@@ -204,12 +208,41 @@
         renderLabResult(page, item, input, escape),
       ].join('');
     }
-    return [
-      renderField('نوع التصوير', MODALITY_LABELS[item.modality] || item.modality || '—', escape),
-      renderField('منطقة التصوير', item.bodyRegion || '—', escape),
-      renderField('الأولوية', PRIORITY_LABELS[item.priority] || '—', escape),
-      renderImagingReport(page, item, input, escape),
-    ].join('');
+    if (type === 'imaging') {
+      return [
+        renderField('نوع التصوير', MODALITY_LABELS[item.modality] || item.modality || '—', escape),
+        renderField('منطقة التصوير', item.bodyRegion || '—', escape),
+        renderField('الأولوية', PRIORITY_LABELS[item.priority] || '—', escape),
+        renderImagingReport(page, item, input, escape),
+      ].join('');
+    }
+    const fields = [
+      renderField('جهة التأمين', item.payerName || '—', escape),
+      renderField('الخدمة المطلوبة', item.serviceDescription || '—', escape),
+    ];
+    if (item.submittedAt) {
+      fields.push(
+        renderField(
+          'تاريخ الإرسال',
+          input.formatDate ? input.formatDate(item.submittedAt) : item.submittedAt,
+          escape,
+        ),
+      );
+    }
+    if (item.insuranceDecision) {
+      const decisionLabel =
+        STATUS_LABELS[item.insuranceDecision.decision] || item.insuranceDecision.decision || '—';
+      fields.push(renderField('قرار المراجعة', decisionLabel, escape));
+      if (typeof item.insuranceDecision.reason === 'string' && item.insuranceDecision.reason.trim()) {
+        fields.push(renderField('سبب القرار', item.insuranceDecision.reason, escape));
+      }
+      if (item.insuranceDecision.decidedAt) {
+        fields.push(
+          `<p class="profile-result-date profile-clinical-field-wide">تاريخ القرار: ${escape(input.formatDate ? input.formatDate(item.insuranceDecision.decidedAt) : item.insuranceDecision.decidedAt)}</p>`,
+        );
+      }
+    }
+    return fields.join('');
   }
 
   function renderLabResult(page, item, input, escape) {

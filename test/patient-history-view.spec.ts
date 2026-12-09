@@ -355,4 +355,60 @@ describe('patient clinical history profile view', () => {
     expect(html).toContain('Synthetic lab');
     expect(html).not.toContain('data-action="more-patient-timeline"');
   });
+
+  it('renders insurance request statuses and decisions safely behind permission', () => {
+    const html = historyView.render({
+      authorized: false,
+      ordersAuthorized: true,
+      orders: {
+        prescriptions: { authorized: false, items: [] },
+        laboratory: { authorized: false, items: [] },
+        imaging: { authorized: false, items: [] },
+        insurance: {
+          authorized: true,
+          hasNext: false,
+          items: [
+            {
+              id: 'ins-1',
+              encounterId: 'enc-1',
+              createdAt: '2026-12-09T09:00:00.000Z',
+              submittedAt: '2026-12-09T09:15:00.000Z',
+              status: 'APPROVED',
+              payerName: '<script>Payer</script>',
+              serviceDescription: 'Synthetic outpatient visit',
+              insuranceDecision: {
+                decision: 'APPROVED',
+                reason: 'Covered under plan',
+                decidedAt: '2026-12-09T10:00:00.000Z',
+              },
+            },
+          ],
+        },
+      },
+      formatDate: () => '09 Dec 2026',
+    });
+
+    expect(html).toContain('طلب تأمين');
+    expect(html).toContain('موافق عليه');
+    expect(html).toContain('&lt;script&gt;Payer&lt;/script&gt;');
+    expect(html).not.toContain('<script>Payer</script>');
+    expect(html).toContain('Synthetic outpatient visit');
+    expect(html).toContain('Covered under plan');
+
+    const restricted = historyView.render({
+      authorized: false,
+      ordersAuthorized: true,
+      orders: {
+        prescriptions: { authorized: true, items: [] },
+        laboratory: { authorized: true, items: [] },
+        imaging: { authorized: true, items: [] },
+        insurance: {
+          authorized: false,
+          items: [{ id: 'ins-hidden', status: 'DENIED', payerName: 'Hidden Payer' }],
+        },
+      },
+    });
+    expect(restricted).toContain('لا تتوفر صلاحية قراءة طلب تأمين.');
+    expect(restricted).not.toContain('Hidden Payer');
+  });
 });
