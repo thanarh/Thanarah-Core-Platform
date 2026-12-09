@@ -128,16 +128,26 @@ describe('clinic public website renderer', () => {
 
   it('keeps clinic public pages independent from Thanarah marketing and uses the same preview styles', () => {
     const publicPage = readFileSync('public/clinic-sites/index.html', 'utf8');
+    const publicScript = readFileSync('public/clinic-sites/public.js', 'utf8');
     const editorPage = readFileSync('public/website-builder/index.html', 'utf8');
+    const editorScript = readFileSync('public/website-builder/app.js', 'utf8');
     const siteStyles = readFileSync('public/clinic-sites/styles.css', 'utf8');
+    const editorStyles = readFileSync('public/website-builder/styles.css', 'utf8');
 
     expect(publicPage).toContain('/clinic-sites/styles.css');
     expect(publicPage).toContain('class="clinic-site-public"');
+    expect(publicPage).toContain('src="/assets/logo-mark.svg"');
+    expect(publicScript).toContain("mark.src = '/assets/logo-mark.svg'");
     expect(publicPage).not.toContain('/assets/thanarah-shell.js');
     expect(publicPage).not.toContain('/assets/thanarah-auth.js');
     expect(editorPage).toContain('/clinic-sites/styles.css');
+    expect(editorPage).toContain('src="/assets/logo-mark.svg"');
+    expect(editorScript).toContain('src="/assets/logo-mark.svg"');
+    expect(editorScript).not.toContain('state-mark" aria-hidden="true">TH');
     expect(siteStyles).toContain("font-family: 'Tajawal'");
     expect(siteStyles).toContain('body.clinic-site-public');
     expect(siteStyles).toContain('@media (max-width: 650px)');
+    expect(siteStyles).toContain('object-fit: contain');
+    expect(editorStyles).toContain('.state-mark');
   });
 });

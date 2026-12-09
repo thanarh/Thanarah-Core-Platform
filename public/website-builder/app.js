@@ -56,7 +56,7 @@
   function showState(title, message, options) {
     const config = options || {};
     app.innerHTML = `<section class="state-screen"><div class="state-card">
-      <div class="state-mark" aria-hidden="true">${config.mark || 'TH'}</div>
+      <img class="state-mark" src="/assets/logo-mark.svg" alt="" aria-hidden="true">
       <h1>${esc(title)}</h1><p>${esc(message)}</p>
       <div class="state-actions">${config.login ? '<button class="btn btn-primary" type="button" data-thanarah-auth="login" data-auth-audience="staff">تسجيل الدخول</button>' : ''}
       ${config.retry ? '<button class="btn btn-primary" type="button" data-action="retry">إعادة المحاولة</button>' : ''}
@@ -65,13 +65,13 @@
   }
   function renderLoading(message) {
     app.innerHTML = `<section class="state-screen"><div class="state-card">
-      <div class="state-mark" aria-hidden="true">TH</div><div class="skeleton" style="width:58%;margin:0 auto 14px"></div>
+      <img class="state-mark" src="/assets/logo-mark.svg" alt="" aria-hidden="true"><div class="skeleton" style="width:58%;margin:0 auto 14px"></div>
       <div class="skeleton" style="width:84%;margin:auto"></div><p style="margin-top:18px">${esc(message || 'جارٍ تحميل بيانات مساحة العمل…')}</p>
     </div></section>`;
   }
   function workspaceView() {
     app.innerHTML = `<section class="state-screen"><div class="state-card">
-      <div class="state-mark" aria-hidden="true">TH</div><span class="kicker">THANARAH · WORKSPACE</span>
+      <img class="state-mark" src="/assets/logo-mark.svg" alt="" aria-hidden="true"><span class="kicker">THANARAH · WORKSPACE</span>
       <h1>اختر مساحة العيادة</h1><p>ستُعرض سجلات الموقع والكتالوج من مساحة العمل التي تختارها.</p>
       <div class="workspace-list">${state.workspaces.map((workspace, index) =>
         `<button type="button" class="workspace-option btn-light" data-workspace="${index}">

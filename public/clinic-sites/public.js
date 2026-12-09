@@ -162,9 +162,11 @@
   function show(title, message, retry) {
     const card = document.createElement('section');
     card.className = 'state-card';
-    const mark = document.createElement('div');
+    const mark = document.createElement('img');
     mark.className = 'state-mark';
-    mark.textContent = 'TH';
+    mark.src = '/assets/logo-mark.svg';
+    mark.alt = '';
+    mark.setAttribute('aria-hidden', 'true');
     const heading = document.createElement('h1');
     heading.textContent = title;
     const copy = document.createElement('p');
