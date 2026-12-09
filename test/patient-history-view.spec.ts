@@ -117,4 +117,77 @@ describe('patient clinical history profile view', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-action="retry-clinical-orders"');
   });
+
+  it('renders lab and imaging details only when each detail permission is granted', () => {
+    const orders = {
+      prescriptions: { authorized: false, items: [] },
+      laboratory: {
+        authorized: true,
+        resultsAuthorized: true,
+        items: [
+          {
+            status: 'RESULTED',
+            tests: [{ name: 'Glucose' }],
+            labResult: {
+              recordedAt: '2026-12-08T10:00:00.000Z',
+              results: [
+                {
+                  testName: 'Glucose',
+                  value: '<script>95</script>',
+                  unit: 'mg/dL',
+                  referenceRange: '70-99',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      imaging: {
+        authorized: true,
+        reportsAuthorized: true,
+        items: [
+          {
+            status: 'REPORTED',
+            modality: 'XRAY',
+            bodyRegion: 'Chest',
+            imagingReport: {
+              findings: '<script>Clear</script>',
+              impression: 'Synthetic impression',
+              reportedAt: '2026-12-08T11:00:00.000Z',
+            },
+          },
+        ],
+      },
+    };
+    const html = historyView.render({
+      ordersAuthorized: true,
+      orders,
+      formatDate: () => '08 Dec 2026',
+    });
+
+    expect(html).toContain('&lt;script&gt;95&lt;/script&gt;');
+    expect(html).toContain('&lt;script&gt;Clear&lt;/script&gt;');
+    expect(html).toContain('Synthetic impression');
+    expect(html).not.toContain('<script>95</script>');
+    expect(html).not.toContain('<script>Clear</script>');
+
+    const restricted = historyView.render({
+      ordersAuthorized: true,
+      orders: {
+        ...orders,
+        laboratory: {
+          ...orders.laboratory,
+          resultsAuthorized: false,
+        },
+        imaging: {
+          ...orders.imaging,
+          reportsAuthorized: false,
+        },
+      },
+    });
+    expect(restricted).toContain('لا تتوفر صلاحية قراءة نتائج المختبر لهذا الحساب.');
+    expect(restricted).toContain('لا تتوفر صلاحية قراءة تقرير التصوير لهذا الحساب.');
+    expect(restricted).not.toContain('95</script>');
+    expect(restricted).not.toContain('Synthetic impression');
+  });
 });

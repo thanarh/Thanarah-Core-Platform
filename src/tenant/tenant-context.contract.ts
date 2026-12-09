@@ -149,6 +149,11 @@ export interface TrustedTenantContextFactory {
 /** Tenant authorization is a separate decision from platform authentication. */
 export interface TenantAuthorizationService {
   authorize(context: TrustedTenantContext, permissionCode: string): Promise<void>;
+  /** Resolve current grants in one membership snapshot; denied candidates are audited. */
+  getGrantedPermissionCodes(
+    context: TrustedTenantContext,
+    permissionCodes: readonly string[],
+  ): Promise<string[]>;
 }
 
 export class TenantContextRequiredError extends ForbiddenException {

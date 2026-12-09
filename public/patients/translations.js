@@ -65,6 +65,15 @@
       'تصوير الثدي': 'Mammography',
       'تنظير تألقي': 'Fluoroscopy',
       'أخرى': 'Other',
+      'نتائج المختبر': 'Laboratory results',
+      'المدى المرجعي:': 'Reference range:',
+      'سجلت النتائج:': 'Results recorded:',
+      'تاريخ التقرير:': 'Report date:',
+      'النتائج': 'Findings',
+      'الانطباع': 'Impression',
+      'الفحص': 'Test',
+      'لا تتوفر صلاحية قراءة نتائج المختبر لهذا الحساب.': 'This account cannot read laboratory results.',
+      'لا تتوفر صلاحية قراءة تقرير التصوير لهذا الحساب.': 'This account cannot read imaging reports.',
     },
   );
 })(window);

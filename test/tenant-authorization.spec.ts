@@ -172,6 +172,23 @@ describe('TenantAuthorizationService', () => {
     expect(audit.recordAudit).not.toHaveBeenCalled();
   });
 
+  it('resolves several current permissions in one read and audits denied codes', async () => {
+    await expect(
+      authorization.getGrantedPermissionCodes(context, [
+        'tenant.roles.read',
+        'tenant.roles.manage',
+      ]),
+    ).resolves.toEqual(['tenant.roles.read']);
+
+    expect(memberships.resolvePermissionCodes).toHaveBeenCalledOnce();
+    expect(audit.recordAudit).toHaveBeenCalledWith({
+      eventType: PlatformAuditEventType.TENANT_AUTHORIZATION_DENIED,
+      actorUserId: platformUserId,
+      subjectTenantId: tenantId,
+      metadata: { permissionCode: 'tenant.roles.manage' },
+    });
+  });
+
   it('rechecks permissions so revocation applies to a reused trusted context', async () => {
     await authorization.authorize(context, 'tenant.roles.read');
     await authorization.authorize(context, 'tenant.roles.read');

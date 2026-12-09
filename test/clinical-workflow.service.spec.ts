@@ -84,7 +84,10 @@ describe('ClinicalWorkflowService', () => {
   };
   const encounters = { findById: vi.fn(), list: vi.fn() };
   const patients = { findByIdForTenant: vi.fn() };
-  const authorization = { authorize: vi.fn() };
+  const authorization = {
+    authorize: vi.fn(),
+    getGrantedPermissionCodes: vi.fn(),
+  };
   const staffScopes = { resolveMembershipScope: vi.fn() };
   let service: ClinicalWorkflowService;
 
@@ -117,6 +120,9 @@ describe('ClinicalWorkflowService', () => {
       status: 'ACTIVE',
     });
     authorization.authorize.mockResolvedValue(undefined);
+    authorization.getGrantedPermissionCodes.mockImplementation(
+      async (_context, permissionCodes) => permissionCodes,
+    );
     staffScopes.resolveMembershipScope.mockResolvedValue(null);
     service = new ClinicalWorkflowService(
       records as unknown as ClinicalWorkRepository,
@@ -209,9 +215,10 @@ describe('ClinicalWorkflowService', () => {
         reportedBy: actorId,
       },
     });
-    authorization.authorize.mockImplementation(async (_context, permission) => {
-      if (permission === 'tenant.labs.orders.read') throw new TenantPermissionDeniedError();
-    });
+    authorization.getGrantedPermissionCodes.mockImplementation(
+      async (_context, permissionCodes) =>
+        permissionCodes.filter((permission) => permission !== 'tenant.labs.orders.read'),
+    );
     staffScopes.resolveMembershipScope.mockResolvedValue({
       facilities: [{ id: facilityId }],
       branches: [],
@@ -255,8 +262,15 @@ describe('ClinicalWorkflowService', () => {
     });
     expect(JSON.stringify(result)).not.toContain('private cancellation reason');
     expect(JSON.stringify(result)).not.toContain('private indication');
-    expect(JSON.stringify(result)).not.toContain('private findings');
-    expect(JSON.stringify(result)).not.toContain('private impression');
+    expect(result.imaging.reportsAuthorized).toBe(true);
+    expect(result.imaging.items[0]).toMatchObject({
+      imagingReport: {
+        findings: 'private findings',
+        impression: 'private impression',
+        reportedAt: now,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('reportedBy');
     expect(JSON.stringify(result)).not.toContain(actorId);
     expect(records.list).toHaveBeenCalledTimes(2);
     expect(records.list).toHaveBeenCalledWith(
@@ -290,14 +304,15 @@ describe('ClinicalWorkflowService', () => {
         recordedBy: actorId,
       },
     });
-    authorization.authorize.mockImplementation(async (_context, permission) => {
-      if (
-        permission === 'tenant.prescriptions.read' ||
-        permission === 'tenant.imaging.orders.read'
-      ) {
-        throw new TenantPermissionDeniedError();
-      }
-    });
+    authorization.getGrantedPermissionCodes.mockImplementation(
+      async (_context, permissionCodes) =>
+        permissionCodes.filter(
+          (permission) =>
+            permission !== 'tenant.prescriptions.read' &&
+            permission !== 'tenant.imaging.orders.read' &&
+            permission !== 'tenant.labs.results.read',
+        ),
+    );
     records.list.mockResolvedValueOnce({
       items: [labOrder],
       total: 1,
@@ -312,6 +327,7 @@ describe('ClinicalWorkflowService', () => {
     });
 
     expect(labOnlyResult.laboratory.authorized).toBe(true);
+    expect(labOnlyResult.laboratory.resultsAuthorized).toBe(false);
     expect(labOnlyResult.laboratory.items[0]).toMatchObject({
       id: labOrder.id,
       status: 'RESULTED',
@@ -323,6 +339,7 @@ describe('ClinicalWorkflowService', () => {
     expect(labOnlyResult.imaging).toMatchObject({ authorized: false, items: [], total: 0 });
 
     records.list.mockClear();
+    authorization.getGrantedPermissionCodes.mockResolvedValue([]);
     authorization.authorize.mockImplementation(async (_context, permission) => {
       if (permission !== 'tenant.patients.read') throw new TenantPermissionDeniedError();
     });
@@ -336,6 +353,63 @@ describe('ClinicalWorkflowService', () => {
     expect(noneResult.laboratory.authorized).toBe(false);
     expect(noneResult.imaging.authorized).toBe(false);
     expect(records.list).not.toHaveBeenCalled();
+  });
+
+  it('includes laboratory values only with the dedicated results permission', async () => {
+    const labOrder = clinicalOrder({
+      kind: 'LAB',
+      status: 'RESULTED',
+      labResult: {
+        results: [
+          {
+            testName: 'Glucose',
+            value: '95',
+            unit: 'mg/dL',
+            referenceRange: '70-99',
+          },
+        ],
+        recordedAt: now,
+        recordedBy: actorId,
+      },
+    });
+    authorization.getGrantedPermissionCodes.mockImplementation(
+      async (_context, permissionCodes) =>
+        permissionCodes.filter(
+          (permission) =>
+            permission !== 'tenant.prescriptions.read' &&
+            permission !== 'tenant.imaging.orders.read' &&
+            permission !== 'tenant.imaging.reports.read',
+        ),
+    );
+    records.list.mockImplementation(async (_context, filter) => ({
+      items: filter.kind === 'LAB' ? [labOrder] : [],
+      total: filter.kind === 'LAB' ? 1 : 0,
+      limit: filter.limit,
+      offset: filter.offset,
+      hasNext: false,
+    }));
+
+    const result = await service.listPatientOrders(context, encounter.patientId, {
+      limit: 25,
+      offset: 0,
+    });
+
+    expect(result.laboratory.resultsAuthorized).toBe(true);
+    expect(result.laboratory.items[0]).toMatchObject({
+      labResult: {
+        results: [
+          {
+            testName: 'Glucose',
+            value: '95',
+            unit: 'mg/dL',
+            referenceRange: '70-99',
+          },
+        ],
+        recordedAt: now,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain('recordedBy');
+    expect(JSON.stringify(result)).not.toContain(actorId);
   });
 
   it('rejects listPatientOrders when tenant.patients.read is denied', async () => {

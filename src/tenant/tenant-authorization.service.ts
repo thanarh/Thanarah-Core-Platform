@@ -30,20 +30,43 @@ export class TenantAuthorizationService implements TenantAuthorizationContract {
     return this.memberships.resolveActivePermissionCodes(context);
   }
 
-  async authorize(context: TrustedTenantContext, permissionCode: string): Promise<void> {
-    if (!(TENANT_PERMISSION_CODES as readonly string[]).includes(permissionCode)) {
+  async getGrantedPermissionCodes(
+    context: TrustedTenantContext,
+    permissionCodes: readonly string[],
+  ): Promise<string[]> {
+    const requested = [...new Set(permissionCodes)];
+    if (
+      requested.some(
+        (permissionCode) =>
+          !(TENANT_PERMISSION_CODES as readonly string[]).includes(permissionCode),
+      )
+    ) {
       throw new TenantPermissionDeniedError();
     }
 
-    const effectivePermissions = await this.memberships.resolvePermissionCodes(context);
-    if (effectivePermissions.includes(permissionCode)) return;
+    if (!requested.length) return [];
+    const effectivePermissions = new Set(
+      await this.memberships.resolvePermissionCodes(context),
+    );
+    const granted: string[] = [];
 
-    await this.audit.recordAudit({
-      eventType: PlatformAuditEventType.TENANT_AUTHORIZATION_DENIED,
-      actorUserId: context.platformUserId,
-      subjectTenantId: context.tenantId,
-      metadata: { permissionCode },
-    });
-    throw new TenantPermissionDeniedError();
+    for (const permissionCode of requested) {
+      if (effectivePermissions.has(permissionCode)) {
+        granted.push(permissionCode);
+      } else {
+        await this.audit.recordAudit({
+          eventType: PlatformAuditEventType.TENANT_AUTHORIZATION_DENIED,
+          actorUserId: context.platformUserId,
+          subjectTenantId: context.tenantId,
+          metadata: { permissionCode },
+        });
+      }
+    }
+    return granted;
+  }
+
+  async authorize(context: TrustedTenantContext, permissionCode: string): Promise<void> {
+    const granted = await this.getGrantedPermissionCodes(context, [permissionCode]);
+    if (!granted.includes(permissionCode)) throw new TenantPermissionDeniedError();
   }
 }

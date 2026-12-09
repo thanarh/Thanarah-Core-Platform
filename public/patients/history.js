@@ -102,7 +102,46 @@
     const orderDate = (item) => escape(
       input.formatDate ? input.formatDate(item.createdAt) : item.createdAt || '—',
     );
-    const clinicalContent = (key, item) => {
+    const labResultContent = (page, item) => {
+      if (page.resultsAuthorized !== true) {
+        return item.status === 'RESULTED'
+          ? '<p class="profile-history-notice">لا تتوفر صلاحية قراءة نتائج المختبر لهذا الحساب.</p>'
+          : '';
+      }
+      const result = item.labResult;
+      if (!result || !Array.isArray(result.results) || !result.results.length) return '';
+      const rows = result.results.map((row) => {
+        const value = [row.value, row.unit].filter(Boolean).map(escape).join(' ');
+        const reference = row.referenceRange
+          ? `<small class="profile-result-reference">المدى المرجعي: ${escape(row.referenceRange)}</small>`
+          : '';
+        return `<div class="profile-clinical-field"><small>${escape(row.testName || 'الفحص')}</small><p class="profile-clinical-text">${value || '—'}</p>${reference}</div>`;
+      }).join('');
+      const recordedAt = result.recordedAt
+        ? `<p class="profile-result-date">سجلت النتائج: ${escape(input.formatDate ? input.formatDate(result.recordedAt) : result.recordedAt)}</p>`
+        : '';
+      return `<div class="profile-clinical-field profile-clinical-field-wide"><small>نتائج المختبر</small><div class="profile-clinical-grid">${rows}</div>${recordedAt}</div>`;
+    };
+    const imagingReportContent = (page, item) => {
+      if (page.reportsAuthorized !== true) {
+        return item.status === 'REPORTED'
+          ? '<p class="profile-history-notice">لا تتوفر صلاحية قراءة تقرير التصوير لهذا الحساب.</p>'
+          : '';
+      }
+      if (!item.imagingReport) return '';
+      const fields = [
+        ['النتائج', item.imagingReport.findings],
+        ['الانطباع', item.imagingReport.impression],
+      ].filter(([, value]) => typeof value === 'string' && value.trim())
+        .map(([label, value]) =>
+          `<div class="profile-clinical-field"><small>${escape(label)}</small><p class="profile-clinical-text">${escape(value)}</p></div>`,
+        ).join('');
+      const reportedAt = item.imagingReport.reportedAt
+        ? `<p class="profile-result-date">تاريخ التقرير: ${escape(input.formatDate ? input.formatDate(item.imagingReport.reportedAt) : item.imagingReport.reportedAt)}</p>`
+        : '';
+      return `${fields}${reportedAt}`;
+    };
+    const clinicalContent = (key, item, page) => {
       if (key === 'prescriptions') {
         const medication = item.medication || {};
         return [
@@ -126,16 +165,16 @@
           const specimen = test && test.specimen ? ` (${escape(test.specimen)})` : '';
           return `${escape(test && test.name || '—')}${specimen}`;
         });
-        return `<div class="profile-clinical-field"><small>الفحوصات</small><p class="profile-clinical-text">${testNames.length ? testNames.join('، ') : '—'}</p></div><div class="profile-clinical-field"><small>الأولوية</small><p class="profile-clinical-text">${escape(priorityLabels[item.priority] || '—')}</p></div>`;
+        return `<div class="profile-clinical-field"><small>الفحوصات</small><p class="profile-clinical-text">${testNames.length ? testNames.join('، ') : '—'}</p></div><div class="profile-clinical-field"><small>الأولوية</small><p class="profile-clinical-text">${escape(priorityLabels[item.priority] || '—')}</p></div>${labResultContent(page, item)}`;
       }
-      return [
+      return `${[
         ['نوع التصوير', modalityLabels[item.modality] || item.modality],
         ['منطقة التصوير', item.bodyRegion],
         ['الأولوية', priorityLabels[item.priority]],
       ].filter(([, value]) => value !== null && value !== undefined && value !== '')
         .map(([label, value]) =>
           `<div class="profile-clinical-field"><small>${escape(label)}</small><p class="profile-clinical-text">${escape(value)}</p></div>`,
-        ).join('');
+        ).join('')}${imagingReportContent(page, item)}`;
     };
     const renderPage = (key) => {
       const page = orders[key];
@@ -151,7 +190,7 @@
         const visitRef = item.encounterId
           ? `<small class="profile-order-visit">مرجع الزيارة: <bdi dir="ltr">${escape(item.encounterId)}</bdi></small>`
           : '';
-        return `<article class="profile-history-entry"><div class="profile-history-entry-head"><strong class="profile-history-date">${orderDate(item)}</strong><span class="profile-history-status">${escape(status)}</span></div>${visitRef}<div class="profile-clinical-grid">${clinicalContent(key, item)}</div></article>`;
+        return `<article class="profile-history-entry"><div class="profile-history-entry-head"><strong class="profile-history-date">${orderDate(item)}</strong><span class="profile-history-status">${escape(status)}</span></div>${visitRef}<div class="profile-clinical-grid">${clinicalContent(key, item, page)}</div></article>`;
       }).join('')}</div></section>`;
     };
 

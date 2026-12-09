@@ -23,7 +23,6 @@ import {
   ClinicalWorkScopeForbiddenError,
   ClinicalWorkStateConflictError,
 } from './clinical-workflow.errors';
-import { TenantPermissionDeniedError } from './tenant-authorization.errors';
 import type { EncounterRecord } from './encounter.model';
 import type {
   ClinicalWorkAccessScope,
@@ -83,6 +82,15 @@ export class ClinicalWorkflowService {
     await this.authorization.authorize(context, 'tenant.patients.read');
     const parsedPatientId = clinicalWorkIdSchema.safeParse(patientId);
     if (!parsedPatientId.success) throw new ClinicalWorkInputValidationError();
+    const permissions = new Set(
+      await this.authorization.getGrantedPermissionCodes(context, [
+        'tenant.prescriptions.read',
+        'tenant.labs.orders.read',
+        'tenant.labs.results.read',
+        'tenant.imaging.orders.read',
+        'tenant.imaging.reports.read',
+      ]),
+    );
     const kinds = [
       {
         kind: 'PRESCRIPTION' as const,
@@ -100,20 +108,13 @@ export class ClinicalWorkflowService {
         key: 'imaging' as const,
       },
     ];
-    const accessible: Record<(typeof kinds)[number]['key'], boolean> = {
-      prescriptions: false,
-      laboratory: false,
-      imaging: false,
-    };
-
-    for (const item of kinds) {
-      try {
-        await this.authorization.authorize(context, item.permission);
-        accessible[item.key] = true;
-      } catch (error) {
-        if (!(error instanceof TenantPermissionDeniedError)) throw error;
-      }
-    }
+    const accessible = Object.fromEntries(
+      kinds.map((item) => [item.key, permissions.has(item.permission)]),
+    ) as Record<(typeof kinds)[number]['key'], boolean>;
+    const labResultsAuthorized =
+      accessible.laboratory && permissions.has('tenant.labs.results.read');
+    const imagingReportsAuthorized =
+      accessible.imaging && permissions.has('tenant.imaging.reports.read');
 
     const scope = await this.accessScope(context);
     const pages = await Promise.all(
@@ -142,7 +143,14 @@ export class ClinicalWorkflowService {
           key,
           {
             authorized: true,
-            items: page.items.map((record) => this.patientOrderSummary(record)),
+            ...(key === 'laboratory' ? { resultsAuthorized: labResultsAuthorized } : {}),
+            ...(key === 'imaging' ? { reportsAuthorized: imagingReportsAuthorized } : {}),
+            items: page.items.map((record) =>
+              this.patientOrderSummary(record, {
+                labResultsAuthorized,
+                imagingReportsAuthorized,
+              }),
+            ),
             total: page.total,
             limit: page.limit,
             offset: page.offset,
@@ -664,7 +672,10 @@ export class ClinicalWorkflowService {
     return { ...order, history: [] };
   }
 
-  private patientOrderSummary(order: ClinicalWorkOrder) {
+  private patientOrderSummary(
+    order: ClinicalWorkOrder,
+    detailsAccess: { labResultsAuthorized: boolean; imagingReportsAuthorized: boolean },
+  ) {
     const common = {
       id: order.id,
       encounterId: order.encounterId,
@@ -699,6 +710,23 @@ export class ClinicalWorkflowService {
         ...common,
         tests: details.tests.map(({ name, specimen }) => ({ name, specimen })),
         priority: details.priority,
+        ...(detailsAccess.labResultsAuthorized
+          ? {
+              labResult: order.labResult
+                ? {
+                    results: order.labResult.results.map(
+                      ({ testName, value, unit, referenceRange }) => ({
+                        testName,
+                        value,
+                        unit,
+                        referenceRange,
+                      }),
+                    ),
+                    recordedAt: order.labResult.recordedAt,
+                  }
+                : null,
+            }
+          : {}),
       };
     }
     const details = order.details as Extract<ClinicalWorkOrder['details'], { modality: string }>;
@@ -707,6 +735,17 @@ export class ClinicalWorkflowService {
       modality: details.modality,
       bodyRegion: details.bodyRegion,
       priority: details.priority,
+      ...(detailsAccess.imagingReportsAuthorized
+        ? {
+            imagingReport: order.imagingReport
+              ? {
+                  findings: order.imagingReport.findings,
+                  impression: order.imagingReport.impression,
+                  reportedAt: order.imagingReport.reportedAt,
+                }
+              : null,
+          }
+        : {}),
     };
   }
 
