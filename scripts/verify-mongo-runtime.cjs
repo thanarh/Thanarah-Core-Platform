@@ -4,6 +4,8 @@ const { execFileSync } = require('node:child_process');
 const { MongoClient } = require('mongodb');
 const { createApplication } = require('../dist/main');
 const { provisionPlatformMongoIndexes } = require('../dist/platform-mongo/platform-mongo.indexes');
+const { provisionOperationsIndexes } = require('../dist/internal-operations/operations.indexes');
+const { OperationsRecords } = require('../dist/internal-operations/operations.records');
 const { initializeMongoReferenceData } = require('../dist/platform-mongo/platform-mongo.initialize');
 const { documentTimestamps, stableAssignmentId, platformUserSchema } = require('../dist/platform-mongo/platform-mongo.models');
 const { PasswordHasherService } = require('../dist/auth/security/password-hasher.service');
@@ -312,6 +314,7 @@ async function main() {
     await client.connect();
     const db = client.db(dbName);
     await provisionPlatformMongoIndexes(db);
+    await provisionOperationsIndexes(db);
     const session = client.startSession();
     try { await session.withTransaction(() => initializeMongoReferenceData(db, session)); }
     finally { await session.endSession(); }
@@ -338,6 +341,21 @@ async function main() {
       passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
       tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
     }));
+    const companyCeoId = randomUUID();
+    const companyCeoEmail = `${companyCeoId}@example.test`;
+    const companyCtoId = randomUUID();
+    const companyCtoEmail = `${companyCtoId}@example.test`;
+    const companyRolePasswordHash = await new PasswordHasherService().hash(password);
+    for (const [id, companyEmail, fullName] of [
+      [companyCeoId, companyCeoEmail, 'Synthetic company CEO'],
+      [companyCtoId, companyCtoEmail, 'Synthetic company CTO'],
+    ]) {
+      await db.collection('platform_users').insertOne(platformUserSchema.parse({
+        _id: id, ...documentTimestamps(now), schemaVersion: 1, email: companyEmail, fullName,
+        passwordHash: companyRolePasswordHash, status: 'ACTIVE',
+        tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
+      }));
+    }
     const role = await db.collection('platform_roles').findOne({ code: 'SUPER_ADMIN' });
     assert.ok(role);
     await db.collection('platform_user_roles').insertOne({ _id: stableAssignmentId(userId, role._id), userId, roleId: role._id });
@@ -649,6 +667,27 @@ async function main() {
       platformAdminBrowserLogin.headers['set-cookie'] || [],
     )[0];
     assert.ok(platformAdminBrowserCookieHeader, 'Fresh platform administrator browser session must be available');
+    const operationsRecords = app.get(OperationsRecords);
+    const companyUnit = await operationsRecords.write(userId, 'units', {
+      operationId: randomUUID(),
+      data: { name: 'Synthetic Thanarah company', unitType: 'COMPANY', parentId: null, status: 'ACTIVE' },
+    });
+    for (const [companyUserId, roleCode, fullName] of [
+      [companyCeoId, 'CEO', 'Synthetic company CEO'],
+      [companyCtoId, 'CTO', 'Synthetic company CTO'],
+    ]) {
+      await operationsRecords.write(userId, 'employees', {
+        operationId: randomUUID(),
+        data: {
+          name: fullName,
+          userId: companyUserId,
+          unitId: companyUnit._id,
+          jobTitle: roleCode,
+          roleIds: [roleCode],
+          status: 'ACTIVE',
+        },
+      });
+    }
     await require('./verify-mongo-browser.cjs')({
       origin,
       mode: 'workspace',
@@ -664,6 +703,14 @@ async function main() {
       email,
       platformRefreshCookieHeader: platformAdminBrowserCookieHeader,
       expectedTenantName: 'Synthetic clinic',
+    });
+    await require('./verify-mongo-browser.cjs')({
+      origin,
+      mode: 'company-operations',
+      companyOperationsActors: {
+        ceo: { email: companyCeoEmail, password },
+        cto: { email: companyCtoEmail, password },
+      },
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
     const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();

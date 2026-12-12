@@ -24,6 +24,7 @@ module.exports = async function verifyMongoBrowser({
   clinicWebsiteBookingReference,
   clinicalWorkActors,
   clinicalWorkRecords,
+  companyOperationsActors,
   projectBrowserActors,
   projectBrowserRecords,
   customerJourneyActors,
@@ -51,7 +52,7 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'customer-projects', 'customer-journey', 'patient-portal'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'company-operations', 'customer-projects', 'customer-journey', 'patient-portal'].includes(
       mode,
     ),
   );
@@ -60,6 +61,13 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(email.endsWith('@example.test'));
     assert.ok(platformRefreshCookieHeader);
     assert.ok(expectedTenantName);
+  }
+  if (mode === 'company-operations') {
+    for (const role of ['ceo', 'cto']) {
+      const actor = companyOperationsActors?.[role];
+      assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} email must be available`);
+      assert.ok(typeof actor.password === 'string' && actor.password.length >= 12, `Synthetic ${role} login must be available`);
+    }
   }
   if (mode === 'customer-projects') {
     for (const role of ['customer', 'cto', 'manager', 'reviewer', 'customerService']) {
@@ -307,6 +315,71 @@ module.exports = async function verifyMongoBrowser({
       await send('Network.clearBrowserCookies');
       await installRefreshCookie(actor.refreshCookie);
       await navigate('/projects/');
+    }
+    async function signInAsCompanyOperationsActor(actor, role) {
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous company role page did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await navigate('/company/');
+      await waitFor(
+        `!!document.querySelector('#login-form')`,
+        `${role.toUpperCase()} company login form did not load`,
+      );
+      const submitted = await evaluate(`(() => {
+        const form = document.querySelector('#login-form');
+        if (!form) return false;
+        form.elements.email.value = ${JSON.stringify(actor.email)};
+        form.elements.password.value = ${JSON.stringify(actor.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(submitted, true, `Synthetic ${role.toUpperCase()} login form must submit`);
+      const roleLabel = role === 'ceo' ? 'الرئيس التنفيذي' : 'الرئيس التقني';
+      const dashboardTitle = role === 'ceo' ? 'نظرة الرئيس التنفيذي' : 'نظرة الرئيس التقني';
+      await waitFor(
+        `!!document.querySelector('.sidebar') &&
+          document.querySelector('.profile-role.ar')?.innerText.includes(${JSON.stringify(roleLabel)}) &&
+          document.body.innerText.includes(${JSON.stringify(dashboardTitle)})`,
+        `${role.toUpperCase()} company dashboard did not load after sign-in`,
+      );
+      const session = await evaluate('window.CompanyApi.session()');
+      const roleCode = role.toUpperCase();
+      const dashboardPermission = `dashboard.${role}`;
+      assert.ok(session.roles?.includes(roleCode), `${role.toUpperCase()} session must show its company role`);
+      assert.ok(session.permissions?.includes(dashboardPermission), `${role.toUpperCase()} session must include its own dashboard permission`);
+      const nav = await evaluate(
+        `Array.from(document.querySelectorAll('.nav-link[data-nav]')).map((link) => link.dataset.nav)`,
+      );
+      if (role === 'ceo') {
+        for (const view of ['overview-ceo', 'overview-cto', 'overview-director', 'finance', 'audit']) {
+          assert.ok(nav.includes(view), `CEO navigation must include ${view}`);
+        }
+        assert.equal(
+          await evaluate(`document.body.innerText.includes('لمحة مالية')`),
+          true,
+          'CEO dashboard must show its authorized finance summary',
+        );
+      } else {
+        for (const view of ['overview-cto', 'hierarchy', 'employees', 'requests']) {
+          assert.ok(nav.includes(view), `CTO navigation must include ${view}`);
+        }
+        for (const view of ['overview-ceo', 'overview-director', 'finance', 'audit', 'contracts', 'clients', 'policies', 'accounts', 'journals', 'accruals']) {
+          assert.equal(nav.includes(view), false, `CTO navigation must hide ${view}`);
+        }
+        assert.equal(
+          await evaluate(`document.body.innerText.includes('لمحة مالية')`),
+          false,
+          'CTO dashboard must not show finance details',
+        );
+        await evaluate(`location.hash = '#/overview-ceo'; true`);
+        await waitFor(
+          `document.body.innerText.includes('نظرة الرئيس التقني')`,
+          'CTO must remain in the authorized dashboard after a restricted hash change',
+        );
+      }
     }
     async function signInAsJourneyStaff(role, label) {
       const actor = await customerJourneyLoginActor(role);
@@ -1239,6 +1312,10 @@ module.exports = async function verifyMongoBrowser({
       console.log(
         'PATIENT_PORTAL_BROWSER_STEPS_PASSED generic claim, OTP, tenant and invoice isolation, manual receipt, and link revocation',
       );
+    } else if (mode === 'company-operations') {
+      await signInAsCompanyOperationsActor(companyOperationsActors.ceo, 'ceo');
+      await signInAsCompanyOperationsActor(companyOperationsActors.cto, 'cto');
+      console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED CEO and CTO login, dashboards, and permission-filtered navigation');
     } else if (mode === 'customer-projects') {
       const actors = projectBrowserActors;
       const records = projectBrowserRecords;
@@ -1663,6 +1740,8 @@ module.exports = async function verifyMongoBrowser({
             ? 'MONGO_BROWSER_WEBSITE_BOOKING_QUEUE_PASSED'
           : mode === 'platform-admin'
             ? 'MONGO_BROWSER_PLATFORM_ADMIN_PASSED'
+          : mode === 'company-operations'
+            ? 'MONGO_BROWSER_COMPANY_OPERATIONS_PASSED'
             : 'MONGO_BROWSER_WORKSPACE_PASSED',
     );
   } finally {

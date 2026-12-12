@@ -194,7 +194,19 @@ suite('Internal company operations on isolated MongoDB', () => {
     await expect(
       records.list(tech, 'contracts', { page: 1, limit: 20, q: '' }),
     ).rejects.toMatchObject({ status: 403 });
-    expect(await service.dashboard(tech, 'cto')).not.toHaveProperty('finance');
+    const ctoDashboard = await service.dashboard(tech, 'cto');
+    expect(ctoDashboard).toMatchObject({ view: 'cto' });
+    expect(ctoDashboard).not.toHaveProperty('finance');
+    await expect(service.dashboard(tech, 'ceo')).rejects.toMatchObject({ status: 403 });
+
+    await setupEmployee(worker, ['CEO']);
+    const ceo = await service.session(worker);
+    expect(ceo.permissions).toContain('dashboard.ceo');
+    expect(ceo.permissions).toContain('finance.read');
+    const ceoDashboard = await service.dashboard(worker, 'ceo');
+    expect(ceoDashboard).toMatchObject({ view: 'ceo' });
+    expect(ceoDashboard).toHaveProperty('finance');
+    expect(await service.dashboard(worker, 'cto')).toMatchObject({ view: 'cto' });
   });
   it('lets a financial controller post payroll without acquiring creation or HR-write powers', async () => {
     const beneficiary = await setupEmployee();
