@@ -5,6 +5,9 @@
  */
 
 :root {
+  --thanarah-font-ui: 'Tajawal', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --thanarah-bg: #f5f4ef;
+  --thanarah-brand: #173d2c;
   --thanarah-focus: #52765c;
   --thanarah-focus-wash: rgb(82 118 92 / 16%);
   --thanarah-control-hover: #9eafa1;
@@ -16,12 +19,18 @@
 
 html {
   scroll-behavior: auto;
-  scrollbar-color: #b8c6b5 #f3f3ec;
+  scrollbar-color: #b8c6b5 #f5f4ef;
 }
 
 body {
+  font-family: var(--thanarah-font-ui);
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+[data-form="platform-login"] .btn-primary {
+  width: 100%;
+  justify-content: center;
 }
 
 /* Shared shell: preserve each route's existing palette and layout. */

@@ -394,12 +394,12 @@
   function renderSignIn() {
     app.innerHTML = `
       <section class="encounter-screen">
-        <a class="encounter-brand" href="/appointments/" aria-label="ثناره — المواعيد">
+        <a class="encounter-brand" href="/appointments/" aria-label="ثنارة — المواعيد">
           <img src="/assets/logo-transparent.png" alt="">
-          <span><strong>ثناره</strong><small>THANARAH</small></span>
+          <span><strong>ثنارة</strong><small>THANARAH</small></span>
         </a>
         <h1 style="margin-top:22px">تسجيل الدخول إلى السجلات الطبية</h1>
-        <p>استخدم حساب ثناره للوصول إلى مساحة العمل المصرح بها.</p>
+        <p>استخدم حساب ثنارة للوصول إلى مساحة العمل المصرح بها.</p>
         ${state.screenError ? notice(state.screenError, true) : ''}
         <form data-form="signin" class="encounter-form-grid" autocomplete="off">
           <div class="encounter-field full">
@@ -423,7 +423,7 @@
       <section class="encounter-screen">
         <a class="encounter-brand" href="/appointments/">
           <img src="/assets/logo-transparent.png" alt="">
-          <span><strong>ثناره</strong><small>THANARAH</small></span>
+          <span><strong>ثنارة</strong><small>THANARAH</small></span>
         </a>
         <h1 style="margin-top:22px">اختر مساحة العمل</h1>
         <p>تُعرض المساحات المرتبطة بعضويتك النشطة فقط.</p>
@@ -446,7 +446,7 @@
         <header class="encounter-header">
           <a class="encounter-brand" href="/appointments/" aria-label="العودة إلى المواعيد">
             <img src="/assets/logo-transparent.png" alt="">
-            <span><strong>ثناره</strong><small>THANARAH</small></span>
+            <span><strong>ثنارة</strong><small>THANARAH</small></span>
           </a>
           <div class="encounter-actions">
             <span class="encounter-workspace-name">${escapeHtml(state.workspace.displayName || 'مساحة العمل')}</span>
@@ -2226,7 +2226,7 @@
       <section class="encounter-screen">
         <a class="encounter-brand" href="/appointments/">
           <img src="/assets/logo-transparent.png" alt="">
-          <span><strong>ثناره</strong><small>THANARAH</small></span>
+          <span><strong>ثنارة</strong><small>THANARAH</small></span>
         </a>
         <h1 style="margin-top:22px">${escapeHtml(title)}</h1>
         <p>${escapeHtml(message)}</p>

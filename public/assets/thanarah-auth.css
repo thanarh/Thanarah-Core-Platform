@@ -22,25 +22,39 @@ body.thanarah-needs-auth .thanarah-auth-gate { display: block; min-height: 40dvh
 }
 .thanarah-auth::backdrop { background: rgb(21 40 30 / 42%); }
 .thanarah-auth .ta-head {
-  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
   padding-bottom: 16px;
   border-bottom: 1px solid #d9e2db;
 }
 .thanarah-auth .ta-brand {
+  display: inline-flex;
+  align-items: center;
   gap: 9px;
+  margin-inline-end: auto;
   color: #1d5039;
   font-size: 18px;
   font-weight: 800;
+  text-decoration: none;
 }
+.thanarah-auth .ta-brand:hover { text-decoration: none; opacity: 0.9; }
 .thanarah-auth .ta-brand img { width: 34px; height: 34px; object-fit: contain; }
 .thanarah-auth .ta-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 40px;
   height: 40px;
   border: 1px solid #d9e2db;
   border-radius: 50%;
+  background: #fffefa;
   color: #26372f;
-  font-size: 23px;
+  font-size: 22px;
   line-height: 1;
+  cursor: pointer;
 }
 .thanarah-auth .ta-close:hover { background: #e9f0e9; }
 .thanarah-auth h2 {

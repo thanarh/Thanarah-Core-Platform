@@ -164,7 +164,7 @@
   }
 
   function brand() {
-    return '<div class="ai-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><small>THANARAH · AI WORKSPACE</small></div></div>';
+    return '<div class="ai-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><small>THANARAH · AI WORKSPACE</small></div></div>';
   }
 
   function screenCard(title, text, action = '', actionLabel = '') {
@@ -252,7 +252,7 @@
       ['budget', 'الميزانية والاستخدام', '04', allowed('read')],
       ['audit', 'سجل التدقيق', '05', allowed('read')],
     ].filter((x) => x[3]);
-    return `<div class="ai-app"><div class="ai-shell"><aside class="ai-sidebar"><a class="ai-brand" href="/appointments/" aria-label="ثناره — مساحة العمل"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثناره</strong><small>THANARAH</small></span></a><div class="ai-side-kicker">إدارة مساحة العمل</div><nav class="ai-nav" aria-label="أقسام الذكاء الاصطناعي">${nav.map((item) => navButton(...item.slice(0, 3))).join('')}</nav><div class="ai-side-bottom"><div class="ai-scope">مساحة نشطة<strong>${name}</strong></div><div class="ai-session-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="ai-main"><header class="ai-topbar"><div class="ai-breadcrumb">إدارة مساحة العمل <span aria-hidden="true">/</span> <strong>الذكاء الاصطناعي</strong></div><div class="ai-top-actions"><span class="ai-workspace-chip" title="${name}">${name}</span><button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="refresh">تحديث</button></div></header><main class="ai-content">${pageMarkup()}</main></section></div><nav class="ai-bottom-mobile" aria-label="التنقل">${nav.map((item) => `<button type="button" data-action="tab" data-tab="${item[0]}" aria-current="${state.tab === item[0] ? 'page' : 'false'}"><span>${item[2]}</span><span>${item[1]}</span></button>`).join('')}</nav></div>`;
+    return `<div class="ai-app"><div class="ai-shell"><aside class="ai-sidebar"><a class="ai-brand" href="/appointments/" aria-label="ثنارة — مساحة العمل"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="ai-side-kicker">إدارة مساحة العمل</div><nav class="ai-nav" aria-label="أقسام الذكاء الاصطناعي">${nav.map((item) => navButton(...item.slice(0, 3))).join('')}</nav><div class="ai-side-bottom"><div class="ai-scope">مساحة نشطة<strong>${name}</strong></div><div class="ai-session-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="ai-main"><header class="ai-topbar"><div class="ai-breadcrumb">إدارة مساحة العمل <span aria-hidden="true">/</span> <strong>الذكاء الاصطناعي</strong></div><div class="ai-top-actions"><span class="ai-workspace-chip" title="${name}">${name}</span><button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="refresh">تحديث</button></div></header><main class="ai-content">${pageMarkup()}</main></section></div><nav class="ai-bottom-mobile" aria-label="التنقل">${nav.map((item) => `<button type="button" data-action="tab" data-tab="${item[0]}" aria-current="${state.tab === item[0] ? 'page' : 'false'}"><span>${item[2]}</span><span>${item[1]}</span></button>`).join('')}</nav></div>`;
   }
 
   function pageMarkup() {

@@ -797,7 +797,7 @@
   }
 
   function brandMarkup() {
-    return `<div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · APPOINTMENTS</span></div></div>`;
+    return `<div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><span>THANARAH · APPOINTMENTS</span></div></div>`;
   }
 
   function renderScreenCard(title, message, loading, retry) {
@@ -849,9 +849,9 @@
     return `
       <div class="app-frame">
         <aside class="sidebar" aria-label="التنقل الرئيسي">
-          <a class="brand" href="/appointments/" aria-label="ثناره — مساحة المواعيد">
+          <a class="brand" href="/appointments/" aria-label="ثنارة — مساحة المواعيد">
             <img src="/assets/logo-transparent.png" alt="">
-            <span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span>
+            <span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span>
           </a>
           <div class="side-kicker">العمليات السريرية</div>
           <nav class="side-nav">

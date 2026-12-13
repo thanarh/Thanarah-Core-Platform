@@ -240,10 +240,10 @@ html[lang='ar'] .workflow-topline { font-family: var(--arabic); font-size: 12px;
 .faq-list details[open] summary::after { content: '−'; }
 .faq-list details p { max-width: 840px; margin: 0; padding: 0 2px 20px; color: var(--muted); font-size: 14px; }
 
-.page-intro { position: relative; overflow: hidden; padding: 74px 0 62px; border-bottom: 1px solid var(--line); }
+.page-intro { position: relative; overflow: hidden; padding: 36px 0 32px; border-bottom: 1px solid var(--line); }
 .page-intro::after { position: absolute; top: -100px; inset-inline-end: -35px; width: 320px; height: 320px; border: 1px solid #bdc9b8; border-radius: 50%; box-shadow: 0 0 0 26px rgba(49,90,69,.035),0 0 0 66px rgba(49,90,69,.025); content: ''; pointer-events: none; }
 .page-intro-inner { position: relative; z-index: 1; max-width: 980px; }
-.page-intro h1 { max-width: 880px; margin: 20px 0 12px; font-size: clamp(43px,6vw,76px); }
+.page-intro h1 { max-width: 880px; margin: 10px 0 10px; font-size: clamp(32px,4.4vw,52px); }
 .page-intro p { max-width: 700px; margin: 0; color: var(--muted); font-size: 15px; }
 .page-body { padding: 72px 0 100px; }
 .prose-grid { display: grid; grid-template-columns: .48fr 1.52fr; gap: 70px; margin-bottom: 74px; }

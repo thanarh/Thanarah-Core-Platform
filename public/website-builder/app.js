@@ -89,7 +89,7 @@
     const page = currentPage();
     app.innerHTML = `<div class="app-shell" aria-busy="${state.busy}">
       <header class="topbar">
-        <a class="brand" href="/"><img src="/assets/logo-mark.svg" alt=""><span><b>ثناره</b><small>SMART CLINIC · WEBSITE</small></span></a>
+        <a class="brand" href="/"><img src="/assets/logo-mark.svg" alt=""><span><b>ثنارة</b><small>SMART CLINIC · WEBSITE</small></span></a>
         <div class="topbar-right"><span class="save-state" aria-live="polite">${statusText()}</span>
           <button class="workspace-switch" type="button" data-action="workspace-list" aria-label="تغيير مساحة العمل"><span>${esc(nameOf(workspace))}</span></button>
           <button class="top-action" type="button" data-action="history">الإصدارات</button>
@@ -148,7 +148,7 @@
           <div class="field"><label for="primary-color">اللون الأساسي</label><input class="input" type="color" id="primary-color" data-edit="brand.primaryColor" value="${esc(colorValue(draft.brand.primaryColor, '#315d48'))}"></div>
           <div class="field"><label for="accent-color">لون مساعد</label><input class="input" type="color" id="accent-color" data-edit="brand.accentColor" value="${esc(colorValue(draft.brand.accentColor, '#8b6849'))}"></div>
         </div>
-        <div class="notice">هذا رابط اختبار داخل بيئة ثناره فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.</div>
+        <div class="notice">هذا رابط اختبار داخل بيئة ثنارة فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.</div>
       </div>
       <div class="panel-head"><h2>اختر التكوين</h2><small>يمكن تغييره قبل النشر</small></div>
       <div class="editor-body"><div class="template-grid" role="group" aria-label="قوالب الموقع">
@@ -424,7 +424,7 @@
     }
   }
   function requireApi(methods) {
-    if (!apiReady(methods)) throw new Error('موصل مواقع العيادات غير متاح بعد. أعد تحميل الصفحة بعد تحديث خدمة ثناره.');
+    if (!apiReady(methods)) throw new Error('موصل مواقع العيادات غير متاح بعد. أعد تحميل الصفحة بعد تحديث خدمة ثنارة.');
   }
   function denied() {
     return !state.workspace || !Array.isArray(state.workspace.permissionCodes) ||
@@ -433,7 +433,7 @@
   async function boot() {
     if (!api || typeof api.restoreSession !== 'function') {
       state.screen = 'error';
-      showState('تعذّر تحميل خدمة الدخول', 'لم يتم العثور على موصل جلسة ثناره في هذه الصفحة.', { retry: true });
+      showState('تعذّر تحميل خدمة الدخول', 'لم يتم العثور على موصل جلسة ثنارة في هذه الصفحة.', { retry: true });
       return;
     }
     state.screen = 'boot';

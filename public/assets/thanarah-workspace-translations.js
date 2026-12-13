@@ -616,14 +616,14 @@
     'إعادة المحاولة': 'Try again', 'اختيار مساحة عمل أخرى': 'Choose another workspace',
     'تعديلات غير محفوظة · تعذّر حفظ نسخة استرداد محلية':
       'Unsaved changes · Could not save a local recovery copy',
-    'ثناره': 'Thanarah', 'تغيير مساحة العمل': 'Change workspace',
+    'ثنارة': 'Thanarah', 'تغيير مساحة العمل': 'Change workspace',
     'أدوات محرر الموقع': 'Website editor tools', '· الإصدار الحالي': '· Current version',
     'تراجع': 'Undo', 'إعادة': 'Redo', 'هوية الموقع': 'Website identity',
     'مسودة خاصة': 'Private draft', 'اسم العيادة كما سيظهر': 'Clinic name as displayed',
     'عبارة تعريفية': 'Tagline', 'نص الشعار': 'Logo text',
     'المعرّف التجريبي': 'Test identifier', 'الخط العربي': 'Arabic font',
     'اللون الأساسي': 'Primary color', 'لون مساعد': 'Accent color',
-    'هذا رابط اختبار داخل بيئة ثناره فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.':
+    'هذا رابط اختبار داخل بيئة ثنارة فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.':
       'This is a test link inside Thanarah only. No custom domain or hosting has been connected.',
     'اختر التكوين': 'Choose a layout', 'يمكن تغييره قبل النشر': 'Can be changed before publishing',
     'قوالب الموقع': 'Website templates', 'صفحات الموقع': 'Website pages',
@@ -677,7 +677,7 @@
     'حاسوب': 'Desktop', 'هاتف': 'Phone',
     'هذه المعاينة محلية للمسودة. الموقع العام يعرض النسخة المنشورة فقط.':
       'This is a local draft preview. The public site shows published content only.',
-    'موصل مواقع العيادات غير متاح بعد. أعد تحميل الصفحة بعد تحديث خدمة ثناره.':
+    'موصل مواقع العيادات غير متاح بعد. أعد تحميل الصفحة بعد تحديث خدمة ثنارة.':
       'The clinic website connector is not available yet. Reload after Thanarah service updates.',
     'تعذّر تحميل خدمة الدخول': 'Could not load sign-in service',
     'لم يتم العثور على موصل جلسة ثنارة في هذه الصفحة.':
@@ -747,7 +747,7 @@
     'سجّل الدخول مجددًا لمتابعة إدارة الموقع.':
       'Sign in again to continue managing the website.',
     'البريد الإلكتروني': 'Email',
-    'لم يتم العثور على موصل جلسة ثناره في هذه الصفحة.':
+    'لم يتم العثور على موصل جلسة ثنارة في هذه الصفحة.':
       'The Thanarah session connector was not found on this page.',
   });
   root.ThanarahTranslations = root.ThanarahTranslations || {};

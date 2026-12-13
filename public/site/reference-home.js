@@ -128,7 +128,7 @@
         (ar ? 'منظومة تقنية متكاملة للرعاية الصحية' : 'An integrated technology ecosystem for healthcare') +
         '</span><h1>' + (ar ? 'ثنارة' : 'Thanarah') + '</h1><h2>' +
         (ar ? 'تشغّل، تنظّم، وتنمّي<br>أعمالك الصحية.' : 'Operate, organise and grow<br>your healthcare practice.') +
-        '</h2><p>' + (ar ? 'منصة موحدة لإدارة العيادات والمراكز الطبية، تبدأ من التشغيل السريري وتوضح ما هو قائم وما يحتاج إلى تقييم.' :
+        '</h2><p>' + (ar ? 'منصة موحدة لإدارة العيادات والمراكز الطبية، تجمع المواعيد وملفات المرضى والزيارات السريرية والفواتير في مساحة عمل واحدة.' :
           'A unified platform for clinics and medical centres, starting with clinical operations and clarifying what exists today and what needs assessment.') +
         '</p><div class="rh-hero-actions"><a class="rh-pill rh-pill-primary" href="/welcome/">' +
         (ar ? 'ابدأ رحلتك مع ثنارة' : 'Start your Thanarah journey') + '<span aria-hidden="true">←</span></a>' +

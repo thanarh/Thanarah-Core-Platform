@@ -413,7 +413,7 @@
   }
 
   function brandMarkup() {
-    return `<div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثناره</strong><span>THANARAH · PATIENTS</span></div></div>`;
+    return `<div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><span>THANARAH · PATIENTS</span></div></div>`;
   }
 
   function screenCard(title, message, loading, action) {
@@ -434,7 +434,7 @@
   function shellMarkup() {
     const name = escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل');
     const viewLabel = state.view === 'profile' ? 'ملف المريض' : state.view === 'form' ? (state.profileId ? 'تعديل البيانات' : 'تسجيل مريض') : 'دليل المرضى';
-    return `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/" aria-label="ثناره — مساحة العمل"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثناره</strong><small>THANARAH</small></span></a><div class="side-kicker">العمليات السريرية</div><nav class="side-nav"><div class="nav-item active" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M16 5.5a3 3 0 0 1 0 5.8M18 15a4.5 4.5 0 0 1 2.5 4v1"/></svg></span><span>المرضى</span></div></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${name}</span></div><div class="side-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>العمليات السريرية</span><span aria-hidden="true"> / </span><strong>${viewLabel}</strong></div><div class="top-actions"><span class="user-chip">${name}</span></div></header><div class="page-content" id="page-content"></div></section></div>`;
+    return `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/" aria-label="ثنارة — مساحة العمل"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="side-kicker">العمليات السريرية</div><nav class="side-nav"><div class="nav-item active" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M16 5.5a3 3 0 0 1 0 5.8M18 15a4.5 4.5 0 0 1 2.5 4v1"/></svg></span><span>المرضى</span></div></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${name}</span></div><div class="side-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>العمليات السريرية</span><span aria-hidden="true"> / </span><strong>${viewLabel}</strong></div><div class="top-actions"><span class="user-chip">${name}</span></div></header><div class="page-content" id="page-content"></div></section></div>`;
   }
 
   function renderDirectory() {
