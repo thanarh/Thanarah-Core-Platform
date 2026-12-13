@@ -57,12 +57,15 @@
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.8.0",
     "@prisma/client": "^6.19.3",
+    "@types/qrcode": "^1.5.6",
+    "@whiskeysockets/baileys": "^7.2.1",
     "argon2": "^0.41.1",
     "fastify": "^5.12.7",
     "mongodb": "^7.9.1",
     "nestjs-pino": "^4.6.1",
     "pino-http": "^10.5.0",
     "prisma": "^6.19.3",
+    "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

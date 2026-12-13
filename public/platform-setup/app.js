@@ -46,6 +46,12 @@
     catalogError: '',
     catalogSuccess: '',
     catalogOperation: null,
+    whatsappStatus: null,
+    whatsappLoaded: false,
+    whatsappLoading: false,
+    whatsappSaving: false,
+    whatsappError: '',
+    whatsappPollTimer: null,
     routeLoading: false,
     routeRequest: 0,
     detailsLoadedFor: '',
@@ -293,6 +299,7 @@
       'clinics',
       'subscriptions',
       'catalog',
+      'whatsapp',
       'permissions',
       'platform-users',
       'platform-roles',
@@ -345,6 +352,7 @@
       'clinic-detail': 'platform.read',
       subscriptions: 'subscriptions.read',
       catalog: 'platform.manage',
+      whatsapp: 'platform.manage',
       'platform-users': 'platform_users.read',
       'platform-roles': 'roles.read',
     }[route.page];
@@ -382,12 +390,20 @@
       state.selectedId &&
       state.detailsLoadedFor !== state.selectedId;
     const needsCatalog = route.page === 'catalog' && !state.catalogLoaded;
+    const needsWhatsApp = route.page === 'whatsapp';
+    if (route.page !== 'whatsapp') stopWhatsAppPolling();
     const needsPlatformUsers = route.page === 'platform-users' && !state.platformUsersLoaded;
     const needsPlatformRoles =
       (route.page === 'platform-roles' ||
         (route.page === 'platform-users' && hasPermission('roles.read'))) &&
       !state.platformRolesLoaded;
-    if (needsMemberships || needsCatalog || needsPlatformUsers || needsPlatformRoles) {
+    if (
+      needsMemberships ||
+      needsCatalog ||
+      (needsWhatsApp && !state.whatsappLoaded) ||
+      needsPlatformUsers ||
+      needsPlatformRoles
+    ) {
       state.routeLoading = true;
       render();
     } else {
@@ -403,6 +419,7 @@
         if (state.selectedId === tenantId) state.detailsLoadedFor = tenantId;
       }
       if (needsCatalog) await loadCustomerCatalog();
+      if (needsWhatsApp) await loadWhatsAppStatus();
       if (needsPlatformUsers || needsPlatformRoles) {
         await Promise.all([
           needsPlatformUsers ? loadPlatformUsers() : Promise.resolve(),
@@ -450,7 +467,10 @@
         ? [{ key: 'subscriptions', title: 'الاشتراكات', icon: '◷' }]
         : []),
       ...(hasPermission('platform.manage')
-        ? [{ key: 'catalog', title: 'استقبال الطلبات', icon: '↗' }]
+        ? [
+            { key: 'catalog', title: 'استقبال الطلبات', icon: '↗' },
+            { key: 'whatsapp', title: 'واتساب (Baileys)', icon: '◎' },
+          ]
         : []),
       ...(hasPermission('platform_users.read')
         ? [{ key: 'platform-users', title: 'حسابات المسؤولين', icon: '♙' }]
@@ -470,6 +490,7 @@
         'clinic-detail': 'ملف العيادة',
         subscriptions: 'الاشتراكات',
         catalog: 'استقبال الطلبات',
+        whatsapp: 'واتساب (Baileys)',
         permissions: 'صلاحياتي',
         'platform-users': 'حسابات المسؤولين',
         'platform-roles': 'أدوار المنصة',
@@ -480,6 +501,7 @@
       'clinic-detail': 'Clinic profile',
       subscriptions: 'Subscriptions',
       catalog: 'Customer intake',
+      whatsapp: 'WhatsApp (Baileys)',
       permissions: 'My permissions',
       'platform-users': 'Administrator accounts',
       'platform-roles': 'Platform roles',
@@ -536,6 +558,7 @@
     if (state.page === 'clinic-detail') return renderClinicDetailPage();
     if (state.page === 'subscriptions') return renderSubscriptionsPage();
     if (state.page === 'catalog') return renderCatalogPage();
+    if (state.page === 'whatsapp') return renderWhatsAppPage();
     if (state.page === 'platform-users') return renderPlatformUsersPage();
     if (state.page === 'platform-roles') return renderPlatformRolesPage();
     if (state.page === 'permissions') return renderPermissionsPage();
@@ -677,6 +700,108 @@
       })}</section>`;
     }
     return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>استقبال الطلبات</h1><p>إعداد مسار الطلبات الأولية والكتالوج التجاري.</p></div></div><section class="platform-card"><p class="platform-muted">يتم تحميل الإعدادات عند فتح هذه الصفحة فقط.</p><button class="btn btn-secondary" type="button" data-action="catalog-load">تحميل إعدادات استقبال الطلبات</button></section></section>`;
+  }
+
+  function stopWhatsAppPolling() {
+    if (state.whatsappPollTimer) {
+      clearTimeout(state.whatsappPollTimer);
+      state.whatsappPollTimer = null;
+    }
+  }
+
+  function syncWhatsAppPolling() {
+    stopWhatsAppPolling();
+    const ws = state.whatsappStatus;
+    if (
+      state.page === 'whatsapp' &&
+      ws?.enabled &&
+      (ws.state === 'CONNECTING' || ws.state === 'QR_READY')
+    ) {
+      state.whatsappPollTimer = setTimeout(async () => {
+        state.whatsappPollTimer = null;
+        if (state.page !== 'whatsapp') return;
+        await loadWhatsAppStatus();
+        render();
+      }, 4000);
+    }
+  }
+
+  async function loadWhatsAppStatus() {
+    state.whatsappLoading = true;
+    state.whatsappError = '';
+    try {
+      state.whatsappStatus = await api.getPlatformWhatsAppBaileysStatus();
+      state.whatsappLoaded = true;
+    } catch (error) {
+      state.whatsappError = message(error);
+    } finally {
+      state.whatsappLoading = false;
+      syncWhatsAppPolling();
+    }
+  }
+
+  function renderWhatsAppPage() {
+    const ws = state.whatsappStatus || {
+      enabled: false,
+      state: 'DISABLED',
+      qrDataUrl: null,
+      connectedPhone: null,
+      lastError: null,
+      updatedAt: null,
+    };
+    const stateLabel =
+      {
+        DISABLED: 'معطّل',
+        DISCONNECTED: 'غير متصل',
+        CONNECTING: 'جارٍ الاتصال…',
+        QR_READY: 'بانتظار مسح رمز QR',
+        CONNECTED: 'متصل وجاهز للإرسال',
+      }[ws.state] || ws.state;
+    const statusClass =
+      ws.state === 'CONNECTED'
+        ? ''
+        : ws.state === 'QR_READY' || ws.state === 'CONNECTING'
+          ? 'suspended'
+          : 'deactivated';
+    return `<section class="platform-page">
+      <div class="platform-head pw-page-head">
+        <div>
+          <span class="eyebrow">إدارة المنصة · قناة الرسائل</span>
+          <h1>واتساب عبر Baileys</h1>
+          <p>تفعيل إرسال رموز التحقق لبوابة المريض عبر واتساب من لوحة الأدمن مع حفظ الجلسة في MongoDB.</p>
+        </div>
+        <button class="btn btn-secondary" type="button" data-action="whatsapp-refresh" ${state.whatsappSaving ? 'disabled' : ''}>تحديث الحالة</button>
+      </div>
+      ${state.whatsappError ? `<div class="platform-alert error" role="alert">${esc(state.whatsappError)}</div>` : ''}
+      <section class="platform-card">
+        <div class="platform-card-head">
+          <div>
+            <h2>حالة الاتصال</h2>
+            <p class="platform-muted">${ws.connectedPhone ? `الرقم المرتبط: <span dir="ltr">${esc(ws.connectedPhone)}</span>` : 'لا يوجد رقم مرتبط حالياً.'}</p>
+          </div>
+          <span class="platform-status ${statusClass}">${esc(stateLabel)}</span>
+        </div>
+        ${ws.lastError ? `<p class="platform-alert error" role="alert">${esc(ws.lastError)}</p>` : ''}
+        <div class="platform-actions" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
+          <button class="btn ${ws.enabled ? 'btn-secondary' : 'btn-primary'}" type="button" data-action="whatsapp-toggle" data-enabled="${ws.enabled ? 'false' : 'true'}" ${state.whatsappSaving ? 'disabled' : ''}>
+            ${state.whatsappSaving ? 'جارٍ التنفيذ…' : ws.enabled ? 'إيقاف واتساب (Baileys)' : 'تفعيل واتساب (Baileys)'}
+          </button>
+          ${ws.enabled ? `<button class="btn btn-secondary" type="button" data-action="whatsapp-reconnect" ${state.whatsappSaving ? 'disabled' : ''}>إعادة الاتصال / رمز QR جديد</button>` : ''}
+          ${ws.enabled || ws.connectedPhone ? `<button class="btn btn-quiet" type="button" data-action="whatsapp-logout" ${state.whatsappSaving ? 'disabled' : ''}>تسجيل الخروج ومسح الجلسة</button>` : ''}
+        </div>
+        ${
+          ws.qrDataUrl
+            ? `<div style="margin-top:20px;padding:18px;border:1px solid rgba(28,92,60,0.16);border-radius:14px;background:#fff;display:inline-flex;flex-direction:column;align-items:center;gap:10px;">
+                <strong>امسح رمز QR من تطبيق واتساب (الأجهزة المرتبطة)</strong>
+                <img src="${esc(ws.qrDataUrl)}" alt="WhatsApp Baileys QR" width="260" height="260" style="display:block;border-radius:8px;" />
+                <small class="platform-muted">تتحدث الحالة تلقائياً فور إتمام الربط.</small>
+              </div>`
+            : ws.state === 'CONNECTING'
+              ? '<p class="platform-muted" style="margin-top:14px;">جارٍ تجهيز جلسة واتساب وتوليد رمز QR…</p>'
+              : ''
+        }
+      </section>
+    </section>`;
   }
 
   const platformRoleLabels = {
@@ -1016,6 +1141,74 @@
       render();
       await loadCustomerCatalog();
       return render();
+    }
+    if (action === 'whatsapp-refresh') {
+      state.whatsappSaving = true;
+      state.whatsappError = '';
+      render();
+      await loadWhatsAppStatus();
+      state.whatsappSaving = false;
+      return render();
+    }
+    if (action === 'whatsapp-toggle') {
+      const nextEnabled = button.dataset.enabled === 'true';
+      state.whatsappSaving = true;
+      state.whatsappError = '';
+      state.success = '';
+      render();
+      try {
+        state.whatsappStatus = await api.togglePlatformWhatsAppBaileys(nextEnabled);
+        state.whatsappLoaded = true;
+        state.success = nextEnabled
+          ? 'تم تفعيل واتساب (Baileys). امسح رمز QR لإتمام الربط.'
+          : 'تم إيقاف قناة واتساب (Baileys).';
+      } catch (error) {
+        state.whatsappError = message(error);
+      } finally {
+        state.whatsappSaving = false;
+        syncWhatsAppPolling();
+        render();
+      }
+      return;
+    }
+    if (action === 'whatsapp-reconnect') {
+      state.whatsappSaving = true;
+      state.whatsappError = '';
+      state.success = '';
+      render();
+      try {
+        state.whatsappStatus = await api.reconnectPlatformWhatsAppBaileys();
+        state.whatsappLoaded = true;
+        state.success = 'تمت إعادة الاتصال بجلسة واتساب.';
+      } catch (error) {
+        state.whatsappError = message(error);
+      } finally {
+        state.whatsappSaving = false;
+        syncWhatsAppPolling();
+        render();
+      }
+      return;
+    }
+    if (action === 'whatsapp-logout') {
+      if (!window.confirm('سيتم تسجيل الخروج من واتساب ومسح الجلسة المحفوظة. متابعة؟')) {
+        return;
+      }
+      state.whatsappSaving = true;
+      state.whatsappError = '';
+      state.success = '';
+      render();
+      try {
+        state.whatsappStatus = await api.logoutPlatformWhatsAppBaileys();
+        state.whatsappLoaded = true;
+        state.success = 'تم تسجيل الخروج ومسح جلسة واتساب.';
+      } catch (error) {
+        state.whatsappError = message(error);
+      } finally {
+        state.whatsappSaving = false;
+        syncWhatsAppPolling();
+        render();
+      }
+      return;
     }
     if (action === 'platform-users-refresh') {
       state.platformUsersLoaded = false;

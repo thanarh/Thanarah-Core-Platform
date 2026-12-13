@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
@@ -23,6 +24,7 @@ import { ConfigService } from '../config/config.service';
 import { TenantNotFoundError } from './tenant.errors';
 import type { ReceiptUpload } from '../common/receipt-upload';
 import { AiPlatformService } from '../ai-platform/ai-platform.service';
+import { PlatformWhatsAppBaileysService } from '../platform-whatsapp/platform-whatsapp-baileys.service';
 import type { PatientPortalAssistantInput } from './patient-portal.dto';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -43,6 +45,8 @@ export class PatientPortalService {
     private readonly config: ConfigService,
     @Inject(forwardRef(() => AiPlatformService))
     private readonly ai: AiPlatformService,
+    @Optional()
+    private readonly whatsappBaileys?: PlatformWhatsAppBaileysService,
   ) {}
 
   async startClaim(
@@ -255,16 +259,22 @@ export class PatientPortalService {
   }
 
   private canSendOtp(): boolean {
+    if (this.config.whatsappOtpHmacSecret.length < 32) return false;
+    if (this.whatsappBaileys?.isReadyToSend()) return true;
     return (
       this.config.isDevelopment &&
       this.config.qiroxWhatsappOtpEnabled &&
       this.config.qiroxWhatsappOtpApiUrl.trim().length > 0 &&
-      this.config.qiroxWhatsappOtpApiKey.trim().length > 0 &&
-      this.config.whatsappOtpHmacSecret.length >= 32
+      this.config.qiroxWhatsappOtpApiKey.trim().length > 0
     );
   }
 
   private async sendOtp(phone: string, code: string, operationId: string): Promise<void> {
+    const message = `رمز التحقق من بوابة المريض في ثنارة: ${code}. صالح لمدة خمس دقائق.`;
+    if (this.whatsappBaileys?.isReadyToSend()) {
+      await this.whatsappBaileys.sendTextMessage(phone, message);
+      return;
+    }
     const endpoint = new URL(this.config.qiroxWhatsappOtpApiUrl);
     const response = await fetch(endpoint, {
       method: 'POST',
@@ -279,7 +289,7 @@ export class PatientPortalService {
         platformName: 'ثنارة',
         clientName: 'بوابة المريض',
         code,
-        message: `رمز التحقق من بوابة المريض في ثنارة: ${code}. صالح لمدة خمس دقائق.`,
+        message,
       }),
       signal: AbortSignal.timeout(5000),
     });
@@ -361,4 +371,3 @@ function otpDigest(secret: string, operationId: string, code: string): string {
     .update(`thanarah:patient-portal-verify:v1:${operationId}:${code}`)
     .digest('hex');
 }
-

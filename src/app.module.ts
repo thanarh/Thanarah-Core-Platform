@@ -19,6 +19,7 @@ import { CommunicationsModule } from './communications/communications.module';
 import { OperationsModule } from './internal-operations/operations.module';
 import { CustomerJourneyModule } from './customer-journey/journey.module';
 import { CustomerProjectsModule } from './customer-projects/projects.module';
+import { PlatformWhatsAppModule } from './platform-whatsapp/platform-whatsapp.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { CustomerProjectsModule } from './customer-projects/projects.module';
     LoggerModule,
     DatabaseModule,
     PlatformMongoModule,
+    PlatformWhatsAppModule,
     PlatformSecurityModule,
     AuthModule,
     TenantModule,

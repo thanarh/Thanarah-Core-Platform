@@ -726,6 +726,21 @@
     getPlatformSubscriptionPaymentSettings() {
       return request('/platform/subscriptions/bank-transfer-settings');
     },
+    getPlatformWhatsAppBaileysStatus() {
+      return request('/platform/whatsapp-baileys/status');
+    },
+    togglePlatformWhatsAppBaileys(enabled) {
+      return request('/platform/whatsapp-baileys/toggle', {
+        method: 'PUT',
+        body: { enabled: Boolean(enabled) },
+      });
+    },
+    reconnectPlatformWhatsAppBaileys() {
+      return request('/platform/whatsapp-baileys/reconnect', { method: 'POST' });
+    },
+    logoutPlatformWhatsAppBaileys() {
+      return request('/platform/whatsapp-baileys/logout', { method: 'POST' });
+    },
     updatePlatformSubscriptionPaymentSettings(input) {
       return request('/platform/subscriptions/bank-transfer-settings', {
         method: 'PUT',
