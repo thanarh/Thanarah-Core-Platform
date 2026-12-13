@@ -345,10 +345,13 @@ async function main() {
     const companyCeoEmail = `${companyCeoId}@example.test`;
     const companyCtoId = randomUUID();
     const companyCtoEmail = `${companyCtoId}@example.test`;
+    const companyDirectorId = randomUUID();
+    const companyDirectorEmail = `${companyDirectorId}@example.test`;
     const companyRolePasswordHash = await new PasswordHasherService().hash(password);
     for (const [id, companyEmail, fullName] of [
       [companyCeoId, companyCeoEmail, 'Synthetic company CEO'],
       [companyCtoId, companyCtoEmail, 'Synthetic company CTO'],
+      [companyDirectorId, companyDirectorEmail, 'Synthetic general director'],
     ]) {
       await db.collection('platform_users').insertOne(platformUserSchema.parse({
         _id: id, ...documentTimestamps(now), schemaVersion: 1, email: companyEmail, fullName,
@@ -675,6 +678,7 @@ async function main() {
     for (const [companyUserId, roleCode, fullName] of [
       [companyCeoId, 'CEO', 'Synthetic company CEO'],
       [companyCtoId, 'CTO', 'Synthetic company CTO'],
+      [companyDirectorId, 'GENERAL_DIRECTOR', 'Synthetic general director'],
     ]) {
       await operationsRecords.write(userId, 'employees', {
         operationId: randomUUID(),
@@ -710,6 +714,7 @@ async function main() {
       companyOperationsActors: {
         ceo: { email: companyCeoEmail, password },
         cto: { email: companyCtoEmail, password },
+        director: { email: companyDirectorEmail, password },
       },
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);

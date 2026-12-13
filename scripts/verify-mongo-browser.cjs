@@ -63,7 +63,7 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(expectedTenantName);
   }
   if (mode === 'company-operations') {
-    for (const role of ['ceo', 'cto']) {
+    for (const role of ['ceo', 'cto', 'director']) {
       const actor = companyOperationsActors?.[role];
       assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} email must be available`);
       assert.ok(typeof actor.password === 'string' && actor.password.length >= 12, `Synthetic ${role} login must be available`);
@@ -337,8 +337,16 @@ module.exports = async function verifyMongoBrowser({
         return true;
       })()`);
       assert.equal(submitted, true, `Synthetic ${role.toUpperCase()} login form must submit`);
-      const roleLabel = role === 'ceo' ? 'الرئيس التنفيذي' : 'الرئيس التقني';
-      const dashboardTitle = role === 'ceo' ? 'نظرة الرئيس التنفيذي' : 'نظرة الرئيس التقني';
+      const roleLabel = {
+        ceo: 'الرئيس التنفيذي',
+        cto: 'الرئيس التقني',
+        director: 'المدير التنفيذي العام',
+      }[role];
+      const dashboardTitle = {
+        ceo: 'نظرة الرئيس التنفيذي',
+        cto: 'نظرة الرئيس التقني',
+        director: 'نظرة المدير التنفيذي العام',
+      }[role];
       await waitFor(
         `!!document.querySelector('.sidebar') &&
           document.querySelector('.profile-role.ar')?.innerText.includes(${JSON.stringify(roleLabel)}) &&
@@ -346,7 +354,11 @@ module.exports = async function verifyMongoBrowser({
         `${role.toUpperCase()} company dashboard did not load after sign-in`,
       );
       const session = await evaluate('window.CompanyApi.session()');
-      const roleCode = role.toUpperCase();
+      const roleCode = {
+        ceo: 'CEO',
+        cto: 'CTO',
+        director: 'GENERAL_DIRECTOR',
+      }[role];
       const dashboardPermission = `dashboard.${role}`;
       assert.ok(session.roles?.includes(roleCode), `${role.toUpperCase()} session must show its company role`);
       assert.ok(session.permissions?.includes(dashboardPermission), `${role.toUpperCase()} session must include its own dashboard permission`);
@@ -362,7 +374,7 @@ module.exports = async function verifyMongoBrowser({
           true,
           'CEO dashboard must show its authorized finance summary',
         );
-      } else {
+      } else if (role === 'cto') {
         for (const view of ['overview-cto', 'hierarchy', 'employees', 'requests']) {
           assert.ok(nav.includes(view), `CTO navigation must include ${view}`);
         }
@@ -379,6 +391,46 @@ module.exports = async function verifyMongoBrowser({
           `document.body.innerText.includes('نظرة الرئيس التقني')`,
           'CTO must remain in the authorized dashboard after a restricted hash change',
         );
+      } else {
+        for (const view of ['overview-director', 'hierarchy', 'employees', 'clients', 'requests']) {
+          assert.ok(nav.includes(view), `General director navigation must include ${view}`);
+        }
+        for (const view of ['overview-ceo', 'overview-cto', 'contracts', 'accounts', 'journals', 'policies', 'accruals', 'finance', 'audit']) {
+          assert.equal(nav.includes(view), false, `General director navigation must hide ${view}`);
+        }
+        await evaluate(`location.hash = '#/overview-ceo'; true`);
+        await waitFor(
+          `document.body.innerText.includes('نظرة المدير التنفيذي العام')`,
+          'General director must remain in the authorized dashboard after a restricted hash change',
+        );
+        await click('[data-nav="employees"]', 'General director employee navigation must work');
+        await waitFor(
+          `document.querySelectorAll('[data-edit][data-kind="employees"]').length > 0`,
+          'General director employee list must show permitted edit actions',
+        );
+        assert.equal(
+          await evaluate(`!!document.querySelector('[data-create="roles"]')`),
+          false,
+          'General director must not be offered custom-role creation without access.manage',
+        );
+        await click(
+          '[data-edit][data-kind="employees"]',
+          'General director employee edit action must open',
+        );
+        await waitFor(
+          `!!document.querySelector('.modal-backdrop #record-form') &&
+            document.querySelector('.modal-backdrop').innerText.includes('access.manage')`,
+          'Employee editor must explain the separate access permission',
+        );
+        for (const field of ['roleIds', 'userId']) {
+          assert.equal(
+            await evaluate(
+              `!!document.querySelector('.modal-backdrop #record-form [name="${field}"]')`,
+            ),
+            false,
+            `General director employee editor must hide ${field} without access.manage`,
+          );
+        }
       }
     }
     async function signInAsJourneyStaff(role, label) {
@@ -1315,7 +1367,8 @@ module.exports = async function verifyMongoBrowser({
     } else if (mode === 'company-operations') {
       await signInAsCompanyOperationsActor(companyOperationsActors.ceo, 'ceo');
       await signInAsCompanyOperationsActor(companyOperationsActors.cto, 'cto');
-      console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED CEO and CTO login, dashboards, and permission-filtered navigation');
+      await signInAsCompanyOperationsActor(companyOperationsActors.director, 'director');
+      console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED CEO, CTO, and general director login, dashboards, and access controls');
     } else if (mode === 'customer-projects') {
       const actors = projectBrowserActors;
       const records = projectBrowserRecords;
