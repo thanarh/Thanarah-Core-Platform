@@ -56,6 +56,7 @@
 npm run build
 NODE_ENV=development node scripts/seed-demo-development.cjs --apply
 NODE_ENV=development node scripts/complete-demo-customer.cjs --apply
+NODE_ENV=development node scripts/seed-company-invitation-demo.cjs --apply
 node --test scripts/seed-demo-development.test.cjs
 node --test scripts/complete-demo-customer.test.cjs
 NODE_ENV=development node scripts/verify-demo-development-ui.cjs
@@ -81,6 +82,12 @@ node scripts/render-demo-walkthrough.cjs
 إذا انقطعت العملية أثناء طلب كتابة قبل تسجيل نتيجته، افحص المرحلة المعنية أولًا؛
 لا تحذف مؤشر التشغيل ولا تعاود المرحلة عميانيًا، فقد تكون الكتابة نجحت بالفعل.
 أي تنظيف لاحق يجب أن يقتصر على المعرفات المسجلة لهذه التجربة وبعد موافقة المالك.
+
+إعداد موظف الدعوة يضيف ملفًا اصطناعيًا واحدًا غير مرتبط بحساب، بدور CTO محدود؛
+لا ينشئ حساب دخول أو رابط دعوة، ويستخدم سجل تقدم مستقلًا وعملية قابلة للاستئناف.
+يمكن لمسؤول لديه `access.manage` إصدار الرابط يدويًا من صفحة الموظفين.
+إذا انقطعت العملية، تأكد أولًا أنها توقفت ثم استخدم `--resume-interrupted`؛
+يعيد المرجع نفسه بأمان ويمنع إنشاء موظف مكرر.
 
 إكمال تجربة العميل يضيف فهارس رحلة العميل فقط وملفًا لنفس المالك التجريبي
 بعد فحص هويته وكلمة مروره؛ لا يشغّل تهيئة أدوار المنصة ولا يغير كلمات مرور قائمة.
