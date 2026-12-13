@@ -376,8 +376,19 @@ async function main() {
         'Application must not load generated Prisma classes or the SQL client');
     }
     await start();
-    async function request(method, url, payload, expected, headers = {}) {
-      const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload }), headers });
+    let syntheticLoginIpCounter = 0;
+    async function request(method, url, payload, expected, headers = {}, extra = {}) {
+      const injectExtra =
+        !extra.remoteAddress && method === 'POST' && url === '/api/v1/auth/login'
+          ? { ...extra, remoteAddress: `127.0.0.${2 + (syntheticLoginIpCounter++ % 200)}` }
+          : extra;
+      const response = await app.inject({
+        method,
+        url,
+        ...(payload === undefined ? {} : { payload }),
+        headers,
+        ...injectExtra,
+      });
       const expectedStatuses = Array.isArray(expected) ? expected : [expected];
       assert.ok(
         expectedStatuses.includes(response.statusCode),

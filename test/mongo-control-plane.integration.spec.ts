@@ -487,9 +487,11 @@ integration('Mongo-only control-plane contracts', () => {
     expect(await ready.isReady()).toBe(true);
     await col('encounter_operations').dropIndex('ux_encounter_operation_history');
     try {
-      expect(await ready.isReady()).toBe(false);
+      const freshReady = new MongoCentralReadinessService(manager);
+      expect(await freshReady.isReady()).toBe(false);
     } finally {
       await provisionPlatformMongoIndexes(db);
     }
+    expect(await new MongoCentralReadinessService(manager).isReady()).toBe(true);
   });
 });
