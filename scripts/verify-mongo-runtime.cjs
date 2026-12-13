@@ -349,6 +349,9 @@ async function main() {
     const companyDirectorEmail = `${companyDirectorId}@example.test`;
     const companyObserverId = randomUUID();
     const companyObserverEmail = `${companyObserverId}@example.test`;
+    const companyInviteeEmail = `${randomUUID()}@example.test`;
+    const companyInviteePassword = `Synthetic-Invite-Aa1!-${randomUUID()}`;
+    const companyInviteeName = 'Synthetic invitation employee';
     const companyRolePasswordHash = await new PasswordHasherService().hash(password);
     for (const [id, companyEmail, fullName] of [
       [companyCeoId, companyCeoEmail, 'Synthetic company CEO'],
@@ -706,6 +709,17 @@ async function main() {
         status: 'ACTIVE',
       },
     });
+    await operationsRecords.write(userId, 'employees', {
+      operationId: randomUUID(),
+      data: {
+        name: companyInviteeName,
+        userId: null,
+        unitId: companyUnit._id,
+        jobTitle: 'Synthetic invited employee',
+        roleIds: ['CTO'],
+        status: 'ACTIVE',
+      },
+    });
     await require('./verify-mongo-browser.cjs')({
       origin,
       mode: 'workspace',
@@ -734,6 +748,11 @@ async function main() {
           email: companyObserverEmail,
           password,
           name: 'Synthetic requests observer',
+        },
+        invitee: {
+          email: companyInviteeEmail,
+          password: companyInviteePassword,
+          name: companyInviteeName,
         },
       },
     });

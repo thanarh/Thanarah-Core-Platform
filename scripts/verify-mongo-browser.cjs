@@ -73,6 +73,9 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(companyOperationsActors?.observer?.email?.endsWith('@example.test'));
     assert.ok(typeof companyOperationsActors.observer.password === 'string');
     assert.ok(companyOperationsActors.observer.name);
+    assert.ok(companyOperationsActors?.invitee?.email?.endsWith('@example.test'));
+    assert.ok(typeof companyOperationsActors.invitee.password === 'string');
+    assert.ok(companyOperationsActors.invitee.name);
   }
   if (mode === 'customer-projects') {
     for (const role of ['customer', 'cto', 'manager', 'reviewer', 'customerService']) {
@@ -438,7 +441,7 @@ module.exports = async function verifyMongoBrowser({
         }
       }
     }
-    async function verifyCompanyRoleAdministration(rootActor, observerActor) {
+    async function verifyCompanyRoleAdministration(rootActor, observerActor, inviteeActor) {
       await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
         `location.href === "about:blank" && document.readyState === "complete"`,
@@ -515,6 +518,62 @@ module.exports = async function verifyMongoBrowser({
         `!document.querySelector('#record-form') && document.body.innerText.includes('تم حفظ السجل بنجاح')`,
         'The custom role assignment was not saved',
       );
+
+      const inviteOpened = await evaluate(`(() => {
+        const row = [...document.querySelectorAll('tbody tr')].find((candidate) =>
+          candidate.innerText.includes(${JSON.stringify(inviteeActor.name)}),
+        );
+        const button = row?.querySelector('[data-invite-employee]');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      assert.equal(inviteOpened, true, 'Platform root must be offered the invite action for an active unlinked employee');
+      await waitFor(`!!document.querySelector('#employee-invite-form')`, 'Employee invitation form must open');
+      await evaluate(`(() => {
+        const form = document.querySelector('#employee-invite-form');
+        form.elements.email.value = ${JSON.stringify(inviteeActor.email)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `!!document.querySelector('#employee-invite-link')`,
+        'The employee invite link must appear after issue',
+      );
+      const inviteUrl = await evaluate(`document.querySelector('#employee-invite-link').value`);
+      const parsedInviteUrl = new URL(inviteUrl);
+      assert.equal(parsedInviteUrl.pathname, '/company/invite/');
+      assert.ok(parsedInviteUrl.hash.length >= 33, 'Invite token must be in the URL fragment');
+
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Root invitation page did not unload before invite acceptance',
+      );
+      await send('Network.clearBrowserCookies');
+      await navigate(`/company/invite/${parsedInviteUrl.hash}`);
+      await waitFor(
+        `!!document.querySelector('#setup-form') && !document.querySelector('#setup-form').hidden &&
+          location.hash === ''`,
+        'Employee invitation page must validate the fragment and remove the bearer token from the address bar',
+      );
+      await evaluate(`(() => {
+        const form = document.querySelector('#setup-form');
+        form.elements.password.value = ${JSON.stringify(inviteeActor.password)};
+        form.elements.confirmPassword.value = ${JSON.stringify(inviteeActor.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      await waitFor(
+        `document.querySelector('#setup-status')?.innerText.includes('تم تفعيل الحساب وربطه')`,
+        'Invite acceptance did not activate the account and link the employee',
+      );
+      await signInAsCompanyOperationsActor(inviteeActor, 'cto');
+      const invitedSession = await evaluate('window.CompanyApi.session()');
+      assert.equal(invitedSession.isRoot, false, 'Invited employee must not receive platform-root status');
+      assert.deepEqual(invitedSession.roles, ['CTO'], 'Invited account must receive only its assigned company role');
+      assert.ok(invitedSession.permissions.includes('dashboard.cto'));
+      assert.equal(invitedSession.permissions.includes('access.manage'), false);
 
       await send('Page.navigate', { url: 'about:blank' });
       await waitFor(
@@ -1483,6 +1542,7 @@ module.exports = async function verifyMongoBrowser({
       await verifyCompanyRoleAdministration(
         companyOperationsActors.root,
         companyOperationsActors.observer,
+        companyOperationsActors.invitee,
       );
       console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED management roles, access controls, and least-privilege custom-role assignment');
     } else if (mode === 'customer-projects') {

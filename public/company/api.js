@@ -39,6 +39,11 @@
     COMPANY_SELF_ACCESS_CHANGE: 'لا يمكن تعديل صلاحيات أو ربط أو حالة ملفك الشخصي بنفسك.',
     COMPANY_USER_UNAVAILABLE: 'معرّف حساب المنصة غير موجود أو غير نشط.',
     COMPANY_USER_ALREADY_LINKED: 'حساب المنصة مرتبط بموظف آخر.',
+    COMPANY_EMPLOYEE_ALREADY_LINKED: 'هذا الموظف مرتبط بحساب بالفعل.',
+    COMPANY_EMPLOYEE_ROLE_REQUIRED: 'عيّن دورًا للشركة قبل دعوة الموظف.',
+    COMPANY_EMPLOYEE_ROLE_INACTIVE: 'تأكد من أن جميع أدوار الموظف نشطة.',
+    COMPANY_EMPLOYEE_EMAIL_TAKEN: 'يوجد حساب بهذا البريد؛ اربطه بدل إنشاء حساب جديد.',
+    COMPANY_EMPLOYEE_INVITE_INVALID: 'رابط الدعوة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا من مسؤول الشركة.',
     COMPANY_UNIT_IN_USE: 'انقل الموظفين والوحدات التابعة أولًا قبل أرشفة الجهة.',
     COMPANY_HIERARCHY_INVALID: 'الإدارة تتبع الشركة والقسم يتبع إدارة نشطة.',
     COMPANY_ESCALATION_OWNER_REQUIRED: 'اختر مسؤول تصعيد نشطًا مختلفًا عن المسؤول الحالي.',
@@ -181,6 +186,12 @@
     action(kind, id, version, action, reason, ownerId, operationId) {
       return mutation(`/internal/records/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/actions`, 'POST',
         { version, action, reason, ...(ownerId ? { ownerId } : {}) }, operationId);
+    },
+    issueEmployeeInvitation(employeeId, email) {
+      return request(`/internal/employees/${encodeURIComponent(employeeId)}/invitations`, {
+        method: 'POST',
+        body: { email },
+      });
     },
     accrue(input, operationId) { return mutation('/internal/accruals', 'POST', input, operationId); },
     finance(period) { return request(query('/internal/finance', { period })); },

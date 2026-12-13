@@ -16,7 +16,12 @@ import { OperationsRecords } from '../src/internal-operations/operations.records
 import { OperationsFinance } from '../src/internal-operations/operations.finance';
 import { OperationsActions } from '../src/internal-operations/operations.actions';
 import { OperationsService } from '../src/internal-operations/operations.service';
+import { OperationsEmployeeInvitations } from '../src/internal-operations/operations.employee-invitations';
 import type { DataMap, OpsRecord, Resource } from '../src/internal-operations/operations.model';
+import { PasswordHasherService } from '../src/auth/security/password-hasher.service';
+import { PasswordPolicyService } from '../src/auth/security/password-policy.service';
+import { TokenGeneratorService } from '../src/auth/security/token-generator.service';
+import { TokenHasherService } from '../src/auth/security/token-hasher.service';
 
 const uri = process.env.COMPANY_TEST_MONGO_URI;
 const expectedUri =
@@ -38,6 +43,13 @@ const records = new OperationsRecords(store);
 const finance = new OperationsFinance(store, records);
 const actions = new OperationsActions(store, records, finance);
 const service = new OperationsService(store, records, finance);
+const invitations = new OperationsEmployeeInvitations(
+  store,
+  new PasswordHasherService(),
+  new PasswordPolicyService(),
+  new TokenGeneratorService(),
+  new TokenHasherService(),
+);
 let client: MongoClient, db: Db;
 const date = '2026-11-30';
 
@@ -58,7 +70,7 @@ async function action<K extends Resource>(
     ...(ownerId ? { ownerId } : {}),
   })) as OpsRecord<K>;
 }
-async function setupEmployee(userId = worker, roles = ['EMPLOYEE']) {
+async function setupEmployee(userId: string | null = worker, roles = ['EMPLOYEE']) {
   let unit = await db
     .collection('company_records')
     .findOne({ kind: 'units', 'data.unitType': 'COMPANY' });
@@ -143,6 +155,7 @@ suite('Internal company operations on isolated MongoDB', () => {
       'company_audit',
       'company_commands',
       'company_control',
+      'company_employee_invites',
       'platform_users',
       'platform_roles',
       'platform_user_roles',
@@ -319,6 +332,87 @@ suite('Internal company operations on isolated MongoDB', () => {
         user._id,
       ),
     ).rejects.toMatchObject({ code: 'COMPANY_SELF_ACCESS_CHANGE' });
+  });
+  it('issues a one-time employee invitation and atomically activates and links the account', async () => {
+    await setupEmployee(tech, ['CTO']);
+    const employee = await setupEmployee(null, ['CTO']);
+    const email = `  ${randomUUID()}@Example.Test `;
+    const password = 'Invite-Strong-Aa1!';
+
+    await expect(invitations.issue(tech, employee._id, email)).rejects.toMatchObject({
+      code: 'COMPANY_PERMISSION_DENIED',
+      status: 403,
+    });
+    const issued = await invitations.issue(a, employee._id, email);
+    expect(issued.email).toBe(email.trim().toLowerCase());
+    expect(issued.expiresAt.getTime() - Date.now()).toBeGreaterThan(47 * 60 * 60 * 1000);
+
+    const storedInvite = await db.collection('company_employee_invites').findOne({
+      employeeId: employee._id,
+      status: 'PENDING',
+    });
+    expect(storedInvite).toBeTruthy();
+    expect(storedInvite).not.toHaveProperty('setupToken');
+    expect(storedInvite?.tokenHash).not.toBe(issued.setupToken);
+    const inactiveUser = await db.collection('platform_users').findOne({ email: issued.email });
+    expect(inactiveUser).toMatchObject({ status: 'INACTIVE', tokenVersion: 0 });
+    expect(
+      await db.collection('platform_user_roles').countDocuments({ userId: inactiveUser?._id }),
+    ).toBe(0);
+
+    await expect(invitations.accept(issued.setupToken, password)).resolves.toEqual({
+      accepted: true,
+      email: issued.email,
+    });
+    const linkedEmployee = await db.collection('company_records').findOne({ _id: employee._id });
+    const activeUser = await db.collection('platform_users').findOne({ email: issued.email });
+    expect(linkedEmployee?.data).toMatchObject({ userId: inactiveUser?._id, roleIds: ['CTO'] });
+    expect(linkedEmployee?.version).toBe(employee.version + 1);
+    expect(activeUser).toMatchObject({ status: 'ACTIVE', tokenVersion: 1 });
+    expect(
+      await db.collection('company_employee_invites').findOne({ _id: storedInvite?._id }),
+    ).toMatchObject({
+      status: 'ACCEPTED',
+      acceptedAt: expect.any(Date),
+    });
+    expect(
+      await db.collection('company_audit').countDocuments({
+        recordId: employee._id,
+        action: { $in: ['employee.invitation.issued', 'employee.invitation.accepted'] },
+      }),
+    ).toBe(2);
+    await expect(invitations.accept(issued.setupToken, password)).rejects.toMatchObject({
+      code: 'COMPANY_EMPLOYEE_INVITE_INVALID',
+      status: 400,
+    });
+  });
+  it('reissuing an employee invitation invalidates the previous link and expiry is enforced', async () => {
+    const employee = await setupEmployee(null, ['CTO']);
+    const email = `${randomUUID()}@example.test`;
+    const first = await invitations.issue(a, employee._id, email);
+    const second = await invitations.issue(a, employee._id, email);
+    expect(second.setupToken).not.toBe(first.setupToken);
+    await expect(invitations.accept(first.setupToken, 'Invite-Strong-Aa1!')).rejects.toMatchObject({
+      code: 'COMPANY_EMPLOYEE_INVITE_INVALID',
+    });
+    await db
+      .collection('company_employee_invites')
+      .updateOne(
+        { employeeId: employee._id, status: 'PENDING' },
+        { $set: { expiresAt: new Date(Date.now() - 1000) } },
+      );
+    await expect(invitations.accept(second.setupToken, 'Invite-Strong-Aa1!')).rejects.toMatchObject(
+      {
+        code: 'COMPANY_EMPLOYEE_INVITE_INVALID',
+        status: 400,
+      },
+    );
+    expect(
+      await db.collection('platform_users').countDocuments({ email, status: 'INACTIVE' }),
+    ).toBe(1);
+    expect(
+      (await db.collection('company_records').findOne({ _id: employee._id }))?.data.userId,
+    ).toBeNull();
   });
   it('validates organization hierarchy and linked references', async () => {
     const employee = await setupEmployee();

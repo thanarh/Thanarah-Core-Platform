@@ -1,8 +1,21 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import {
   RESOURCES,
@@ -16,6 +29,15 @@ import { OperationsRecords } from './operations.records';
 import { OperationsActions } from './operations.actions';
 import { OperationsFinance } from './operations.finance';
 import { OperationsService } from './operations.service';
+import { OperationsEmployeeInvitations } from './operations.employee-invitations';
+
+const employeeInvitationSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
+const employeeInvitationAcceptanceSchema = z
+  .object({
+    token: z.string().min(32).max(128),
+    password: z.string().min(1).max(128),
+  })
+  .strict();
 
 @ApiTags('Internal company operations')
 @ApiBearerAuth()
@@ -27,6 +49,7 @@ export class OperationsController {
     readonly actions: OperationsActions,
     readonly finance: OperationsFinance,
     readonly service: OperationsService,
+    readonly invitations: OperationsEmployeeInvitations,
   ) {}
   async boundary<T>(run: () => Promise<T>): Promise<T> {
     try {
@@ -115,6 +138,31 @@ export class OperationsController {
   @Post('accruals')
   accrue(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
     return this.boundary(() => this.finance.accrue(actor.userId, this.parse(accrualSchema, body)));
+  }
+  @Post('employees/:employeeId/invitations')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  inviteEmployee(
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('employeeId') employeeId: string,
+    @Body() body: unknown,
+  ): Promise<Awaited<ReturnType<OperationsEmployeeInvitations['issue']>>> {
+    return this.boundary(() => {
+      const id = this.parse(z.string().uuid(), employeeId);
+      const input = this.parse(employeeInvitationSchema, body);
+      return this.invitations.issue(actor.userId, id, input.email);
+    });
+  }
+  @Post('employee-invitations/accept')
+  @Public()
+  @Throttle({ default: { limit: 6, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  acceptEmployeeInvitation(
+    @Body() body: unknown,
+  ): Promise<Awaited<ReturnType<OperationsEmployeeInvitations['accept']>>> {
+    return this.boundary(() => {
+      const input = this.parse(employeeInvitationAcceptanceSchema, body);
+      return this.invitations.accept(input.token, input.password);
+    });
   }
   @Get('finance')
   report(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Query('period') period: string) {

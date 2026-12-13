@@ -7,6 +7,7 @@ import { OperationsRecords } from './operations.records';
 import { OperationsFinance } from './operations.finance';
 import { OperationsActions } from './operations.actions';
 import { OperationsService } from './operations.service';
+import { OperationsEmployeeInvitations } from './operations.employee-invitations';
 
 @Module({
   imports: [AuthModule, PlatformMongoModule],
@@ -16,6 +17,7 @@ import { OperationsService } from './operations.service';
     OperationsRecords,
     OperationsFinance,
     OperationsActions,
+    OperationsEmployeeInvitations,
     OperationsService,
   ],
   exports: [OperationsStore, OperationsService],

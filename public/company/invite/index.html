@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f3f3ec">
+    <meta name="referrer" content="no-referrer">
+    <title>إعداد حساب موظف ثنارة</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">
+    <link rel="stylesheet" href="/platform-user-setup/styles.css">
+    <link rel="stylesheet" href="/assets/thanarah-web-experience.css">
+    <link rel="stylesheet" href="/assets/thanarah-workspace-foundation.css">
+    <script src="/company/invite/app.js" defer></script>
+  </head>
+  <body class="platform-user-setup-workspace">
+    <main class="setup-shell">
+      <section class="setup-card" aria-live="polite">
+        <div class="brand">
+          <img src="/assets/logo-transparent.png" alt="">
+          <div><strong>ثنارة</strong><span>THANARAH · TEAM</span></div>
+        </div>
+        <div class="setup-content">
+          <span class="eyebrow">إعداد حساب الموظف</span>
+          <h1>أكمل تفعيل حسابك</h1>
+          <p>اختر كلمة مرور لحساب ثنارة الداخلي. رابط الدعوة صالح لمرة واحدة فقط.</p>
+          <form id="setup-form" hidden>
+            <input name="username" type="text" autocomplete="username" hidden>
+            <label>
+              <span>كلمة المرور الجديدة</span>
+              <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            </label>
+            <label>
+              <span>تأكيد كلمة المرور</span>
+              <input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            </label>
+            <p class="password-hint">١٢ حرفًا على الأقل، وتشمل حرفًا كبيرًا وصغيرًا ورقمًا ورمزًا.</p>
+            <p id="setup-error" class="setup-error" role="alert" hidden></p>
+            <button class="primary" type="submit">حفظ كلمة المرور</button>
+          </form>
+          <div id="setup-status" class="setup-status" role="status">جارٍ التحقق من رابط الدعوة…</div>
+        </div>
+        <a class="back-link" href="/company/">العودة إلى دخول الموظفين</a>
+      </section>
+    </main>
+  </body>
+</html>

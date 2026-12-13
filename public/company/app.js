@@ -253,6 +253,7 @@
     if(kind==='journals'&&status==='POSTED'&&data.kind!=='REVERSAL'&&has('finance.manage')) buttons.push(`<button class="btn btn-outline btn-small" data-action="reverse" data-id="${esc(record._id)}" data-kind="${kind}">إنشاء قيد عكسي</button>`);
     const cancelPermission={contracts:'hr.manage',policies:'policies.manage',requests:'requests.manage',journals:'finance.manage'}[kind];
     if(status==='DRAFT'&&cancelPermission&&has(cancelPermission)) buttons.push(`<button class="btn btn-danger btn-small" data-action="cancel" data-id="${esc(record._id)}" data-kind="${kind}">إلغاء المسودة</button>`);
+    if(kind==='employees'&&status==='ACTIVE'&&!data.userId&&data.roleIds?.length&&has('access.manage')) buttons.push(`<button class="btn btn-primary btn-small" data-invite-employee="${esc(record._id)}">دعوة الموظف</button>`);
     if(!independentReviewer&&['DRAFT','SUBMITTED','ESCALATED'].includes(status)&&['contracts','policies','requests','journals'].includes(kind)&&has(kind==='contracts'?'hr.approve':kind==='policies'?'policies.approve':kind==='requests'?'requests.approve':'finance.post')) buttons.push(`<span class="help">${beneficiaryIsViewer?'المستفيد لا يراجع':'منشئ السجل لا يراجع'}</span>`);
     return buttons.join('');
   }
@@ -295,6 +296,59 @@
     app.querySelectorAll('[data-create]').forEach(button=>button.addEventListener('click',()=>openForm(button.dataset.create||kind)));
     app.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>openForm(button.dataset.kind||kind,button.dataset.edit)));
     app.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>openAction(button.dataset.kind,button.dataset.id,button.dataset.action)));
+    app.querySelectorAll('[data-invite-employee]').forEach(button=>button.addEventListener('click',()=>openEmployeeInvitation(button.dataset.inviteEmployee)));
+  }
+  function openEmployeeInvitation(employeeId) {
+    const record=(state.records.employees||[]).find(item=>item._id===employeeId);
+    if(!has('access.manage')||!record||record.data.status!=='ACTIVE'||record.data.userId||!record.data.roleIds?.length) {
+      toast('لا يمكن دعوة هذا الموظف. تأكد من الحالة وربط الحساب وتعيين الدور.',true);
+      return;
+    }
+    state.modal={type:'employee-invite',id:employeeId,record};
+    shell(`<div class="modal-backdrop" data-modal-backdrop><section class="modal" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+      <p class="eyebrow">دعوة وصول داخلية</p><h2 id="invite-title" class="ar">دعوة ${esc(record.data.name)}</h2>
+      <p class="help ar">يُنشأ حساب غير مفعّل بلا أدوار للمنصة. صلاحية الدخول تأتي من أدوار الموظف المعينة في ثنارة.</p>
+      <form id="employee-invite-form"><div class="field"><label for="employee-invite-email">بريد الموظف</label><input class="input" id="employee-invite-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+        <div class="notice" style="margin-top:14px">الرابط صالح ٤٨ ساعة ويُستخدم مرة واحدة. إصدار رابط جديد يبطل الرابط السابق. انسخه وشاركه يدويًا مع الموظف المقصود.</div>
+        <div class="form-actions"><button type="button" class="btn btn-outline" data-close-modal>إلغاء</button><button type="submit" class="btn btn-primary">إنشاء رابط الدعوة</button></div>
+      </form></section></div>`);
+    app.querySelector('[data-close-modal]')?.addEventListener('click',closeModal);
+    app.querySelector('[data-modal-backdrop]')?.addEventListener('click',event=>{if(event.target.matches('[data-modal-backdrop]'))closeModal();});
+    app.querySelector('#employee-invite-form')?.addEventListener('submit',submitEmployeeInvitation);
+  }
+  async function submitEmployeeInvitation(event) {
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    const employeeId=state.modal?.id,email=String(form.email.value||'').trim();
+    if(!employeeId)return;
+    button.disabled=true;button.textContent='جارٍ إنشاء الرابط…';
+    try {
+      const result=await api.issueEmployeeInvitation(employeeId,email);
+      const inviteUrl=`${window.location.origin}/company/invite/#${encodeURIComponent(result.setupToken)}`;
+      state.modal={type:'employee-invite-result',id:employeeId,record:state.modal.record,email:result.email,inviteUrl,expiresAt:result.expiresAt};
+      shell(`<div class="modal-backdrop" data-modal-backdrop><section class="modal" role="dialog" aria-modal="true" aria-labelledby="invite-result-title">
+        <p class="eyebrow">الرابط جاهز</p><h2 id="invite-result-title" class="ar">دعوة ${esc(result.employeeName)}</h2>
+        <p class="ar">أُنشئ الرابط لبريد <bdi>${esc(result.email)}</bdi>. ينتهي في ${esc(dateText(result.expiresAt))}.</p>
+        <div class="field"><label for="employee-invite-link">رابط الإعداد السري</label><input class="input mono" id="employee-invite-link" type="text" readonly value="${esc(inviteUrl)}" dir="ltr" autocomplete="off"></div>
+        <div class="notice" style="margin-top:14px">هذا الرابط يمنح إنشاء كلمة المرور للحساب المحدد. لا ترسله في مجموعة عامة؛ إذا فُقد، أنشئ رابطًا جديدًا لإبطال هذا الرابط.</div>
+        <div class="form-actions"><button type="button" class="btn btn-outline" data-copy-invite>نسخ الرابط</button><button type="button" class="btn btn-primary" data-close-modal>تم</button></div>
+      </section></div>`);
+      app.querySelector('[data-copy-invite]')?.addEventListener('click',async()=>{
+        const input=app.querySelector('#employee-invite-link');
+        try {
+          await navigator.clipboard.writeText(inviteUrl);
+          toast('تم نسخ الرابط. شاركه يدويًا مع الموظف.');
+        } catch {
+          input?.focus();input?.select();
+          toast('حدد الرابط وانسخه يدويًا.');
+        }
+      });
+      app.querySelector('[data-close-modal]')?.addEventListener('click',closeModal);
+      app.querySelector('[data-modal-backdrop]')?.addEventListener('click',event=>{if(event.target.matches('[data-modal-backdrop]'))closeModal();});
+    } catch(error) {
+      button.disabled=false;button.textContent='إنشاء رابط الدعوة';
+      toast(error.message||'تعذّر إنشاء رابط الدعوة.',true);
+    }
   }
   function selectOptions(values,selected='') {
     return `<option value="">اختر…</option>${values.map(value=>`<option value="${esc(value)}" ${String(value)===String(selected)?'selected':''}>${esc(label(value))}</option>`).join('')}`;
