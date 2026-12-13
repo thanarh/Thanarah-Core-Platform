@@ -40,7 +40,7 @@ import {
 } from './mongo-tenant-authorization.context';
 import { mongoBusinessTransaction } from './mongo-business-transaction';
 import { subscriptionSchema, platformPlanSchema } from './platform-mongo.models';
-import type { SubscriptionDocument, PlatformPlanDocument } from './platform-mongo.models';
+import type { SubscriptionDocument } from './platform-mongo.models';
 import { orderSchema } from '../customer-journey/journey.model';
 import { resolveMonthlySubscriptionPrice } from '../subscriptions/monthly-subscription-price';
 
@@ -95,8 +95,10 @@ const transferSchema = z
       .nullable(),
   })
   .strict();
+const transferSummarySchema = transferSchema.omit({ receiptBytes: true });
 type Settings = z.infer<typeof settingsSchema>;
 type Transfer = z.infer<typeof transferSchema>;
+type TransferSummary = z.infer<typeof transferSummarySchema>;
 /** Read-only evidence contract for linking issued SaaS invoices to reviewed transfers. */
 export const mongoSubscriptionTransferSchema = transferSchema;
 type ReceiptRecord = Awaited<ReturnType<SubscriptionPaymentService['getTransferReceipt']>>;
@@ -167,15 +169,15 @@ export class MongoSubscriptionPaymentService implements Pick<
     if (!parsed.success) throw new SubscriptionPaymentInputError();
     const { limit, offset, ...filter } = parsed.data;
     return this.run(async (tx) => {
-      const collection = tx.db.collection<Transfer>('subscription_transfers');
+      const collection = tx.db.collection<TransferSummary>('subscription_transfers');
       const rows = await collection
-        .find(filter, { session: tx.session })
+        .find(filter, { session: tx.session, projection: { receiptBytes: 0 } })
         .sort({ submittedAt: -1, _id: -1 })
         .skip(offset)
         .limit(limit)
         .toArray();
       const total = await collection.countDocuments(filter, { session: tx.session });
-      return { items: rows.map((row) => this.present(row)), total, limit, offset };
+      return { items: rows.map((row) => this.presentSummary(row)), total, limit, offset };
     });
   }
 
@@ -184,20 +186,74 @@ export class MongoSubscriptionPaymentService implements Pick<
   ): ReturnType<SubscriptionPaymentService['getTenantPortal']> {
     const [subscription, settings, transfers] = await Promise.all([
       this.run(async (tx) => {
-        const raw = await tx.db
+        const rows = await tx.db
           .collection<SubscriptionDocument>('subscriptions')
-          .findOne(
-            { tenantId },
-            { session: tx.session, sort: { startsAt: -1, createdAt: -1, _id: -1 } },
-          );
-        if (!raw) return null;
-        const row = parseMongoDocument(subscriptionSchema, raw);
-        const rawPlan = await tx.db
-          .collection<PlatformPlanDocument>('platform_plans')
-          .findOne({ _id: row.planId }, { session: tx.session });
-        if (!rawPlan) throw new SubscriptionPaymentStorageUnavailableError();
-        const plan = parseMongoDocument(platformPlanSchema, rawPlan);
-        const monthlyPrice = await this.monthlyPrice(tx, row);
+          .aggregate<Record<string, unknown>>(
+            [
+              { $match: { tenantId } },
+              { $sort: { startsAt: -1, createdAt: -1, _id: -1 } },
+              { $limit: 1 },
+              { $set: { subscription: '$$ROOT' } },
+              {
+                $lookup: {
+                  from: 'platform_plans',
+                  let: { planId: '$planId' },
+                  pipeline: [{ $match: { $expr: { $eq: ['$_id', '$$planId'] } } }, { $limit: 1 }],
+                  as: 'plans',
+                },
+              },
+              {
+                $lookup: {
+                  from: 'customer_orders',
+                  let: { tenant: '$tenantId', subId: '$_id' },
+                  pipeline: [
+                    {
+                      $match: {
+                        $expr: {
+                          $and: [
+                            { $eq: ['$tenantId', '$$tenant'] },
+                            { $eq: ['$subscriptionId', '$$subId'] },
+                            { $in: ['$status', ['ACTIVE', 'DELIVERED']] },
+                          ],
+                        },
+                      },
+                    },
+                    { $limit: 2 },
+                  ],
+                  as: 'orders',
+                },
+              },
+            ],
+            { session: tx.session },
+          )
+          .toArray();
+        if (!rows.length) return null;
+        const [entry] = rows;
+        const row = parseMongoDocument(subscriptionSchema, entry.subscription);
+        const plans = Array.isArray(entry.plans) ? entry.plans : [];
+        if (!plans.length) throw new SubscriptionPaymentStorageUnavailableError();
+        const plan = parseMongoDocument(platformPlanSchema, plans[0]);
+        const orders = Array.isArray(entry.orders) ? entry.orders : [];
+        let monthlyPrice: { amountMinor: string; currencyCode: string } | null = null;
+        if (orders.length === 1) {
+          const order = parseMongoDocument(orderSchema, orders[0]);
+          monthlyPrice = resolveMonthlySubscriptionPrice({
+            subscription: {
+              id: row._id,
+              tenantId: row.tenantId,
+              planId: row.planId,
+              startsAt: row.startsAt,
+              endsAt: row.endsAt ?? null,
+            },
+            order: {
+              tenantId: order.tenantId,
+              subscriptionId: order.subscriptionId,
+              planId: order.packageSnapshot.planId,
+              status: order.status,
+              priceMinor: order.packageSnapshot.priceMinor,
+            },
+          });
+        }
         return {
           id: row._id,
           planName: plan.name,
@@ -478,6 +534,15 @@ export class MongoSubscriptionPaymentService implements Pick<
 
   private present(raw: Transfer): SubscriptionTransferView {
     const row = parseMongoDocument(transferSchema, raw);
+    return this.mapTransferView(row);
+  }
+
+  private presentSummary(raw: TransferSummary): SubscriptionTransferView {
+    const row = parseMongoDocument(transferSummarySchema, raw);
+    return this.mapTransferView(row);
+  }
+
+  private mapTransferView(row: TransferSummary): SubscriptionTransferView {
     return {
       id: row._id,
       tenantId: row.tenantId,

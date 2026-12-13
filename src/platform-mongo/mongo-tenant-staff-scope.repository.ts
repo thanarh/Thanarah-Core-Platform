@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Document } from 'mongodb';
 import { z } from 'zod';
 import type {
   TenantStaffScopePersistencePort,
@@ -10,8 +11,13 @@ import type {
 } from '../persistence/platform-persistence.ports';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
 import { PlatformMongoUnavailableError } from './platform-mongo.errors';
-import { stableAssignmentId, tenantStaffSchema } from './platform-mongo.models';
-import type { TenantStaffDocument } from './platform-mongo.models';
+import {
+  branchSchema,
+  facilitySchema,
+  stableAssignmentId,
+  tenantMembershipSchema,
+  tenantStaffSchema,
+} from './platform-mongo.models';
 import {
   MongoTenantAuthorizationContext as Context,
   parseMongoDocument,
@@ -132,17 +138,201 @@ export class MongoTenantStaffScopeRepository implements TenantStaffScopePersiste
     platformUserId: string,
   ): Promise<TenantStaffEffectiveScope | null> {
     return Context.run(this.manager, async (tx) => {
-      if (
-        !(await tx.activeTenant(tenantId)) ||
-        !(await tx.membership(tenantId, membershipId, platformUserId))
-      )
-        return { facilities: [], branches: [] };
-      const row = await tx.db
-        .collection<TenantStaffDocument>('tenant_staff')
-        .findOne({ tenantId, membershipId, userId: platformUserId }, { session: tx.session });
-      if (!row) return null;
-      const staff = parseMongoDocument(tenantStaffSchema, row);
-      return MongoTenantStaffScopeRepository.effectiveScope(tx, tenantId, staff._id);
+      const rows = await tx.db
+        .collection<Document & { _id: string }>('tenant_memberships')
+        .aggregate<Document & Record<string, unknown>>(
+          [
+            {
+              $match: {
+                _id: membershipId,
+                tenantId,
+                platformUserId,
+                status: 'ACTIVE',
+              },
+            },
+            { $set: { membership: '$$ROOT' } },
+            {
+              $lookup: {
+                from: 'tenants',
+                let: { tenant: '$tenantId' },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $and: [{ $eq: ['$_id', '$$tenant'] }, { $eq: ['$status', 'ACTIVE'] }],
+                      },
+                    },
+                  },
+                ],
+                as: 'activeTenants',
+              },
+            },
+            { $unwind: '$activeTenants' },
+            {
+              $lookup: {
+                from: 'tenant_staff',
+                let: { tenant: '$tenantId', membership: '$_id', user: '$platformUserId' },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $and: [
+                          { $eq: ['$tenantId', '$$tenant'] },
+                          { $eq: ['$membershipId', '$$membership'] },
+                          { $eq: ['$userId', '$$user'] },
+                        ],
+                      },
+                    },
+                  },
+                  { $limit: 1 },
+                ],
+                as: 'staffRows',
+              },
+            },
+            {
+              $lookup: {
+                from: 'platform_users',
+                let: { user: '$platformUserId' },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $and: [{ $eq: ['$_id', '$$user'] }, { $eq: ['$status', 'ACTIVE'] }],
+                      },
+                    },
+                  },
+                  { $project: { _id: 1 } },
+                ],
+                as: 'activeUsers',
+              },
+            },
+            {
+              $lookup: {
+                from: 'tenant_staff_scope_assignments',
+                let: {
+                  tenant: '$tenantId',
+                  staffId: { $arrayElemAt: ['$staffRows._id', 0] },
+                },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $and: [
+                          { $eq: ['$tenantId', '$$tenant'] },
+                          { $eq: ['$staffId', '$$staffId'] },
+                        ],
+                      },
+                    },
+                  },
+                  { $sort: { assignedAt: 1, scopeId: 1 } },
+                ],
+                as: 'assignments',
+              },
+            },
+            {
+              $lookup: {
+                from: 'branches',
+                let: {
+                  branchIds: {
+                    $map: {
+                      input: {
+                        $filter: {
+                          input: '$assignments',
+                          as: 'a',
+                          cond: { $eq: ['$$a.scopeType', 'BRANCH'] },
+                        },
+                      },
+                      as: 'b',
+                      in: '$$b.scopeId',
+                    },
+                  },
+                },
+                pipeline: [{ $match: { $expr: { $in: ['$_id', '$$branchIds'] } } }],
+                as: 'branches',
+              },
+            },
+            {
+              $lookup: {
+                from: 'facilities',
+                let: {
+                  tenant: '$tenantId',
+                  facilityIds: {
+                    $setUnion: [
+                      { $map: { input: '$assignments', as: 'a', in: '$$a.facilityId' } },
+                      { $map: { input: '$branches', as: 'b', in: '$$b.facilityId' } },
+                    ],
+                  },
+                },
+                pipeline: [
+                  {
+                    $match: {
+                      $expr: {
+                        $and: [
+                          { $eq: ['$tenantId', '$$tenant'] },
+                          { $in: ['$_id', '$$facilityIds'] },
+                        ],
+                      },
+                    },
+                  },
+                ],
+                as: 'facilities',
+              },
+            },
+          ],
+          { session: tx.session },
+        )
+        .toArray();
+      if (!rows.length) return { facilities: [], branches: [] };
+      const [row] = rows;
+      parseMongoDocument(tenantMembershipSchema, row.membership);
+      const staffRows = Array.isArray(row.staffRows) ? row.staffRows : [];
+      if (!staffRows.length) return null;
+      const staff = parseMongoDocument(tenantStaffSchema, staffRows[0]);
+      const scope: {
+        facilities: Array<{ id: string; name: string }>;
+        branches: Array<{ id: string; name: string; facilityId: string; facilityName: string }>;
+      } = { facilities: [], branches: [] };
+      const activeUsers = Array.isArray(row.activeUsers) ? row.activeUsers : [];
+      if (staff.status !== 'ACTIVE' || !activeUsers.length) return scope;
+
+      const facilityById = new Map(
+        (Array.isArray(row.facilities) ? row.facilities : []).map((raw) => {
+          const facility = parseMongoDocument(facilitySchema, raw);
+          return [facility._id, facility] as const;
+        }),
+      );
+      const branchById = new Map(
+        (Array.isArray(row.branches) ? row.branches : []).map((raw) => {
+          const branch = parseMongoDocument(branchSchema, raw);
+          return [branch._id, branch] as const;
+        }),
+      );
+      for (const raw of Array.isArray(row.assignments) ? row.assignments : []) {
+        const assignment = parseMongoDocument(staffScopeAssignmentSchema, raw);
+        if (assignment.scopeType === 'FACILITY') {
+          const facility = facilityById.get(assignment.facilityId);
+          if (facility?.status === 'ACTIVE')
+            scope.facilities.push({ id: facility._id, name: facility.name });
+        } else {
+          const branch = branchById.get(assignment.scopeId);
+          const facility = branch ? facilityById.get(branch.facilityId) : undefined;
+          if (
+            branch &&
+            facility &&
+            facility._id === assignment.facilityId &&
+            branch.status === 'ACTIVE' &&
+            facility.status === 'ACTIVE'
+          ) {
+            scope.branches.push({
+              id: branch._id,
+              name: branch.name,
+              facilityId: facility._id,
+              facilityName: facility.name,
+            });
+          }
+        }
+      }
+      return scope;
     });
   }
 

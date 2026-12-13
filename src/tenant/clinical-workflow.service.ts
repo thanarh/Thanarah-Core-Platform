@@ -58,8 +58,13 @@ export class ClinicalWorkflowService {
     kind: ClinicalWorkKind,
     query: ListClinicalWorkQuery,
   ): Promise<ClinicalWorkListResult> {
-    await this.authorization.authorize(context, this.readPermission(kind));
-    const accessScope = await this.accessScope(context);
+    const [authResult, scopeResult] = await Promise.allSettled([
+      this.authorization.authorize(context, this.readPermission(kind)),
+      this.accessScope(context),
+    ]);
+    if (authResult.status === 'rejected') throw authResult.reason;
+    if (scopeResult.status === 'rejected') throw scopeResult.reason;
+    const accessScope = scopeResult.value;
     const result = await this.records.list(context, {
       kind,
       encounterId: query.encounterId,
