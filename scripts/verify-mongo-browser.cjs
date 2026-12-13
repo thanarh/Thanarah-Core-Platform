@@ -68,6 +68,11 @@ module.exports = async function verifyMongoBrowser({
       assert.ok(actor?.email?.endsWith('@example.test'), `Synthetic ${role} email must be available`);
       assert.ok(typeof actor.password === 'string' && actor.password.length >= 12, `Synthetic ${role} login must be available`);
     }
+    assert.ok(companyOperationsActors?.root?.email?.endsWith('@example.test'));
+    assert.ok(typeof companyOperationsActors.root.password === 'string');
+    assert.ok(companyOperationsActors?.observer?.email?.endsWith('@example.test'));
+    assert.ok(typeof companyOperationsActors.observer.password === 'string');
+    assert.ok(companyOperationsActors.observer.name);
   }
   if (mode === 'customer-projects') {
     for (const role of ['customer', 'cto', 'manager', 'reviewer', 'customerService']) {
@@ -432,6 +437,113 @@ module.exports = async function verifyMongoBrowser({
           );
         }
       }
+    }
+    async function verifyCompanyRoleAdministration(rootActor, observerActor) {
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Previous company role page did not unload',
+      );
+      await send('Network.clearBrowserCookies');
+      await navigate('/company/');
+      await waitFor(`!!document.querySelector('#login-form')`, 'Platform root company login form did not load');
+      const rootSubmitted = await evaluate(`(() => {
+        const form = document.querySelector('#login-form');
+        if (!form) return false;
+        form.elements.email.value = ${JSON.stringify(rootActor.email)};
+        form.elements.password.value = ${JSON.stringify(rootActor.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(rootSubmitted, true, 'Platform root company login form must submit');
+      await waitFor(
+        `!!document.querySelector('.sidebar') && document.body.innerText.includes('مسؤول المنصة')`,
+        'Platform root did not enter company operations',
+      );
+      const rootSession = await evaluate('window.CompanyApi.session()');
+      assert.equal(rootSession.isRoot, true, 'Platform administrator must resolve as company root');
+      assert.ok(rootSession.permissions?.includes('access.manage'), 'Platform root must retain access management');
+      await click('[data-nav="employees"]', 'Platform root employee navigation must work');
+      await waitFor(
+        `!!document.querySelector('[data-create="roles"]')`,
+        'Platform root must be offered custom-role creation',
+      );
+      const roleName = 'Synthetic requests reader';
+      await click('[data-create="roles"]', 'Platform root custom-role form must open');
+      await waitFor(`!!document.querySelector('#record-form')`, 'Custom-role form did not open');
+      const roleSubmitted = await evaluate(`(() => {
+        const form = document.querySelector('#record-form');
+        if (!form) return false;
+        form.elements.name.value = ${JSON.stringify(roleName)};
+        form.elements.status.value = 'ACTIVE';
+        const permission = form.querySelector('[name="permissions"][value="requests.read"]');
+        if (!permission) return false;
+        permission.checked = true;
+        permission.dispatchEvent(new Event('change', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(roleSubmitted, true, 'Platform root must create a requests-only custom role');
+      await waitFor(
+        `!document.querySelector('#record-form') && document.body.innerText.includes(${JSON.stringify(roleName)})`,
+        'The custom role was not saved and displayed',
+      );
+      const employeeEditOpened = await evaluate(`(() => {
+        const row = [...document.querySelectorAll('tbody tr')].find((candidate) =>
+          candidate.innerText.includes(${JSON.stringify(observerActor.name)}),
+        );
+        const button = row?.querySelector('[data-edit][data-kind="employees"]');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      assert.equal(employeeEditOpened, true, 'Platform root must open the synthetic employee editor');
+      await waitFor(`!!document.querySelector('#record-form [name="roleIds"]')`, 'Root employee editor must expose role assignments');
+      const assigned = await evaluate(`(() => {
+        const form = document.querySelector('#record-form');
+        const input = [...form.querySelectorAll('[name="roleIds"]')].find((candidate) =>
+          candidate.closest('label')?.innerText.includes(${JSON.stringify(roleName)}),
+        );
+        if (!input) return false;
+        input.checked = true;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(assigned, true, 'Platform root must assign the selected custom role');
+      await waitFor(
+        `!document.querySelector('#record-form') && document.body.innerText.includes('تم حفظ السجل بنجاح')`,
+        'The custom role assignment was not saved',
+      );
+
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Platform root company page did not unload before observer sign-in',
+      );
+      await send('Network.clearBrowserCookies');
+      await navigate('/company/');
+      await waitFor(`!!document.querySelector('#login-form')`, 'Observer company login form did not load');
+      const observerSubmitted = await evaluate(`(() => {
+        const form = document.querySelector('#login-form');
+        if (!form) return false;
+        form.elements.email.value = ${JSON.stringify(observerActor.email)};
+        form.elements.password.value = ${JSON.stringify(observerActor.password)};
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(observerSubmitted, true, 'Synthetic observer company login form must submit');
+      await waitFor(
+        `!!document.querySelector('.sidebar') && document.body.innerText.includes('الطلبات الداخلية')`,
+        'The custom role did not grant the observer its requests workspace',
+      );
+      const observerSession = await evaluate('window.CompanyApi.session()');
+      assert.deepEqual(observerSession.permissions, ['requests.read']);
+      const observerNav = await evaluate(
+        `Array.from(document.querySelectorAll('.nav-link[data-nav]')).map((link) => link.dataset.nav)`,
+      );
+      assert.deepEqual(observerNav, ['requests'], 'The custom role must reveal only its authorized navigation');
+      assert.equal(observerSession.roles?.length, 1, 'The observer must receive only the assigned custom role');
     }
     async function signInAsJourneyStaff(role, label) {
       const actor = await customerJourneyLoginActor(role);
@@ -1368,7 +1480,11 @@ module.exports = async function verifyMongoBrowser({
       await signInAsCompanyOperationsActor(companyOperationsActors.ceo, 'ceo');
       await signInAsCompanyOperationsActor(companyOperationsActors.cto, 'cto');
       await signInAsCompanyOperationsActor(companyOperationsActors.director, 'director');
-      console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED CEO, CTO, and general director login, dashboards, and access controls');
+      await verifyCompanyRoleAdministration(
+        companyOperationsActors.root,
+        companyOperationsActors.observer,
+      );
+      console.log('COMPANY_OPERATIONS_BROWSER_STEPS_PASSED management roles, access controls, and least-privilege custom-role assignment');
     } else if (mode === 'customer-projects') {
       const actors = projectBrowserActors;
       const records = projectBrowserRecords;

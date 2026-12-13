@@ -347,11 +347,14 @@ async function main() {
     const companyCtoEmail = `${companyCtoId}@example.test`;
     const companyDirectorId = randomUUID();
     const companyDirectorEmail = `${companyDirectorId}@example.test`;
+    const companyObserverId = randomUUID();
+    const companyObserverEmail = `${companyObserverId}@example.test`;
     const companyRolePasswordHash = await new PasswordHasherService().hash(password);
     for (const [id, companyEmail, fullName] of [
       [companyCeoId, companyCeoEmail, 'Synthetic company CEO'],
       [companyCtoId, companyCtoEmail, 'Synthetic company CTO'],
       [companyDirectorId, companyDirectorEmail, 'Synthetic general director'],
+      [companyObserverId, companyObserverEmail, 'Synthetic requests observer'],
     ]) {
       await db.collection('platform_users').insertOne(platformUserSchema.parse({
         _id: id, ...documentTimestamps(now), schemaVersion: 1, email: companyEmail, fullName,
@@ -692,6 +695,17 @@ async function main() {
         },
       });
     }
+    await operationsRecords.write(userId, 'employees', {
+      operationId: randomUUID(),
+      data: {
+        name: 'Synthetic requests observer',
+        userId: companyObserverId,
+        unitId: companyUnit._id,
+        jobTitle: 'Synthetic requests observer',
+        roleIds: [],
+        status: 'ACTIVE',
+      },
+    });
     await require('./verify-mongo-browser.cjs')({
       origin,
       mode: 'workspace',
@@ -715,6 +729,12 @@ async function main() {
         ceo: { email: companyCeoEmail, password },
         cto: { email: companyCtoEmail, password },
         director: { email: companyDirectorEmail, password },
+        root: { email, password },
+        observer: {
+          email: companyObserverEmail,
+          password,
+          name: 'Synthetic requests observer',
+        },
       },
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
