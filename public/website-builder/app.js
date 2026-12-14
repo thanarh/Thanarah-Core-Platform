@@ -99,6 +99,7 @@
         <aside class="rail" aria-label="أدوات محرر الموقع">
           <div class="rail-group"><p class="rail-heading">موقع العيادة</p><nav class="rail-nav">
             ${nav.map(([id, title, number]) => `<button type="button" class="rail-tab ${state.activeView === id ? 'active' : ''}" data-view="${id}" aria-current="${state.activeView === id ? 'page' : 'false'}"><span class="rail-index">${number}</span><span>${title}</span></button>`).join('')}
+            <a class="rail-tab" href="/studio/" style="text-decoration:none;margin-top:8px;border:1px solid var(--line);background:var(--green-tint);color:var(--green-deep);font-weight:700"><span class="rail-index">06</span><span>المتاجر والمنتجات والـ SaaS ←</span></a>
           </nav></div>
           <div class="rail-note"><strong>مصدر المحتوى</strong>الأطباء والخدمات مرتبطة بسجلات Smart Clinic. طلبات الموقع لا تحجز موعدًا حتى تؤكدها العيادة.</div>
         </aside>

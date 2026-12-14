@@ -2279,7 +2279,11 @@
   }
 
   function displayName(item) {
-    return item?.displayName || item?.name || item?.fullName || item?.id || '—';
+    if (!item) return '—';
+    const professional = item.professionalDisplayName
+      ? [item.professionalTitle, item.professionalDisplayName].filter(Boolean).join(' ')
+      : '';
+    return professional || item.displayName || item.staff?.displayName || item.name || item.fullName || item.id || '—';
   }
 
   function patientLabel(patient) {

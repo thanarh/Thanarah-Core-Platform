@@ -517,7 +517,7 @@
       patientId: invoice?.patientId || '', encounterId: invoice?.encounterId || '',
       currencyCode, currencyChanged,
       invoiceDate: invoice?.invoiceDate || today(), manualInvoiceNumber: invoice?.manualInvoiceNumber || '',
-      taxPolicyId: invoice?.taxPolicyId || '', customFieldValues: { ...(invoice?.customFieldValues || {}) },
+      taxPolicyId: invoice?.taxPolicyId || state.settings?.taxPolicies?.find((p) => p.isDefault || p.active)?.id || state.settings?.taxPolicies?.[0]?.id || '', customFieldValues: { ...(invoice?.customFieldValues || {}) },
       lines: (invoice?.lines || [{ id: uuid(), description: '', quantityMilli: 0, unitPriceMinor: null }]).map((line) => ({
         id: line.id || uuid(), description: line.description || '',
         quantity: line.quantityMilli ? quantityInput(line.quantityMilli) : '',

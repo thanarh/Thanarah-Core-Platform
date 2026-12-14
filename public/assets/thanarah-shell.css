@@ -686,7 +686,7 @@ body.thanarah-workspace-route > header:not(.thanarah-shell-header) {
   font-weight: 700;
 }
 
-body.thanarah-generated-nav #app {
+body.thanarah-generated-nav :is(#app, #encounter-app) {
   margin-inline-start: 236px;
 }
 
@@ -710,7 +710,7 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
 }
 
 @media (max-width: 760px) {
-  body.thanarah-generated-nav #app {
+  body.thanarah-generated-nav :is(#app, #encounter-app) {
     margin-inline-start: 0;
   }
 
@@ -742,9 +742,11 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
     border: 0 !important;
     border-inline-end: 1px solid var(--thanarah-workspace-line, #dfe5e1) !important;
     border-radius: 0 !important;
-     background: var(--thanarah-workspace-drawer-bg, #f8faf7) !important;
+    background: var(--thanarah-workspace-drawer-bg, #f8faf7) !important;
     transform: translateX(var(--thanarah-workspace-drawer-offset, -105%));
-    transition: transform 180ms ease;
+    transition: transform 180ms ease, visibility 180ms ease;
+    pointer-events: none;
+    visibility: hidden;
   }
 
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open #app :is(.app-frame, .app-shell) > .sidebar,
@@ -755,6 +757,8 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
   body.thanarah-injected-workspace-nav.thanarah-workspace-nav-open .thanarah-generated-workspace-nav {
     display: flex !important;
     transform: translateX(0);
+    pointer-events: auto;
+    visibility: visible;
   }
 
   .thanarah-workspace-menu-toggle {

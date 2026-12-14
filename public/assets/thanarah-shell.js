@@ -459,7 +459,7 @@
   ];
   var activeWorkspacePermissions = null;
   var tenantRoutesWithNativeSidebar = [
-    '/appointments', '/patients', '/clinic-setup', '/doctor-setup',
+    '/appointments', '/patients', '/clinical-work', '/clinic-setup', '/doctor-setup',
     '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder', '/studio'
   ];
 

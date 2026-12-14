@@ -109,15 +109,15 @@
     }
     function home() {
       var solutions = ar ? [
-        ['chip', 'المساعد الذكي', 'مساعد ذكي لدعم العيادات', 'قيد التطوير', 'ai'],
-        ['globe', 'الموقع الإلكتروني', 'حضور رقمي احترافي للعيادة', 'غير متاح حاليًا', 'website'],
-        ['message', 'التواصل الذكي', 'قنوات التواصل والواتساب', 'غير متاح حاليًا', 'communications'],
-        ['megaphone', 'التسويق والحملات', 'تواصل أوضح مع جمهورك', 'قيد التقييم', 'general']
+        ['chip', 'المساعد الذكي', 'مساعد ذكي لدعم العيادات', 'متاح للتجربة داخل المنصة', 'ai'],
+        ['globe', 'الموقع الإلكتروني', 'حضور رقمي احترافي للعيادة', 'متاح ضمن باقة Pro', 'website'],
+        ['message', 'التواصل الذكي', 'قنوات التواصل والواتساب', 'قيد التطوير', 'communications'],
+        ['megaphone', 'التسويق والحملات', 'تواصل أوضح مع جمهورك', 'غير متاح حاليًا', 'general']
       ] : [
-        ['chip', 'AI assistant', 'A smarter assistant for clinics', 'In development', 'ai'],
-        ['globe', 'Clinic website', 'A considered digital presence', 'Not available yet', 'website'],
-        ['message', 'Smart communication', 'Communication and WhatsApp channels', 'Not available yet', 'communications'],
-        ['megaphone', 'Marketing & campaigns', 'Clearer outreach to your audience', 'Under assessment', 'general']
+        ['chip', 'AI assistant', 'A smarter assistant for clinics', 'Available for in-app trial', 'ai'],
+        ['globe', 'Clinic website', 'A considered digital presence', 'Included in Pro workspace', 'website'],
+        ['message', 'Smart communication', 'Communication and WhatsApp channels', 'In development', 'communications'],
+        ['megaphone', 'Marketing & campaigns', 'Clearer outreach to your audience', 'Not available yet', 'general']
       ];
       var principles = ar ? ['سهل في التشغيل والتنفيذ', 'أمان وخصوصية', 'منظومة موحدة', 'دعم مستمر', 'قابلية التوسع'] :
         ['Simple to operate', 'Privacy & security', 'One connected system', 'Ongoing support', 'Room to grow'];
@@ -250,7 +250,7 @@
         '"><span class="rh-package-icon">' + icon(code === 'Lite' ? 'bolt' : code === 'Pro' ? 'layers' : 'compass') +
         '</span><h3 dir="ltr">' + code + '</h3><strong class="rh-package-code">' + pack[1] + '</strong><p>' +
         description + '</p>' + (price ? '<strong class="rh-package-price">' + esc(priceLabel) + ' · ' +
-        price + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
+        price + (ar ? ' / شهرياً' : ' / month') + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
           return '<li>' + esc(feature) + '</li>';
         }).join('') + '</ul>' : '') + '<a href="' + esc(actionUrl) + '">' +
         esc(actionLabel) + '<span aria-hidden="true">←</span></a></article>';
