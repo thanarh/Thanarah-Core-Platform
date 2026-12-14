@@ -40,6 +40,7 @@ import {
   aiKnowledgeIdSchema,
   createAiAgentSchema,
   createAiKnowledgeSchema,
+  dryRunAiAgentSchema,
   runAiAgentSchema,
   saveAiBudgetSchema,
   updateAiAgentSchema,
@@ -47,6 +48,7 @@ import {
 import type {
   CreateAiAgentInput,
   CreateAiKnowledgeInput,
+  DryRunAiAgentInput,
   RunAiAgentInput,
   SaveAiBudgetInput,
   UpdateAiAgentInput,
@@ -182,6 +184,21 @@ export class AiPlatformController {
     @CurrentTenantContext() context: TrustedTenantContext,
   ): ReturnType<AiPlatformService['listAudit']> {
     return this.ai.listAudit(context);
+  }
+
+  @Post('agents/:agentId/dry-run')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.ai.run')
+  @ApiOperation({
+    summary: 'Free local knowledge-grounded dry run with tenant & assistant-scope enforcement',
+  })
+  dryRunAgent(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('agentId', new ZodValidationPipe(aiAgentIdSchema)) agentId: string,
+    @Body(new ZodValidationPipe(dryRunAiAgentSchema)) body: DryRunAiAgentInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ): ReturnType<AiPlatformService['dryRunAgentKnowledge']> {
+    return this.ai.dryRunAgentKnowledge(context, agentId, body, actor.userId);
   }
 
   @Post('agents/:agentId/run')

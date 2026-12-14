@@ -98,6 +98,7 @@
       api.listCommunicationProviders(tenantId),
       api.getCommunicationPolicy(tenantId),
       api.listCommunicationEvents(tenantId, { limit: 50 }),
+      api.getVoiceReceptionistConfig(tenantId),
     ]);
     if (state.workspace?.tenantId !== tenantId) return;
     const unauthorized = results.find(
@@ -111,6 +112,7 @@
     state.providers = results[0].status === 'fulfilled' ? listItems(results[0].value) : [];
     state.policy = results[1].status === 'fulfilled' ? results[1].value : null;
     state.events = results[2].status === 'fulfilled' ? listItems(results[2].value) : [];
+    state.voiceConfig = results[3].status === 'fulfilled' ? results[3].value : null;
     const failed = results.find((result) => result.status === 'rejected');
     state.error = failed?.reason ? message(failed.reason) : '';
     state.loading = false;
@@ -147,12 +149,32 @@
       root.innerHTML = `<section class="screen"><div class="auth-card"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><p class="eyebrow">الوصول محدود</p><h1>الصلاحية غير متاحة</h1><p class="intro">تتطلب الصفحة صلاحية tenant.communications.read. لم تُحمّل بيانات التواصل.</p><button class="button quiet" type="button" data-action="switch">اختيار مساحة أخرى</button></div></section>`;
       return;
     }
-    root.innerHTML = `<div class="layout"><header class="topbar"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="top-actions"><span class="workspace-label">${esc(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><button class="button quiet small" type="button" data-action="switch">تبديل المساحة</button><button class="button quiet small" type="button" data-action="logout">خروج</button></div></header><main class="content"><div class="page-heading"><div><p class="eyebrow">إدارة مساحة العمل · خصوصية أولًا</p><h1>قنوات التواصل والأتمتة</h1><p class="intro">إدارة موافقات التواصل، سياسات الاحتفاظ، واختبارات اصطناعية دون اتصال حي.</p></div><button class="button secondary" type="button" data-action="refresh" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ التحديث…' : 'تحديث'}</button></div>${state.error ? `<p class="alert error" role="alert">${esc(state.error)}</p>` : ''}${state.success ? `<p class="alert success" role="status">${esc(state.success)}</p>` : ''}<section class="notice" role="note"><strong>الإرسال والمكالمات الحية معطّلة</strong><p>لم يتم اختيار موفر أو إعداد بيانات اعتماد. جميع سيناريوهات الاختبار محلية، ولا تُخزّن نصوص الرسائل أو أرقام الاتصال أو حمولات الويب هوك.</p></section><div class="grid"><section class="panel"><div class="panel-heading"><div><p class="eyebrow">حالة الاتصال</p><h2>موفرو الخدمة</h2></div></div><div class="provider-list">${state.providers.length ? state.providers.map(providerRow).join('') : '<p class="muted">لا توجد موفّرات حية مهيّأة.</p>'}</div></section>${policyPanel()}${consentPanel()}${simulationPanel()}</div><section class="panel events"><div class="panel-heading"><div><p class="eyebrow">سجل محدود</p><h2>حالات التسليم والمحاكاة</h2><p class="muted">يعرض السجل رموز الحالة والوقت فقط، ولا يعرض الرسالة أو بيانات الاتصال.</p></div></div>${state.events.length ? `<div class="table-wrap"><table><thead><tr><th>القناة</th><th>النوع</th><th>الحالة</th><th>القالب</th><th>المحاولات</th><th>الوقت</th></tr></thead><tbody>${state.events.map(eventRow).join('')}</tbody></table></div>` : '<p class="empty">لا توجد أحداث ضمن فترة الاحتفاظ الحالية.</p>'}</section></main></div>`;
+    root.innerHTML = `<div class="layout"><header class="topbar"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="top-actions"><span class="workspace-label">${esc(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><button class="button quiet small" type="button" data-action="switch">تبديل المساحة</button><button class="button quiet small" type="button" data-action="logout">خروج</button></div></header><main class="content"><div class="page-heading"><div><p class="eyebrow">إدارة مساحة العمل · خصوصية أولًا</p><h1>قنوات التواصل والأتمتة</h1><p class="intro">إدارة موافقات التواصل، سياسات الاحتفاظ، واختبارات اصطناعية دون اتصال حي.</p></div><button class="button secondary" type="button" data-action="refresh" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ التحديث…' : 'تحديث'}</button></div>${state.error ? `<p class="alert error" role="alert">${esc(state.error)}</p>` : ''}${state.success ? `<p class="alert success" role="status">${esc(state.success)}</p>` : ''}<section class="notice" role="note"><strong>الإرسال والمكالمات الحية معطّلة</strong><p>لم يتم اختيار موفر أو إعداد بيانات اعتماد. جميع سيناريوهات الاختبار محلية، ولا تُخزّن نصوص الرسائل أو أرقام الاتصال أو حمولات الويب هوك.</p></section><div class="grid"><section class="panel"><div class="panel-heading"><div><p class="eyebrow">حالة الاتصال</p><h2>موفرو الخدمة</h2></div></div><div class="provider-list">${state.providers.length ? state.providers.map(providerRow).join('') : '<p class="muted">لا توجد موفّرات حية مهيّأة.</p>'}</div></section>${voiceReceptionistPanel()}${voiceSimulatorPanel()}${policyPanel()}${consentPanel()}${simulationPanel()}</div><section class="panel events"><div class="panel-heading"><div><p class="eyebrow">سجل محدود</p><h2>حالات التسليم والمحاكاة</h2><p class="muted">يعرض السجل رموز الحالة والوقت فقط، ولا يعرض الرسالة أو بيانات الاتصال.</p></div></div>${state.events.length ? `<div class="table-wrap"><table><thead><tr><th>القناة</th><th>النوع</th><th>الحالة</th><th>القالب</th><th>المحاولات</th><th>الوقت</th></tr></thead><tbody>${state.events.map(eventRow).join('')}</tbody></table></div>` : '<p class="empty">لا توجد أحداث ضمن فترة الاحتفاظ الحالية.</p>'}</section></main></div>`;
   }
 
   function providerRow(provider) {
     const label = provider.channel === 'WHATSAPP' ? 'WhatsApp' : 'الصوت';
     return `<div class="provider-row"><div><strong>${label}</strong><small>${provider.configured ? 'مهيأ' : 'غير مهيأ'}</small></div><span class="status disabled">${provider.liveEnabled ? 'مفعّل' : 'معطّل'}</span></div>`;
+  }
+
+  function voiceReceptionistPanel() {
+    const vc = state.voiceConfig || {};
+    const bh = vc.businessHours || { timezone: 'Asia/Riyadh', openDays: ['SUN','MON','TUE','WED','THU'], startTime: '09:00', endTime: '21:00', afterHoursMessage: '' };
+    const actions = Array.isArray(vc.allowedActions) ? vc.allowedActions : ['CLINIC_INFO','HOURS_LOCATION','SERVICES_PRICING','BOOKING_INTAKE','HUMAN_HANDOFF'];
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">ثنارة كولينج · مجاني (وضع المحاكي)</p><h2>موظف الاستقبال الصوتي</h2></div></div><p class="muted">إعدادات مستقلة لعيادتك فقط (اللهجة، رسالة الترحيب، أوقات الدوام، والتحويل البشري) جاهزة للربط مع أي مزوّد اتصال لاحقاً دون تكلفة حالية.</p>${allowed('manage') ? `<form class="form compact" data-form="voice-config"><label><input type="checkbox" name="enabled" ${vc.enabled ? 'checked' : ''}> تفعيل إعدادات الاستقبال الصوتي للعيادة</label><label>الرقم الظاهر للعيادة<input name="displayPhoneNumber" dir="ltr" value="${esc(vc.displayPhoneNumber || '+966 11 000 0000')}"></label><label>اللهجة ونبرة الصوت<select name="voiceStyle"><option value="SAUDI_CALM" ${vc.voiceStyle === 'SAUDI_CALM' ? 'selected' : ''}>سعودية هادئة (افتراضي)</option><option value="FORMAL_ARABIC" ${vc.voiceStyle === 'FORMAL_ARABIC' ? 'selected' : ''}>عربية فصحى</option><option value="ENGLISH_PROFESSIONAL" ${vc.voiceStyle === 'ENGLISH_PROFESSIONAL' ? 'selected' : ''}>الإنجليزية</option></select></label><label>رسالة الترحيب العربية<textarea name="greetingAr" rows="2" required>${esc(vc.greetingAr || '')}</textarea></label><label>عنوان العيادة<input name="clinicAddress" value="${esc(vc.clinicAddress || '')}"></label><label>ملخص الخدمات<textarea name="servicesSummary" rows="2">${esc(vc.servicesSummary || '')}</textarea></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label>بداية الدوام<input type="time" name="startTime" value="${esc(bh.startTime || '09:00')}" required></label><label>نهاية الدوام<input type="time" name="endTime" value="${esc(bh.endTime || '21:00')}" required></label></div><label>رسالة خارج الدوام<textarea name="afterHoursMessage" rows="2" required>${esc(bh.afterHoursMessage || '')}</textarea></label><label>رقم التحويل لموظف الاستقبال<input name="handoffTargetPhone" dir="ltr" value="${esc(vc.handoffTargetPhone || '')}"></label><label>رسالة التحويل البشري<input name="handoffMessage" value="${esc(vc.handoffMessage || '')}" required></label><input type="hidden" name="allowedActions" value="${esc(actions.join(','))}"><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>حفظ إعدادات الاستقبال الصوتي</button></form>` : `<p class="read-only">الحالة: ${vc.enabled ? 'مهيأ' : 'معطّل'} · الرقم: <bdi dir="ltr">${esc(vc.displayPhoneNumber || '—')}</bdi></p>`}</section>`;
+  }
+
+  function voiceSimulatorPanel() {
+    const sim = state.voiceSim;
+    const intentLabels = {
+      BOOKING_INTAKE: 'طلب حجز موعد',
+      HOURS_LOCATION: 'أوقات الدوام والعنوان',
+      SERVICES_PRICING: 'الخدمات والأسعار',
+      CLINIC_INFO: 'معلومات عامة عن العيادة',
+      HUMAN_HANDOFF: 'تحويل إلى موظف بشري',
+      OUT_OF_SCOPE: 'خارج النطاق (تحويل آمن)',
+    };
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">اختبار مجاني · 0 ر.س</p><h2>محاكي مكالمة ثنارة كولينج</h2></div></div><p class="muted">جرّب كيف يردّ موظف الاستقبال الصوتي على المتصلين باللهجة السعودية أو الإنجليزية دون إجراء مكالمة فعلية.</p>${allowed('simulate') ? `<form class="form compact" data-form="voice-simulate"><label>جملة المتصل التجريبية<input name="callerUtterance" required placeholder="مثال: أبغى أحجز موعد أسنان بكرة الساعة 5" value="${esc(state.voiceUtterance || '')}"></label><label><input type="checkbox" name="simulateAfterHours"> محاكاة اتصال خارج أوقات الدوام</label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>بدء محاكاة المكالمة</button></form>` : '<p class="read-only">لا تملك صلاحية تشغيل المحاكي.</p>'}${sim ? `<div class="simulation-result" style="margin-top:12px"><strong>النية المكتشفة: ${esc(intentLabels[sim.detectedIntent] || sim.detectedIntent)}</strong><span>${sim.handoffTriggered ? `تحويل للموظف (${sim.handoffTarget || 'الاستقبال'})` : 'رد آلي من إعدادات العيادة'} · التكلفة: 0 ر.س</span><div style="margin-top:8px;display:grid;gap:6px">${sim.transcript.map((turn) => `<div style="padding:8px 10px;border-radius:8px;background:${turn.speaker === 'CALLER' ? '#f3f5f2' : '#e7f0ea'}"><strong>${turn.speaker === 'CALLER' ? 'المتصل:' : 'ثنارة كولينج:'}</strong> ${esc(turn.text)}</div>`).join('')}</div></div>` : ''}</section>`;
   }
 
   function policyPanel() {
@@ -250,6 +272,39 @@
         });
         state.consent = consent;
         state.success = 'حُفظ تفضيل القناة للمستأجر الحالي.';
+      } else if (kind === 'voice-config') {
+        const current = state.voiceConfig || {};
+        const openDays = current.businessHours?.openDays || ['SUN', 'MON', 'TUE', 'WED', 'THU'];
+        const rawActions = String(data.get('allowedActions') || '').split(',').filter(Boolean);
+        state.voiceConfig = await api.saveVoiceReceptionistConfig(tenantId, {
+          enabled: Boolean(data.get('enabled')),
+          displayPhoneNumber: String(data.get('displayPhoneNumber') || '').trim(),
+          language: 'ar-SA',
+          voiceStyle: String(data.get('voiceStyle') || 'SAUDI_CALM'),
+          greetingAr: String(data.get('greetingAr') || '').trim(),
+          greetingEn: current.greetingEn || '',
+          clinicAddress: String(data.get('clinicAddress') || '').trim(),
+          servicesSummary: String(data.get('servicesSummary') || '').trim(),
+          businessHours: {
+            timezone: current.businessHours?.timezone || 'Asia/Riyadh',
+            openDays,
+            startTime: String(data.get('startTime') || '09:00'),
+            endTime: String(data.get('endTime') || '21:00'),
+            afterHoursMessage: String(data.get('afterHoursMessage') || '').trim(),
+          },
+          allowedActions: rawActions.length ? rawActions : ['CLINIC_INFO', 'HOURS_LOCATION', 'SERVICES_PRICING', 'BOOKING_INTAKE', 'HUMAN_HANDOFF'],
+          handoffTargetPhone: String(data.get('handoffTargetPhone') || '').trim(),
+          handoffMessage: String(data.get('handoffMessage') || '').trim(),
+        });
+        state.success = 'حُفظت إعدادات موظف الاستقبال الصوتي (ثنارة كولينج).';
+      } else if (kind === 'voice-simulate') {
+        const callerUtterance = String(data.get('callerUtterance') || '').trim();
+        state.voiceUtterance = callerUtterance;
+        state.voiceSim = await api.simulateVoiceCall(tenantId, {
+          callerUtterance,
+          simulateAfterHours: Boolean(data.get('simulateAfterHours')),
+        });
+        state.success = 'اكتملت محاكاة المكالمة الصوتية محلياً (التكلفة: 0 ر.س).';
       } else if (kind === 'simulate') {
         const result = await api.simulateCommunication(tenantId, {
           subjectRef: String(data.get('subjectRef') || '').trim(),

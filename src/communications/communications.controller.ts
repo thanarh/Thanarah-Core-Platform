@@ -52,13 +52,23 @@ import type {
 } from './communications.types';
 import { CommunicationWebhookRejectedError } from './communications.errors';
 import { CommunicationsService } from './communications.service';
+import {
+  VoiceReceptionistService,
+  saveVoiceReceptionistConfigSchema,
+  simulateVoiceCallSchema,
+  type SaveVoiceReceptionistConfigInput,
+  type SimulateVoiceCallInput,
+} from './voice-receptionist.service';
 
 @ApiTags('Tenant Communications')
 @ApiBearerAuth()
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId/communications`)
 export class CommunicationsController {
-  constructor(private readonly communications: CommunicationsService) {}
+  constructor(
+    private readonly communications: CommunicationsService,
+    private readonly voiceReceptionist: VoiceReceptionistService,
+  ) {}
 
   @Get('providers')
   @RequireTenantPermissions('tenant.communications.read')
@@ -139,6 +149,38 @@ export class CommunicationsController {
     recorded: boolean;
   }> {
     return this.communications.simulate(context, body, actor.userId);
+  }
+
+  @Get('voice-config')
+  @RequireTenantPermissions('tenant.communications.read')
+  @ApiOperation({ summary: 'Get tenant Thanarah Calling voice receptionist settings' })
+  getVoiceConfig(
+    @CurrentTenantContext() context: TrustedTenantContext,
+  ): ReturnType<VoiceReceptionistService['getConfig']> {
+    return this.voiceReceptionist.getConfig(context);
+  }
+
+  @Put('voice-config')
+  @RequireTenantPermissions('tenant.communications.manage')
+  @ApiOperation({ summary: 'Save tenant Thanarah Calling voice receptionist settings' })
+  saveVoiceConfig(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Body(new ZodValidationPipe(saveVoiceReceptionistConfigSchema))
+    body: SaveVoiceReceptionistConfigInput,
+  ): ReturnType<VoiceReceptionistService['saveConfig']> {
+    return this.voiceReceptionist.saveConfig(context, body, actor.userId);
+  }
+
+  @Post('voice-simulate')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.communications.simulate')
+  @ApiOperation({ summary: 'Run free local Thanarah Calling voice receptionist call simulation' })
+  simulateVoiceCall(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(simulateVoiceCallSchema)) body: SimulateVoiceCallInput,
+  ): ReturnType<VoiceReceptionistService['simulateCall']> {
+    return this.voiceReceptionist.simulateCall(context, body);
   }
 }
 

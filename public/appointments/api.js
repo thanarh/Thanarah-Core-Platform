@@ -555,6 +555,31 @@
       });
     },
 
+    dryRunAiAgent(tenantId, agentId, prompt) {
+      return request(tenantPath(tenantId, `/ai/agents/${encodeURIComponent(agentId)}/dry-run`), {
+        method: 'POST',
+        body: { prompt },
+      });
+    },
+
+    getVoiceReceptionistConfig(tenantId) {
+      return request(tenantPath(tenantId, '/communications/voice-config'));
+    },
+
+    saveVoiceReceptionistConfig(tenantId, input) {
+      return request(tenantPath(tenantId, '/communications/voice-config'), {
+        method: 'PUT',
+        body: input,
+      });
+    },
+
+    simulateVoiceCall(tenantId, input) {
+      return request(tenantPath(tenantId, '/communications/voice-simulate'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
     listPlatformTenants(options = {}) {
       return request(withQuery('/platform/tenants', listOptions(options)));
     },

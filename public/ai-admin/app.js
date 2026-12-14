@@ -312,7 +312,7 @@
   function agentCard(agent) {
     const provider = state.providers.find((item) => item.id === agent.provider);
     const unavailable = !provider || provider.configured !== true || provider.enabled !== true;
-    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(agent.name)}</h3><span class="ai-status ${statusClass(agent.status)}">${esc(statusLabel(agent.status))}</span></div>${agent.description ? `<p class="ai-item-copy">${esc(agent.description)}</p>` : ''}<div class="ai-meta"><span>نوع المساعد: ${esc(assistantTypeLabel(agent.assistantType))}</span><span>المزوّد: ${esc(providerName(agent.provider))}</span><span>النموذج: <code>${esc(val(agent.model))}</code></span><span>الأدوات: ${fmtNum((agent.allowedTools || []).length)}</span><span>آخر تحديث: ${dateLabel(agent.updatedAt)}</span></div>${unavailable ? '<div class="ai-alert warning" style="margin-top:10px">المزوّد غير متاح لهذه المساحة لعدم اكتمال الإعداد أو تعطيله.</div>' : ''}<div class="ai-item-actions">${allowed('agentsManage') ? `<button class="ai-btn ai-btn-secondary ai-btn-small" type="button" data-action="edit-agent" data-id="${esc(agent.id)}">تعديل الإعداد</button>` : ''}${canRunAgent(agent) && agent.status === 'ACTIVE' && !unavailable ? `<button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="test-agent" data-id="${esc(agent.id)}">اختبار اصطناعي</button>` : ''}</div>${state.testAgentId === agent.id ? testForm(agent) : ''}</article>`;
+    return `<article class="ai-card-item"><div class="ai-item-top"><h3>${esc(agent.name)}</h3><span class="ai-status ${statusClass(agent.status)}">${esc(statusLabel(agent.status))}</span></div>${agent.description ? `<p class="ai-item-copy">${esc(agent.description)}</p>` : ''}<div class="ai-meta"><span>نوع المساعد: ${esc(assistantTypeLabel(agent.assistantType))}</span><span>المزوّد: ${esc(providerName(agent.provider))}</span><span>النموذج: <code>${esc(val(agent.model))}</code></span><span>الأدوات: ${fmtNum((agent.allowedTools || []).length)}</span><span>آخر تحديث: ${dateLabel(agent.updatedAt)}</span></div>${unavailable ? '<div class="ai-alert warning" style="margin-top:10px">المزوّد غير متاح لهذه المساحة لعدم اكتمال الإعداد أو تعطيله.</div>' : ''}<div class="ai-item-actions">${allowed('agentsManage') ? `<button class="ai-btn ai-btn-secondary ai-btn-small" type="button" data-action="edit-agent" data-id="${esc(agent.id)}">تعديل الإعداد</button>` : ''}${canRunAgent(agent) && agent.status === 'ACTIVE' ? `<button class="ai-btn ai-btn-primary ai-btn-small" type="button" data-action="dry-run-agent" data-id="${esc(agent.id)}">اختبار مجاني بقاعدة المعرفة</button>` : ''}${canRunAgent(agent) && agent.status === 'ACTIVE' && !unavailable ? `<button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="test-agent" data-id="${esc(agent.id)}">اختبار اصطناعي</button>` : ''}</div>${state.testAgentId === agent.id ? testForm(agent) : ''}${state.dryRunAgentId === agent.id ? `<form class="ai-inline-form" data-form="dry-run" data-id="${esc(agent.id)}" style="margin-top:12px"><label class="ai-field">سؤال تجريبي (مجاني — يبحث داخل قاعدة معرفة العيادة المصرح بها فقط، بدون استدلال خارجي)<input name="prompt" required maxlength="500" placeholder="مثال: ما أوقات الدوام والخدمات المتوفرة في العيادة؟"></label><div class="ai-item-actions"><button class="ai-btn ai-btn-primary ai-btn-small" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ البحث…' : 'تشغيل الاختبار المجاني'}</button><button class="ai-btn ai-btn-quiet ai-btn-small" type="button" data-action="cancel-dry-run">إلغاء</button></div></form>` : ''}</article>`;
   }
 
   function agentsPage() {
@@ -443,6 +443,25 @@
         if (epoch !== state.epoch) return;
         await loadTenantData();
         if (epoch === state.epoch) setSuccess('تم حفظ حدود الميزانية.');
+      } else if (type === 'dry-run') {
+        const agent = state.agents.find((item) => item.id === form.dataset.id);
+        if (!agent || !canRunAgent(agent)) {
+          throw new Error('لا تملك صلاحية تشغيل هذا النوع من المساعدين.');
+        }
+        const prompt = get('prompt');
+        const response = await api.dryRunAiAgent(tenantId, form.dataset.id, prompt);
+        if (epoch !== state.epoch) return;
+        const sourceLine = (response.sources || []).length
+          ? `\n\nالمصادر المطابقة (${response.sources.length}): ${response.sources.map((s) => `${s.title} [${s.audience}]`).join(' · ')}`
+          : '\n\nالمصادر المطابقة: لا يوجد';
+        state.runResult = {
+          agentId: form.dataset.id,
+          text: `${response.text}${sourceLine}\n\n[وضع محلي مجاني · التكلفة: 0 ر.س · الزمن: ${response.durationMs} مللي ثانية · عزل المستأجر: مفعّل · الوصول للسجلات السريرية: معطّل]`,
+        };
+        state.dryRunAgentId = '';
+        state.errors.run = '';
+        await loadTenantData();
+        if (epoch === state.epoch) setSuccess('اكتمل الاختبار المحلي بقاعدة المعرفة بنجاح (بدون أي تكلفة أو اتصال خارجي).');
       } else if (type === 'run') {
         const agent = state.agents.find((item) => item.id === form.dataset.id);
         if (!agent || !canRunAgent(agent)) {
@@ -522,7 +541,13 @@
       return mutate('knowledge', async () => api.deleteAiKnowledge(state.workspace.tenantId, id), 'تم حذف مصدر المعرفة.');
     }
      if (action === 'test-agent' && state.agents.some((agent) => agent.id === id && canRunAgent(agent))) {
-      state.testAgentId = id; state.errors.run = ''; render(); return;
+      state.testAgentId = id; state.dryRunAgentId = ''; state.errors.run = ''; render(); return;
+    }
+    if (action === 'dry-run-agent' && state.agents.some((agent) => agent.id === id && canRunAgent(agent))) {
+      state.dryRunAgentId = id; state.testAgentId = ''; state.errors.run = ''; render(); return;
+    }
+    if (action === 'cancel-dry-run') {
+      state.dryRunAgentId = ''; state.errors.run = ''; render(); return;
     }
     if (action === 'cancel-test') { state.testAgentId = ''; state.errors.run = ''; render(); return; }
     if (action === 'clear-run-result') { state.runResult = null; render(); return; }

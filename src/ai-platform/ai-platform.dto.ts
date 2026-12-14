@@ -52,6 +52,12 @@ export type CreateAiAgentInput = z.input<typeof createAiAgentSchema>;
 export type UpdateAiAgentInput = z.infer<typeof updateAiAgentSchema>;
 export type CreateAiKnowledgeInput = z.input<typeof createAiKnowledgeSchema>;
 export type SaveAiBudgetInput = z.infer<typeof saveAiBudgetSchema>;
+export const dryRunAiAgentSchema = z.object({
+  prompt: z.string().trim().min(2).max(2000),
+});
+
+export type DryRunAiAgentInput = z.infer<typeof dryRunAiAgentSchema>;
+
 export type RunAiAgentInput = z.infer<typeof runAiAgentSchema>;
 
 export class AiAgentDto {

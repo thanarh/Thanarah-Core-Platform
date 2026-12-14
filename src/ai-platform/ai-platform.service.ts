@@ -257,6 +257,83 @@ export class AiPlatformService {
     return this.store.listAudit(context, 100);
   }
 
+  async dryRunAgentKnowledge(
+    context: TrustedTenantContext,
+    id: string,
+    input: RunAiAgentInput,
+    actorUserId: string,
+  ): Promise<{
+    mode: 'LOCAL_KNOWLEDGE_GROUNDED';
+    externalModelCalled: false;
+    estimatedCostSar: 0;
+    agentId: string;
+    assistantType: AiAssistantType;
+    durationMs: number;
+    text: string;
+    sources: Array<{ id: string; title: string; audience: string; excerpt: string }>;
+    boundaryChecks: {
+      tenantIsolated: true;
+      audienceScoped: true;
+      clinicalRecordsAccessed: false;
+    };
+  }> {
+    if (containsPotentialPersonalInformation(input.prompt)) throw new AiPersonalDataBlockedError();
+    const agent = await this.store.findAgent(context, id);
+    if (!agent) throw new AiAgentNotFoundError();
+    await this.assertAssistantRunPermission(context, agent.assistantType);
+    if (agent.status !== 'ACTIVE') throw new AiProviderUnavailableError();
+
+    const startedAt = performance.now();
+    const query = input.prompt.replace(/^\[SYNTHETIC\]\s*/iu, '').trim();
+    const sources = agent.allowedTools.includes('knowledge.search')
+      ? await this.store.searchKnowledge(context, query, 4, agent.assistantType)
+      : [];
+
+    const isEnglish = !/[\u0600-\u06FF]/u.test(query);
+    let text: string;
+    if (sources.length) {
+      const top = sources[0];
+      const summary = sources
+        .map((s, idx) => `${idx + 1}. ${s.title}: ${s.content.slice(0, 260).trim()}`)
+        .join('\n');
+      text = isEnglish
+        ? `Based on your clinic's approved ${agent.assistantType} knowledge base (${top.title}):\n${summary}`
+        : `استنادًا إلى قاعدة معرفة العيادة المعتمدة لمساعد (${agent.name}):\n${summary}`;
+    } else {
+      text = isEnglish
+        ? 'No approved clinic knowledge entry matches this question within this assistant’s authorized scope. Add a knowledge article or transfer to clinic staff.'
+        : 'لا توجد معلومة معتمدة في قاعدة معرفة العيادة تطابق هذا السؤال ضمن صلاحيات هذا المساعد. يمكنك إضافة مصدر معرفة جديد أو التحويل إلى فريق العيادة.';
+    }
+
+    const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
+    await this.audit(context, actorUserId, 'INFERENCE_SUCCEEDED', agent.id, {
+      provider: agent.provider,
+      model: 'local-knowledge-grounded',
+      tokenEstimate: 0,
+    });
+
+    return {
+      mode: 'LOCAL_KNOWLEDGE_GROUNDED',
+      externalModelCalled: false,
+      estimatedCostSar: 0,
+      agentId: agent.id,
+      assistantType: agent.assistantType,
+      durationMs,
+      text,
+      sources: sources.map((source) => ({
+        id: source.id,
+        title: source.title,
+        audience: source.audience,
+        excerpt: source.content.slice(0, 180).trim(),
+      })),
+      boundaryChecks: {
+        tenantIsolated: true,
+        audienceScoped: true,
+        clinicalRecordsAccessed: false,
+      },
+    };
+  }
+
   async runAgent(
     context: TrustedTenantContext,
     id: string,

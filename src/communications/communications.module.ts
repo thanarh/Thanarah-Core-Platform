@@ -19,6 +19,7 @@ import {
   CommunicationsService,
   UnconfiguredCommunicationWebhookAdapter,
 } from './communications.service';
+import { VoiceReceptionistService } from './voice-receptionist.service';
 
 @Module({
   imports: [AuthModule, ConfigModule, TenantModule],
@@ -56,6 +57,7 @@ import {
       useExisting: UnconfiguredCommunicationWebhookAdapter,
     },
     CommunicationsService,
+    VoiceReceptionistService,
   ],
 })
 export class CommunicationsModule {}
