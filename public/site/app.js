@@ -2,9 +2,12 @@
   'use strict';
   document.documentElement.classList.add('js-enabled');
   var localeKey = 'thanarah.public-locale';
+  var workspaceLocaleKey = 'thanarah.ui-language';
   var locale = 'ar';
   try {
-    locale = window.localStorage.getItem(localeKey) === 'en' ? 'en' : 'ar';
+    var savedLocale =
+      window.localStorage.getItem(localeKey) || window.localStorage.getItem(workspaceLocaleKey);
+    locale = savedLocale === 'en' ? 'en' : 'ar';
   } catch (_) {
     locale = 'ar';
   }
@@ -526,22 +529,86 @@
     );
   }
   function about() {
+    var pillars =
+      locale === 'ar'
+        ? [
+            ['01', 'منظومة عيادات معزولة', 'بنية متعددة المنشآت تضمن استقلالية بيانات وصلاحيات كل عيادة وفرع.'],
+            ['02', 'تشغيل طبي مترابط', 'المواعيد، الاستقبال، الزيارات السريرية، والفوترة ضمن تجربة واحدة متسقة.'],
+            ['03', 'حضور رقمي وبوابة مريض', 'موقع إلكتروني مخصص للعيادة وبوابة موثّقة لمتابعة المواعيد والفواتير.'],
+            ['04', 'ذكاء واتصالات منضبطة', 'مساعدون بقاعدة معرفة مستقلة واستقبال صوتي يحترم خصوصية المنشأة.'],
+          ]
+        : [
+            ['01', 'Isolated multi-tenant core', 'Dedicated tenant boundaries for every clinic, branch, and staff role.'],
+            ['02', 'Unified clinical operations', 'Scheduling, reception, clinical encounters, and billing in one rhythm.'],
+            ['03', 'Clinic web & patient portal', 'Dedicated clinic websites paired with verified patient self-service.'],
+            ['04', 'Governed AI & voice', 'Knowledge-grounded assistants and voice reception built for privacy.'],
+          ];
     return (
       '<main id="main">' +
       pageIntro(t.navAbout, t.aboutTitle, t.aboutIntro, 'intro-about') +
-      '<section class="page-body about-page"><div class="wrap"><article class="prose-grid"><div class="prose-label">' +
+      '<section class="page-body about-page"><div class="wrap">' +
+      '<section class="about-showcase" aria-labelledby="about-company-title">' +
+      '<div class="about-showcase-copy">' +
+      '<span class="about-kicker">' +
+      (locale === 'ar' ? 'عن الشركة · ثنارة للرعاية الصحية' : 'THE COMPANY · THANARAH HEALTHCARE') +
+      '</span>' +
+      '<h2 id="about-company-title">' +
+      (locale === 'ar'
+        ? 'بنية تقنية صحية تُبنى على مقاس العيادة الحديثة في المملكة والمنطقة.'
+        : 'Healthcare infrastructure engineered for modern clinics across Saudi Arabia and the region.') +
+      '</h2>' +
+      '<p>' +
+      (locale === 'ar'
+        ? 'تأسست ثنارة لتمنح العيادات والمراكز الطبية منظومة رقمية متكاملة تجمع التشغيل الطبي والإداري والحضور الرقمي للعيادة في مكان واحد، بعيداً عن تشتت الأنظمة وتعقيد الأدوات التقليدية.'
+        : 'Thanarah was founded to give clinics and medical centers a cohesive digital backbone—uniting clinical workflows, administration, and patient-facing presence without fragmented legacy tools.') +
+      '</p>' +
+      '<div class="about-showcase-tags">' +
+      (locale === 'ar'
+        ? '<span>الرياض · المملكة العربية السعودية</span><span>منصة متعددة المنشآت</span><span>تشغيل طبي وإداري موحّد</span>'
+        : '<span>Riyadh · Saudi Arabia</span><span>Multi-tenant architecture</span><span>Unified clinical &amp; admin stack</span>') +
+      '</div>' +
+      '</div>' +
+      '<div class="about-pillars-grid">' +
+      pillars
+        .map(function (item) {
+          return (
+            '<div class="about-pillar-card">' +
+            '<span class="about-pillar-num">' +
+            item[0] +
+            '</span>' +
+            '<h3>' +
+            item[1] +
+            '</h3>' +
+            '<p>' +
+            item[2] +
+            '</p>' +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>' +
+      '</section>' +
+      '<div class="about-mv-grid">' +
+      '<article class="about-mv-card about-mv-mission">' +
+      '<div class="prose-label">' +
       t.aboutMission +
-      ' / 01</div><div><h2>' +
+      ' / 01</div>' +
+      '<h2>' +
       t.aboutMissionTitle +
       '</h2><p>' +
       t.aboutMissionBody +
-      '</p></div></article><article class="prose-grid"><div class="prose-label">' +
+      '</p></article>' +
+      '<article class="about-mv-card about-mv-vision">' +
+      '<div class="prose-label">' +
       t.aboutVision +
-      ' / 02</div><div><h2>' +
+      ' / 02</div>' +
+      '<h2>' +
       t.aboutVisionTitle +
       '</h2><p>' +
       t.aboutVisionBody +
-      '</p></div></article><article class="prose-grid"><div class="prose-label">' +
+      '</p></article>' +
+      '</div>' +
+      '<article class="prose-grid about-approach-card"><div class="prose-label">' +
       t.aboutApproach +
       ' / 03</div><div><h2>' +
       t.aboutApproachTitle +
@@ -549,41 +616,92 @@
       t.aboutApproachBody +
       '</p><div class="principles">' +
       [
-        [t.principle1, t.principle1Body],
-        [t.principle2, t.principle2Body],
-        [t.principle3, t.principle3Body],
+        ['01', t.principle1, t.principle1Body],
+        ['02', t.principle2, t.principle2Body],
+        ['03', t.principle3, t.principle3Body],
       ]
         .map(function (p) {
           return (
-            '<div class="principle"><strong>' + p[0] + '</strong><span>' + p[1] + '</span></div>'
+            '<div class="principle"><span class="principle-num">' +
+            p[0] +
+            '</span><strong>' +
+            p[1] +
+            '</strong><span>' +
+            p[2] +
+            '</span></div>'
           );
         })
         .join('') +
-      '</div></div></article><div class="leadership-section"><div class="leadership-head"><h2>' +
+      '</div></div></article>' +
+      '<div class="leadership-section"><div class="leadership-head">' +
+      '<span class="about-kicker">' +
+      (locale === 'ar' ? 'القيادة المؤسسة والتقنية' : 'FOUNDING & TECHNICAL LEADERSHIP') +
+      '</span>' +
+      '<h2>' +
       (locale === 'ar' ? 'قيادة ثنارة' : 'Thanarah Leadership') +
       '</h2><p>' +
       (locale === 'ar'
         ? 'الفريق المؤسس والقيادة التقنية خلف منظومة ثنارة الصحية.'
         : 'The founding and technical leadership behind the Thanarah healthcare platform.') +
-      '</p></div><div class="leadership-grid"><section class="founder-profile" id="founder" aria-labelledby="founder-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/faisal-alenizi.jpg" alt="' +
+      '</p></div><div class="leadership-grid">' +
+      '<section class="founder-profile" id="founder" aria-labelledby="founder-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-faisal" src="/assets/faisal-alenizi.jpg" alt="' +
       t.founderImageAlt +
-      '" width="900" height="908" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="900" height="908" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
       t.founderLabel +
       '</div><h2 id="founder-name" dir="ltr">Faisal alenizi</h2><p class="founder-role">' +
       t.founderRole +
-      '</p></div></section><section class="founder-profile" id="partner" aria-labelledby="partner-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/ziad-alkhathlan.jpg" alt="' +
+      '</p></div></section>' +
+      '<section class="founder-profile" id="partner" aria-labelledby="partner-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-ziad" src="/assets/ziad-alkhathlan.jpg?v=2" alt="' +
       t.partnerImageAlt +
-      '" width="900" height="918" style="aspect-ratio:900/918" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="1010" height="1226" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
       t.partnerLabel +
       '</div><h2 id="partner-name" dir="ltr">Ziad alkhathlan</h2><p class="founder-role">' +
       t.partnerRole +
-      '</p></div></section><section class="founder-profile" id="cto" aria-labelledby="cto-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/youssef-darwish.jpg" alt="' +
+      '</p></div></section>' +
+      '<section class="founder-profile" id="cso" aria-labelledby="cso-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-faris" src="/assets/faris-kalf.jpg" alt="' +
+      t.csoImageAlt +
+      '" width="816" height="1180" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
+      t.csoLabel +
+      '</div><h2 id="cso-name" dir="ltr">Faris Kalf</h2><p class="founder-role">' +
+      t.csoRole +
+      '</p></div></section>' +
+      '<section class="founder-profile" id="cto" aria-labelledby="cto-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-youssef" src="/assets/youssef-darwish.jpg" alt="' +
       t.ctoImageAlt +
-      '" width="871" height="1000" style="aspect-ratio:871/1000" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="871" height="1000" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
       t.ctoLabel +
       '</div><h2 id="cto-name" dir="ltr">Youssef Darwish</h2><p class="founder-role">' +
       t.ctoRole +
-      '</p></div></section></div></div></div></section></main>'
+      '</p></div></section>' +
+      '</div></div>' +
+      '<section class="about-closing-cta" aria-label="' +
+      esc(locale === 'ar' ? 'ابدأ مع ثنارة' : 'Start with Thanarah') +
+      '">' +
+      '<div class="about-closing-copy">' +
+      '<span class="about-closing-eyebrow">' +
+      (locale === 'ar' ? 'جاهزون لعيادتك' : 'READY FOR YOUR CLINIC') +
+      '</span>' +
+      '<h2>' +
+      (locale === 'ar'
+        ? 'هل تبحث عن منظومة رقمية هادئة ومنظمة لمنشأتك الصحية؟'
+        : 'Looking for a calm, structured digital backbone for your clinic?') +
+      '</h2>' +
+      '<p>' +
+      (locale === 'ar'
+        ? 'استعرض خدمات ثنارة أو تواصل معنا لنفهم احتياج منشأتك ونرتّب لك البداية الأنسب.'
+        : 'Explore Thanarah services or reach out so we can understand your clinic workflow and map the right starting scope.') +
+      '</p>' +
+      '</div>' +
+      '<div class="about-closing-actions">' +
+      '<a class="button" href="/contact/">' +
+      t.navContact +
+      iconArrow() +
+      '</a>' +
+      '<a class="button ghost" href="/services/">' +
+      t.navServices +
+      '</a>' +
+      '</div>' +
+      '</section>' +
+      '</div></section></main>'
     );
   }
   function packagesPage() {
@@ -969,6 +1087,7 @@
     locale = event.detail.locale;
     try {
       window.localStorage.setItem(localeKey, locale);
+      window.localStorage.setItem(workspaceLocaleKey, locale);
     } catch (_) {
       // Keep the current page in the requested locale without persistent storage.
     }

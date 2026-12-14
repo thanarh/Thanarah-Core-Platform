@@ -534,11 +534,92 @@ body.customer-admin-workspace #app .service-content {
   min-width: 0;
 }
 
+@media (max-width: 900px) {
+  html,
+  body.thanarah-workspace-route,
+  body.customer-admin-workspace {
+    overflow-x: clip;
+  }
+
+  body.thanarah-workspace-route #app :is(.shell, .workspace, .ai-shell, .layout, .service-shell),
+  body.customer-admin-workspace #app :is(.shell, .service-shell, .layout) {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: 1fr !important;
+    min-height: 100dvh;
+  }
+
+  body.thanarah-workspace-route #app :is(.sidebar, .side, .ai-sidebar, .service-sidebar),
+  body.customer-admin-workspace #app :is(.sidebar, .service-sidebar) {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    border-inline-end: 0 !important;
+    border-bottom: 1px solid var(--workspace-foundation-line);
+    padding: 12px 14px !important;
+  }
+
+  body.thanarah-workspace-route #app :is(.nav-list, .nav, .ai-nav, .sidebar-nav),
+  body.customer-admin-workspace #app :is(.nav-list, .nav, .service-nav) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px !important;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+  }
+
+  body.thanarah-workspace-route #app :is(.nav-link, .nav-item, .ai-nav a, .sidebar-nav a),
+  body.customer-admin-workspace #app :is(.nav-link, .nav-item) {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+    padding: 8px 14px !important;
+    border-radius: 999px;
+  }
+
+  body.thanarah-workspace-route #app :is(.grid-main, .split, .two-col, .form-grid, .kpi-grid, .cards-grid, .stats-grid, .ai-grid),
+  body.customer-admin-workspace #app :is(.grid-main, .split, .form-grid, .kpi-grid) {
+    grid-template-columns: 1fr !important;
+  }
+
+  body.thanarah-workspace-route #app :is(.span2, .col-span-2),
+  body.customer-admin-workspace #app :is(.span2, .col-span-2) {
+    grid-column: 1 / -1 !important;
+  }
+
+  body.thanarah-workspace-route #app table,
+  body.customer-admin-workspace #app table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 760px) {
-  body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .page-heading, .page-head),
+  body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .page-heading, .page-head, .page-title),
   body.customer-admin-workspace #app :is(.appbar, .page-title) {
     min-width: 0;
+    flex-wrap: wrap;
     gap: 10px;
+    padding-inline: 14px;
+  }
+
+  body.thanarah-workspace-route #app :is(.page-content, .ai-content, .content, .app-main, main.wrap),
+  body.customer-admin-workspace #app :is(.service-content, .app-main, main.wrap) {
+    padding-inline: 14px !important;
+  }
+
+  body.thanarah-workspace-route #app :is(button, .btn, a.btn, input, select, textarea),
+  body.customer-admin-workspace #app :is(button, .btn, a.btn, input, select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
   }
 
   body.thanarah-workspace-route #app :is(.topbar, .ai-topbar, .breadcrumbs, .crumb),

@@ -5,6 +5,10 @@
   const AUTH_ROOT = `${API_ROOT}/auth`;
   let accessToken = null;
   let pendingRefresh = null;
+  let pendingRestore = null;
+  let pendingSessionTenants = null;
+  let cachedSessionTenantsAt = 0;
+  let cachedSessionTenantsValue = null;
   const pendingMutationKeys = new Map();
   const SESSION_WORKER_URL = '/assets/thanarah-session-worker.js';
   const SESSION_TAB_ID_KEY = 'thanarah:session-tab-id';
@@ -47,6 +51,15 @@
       const worker = new root.SharedWorker(SESSION_WORKER_URL, {
         name: `thanarah-session-${sessionAudience()}-${tabId}`,
       });
+      worker.onerror = () => {
+        sessionWorkerUnavailable = true;
+        sessionWorkerPort = null;
+        for (const [id, pending] of pendingSessionWorkerRequests.entries()) {
+          root.clearTimeout(pending.timer);
+          pendingSessionWorkerRequests.delete(id);
+          pending.resolve(null);
+        }
+      };
       const port = worker.port;
       const onMessage = (event) => {
         const message = event.data;
@@ -80,7 +93,7 @@
       const timer = root.setTimeout(() => {
         pendingSessionWorkerRequests.delete(requestId);
         resolve(null);
-      }, 1500);
+      }, 220);
       pendingSessionWorkerRequests.set(requestId, { resolve, timer });
       try {
         port.postMessage({
@@ -442,16 +455,27 @@
     ApiError,
 
     async restoreSession() {
-      const sharedToken = await restoreSharedAccessToken();
-      if (sharedToken) {
-        accessToken = sharedToken;
-        return true;
+      if (accessToken) return true;
+      if (pendingRestore) return pendingRestore;
+      pendingRestore = (async () => {
+        const sharedToken = await restoreSharedAccessToken();
+        if (sharedToken) {
+          accessToken = sharedToken;
+          return true;
+        }
+        accessToken = null;
+        return refreshAccessToken();
+      })();
+      try {
+        return await pendingRestore;
+      } finally {
+        pendingRestore = null;
       }
-      accessToken = null;
-      return refreshAccessToken();
     },
 
     async login(email, password) {
+      cachedSessionTenantsValue = null;
+      cachedSessionTenantsAt = 0;
       const payload = await request(
         '/auth/login',
         { method: 'POST', body: { email, password } },
@@ -467,6 +491,8 @@
     },
 
     async logout() {
+      cachedSessionTenantsValue = null;
+      cachedSessionTenantsAt = 0;
       try {
         if (accessToken) await request('/auth/logout', { method: 'POST' });
       } finally {
@@ -476,12 +502,30 @@
     },
 
     clearSession() {
+      cachedSessionTenantsValue = null;
+      cachedSessionTenantsAt = 0;
       accessToken = null;
       return clearSharedAccessToken().then(() => undefined);
     },
 
     listWorkspaces() {
-      return request('/session/tenants');
+      if (
+        cachedSessionTenantsValue &&
+        Date.now() - cachedSessionTenantsAt < 1500
+      ) {
+        return Promise.resolve(cachedSessionTenantsValue);
+      }
+      if (pendingSessionTenants) return pendingSessionTenants;
+      pendingSessionTenants = request('/session/tenants')
+        .then((result) => {
+          cachedSessionTenantsValue = result;
+          cachedSessionTenantsAt = Date.now();
+          return result;
+        })
+        .finally(() => {
+          pendingSessionTenants = null;
+        });
+      return pendingSessionTenants;
     },
 
     getClinicWebsite(tenantId) {

@@ -954,7 +954,9 @@
       if (![401, 403, 404].includes(error && error.status)) throw error;
     }
     try {
-      var workspaces = await api.request('/session/tenants');
+      var workspaces = await (typeof api.listWorkspaces === 'function'
+        ? api.listWorkspaces()
+        : api.request('/session/tenants'));
       if (Array.isArray(workspaces && workspaces.items) && workspaces.items.length) return 'tenant';
     } catch (error) {
       if (![401, 403, 404].includes(error && error.status)) throw error;
@@ -1044,11 +1046,11 @@
     var viewportHeight = root.innerHeight;
     var edge = 8;
     var gap = 8;
-    var aboveTop = buttonRect.top - menuRect.height - gap;
     var belowTop = buttonRect.bottom + gap;
-    var top = aboveTop >= edge
-      ? aboveTop
-      : Math.max(edge, Math.min(belowTop, viewportHeight - menuRect.height - edge));
+    var aboveTop = buttonRect.top - menuRect.height - gap;
+    var top = belowTop + menuRect.height <= viewportHeight - edge
+      ? belowTop
+      : Math.max(edge, Math.min(aboveTop >= edge ? aboveTop : belowTop, viewportHeight - menuRect.height - edge));
     var isRtl = root.getComputedStyle(document.documentElement).direction === 'rtl';
     var requestedLeft = isRtl
       ? buttonRect.left
@@ -1056,6 +1058,7 @@
     var left = Math.max(edge, Math.min(requestedLeft, viewportWidth - menuRect.width - edge));
 
     menu.style.position = 'fixed';
+    menu.style.zIndex = '9999';
     menu.style.top = top + 'px';
     menu.style.bottom = 'auto';
     menu.style.left = left + 'px';
@@ -1133,12 +1136,6 @@
       var next = localeChoice.dataset.localeChoice === 'en' ? 'en' : 'ar';
       closeLanguageMenu(true);
       if (next === language) return;
-      if (root.ThanarahLocale) {
-        language = next;
-        root.ThanarahLocale.setLocale(next);
-        setLocaleUI(next === 'ar');
-        return;
-      }
       language = next;
       try {
         root.localStorage.setItem(publicLocaleKey, next);
@@ -1146,6 +1143,9 @@
       } catch (_) {}
       document.documentElement.lang = next;
       document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+      if (root.ThanarahLocale) {
+        root.ThanarahLocale.setLocale(next);
+      }
       setLocaleUI(next === 'ar');
       root.dispatchEvent(new CustomEvent('thanarah:locale-changed', { detail: { locale: next } }));
       return;
@@ -1177,6 +1177,21 @@
     setLocaleUI(language === 'ar');
     enhanceWorkspaceNavigation();
   });
+  var prefetchedUrls = Object.create(null);
+  function prefetchNavigationLink(target) {
+    var link = target && target.closest ? target.closest('a[href]') : null;
+    if (!link) return;
+    var href = link.getAttribute('href') || '';
+    if (!href.startsWith('/') || href.startsWith('//') || href.includes('#') || prefetchedUrls[href]) return;
+    prefetchedUrls[href] = true;
+    var hint = document.createElement('link');
+    hint.rel = 'prefetch';
+    hint.as = 'document';
+    hint.href = href;
+    document.head.appendChild(hint);
+  }
+  document.addEventListener('pointerover', function (event) { prefetchNavigationLink(event.target); }, { passive: true });
+  document.addEventListener('touchstart', function (event) { prefetchNavigationLink(event.target); }, { passive: true });
   enhanceWorkspaceNavigation();
   void restorePublicSession();
 })(window, document);

@@ -98,7 +98,10 @@
 
   function readSavedLocale() {
     try {
-      return root.localStorage.getItem(storageKey) === 'en' ? 'en' : 'ar';
+      const saved =
+        root.localStorage.getItem(storageKey) ||
+        root.localStorage.getItem('thanarah.public-locale');
+      return saved === 'en' ? 'en' : 'ar';
     } catch (_) {
       return 'ar';
     }
@@ -317,6 +320,7 @@
     locale = nextLocale === 'en' ? 'en' : 'ar';
     try {
       root.localStorage.setItem(storageKey, locale);
+      root.localStorage.setItem('thanarah.public-locale', locale);
     } catch (_) {
       // The page still switches language when browser storage is unavailable.
     }
