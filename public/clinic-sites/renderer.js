@@ -37,6 +37,12 @@
         ? [record.title, record.bio, Array.isArray(record.specialties) ? record.specialties.join('، ') : ''].filter(Boolean).join(' · ')
         : record.description || '';
       if (detail) item.append(el('small', '', detail));
+      if (kind === 'service') {
+        const bookBtn = el('button', 'site-card-book-btn', 'احجز هذه الخدمة الآن ←');
+        bookBtn.type = 'button';
+        bookBtn.dataset.bookService = String(record.id);
+        item.append(bookBtn);
+      }
       list.append(item);
     });
     parent.append(list);

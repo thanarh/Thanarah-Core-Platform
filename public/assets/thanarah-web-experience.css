@@ -1211,6 +1211,31 @@ html:lang(ar) body * {
   .leadership-grid {
     grid-template-columns: 1fr;
   }
+  .leadership-grid .founder-profile {
+    gap: 0;
+  }
+  .leadership-grid .founder-photo-wrap {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    aspect-ratio: auto !important;
+    background: #08110d;
+  }
+  .leadership-grid .founder-photo-wrap::after {
+    background: linear-gradient(180deg, transparent 68%, rgba(8, 15, 12, 0.85) 100%);
+  }
+  .leadership-grid .founder-photo {
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    object-fit: contain !important;
+    object-position: center top !important;
+  }
+  .leadership-grid .founder-copy {
+    margin-top: 0;
+    padding: 18px 20px 22px;
+  }
 }
 
 html:lang(ar) :where(h1, h2, h3, .section h2, .page-intro h1) {

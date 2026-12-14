@@ -8,6 +8,7 @@ import { APP_CONSTANTS } from '../common/constants/app.constants';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { ClinicWebsiteService } from './clinic-website.service';
 import {
+  clinicWebsiteAssistantInputSchema,
   clinicWebsiteSlugParamSchema,
   clinicWebsiteVersionBodySchema,
   clinicWebsiteVersionParamSchema,
@@ -16,6 +17,7 @@ import {
   clinicWebsiteBookingRequestStatusSchema,
   clinicWebsiteAvailabilityQuerySchema,
   saveClinicWebsiteDraftSchema,
+  type ClinicWebsiteAssistantInput,
   type ClinicWebsiteBookingRequestInput,
   type ClinicWebsiteBookingRequestStatusInput,
   type ClinicWebsiteAvailabilityQuery,
@@ -143,5 +145,16 @@ export class PublicClinicWebsiteController {
     body: ClinicWebsiteBookingRequestInput,
   ): ReturnType<ClinicWebsiteService['createBookingRequest']> {
     return this.websites.createBookingRequest(slug, body);
+  }
+
+  @Post(':slug/assistant')
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  assistant(
+    @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
+    @Body(new ZodValidationPipe(clinicWebsiteAssistantInputSchema))
+    body: ClinicWebsiteAssistantInput,
+  ): ReturnType<ClinicWebsiteService['publicAssistant']> {
+    return this.websites.publicAssistant(slug, body);
   }
 }

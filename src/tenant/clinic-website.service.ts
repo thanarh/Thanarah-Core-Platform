@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import {
   DOCTOR_PERSISTENCE,
   SERVICE_CATALOG_PERSISTENCE,
@@ -26,6 +27,7 @@ import {
 } from './clinic-website.model';
 import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
 import type {
+  ClinicWebsiteAssistantInput,
   ClinicWebsiteAvailabilityQuery,
   ClinicWebsiteBookingRequestInput,
   ClinicWebsiteBookingRequestStatus,
@@ -64,6 +66,7 @@ export class ClinicWebsiteService {
     private readonly services: ServiceCatalogPersistencePort,
     private readonly bookingRequests: ClinicWebsiteBookingStore,
     private readonly availability: ClinicWebsiteAvailabilityService,
+    @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
   ) {}
 
   get(context: TrustedTenantContext, actorId: string): Promise<ClinicWebsiteState> {
@@ -344,6 +347,117 @@ export class ClinicWebsiteService {
       }
     }
     return { doctors, services };
+  }
+
+  async publicAssistant(
+    slug: string,
+    input: ClinicWebsiteAssistantInput,
+  ): Promise<{
+    clinicName: string;
+    reply: string;
+    sources: Array<{ title: string; kind: string }>;
+    suggestedAction: 'BOOK_APPOINTMENT' | 'VIEW_SERVICES' | null;
+    estimatedCostSar: number;
+  }> {
+    const site = await this.store.findPublishedBySlug(slug);
+    const publicSite = await this.toPublicSite(site);
+    const question = input.question.trim();
+    if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(question) || /\b\d{9,}\b/.test(question)) {
+      throw new ClinicWebsiteInputError();
+    }
+
+    const clinicName = publicSite.publishedVersion.draft.brand?.name || 'العيادة';
+    const qLower = question.toLowerCase();
+    const sources: Array<{ title: string; kind: string }> = [];
+    const parts: string[] = [];
+    let suggestedAction: 'BOOK_APPOINTMENT' | 'VIEW_SERVICES' | null = null;
+
+    if (/(حجز|موعد|مواعيد|احجز|book|appointment)/i.test(qLower)) {
+      suggestedAction = 'BOOK_APPOINTMENT';
+      parts.push(
+        `يمكنك حجز موعدك مباشرة من قسم الحجز في موقع ${clinicName} باختيار الخدمة والطبيب واليوم المناسب، وسيتواصل معك فريق الاستقبال لتأكيد الموعد.`,
+      );
+      sources.push({ title: 'نظام حجز المواعيد المباشر', kind: 'BOOKING' });
+    }
+
+    if (/(خدم|سعر|أسعار|باقة|كشف|علاج|service|price)/i.test(qLower)) {
+      suggestedAction = suggestedAction ?? 'VIEW_SERVICES';
+      if (publicSite.catalog.services.length) {
+        const list = publicSite.catalog.services
+          .slice(0, 6)
+          .map((s) => `• ${s.name}${s.description ? ` — ${s.description}` : ''}`)
+          .join('\n');
+        parts.push(`الخدمات المتوفرة حالياً في ${clinicName}:\n${list}`);
+        sources.push({ title: 'دليل خدمات العيادة', kind: 'SERVICES' });
+      }
+    }
+
+    if (/(طبيب|أطباء|دكتور|فروع|فرع|موقع|عنوان|doctor|branch|location)/i.test(qLower)) {
+      if (publicSite.catalog.doctors.length) {
+        const docs = publicSite.catalog.doctors
+          .slice(0, 5)
+          .map((d) => `• ${d.displayName}${d.title ? ` (${d.title})` : ''}`)
+          .join('\n');
+        parts.push(`الأطباء المتاحون:\n${docs}`);
+        sources.push({ title: 'فريق الأطباء', kind: 'DOCTORS' });
+      }
+      if (publicSite.catalog.branches.length) {
+        const brs = publicSite.catalog.branches.map((b) => `• ${b.name}`).join('\n');
+        parts.push(`الفروع:\n${brs}`);
+        sources.push({ title: 'فروع العيادة', kind: 'BRANCHES' });
+      }
+    }
+
+    if (this.mongo) {
+      try {
+        const db = await this.mongo.getDatabase();
+        const terms = question
+          .split(/\s+/)
+          .map((t) => t.replace(/[^\p{L}\p{N}]+/gu, '').trim())
+          .filter((t) => t.length >= 2)
+          .slice(0, 6);
+        const docs = await db
+          .collection<{ title?: string; content?: string; audience?: string }>('tenant_ai_knowledge')
+          .find({
+            tenantId: site.tenantId,
+            status: 'ACTIVE',
+            audience: { $in: ['PATIENT', 'SHARED'] },
+          })
+          .limit(20)
+          .toArray();
+        const scored = docs
+          .map((doc) => {
+            const hay = `${doc.title || ''} ${doc.content || ''}`.toLowerCase();
+            const hits = terms.filter((t) => hay.includes(t.toLowerCase())).length;
+            return { doc, hits };
+          })
+          .filter((x) => x.hits > 0)
+          .sort((a, b) => b.hits - a.hits)
+          .slice(0, 2);
+        for (const item of scored) {
+          parts.push(`${item.doc.title || 'معلومة العيادة'}: ${String(item.doc.content || '').slice(0, 320)}`);
+          sources.push({ title: item.doc.title || 'قاعدة معرفة العيادة', kind: 'KNOWLEDGE' });
+        }
+      } catch {
+        // Keep catalog-grounded response available even if knowledge collection is empty.
+      }
+    }
+
+    if (!parts.length) {
+      const svcPreview = publicSite.catalog.services.slice(0, 4).map((s) => s.name).join('، ');
+      parts.push(
+        `أهلاً بك في ${clinicName}. ${svcPreview ? `نقدّم خدمات مثل: ${svcPreview}. ` : ''}يمكنك سؤالي عن الخدمات، الأطباء، الفروع، أوقات الدوام، أو حجز موعدك مباشرة من الموقع.`,
+      );
+      suggestedAction = 'BOOK_APPOINTMENT';
+    }
+
+    return {
+      clinicName,
+      reply: parts.join('\n\n'),
+      sources,
+      suggestedAction,
+      estimatedCostSar: 0,
+    };
   }
 
   private publicContext(tenantId: string, slug: string): TrustedPublicClinicWebsiteContext {

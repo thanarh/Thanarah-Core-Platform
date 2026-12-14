@@ -121,88 +121,10 @@
       ];
       var principles = ar ? ['سهل في التشغيل والتنفيذ', 'أمان وخصوصية', 'منظومة موحدة', 'دعم مستمر', 'قابلية التوسع'] :
         ['Simple to operate', 'Privacy & security', 'One connected system', 'Ongoing support', 'Room to grow'];
-      var heroSlides = [
-        {
-          src: '/assets/thanarah-reception.webp',
-          width: 1400,
-          height: 946,
-          label: ar ? 'استقبال العيادة الذكي' : 'Smart Clinic Reception',
-          alt: ar
-            ? 'مشهد تصوري لاستقبال ثنارة بتصميم خشبي ونباتات ومكتب استقبال'
-            : 'Conceptual Thanarah reception scene with warm timber, plants and a reception desk',
-        },
-        {
-          src: '/assets/thanarah-devices.webp',
-          width: 1400,
-          height: 933,
-          label: ar ? 'لوحة تحكم العيادة والطبيب' : 'Unified Clinic Workspace',
-          alt: ar
-            ? 'منظومة ثنارة كلينك الرقمية عبر الحاسوب والهاتف'
-            : 'Thanarah Clinic digital workspace across desktop and mobile',
-        },
-        {
-          src: '/assets/home-clinic-scene.webp',
-          width: 1200,
-          height: 800,
-          label: ar ? 'تجربة مريض هادئة ومنظمة' : 'Calm Patient Experience',
-          alt: ar
-            ? 'بيئة عيادة صحية منظمة مدعومة بمنظومة ثنارة'
-            : 'Calm modern healthcare clinic environment powered by Thanarah',
-        },
-        {
-          src: '/assets/home-facade.webp',
-          width: 1200,
-          height: 800,
-          label: ar ? 'حضور رقمي سعودي متكامل' : 'Integrated Saudi Healthcare Presence',
-          alt: ar
-            ? 'واجهة عيادة طبية حديثة بهوية ثنارة'
-            : 'Modern medical center architectural presence with Thanarah',
-        },
-      ];
       return '<main id="main" class="reference-home-root' + (ar ? ' is-ar' : ' is-en') + '">' +
-        '<section class="rh-hero"><div class="rh-hero-photo" data-rh-hero-carousel>' +
-        heroSlides
-          .map(function (slide, idx) {
-            return (
-              '<img class="rh-hero-slide' +
-              (idx === 0 ? ' is-active' : '') +
-              '" src="' +
-              slide.src +
-              '" width="' +
-              slide.width +
-              '" height="' +
-              slide.height +
-              '" ' +
-              (idx === 0 ? 'fetchpriority="high" decoding="sync"' : 'loading="eager" decoding="async"') +
-              ' alt="' +
-              esc(slide.alt) +
-              '">'
-            );
-          })
-          .join('') +
-        '<div class="rh-hero-stage-ui" aria-label="' +
-        (ar ? 'مشاهد ثنارة' : 'Thanarah scenes') +
-        '"><span class="rh-hero-stage-label" data-rh-hero-label>' +
-        esc(heroSlides[0].label) +
-        '</span><div class="rh-hero-dots">' +
-        heroSlides
-          .map(function (slide, idx) {
-            return (
-              '<button type="button" class="rh-hero-dot' +
-              (idx === 0 ? ' is-active' : '') +
-              '" data-rh-slide="' +
-              idx +
-              '" data-rh-label="' +
-              esc(slide.label) +
-              '" aria-label="' +
-              esc(slide.label) +
-              '" aria-pressed="' +
-              (idx === 0 ? 'true' : 'false') +
-              '"></button>'
-            );
-          })
-          .join('') +
-        '</div></div></div><div class="rh-hero-copy"><span class="rh-eyebrow">' +
+        '<section class="rh-hero"><div class="rh-hero-photo"><img src="/assets/thanarah-reception.webp" width="1400" height="946" fetchpriority="high" decoding="async" alt="' +
+        (ar ? 'مشهد تصوري لاستقبال ثنارة بتصميم خشبي ونباتات ومكتب استقبال' : 'Conceptual Thanarah reception scene with warm timber, plants and a reception desk') +
+        '"></div><div class="rh-hero-copy"><span class="rh-eyebrow">' +
         (ar ? 'منظومة تقنية متكاملة للرعاية الصحية' : 'An integrated technology ecosystem for healthcare') +
         '</span><h1>' + (ar ? 'ثنارة' : 'Thanarah') + '</h1><h2>' +
         (ar ? 'تشغّل، تنظّم، وتنمّي<br>أعمالك الصحية.' : 'Operate, organise and grow<br>your healthcare practice.') +
@@ -216,99 +138,9 @@
         [[icon('bolt'), ar ? 'تشغيل يومي سلس' : 'Smooth daily operations'], [icon('layers'), ar ? 'حلول متكاملة' : 'Connected solutions'],
           [icon('chart'), ar ? 'دعم النمو والتوسع' : 'Support growth'], [icon('shield'), ar ? 'أمان وخصوصية' : 'Privacy and security']]
           .map(function (x) { return '<div class="rh-benefit-item"><span>' + x[0] + '</span><strong>' + x[1] + '</strong></div>'; }).join('') +
-        '</section><section class="rh-clinic" id="clinic"><div class="rh-clinic-image">' +
-        '<div class="rh-reel" data-rh-clinic-reel aria-label="' +
-        (ar ? 'عرض حي تفاعلي لمنظومة ثنارة كلينك' : 'Interactive walkthrough of Thanarah Clinic') +
-        '">' +
-        '<div class="rh-reel-topbar">' +
-        '<div class="rh-reel-dots" aria-hidden="true"><i></i><i></i><i></i></div>' +
-        '<div class="rh-reel-title"><span class="rh-reel-live-dot" aria-hidden="true"></span><span>' +
-        (ar ? 'ثنارة كلينك · تحكّم في كل تفصيلة دون تشتيت' : 'Thanarah Clinic · Every detail in one workspace') +
-        '</span></div>' +
-        '<button type="button" class="rh-reel-toggle" data-rh-reel-toggle aria-pressed="false">' +
-        (ar ? 'إيقاف' : 'Pause') +
-        '</button>' +
-        '</div>' +
-        '<div class="rh-reel-banner">' +
-        (ar
-          ? '<strong>ليه التشتيت بين 5 أنظمة؟</strong><span>المواعيد، المرضى، الزيارات، الفوترة، والذكاء الاصطناعي في شاشة واحدة.</span>'
-          : '<strong>Why juggle 5 separate tools?</strong><span>Scheduling, patients, encounters, billing, and AI in one place.</span>') +
-        '</div>' +
-        '<div class="rh-reel-stage">' +
-        '<article class="rh-reel-slide is-active" data-rh-reel-slide="0">' +
-        '<div class="rh-reel-mock">' +
-        '<div class="rh-mock-head"><div><small>' + (ar ? 'شاشة الاستقبال والجدولة' : 'RECEPTION & SCHEDULING') + '</small><h4>' + (ar ? 'جدول مواعيد اليوم · عيادة الرياض' : 'Today’s Schedule · Riyadh Clinic') + '</h4></div><span class="rh-mock-badge is-live">' + (ar ? 'تحديث لحظي' : 'Live sync') + '</span></div>' +
-        '<div class="rh-mock-kpis">' +
-        '<div><span>' + (ar ? 'مواعيد اليوم' : 'Today') + '</span><strong>28</strong></div>' +
-        '<div><span>' + (ar ? 'في الانتظار' : 'Checked-in') + '</span><strong>6</strong></div>' +
-        '<div><span>' + (ar ? 'نسبة الالتزام' : 'Attendance') + '</span><strong>98%</strong></div>' +
-        '</div>' +
-        '<div class="rh-mock-rows">' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">09:30</span><div><b>' + (ar ? 'د. سارة العتيبي · الأسنان' : 'Dr. Sara Alotaibi · Dental') + '</b><small>' + (ar ? 'حجز مؤكد · غرفة 2' : 'Confirmed · Room 2') + '</small></div><em class="is-ok">' + (ar ? 'حضر' : 'Arrived') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">10:15</span><div><b>' + (ar ? 'د. خالد الحربي · الجلدية' : 'Dr. Khalid Alharbi · Derm') + '</b><small>' + (ar ? 'متابعة علاجية · غرفة 4' : 'Follow-up · Room 4') + '</small></div><em class="is-wait">' + (ar ? 'قيد الكشف' : 'In visit') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">11:00</span><div><b>' + (ar ? 'د. نورة القحطاني · الباطنية' : 'Dr. Noura Alqahtani · Internal') + '</b><small>' + (ar ? 'موعد جديد · تذكير تلقائي' : 'New visit · Auto reminder') + '</small></div><em>' + (ar ? 'مؤكد' : 'Booked') + '</em></div>' +
-        '</div></div></article>' +
-        '<article class="rh-reel-slide" data-rh-reel-slide="1">' +
-        '<div class="rh-reel-mock">' +
-        '<div class="rh-mock-head"><div><small>' + (ar ? 'سجل المرضى الموحّد' : 'UNIFIED PATIENT REGISTRY') + '</small><h4>' + (ar ? 'ملف المريض ومنع التكرار' : 'Patient File & Duplicate Guard') + '</h4></div><span class="rh-mock-badge">' + (ar ? 'معزول للعيادة' : 'Tenant isolated') + '</span></div>' +
-        '<div class="rh-mock-rows">' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">MRN-1042</span><div><b>' + (ar ? 'ملف مريض موثّق · بوابة المريض مفعّلة' : 'Verified patient file · Portal active') + '</b><small>' + (ar ? 'آخر زيارة قبل 12 يوماً · 3 زيارات مسجّلة' : 'Last visit 12 days ago · 3 visits') + '</small></div><em class="is-ok">' + (ar ? 'نشط' : 'Active') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">CSV</span><div><b>' + (ar ? 'استيراد بيانات العيادة من النظام السابق' : '1-click migration from legacy systems') + '</b><small>' + (ar ? 'فحص تلقائي للأرقام المكررة قبل الحفظ' : 'Automatic duplicate screening before import') + '</small></div><em class="is-wait">' + (ar ? 'جاهز' : 'Ready') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">OTP</span><div><b>' + (ar ? 'تحقق آمن لفواتير المريض ومواعيده' : 'Verified patient billing & visits') + '</b><small>' + (ar ? 'صلاحيات دقيقة تفصل السجل السريري عن الاستقبال' : 'Role-scoped clinical & reception access') + '</small></div><em class="is-ok">' + (ar ? 'محمي' : 'Secured') + '</em></div>' +
-        '</div></div></article>' +
-        '<article class="rh-reel-slide" data-rh-reel-slide="2">' +
-        '<div class="rh-reel-mock">' +
-        '<div class="rh-mock-head"><div><small>' + (ar ? 'مساحة الطبيب والزيارة السريرية' : 'DOCTOR ENCOUNTER COCKPIT') + '</small><h4>' + (ar ? 'توثيق الزيارة والوصفة والفاتورة بخطوة واحدة' : 'Notes, Prescription & Billing in One Flow') + '</h4></div><span class="rh-mock-badge is-live">' + (ar ? 'مسار موحّد' : 'Single flow') + '</span></div>' +
-        '<div class="rh-mock-kpis">' +
-        '<div><span>' + (ar ? 'العلامات الحيوية' : 'Vitals') + '</span><strong>120/80</strong></div>' +
-        '<div><span>' + (ar ? 'حالة الزيارة' : 'Status') + '</span><strong>' + (ar ? 'مكتملة' : 'Closed') + '</strong></div>' +
-        '<div><span>' + (ar ? 'فاتورة ضريبية' : 'VAT 15%') + '</span><strong>' + (ar ? 'صادرة' : 'Issued') + '</strong></div>' +
-        '</div>' +
-        '<div class="rh-mock-rows">' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">01</span><div><b>' + (ar ? 'التشخيص والملاحظات السريرية المحفوظة بأمان' : 'Diagnosis & immutable clinical notes') + '</b><small>' + (ar ? 'سجل تدقيق كامل لكل تعديل وصلاحية طبيب' : 'Full audit trail per clinician action') + '</small></div><em class="is-ok">✓</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">02</span><div><b>' + (ar ? 'إصدار الفاتورة ومطابقة التحويل البنكي' : 'Invoice issuance & transfer verification') + '</b><small>' + (ar ? 'تظهر تلقائياً في بوابة المريض والتقارير المالية' : 'Synced to patient portal & finance ledger') + '</small></div><em class="is-ok">✓</em></div>' +
-        '</div></div></article>' +
-        '<article class="rh-reel-slide" data-rh-reel-slide="3">' +
-        '<div class="rh-reel-mock">' +
-        '<div class="rh-mock-head"><div><small>' + (ar ? 'الذكاء الاصطناعي والاتصالات والموقع' : 'AI, VOICE & CLINIC WEBSITE') + '</small><h4>' + (ar ? 'مساعدون أذكياء + استقبال صوتي + موقع لعيادتك' : '4 AI Assistants + Voice Reception + Website') + '</h4></div><span class="rh-mock-badge">' + (ar ? 'منظومة واحدة' : 'All-in-one') + '</span></div>' +
-        '<div class="rh-mock-rows">' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">AI</span><div><b>' + (ar ? '4 مساعدين بقاعدة معرفة معزولة لكل عيادة' : '4 tenant-isolated knowledge assistants') + '</b><small>' + (ar ? 'المريض · العيادة · الدعم الفني · مدير الحساب' : 'Patient · Clinic · Tech Support · Account') + '</small></div><em class="is-ok">' + (ar ? 'معزول' : 'Isolated') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">CALL</span><div><b>' + (ar ? 'موظف استقبال صوتي باللهجة السعودية' : 'Saudi Arabic AI Voice Receptionist') + '</b><small>' + (ar ? 'رد على استفسارات الحجز والتحويل التلقائي للاستقبال' : 'Booking intake & instant human handoff') + '</small></div><em class="is-wait">' + (ar ? 'تفاعلي' : 'Active') + '</em></div>' +
-        '<div class="rh-mock-row"><span class="rh-mock-time">WEB</span><div><b>' + (ar ? 'منشئ موقع العيادة الإلكتروني' : 'Dedicated Clinic Website Builder') + '</b><small>' + (ar ? 'استيراد تلقائي للخدمات والفروع ونشر فوري' : 'Auto-import services & instant publishing') + '</small></div><em class="is-ok">' + (ar ? 'متكامل' : 'Ready') + '</em></div>' +
-        '</div></div></article>' +
-        '<article class="rh-reel-slide rh-reel-slide-devices" data-rh-reel-slide="4">' +
-        '<img src="/assets/thanarah-devices.webp" width="1400" height="933" loading="eager" decoding="sync" alt="' +
-        (ar ? 'منظومة ثنارة كلينك تعمل بانسيابية على الحاسوب والجوال' :
-          'Thanarah Clinic running seamlessly across desktop and mobile devices') + '">' +
-        '<div class="rh-reel-device-caption">' +
-        (ar ? 'حاسوب · تابلت · جوال — تجربة متسقة أينما كنت' : 'Desktop · Tablet · Mobile — seamless everywhere') +
-        '</div></article>' +
-        '</div>' +
-        '<div class="rh-reel-tabs" role="tablist" aria-label="' + (ar ? 'أقسام النظام' : 'System modules') + '">' +
-        [
-          ar ? 'المواعيد' : 'Appointments',
-          ar ? 'المرضى' : 'Patients',
-          ar ? 'الزيارات والفوترة' : 'Visits & Billing',
-          ar ? 'الذكاء والاتصال' : 'AI & Calling',
-          ar ? 'الجوال والويب' : 'Web & Mobile',
-        ]
-          .map(function (label, idx) {
-            return (
-              '<button type="button" class="rh-reel-tab' +
-              (idx === 0 ? ' is-active' : '') +
-              '" data-rh-reel-tab="' +
-              idx +
-              '" aria-selected="' +
-              (idx === 0 ? 'true' : 'false') +
-              '"><span>' +
-              label +
-              '</span><i class="rh-reel-progress" aria-hidden="true"></i></button>'
-            );
-          })
-          .join('') +
-        '</div>' +
-        '</div>' +
-        '</div><div class="rh-clinic-copy">' +
+        '</section><section class="rh-clinic" id="clinic"><div class="rh-clinic-image"><img src="/assets/thanarah-devices.webp" width="1400" height="933" loading="lazy" decoding="async" alt="' +
+        (ar ? 'مشهد تصوري لحاسوب وهاتف يعرضان واجهة عيادة مفاهيمية، وليست لقطة من نظام فعلي' :
+          'Conceptual laptop and phone clinic interface scene, not a screenshot of a live system') + '"></div><div class="rh-clinic-copy">' +
         '<span class="rh-eyebrow">' + (ar ? 'المنظومة الأساسية' : 'THE CLINICAL FOUNDATION') + '</span><h2>' +
         (ar ? 'ثنارة كلينك' : 'Thanarah Clinic') + '</h2><p>' +
         (ar ? 'نظام متكامل لإدارة العيادات والمراكز الطبية، من المرضى والمواعيد إلى الزيارات السريرية والأدوار.' :

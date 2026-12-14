@@ -93,6 +93,12 @@ export const clinicWebsiteBookingRequestStatusSchema = z
   .object({ status: z.enum(['CONTACTED', 'CLOSED']) })
   .strict();
 
+export const clinicWebsiteAssistantInputSchema = z.object({
+  question: z.string().trim().min(2).max(500),
+});
+
+export type ClinicWebsiteAssistantInput = z.infer<typeof clinicWebsiteAssistantInputSchema>;
+
 export const clinicWebsiteBookingRequestIdParamSchema = z.string().uuid();
 
 export type SaveClinicWebsiteDraftInput = z.infer<typeof saveClinicWebsiteDraftSchema>;

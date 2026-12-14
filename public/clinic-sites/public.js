@@ -12,6 +12,22 @@
     }
   });
   host.addEventListener('click', async event => {
+    const bookServiceBtn = event.target.closest('button[data-book-service]');
+    if (bookServiceBtn && host.contains(bookServiceBtn)) {
+      const serviceId = bookServiceBtn.dataset.bookService || '';
+      const bookingForm = host.querySelector('form[data-booking-form]');
+      if (bookingForm) {
+        const serviceSelect = bookingForm.elements.namedItem('serviceId');
+        if (serviceSelect && serviceId) {
+          serviceSelect.value = serviceId;
+          serviceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        bookingForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const nameInput = bookingForm.elements.namedItem('fullName');
+        if (nameInput) nameInput.focus({ preventScroll: true });
+      }
+      return;
+    }
     const button = event.target.closest('button[data-load-availability]');
     if (!button || !host.contains(button)) return;
     const form = button.closest('form[data-booking-form]');
@@ -240,9 +256,95 @@
       host.className = '';
       host.replaceChildren();
       window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });
+      mountClinicAssistant(brandName, slug);
     } catch (_) {
       show('تعذّر الاتصال', 'تحقق من اتصالك ثم حاول تحميل الموقع مرة أخرى.', true);
     }
+  }
+  function mountClinicAssistant(clinicName, siteSlug) {
+    const existing = document.getElementById('clinic-ai-widget');
+    if (existing) existing.remove();
+    const wrap = document.createElement('aside');
+    wrap.id = 'clinic-ai-widget';
+    wrap.className = 'clinic-ai-widget';
+    wrap.innerHTML =
+      `<button type="button" class="clinic-ai-fab" data-ai-toggle aria-expanded="false">` +
+      `<span class="clinic-ai-fab-dot" aria-hidden="true"></span><span>مساعد ${clinicName.replace(/[<>&"]/g, '')} الذكي</span></button>` +
+      `<div class="clinic-ai-drawer" data-ai-drawer hidden>` +
+      `<div class="clinic-ai-head"><div><strong>مساعد العيادة الذكي</strong><small>مرتبط ببيانات ومعرفة العيادة فقط</small></div><button type="button" class="clinic-ai-close" data-ai-close aria-label="إغلاق">×</button></div>` +
+      `<div class="clinic-ai-messages" data-ai-messages><div class="clinic-ai-msg is-bot">أهلاً بك! اسألني عن الخدمات المتوفرة، الأطباء، الفروع، أو حجز موعدك.</div></div>` +
+      `<div class="clinic-ai-chips"><button type="button" data-ai-q="ما الخدمات المتوفرة؟">الخدمات المتوفرة</button><button type="button" data-ai-q="الأطباء والفروع">الأطباء والفروع</button><button type="button" data-ai-q="أرغب بحجز موعد">حجز موعد</button></div>` +
+      `<form class="clinic-ai-form" data-ai-form><input type="text" name="question" maxlength="500" placeholder="اكتب سؤالك هنا…" required><button type="submit">إرسال</button></form>` +
+      `</div>`;
+    document.body.append(wrap);
+    const toggle = wrap.querySelector('[data-ai-toggle]');
+    const closeBtn = wrap.querySelector('[data-ai-close]');
+    const drawer = wrap.querySelector('[data-ai-drawer]');
+    const messages = wrap.querySelector('[data-ai-messages]');
+    const form = wrap.querySelector('[data-ai-form]');
+    function setOpen(open) {
+      drawer.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) form.elements.namedItem('question')?.focus();
+    }
+    toggle.addEventListener('click', () => setOpen(drawer.hidden));
+    closeBtn.addEventListener('click', () => setOpen(false));
+    async function ask(question) {
+      const q = String(question || '').trim();
+      if (q.length < 2) return;
+      const userBubble = document.createElement('div');
+      userBubble.className = 'clinic-ai-msg is-user';
+      userBubble.textContent = q;
+      messages.append(userBubble);
+      messages.scrollTop = messages.scrollHeight;
+      const submitBtn = form.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/v1/public/clinic-sites/${encodeURIComponent(siteSlug)}/assistant`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q }),
+        });
+        const data = await res.json().catch(() => null);
+        const botBubble = document.createElement('div');
+        botBubble.className = 'clinic-ai-msg is-bot';
+        botBubble.textContent = res.ok && data?.reply
+          ? data.reply
+          : (data?.error?.message || 'تعذّر الحصول على رد الآن. حاول مرة أخرى.');
+        if (res.ok && data?.suggestedAction === 'BOOK_APPOINTMENT') {
+          const jump = document.createElement('button');
+          jump.type = 'button';
+          jump.className = 'clinic-ai-jump';
+          jump.textContent = 'انتقل لحجز الموعد الآن ←';
+          jump.addEventListener('click', () => {
+            setOpen(false);
+            const bf = host.querySelector('form[data-booking-form]');
+            if (bf) bf.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          });
+          botBubble.append(jump);
+        }
+        messages.append(botBubble);
+        messages.scrollTop = messages.scrollHeight;
+      } catch (_) {
+        const errBubble = document.createElement('div');
+        errBubble.className = 'clinic-ai-msg is-bot';
+        errBubble.textContent = 'تعذّر الاتصال بمساعد العيادة حالياً.';
+        messages.append(errBubble);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+    wrap.querySelectorAll('[data-ai-q]').forEach(chip => {
+      chip.addEventListener('click', () => void ask(chip.dataset.aiQ));
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const input = form.elements.namedItem('question');
+      const q = input.value;
+      input.value = '';
+      void ask(q);
+    });
   }
   void load();
 })();
