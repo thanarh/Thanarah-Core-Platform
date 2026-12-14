@@ -409,13 +409,13 @@ body {
     height: calc(100dvh - 72px);
     min-height: calc(100dvh - 72px);
   }
-  #app > .app-shell { display: grid; grid-template-columns: 254px minmax(0, 1fr); align-items: start; }
-  #app > .app-shell > .sidebar { position: sticky; inset: auto; top: 72px; width: 254px; height: calc(100dvh - 72px); }
-  #app > .app-shell > .main { margin-right: 0; min-width: 0; }
+  #app > .app-shell:has(> .sidebar) { display: grid; grid-template-columns: 254px minmax(0, 1fr); align-items: start; }
+  #app > .app-shell:has(> .sidebar) > .sidebar { position: sticky; inset: auto; top: 72px; width: 254px; height: calc(100dvh - 72px); }
+  #app > .app-shell:has(> .sidebar) > .main { margin-right: 0; min-width: 0; }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
-  #app > .app-shell { grid-template-columns: 226px minmax(0, 1fr); }
-  #app > .app-shell > .sidebar { width: 226px; }
+  #app > .app-shell:has(> .sidebar) { grid-template-columns: 226px minmax(0, 1fr); }
+  #app > .app-shell:has(> .sidebar) > .sidebar { width: 226px; }
 }
 
 /* Existing workspace tools keep their own structure; common controls share the
