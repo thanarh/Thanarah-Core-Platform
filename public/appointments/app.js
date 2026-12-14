@@ -136,8 +136,13 @@
   const itemList = (response) => (response && Array.isArray(response.items) ? response.items : []);
   const humanName = (item) => {
     if (!item) return '';
+    const professional = item.professionalDisplayName
+      ? [item.professionalTitle, item.professionalDisplayName].filter(Boolean).join(' ')
+      : '';
     return (
+      professional ||
       item.displayName ||
+      item.staff?.displayName ||
       item.fullName ||
       item.name ||
       item.preferredName ||
@@ -1563,7 +1568,7 @@
         ${resourceSelect('branchId', 'الفرع', [], false, permission(PERMISSIONS.branchesRead), null)}
         ${servicePickerMarkup()}
         <div class="field"><label for="startsAt">بداية الموعد</label><input class="control" id="startsAt" name="startsAt" type="datetime-local" required></div>
-        <div class="field"><label for="endsAt">نهاية الموعد</label><input class="control" id="endsAt" name="endsAt" type="datetime-local" required></div>
+        <div class="field"><label for="endsAt">نهاية الموعد</label><input class="control" id="endsAt" name="endsAt" type="datetime-local" required><small class="form-note">تُضبط النهاية تلقائياً بعد 30 دقيقة من البداية (ضمن ساعات عمل المنشأة).</small></div>
         <div class="notice span-all" id="appointment-timezone-note">${escapeHtml(browserZone ? `اختر المنشأة لتحميل منطقتها الزمنية. عند غياب سياسة نشطة، سيُستخدم توقيت الجهاز ${browserZone} ويظهر ذلك بوضوح.` : 'لا تتوفر منطقة زمنية من سياسة المنشأة أو الجهاز.')}</div>
         <div class="field span-all"><label for="reason">سبب الموعد (اختياري)</label><textarea class="control" id="reason" name="reason" rows="2"></textarea></div>`;
     } else if (editing) {
@@ -2211,6 +2216,21 @@
   const handleChange = async (event) => {
     const target = event.target;
     const createForm = target.closest && target.closest('#appointment-form');
+    if (createForm && target.name === 'startsAt' && target.value) {
+      const endInput = createForm.querySelector('[name="endsAt"]');
+      const parsedStart = new Date(target.value);
+      if (endInput && Number.isFinite(parsedStart.getTime())) {
+        const parsedEnd = endInput.value ? new Date(endInput.value) : null;
+        const diffMs = parsedEnd && Number.isFinite(parsedEnd.getTime())
+          ? parsedEnd.getTime() - parsedStart.getTime()
+          : -1;
+        if (diffMs <= 0 || diffMs > 4 * 60 * 60 * 1000) {
+          const nextEnd = new Date(parsedStart.getTime() + 30 * 60 * 1000);
+          const pad = (n) => String(n).padStart(2, '0');
+          endInput.value = `${nextEnd.getFullYear()}-${pad(nextEnd.getMonth() + 1)}-${pad(nextEnd.getDate())}T${pad(nextEnd.getHours())}:${pad(nextEnd.getMinutes())}`;
+        }
+      }
+    }
     if (
       createForm &&
       ['doctorId', 'facilityId', 'branchId'].includes(String(target.name || ''))

@@ -75,7 +75,7 @@
       <h1>اختر مساحة العيادة</h1><p>ستُعرض سجلات الموقع والكتالوج من مساحة العمل التي تختارها.</p>
       <div class="workspace-list">${state.workspaces.map((workspace, index) =>
         `<button type="button" class="workspace-option btn-light" data-workspace="${index}">
-          <span><strong>${esc(nameOf(workspace))}</strong><small>${esc(workspace.tenantId || '')}</small></span>
+          <span><strong>${esc(nameOf(workspace))}</strong><small>${esc(workspace.slug || '')}</small></span>
           <span aria-hidden="true">←</span></button>`).join('')}</div>
     </div></section>`;
   }
