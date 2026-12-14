@@ -150,6 +150,27 @@
         </div>
         <div class="notice">هذا رابط اختبار داخل بيئة ثنارة فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.</div>
       </div>
+      <div class="panel-head"><h2>استيراد من موقع العيادة السابق</h2><small>معاينة قبل الحفظ</small></div>
+      <div class="editor-body">
+        <div class="field"><label for="import-site-url">رابط موقع العيادة العام</label><input class="input" id="import-site-url" type="url" dir="ltr" placeholder="https://your-clinic.com" value="${esc(state.importUrl || '')}" autocomplete="off"></div>
+        <label class="field" style="display:flex;flex-direction:row;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer">
+          <input type="checkbox" id="import-site-consent" ${state.importConsent ? 'checked' : ''} style="margin-top:3px">
+          <span>أقرّ بأنني أملك هذا الموقع أو مخوّل رسميًا بنقل بياناته العامة إلى مساحة عيادتي في ثنارة.</span>
+        </label>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+          <button class="btn btn-secondary btn-sm" type="button" data-action="preview-site-import" ${state.importBusy ? 'disabled' : ''}>${state.importBusy ? 'جارٍ سحب البيانات…' : 'سحب ومعاينة البيانات'}</button>
+          ${state.importPreview ? '<button class="btn btn-primary btn-sm" type="button" data-action="apply-site-import">تعبئة المسودة بهذه البيانات</button>' : ''}
+        </div>
+        ${state.importError ? `<div class="notice" role="alert" style="margin-top:10px;border-color:#9c5f4c;color:#743f34">${esc(state.importError)}</div>` : ''}
+        ${state.importPreview ? `<div class="notice" style="margin-top:10px">
+          <strong>تم استخراج البيانات للمعاينة (لم تُحفظ بعد):</strong><br>
+          <span>الاسم: ${esc(state.importPreview.extracted.clinicName || '—')}</span><br>
+          <span>الوصف: ${esc(state.importPreview.extracted.tagline || '—')}</span><br>
+          <span>الهواتف: <bdi dir="ltr">${esc((state.importPreview.extracted.phones || []).join(' · ') || '—')}</bdi></span><br>
+          <span>البريد: <bdi dir="ltr">${esc((state.importPreview.extracted.emails || []).join(' · ') || '—')}</bdi></span><br>
+          <span>خدمات مقترحة (${(state.importPreview.extracted.suggestedServices || []).length}): ${esc((state.importPreview.extracted.suggestedServices || []).slice(0, 6).join('، ') || '—')}</span>
+        </div>` : ''}
+      </div>
       <div class="panel-head"><h2>اختر التكوين</h2><small>يمكن تغييره قبل النشر</small></div>
       <div class="editor-body"><div class="template-grid" role="group" aria-label="قوالب الموقع">
         ${templates.map(template => `<button class="template-choice" type="button" data-template="${template.id}" aria-pressed="${draft.templateId === template.id}">
@@ -841,6 +862,64 @@
     if (target.dataset.workspace != null) {
       const selected = state.workspaces[Number(target.dataset.workspace)];
       if (selected) await chooseWorkspace(selected);
+      return;
+    }
+    if (target.dataset.action === 'preview-site-import') {
+      const urlInput = document.getElementById('import-site-url');
+      const consentInput = document.getElementById('import-site-consent');
+      state.importUrl = String(urlInput?.value || '').trim();
+      state.importConsent = Boolean(consentInput?.checked);
+      if (!state.importUrl) {
+        state.importError = 'أدخل رابط الموقع العام أولًا.';
+        renderEditor();
+        return;
+      }
+      if (!state.importConsent) {
+        state.importError = 'يجب تأكيد إقرار الملكية أو التخويل قبل سحب البيانات.';
+        renderEditor();
+        return;
+      }
+      state.importBusy = true;
+      state.importError = '';
+      state.importPreview = null;
+      renderEditor();
+      try {
+        state.importPreview = await api.previewWebsiteMigration(
+          state.workspace.tenantId,
+          state.importUrl,
+          true,
+        );
+      } catch (error) {
+        state.importError = error?.message || 'تعذّر سحب بيانات الموقع.';
+      } finally {
+        state.importBusy = false;
+        renderEditor();
+      }
+      return;
+    }
+    if (target.dataset.action === 'apply-site-import' && state.importPreview?.extracted && state.draft) {
+      const ex = state.importPreview.extracted;
+      checkpoint();
+      if (ex.clinicName) {
+        state.draft.brand.name = ex.clinicName;
+        if (!state.draft.brand.logoText) state.draft.brand.logoText = ex.clinicName;
+      }
+      if (ex.tagline) state.draft.brand.tagline = ex.tagline;
+      const firstPage = Array.isArray(state.draft.pages) ? state.draft.pages[0] : null;
+      if (firstPage && Array.isArray(firstPage.sections)) {
+        const hero = firstPage.sections.find(s => s.type === 'hero');
+        if (hero && hero.content) {
+          if (ex.heroHeadline) hero.content.headline = ex.heroHeadline;
+          if (ex.aboutText) hero.content.subheadline = ex.aboutText;
+        }
+        const contact = firstPage.sections.find(s => s.type === 'contact');
+        if (contact && contact.content) {
+          if (ex.phones?.[0]) contact.content.phone = ex.phones[0];
+          if (ex.emails?.[0]) contact.content.email = ex.emails[0];
+        }
+      }
+      setDirty();
+      renderEditor();
       return;
     }
     if (target.dataset.view) {

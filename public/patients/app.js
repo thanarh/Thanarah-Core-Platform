@@ -408,6 +408,7 @@
     }
     app.innerHTML = shellMarkup();
     if (state.view === 'form') renderForm();
+    else if (state.view === 'import') renderImport();
     else if (state.view === 'profile') renderProfile();
     else renderDirectory();
   }
@@ -433,7 +434,7 @@
 
   function shellMarkup() {
     const name = escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل');
-    const viewLabel = state.view === 'profile' ? 'ملف المريض' : state.view === 'form' ? (state.profileId ? 'تعديل البيانات' : 'تسجيل مريض') : 'دليل المرضى';
+    const viewLabel = state.view === 'profile' ? 'ملف المريض' : state.view === 'import' ? 'استيراد المرضى' : state.view === 'form' ? (state.profileId ? 'تعديل البيانات' : 'تسجيل مريض') : 'دليل المرضى';
     return `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/" aria-label="ثنارة — مساحة العمل"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="side-kicker">العمليات السريرية</div><nav class="side-nav"><div class="nav-item active" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M16 5.5a3 3 0 0 1 0 5.8M18 15a4.5 4.5 0 0 1 2.5 4v1"/></svg></span><span>المرضى</span></div></nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${name}</span></div><div class="side-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>العمليات السريرية</span><span aria-hidden="true"> / </span><strong>${viewLabel}</strong></div><div class="top-actions"><span class="user-chip">${name}</span></div></header><div class="page-content" id="page-content"></div></section></div>`;
   }
 
@@ -442,7 +443,7 @@
     const rows = state.items.map((patient) => `<tr><td><span class="patient-name">${escapeHtml(patientName(patient))}</span><span class="cell-sub">${escapeHtml(patient.patientNumber || '—')}</span></td><td>${escapeHtml([patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ') || '—')}</td><td><bdi dir="ltr">${escapeHtml(patient.phone || '—')}</bdi></td><td><bdi dir="ltr">${escapeHtml(patient.email || '—')}</bdi></td><td><span class="status-pill ${patient.status === 'INACTIVE' ? 'inactive' : ''}">${escapeHtml(statusLabel(patient.status))}</span></td><td><button class="row-open" type="button" data-action="open-patient" data-id="${escapeHtml(patient.id)}">فتح الملف</button></td></tr>`).join('');
     const from = state.total ? state.offset + 1 : 0;
     const to = Math.min(state.offset + state.items.length, state.total);
-    content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">إدارة السجلات</span><h1>دليل المرضى</h1><p>ابحث في السجلات الأساسية وتابع حالة كل ملف.</p></div><div class="heading-actions">${hasManage() ? '<button class="btn btn-primary" type="button" data-action="new-patient"><span aria-hidden="true">＋</span> تسجيل مريض</button>' : ''}</div></div><section class="panel" aria-label="قائمة المرضى"><form class="filters-panel" data-form="filters"><div class="field search-field"><label for="patient-search">البحث في الدليل</label><input class="control" id="patient-search" name="search" type="search" maxlength="100" value="${escapeHtml(state.search)}" placeholder="الاسم أو رقم المريض أو وسيلة التواصل"></div><div class="field"><label for="patient-status">حالة الملف</label><select class="control" id="patient-status" name="status"><option value="" ${state.status === '' ? 'selected' : ''}>كل الحالات</option><option value="ACTIVE" ${state.status === 'ACTIVE' ? 'selected' : ''}>نشط</option><option value="INACTIVE" ${state.status === 'INACTIVE' ? 'selected' : ''}>غير نشط</option></select></div><div class="filter-actions"><button class="btn btn-primary" type="submit" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ البحث…' : 'بحث'}</button><button class="btn btn-secondary" type="button" data-action="reset-filters">مسح</button></div></form><div class="list-status"><span>${state.loading ? 'جارٍ تحميل نتائج الدليل…' : `إجمالي النتائج: ${state.total}`}</span><span>تعرض القائمة بيانات الدليل الأساسية فقط.</span></div>${state.loading && !state.items.length ? `<div class="loading-state" aria-label="جارٍ التحميل">${[1,2,3].map(() => '<div class="skeleton-row"></div>').join('')}</div>` : ''}${state.error ? `<div class="error-state" role="alert"><div class="empty-mark" aria-hidden="true">!</div><h2>تعذّر تحميل القائمة</h2><p>${escapeHtml(safeMessage(state.error))}</p><button class="btn btn-secondary" type="button" data-action="retry-list">إعادة المحاولة</button></div>` : ''}${!state.loading && !state.error && !state.items.length ? `<div class="empty-state"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M17 9h4M19 7v4"/></svg></div><h2>${state.search || state.status ? 'لا توجد نتائج مطابقة' : 'لا توجد سجلات مرضى بعد'}</h2><p>${state.search || state.status ? 'جرّب تعديل عبارة البحث أو حالة الملف.' : hasManage() ? 'يمكنك تسجيل مريض جديد لبدء بناء دليل المنشأة.' : 'ستظهر السجلات هنا عند توفرها ضمن صلاحياتك.'}</p>${hasManage() && !state.search && !state.status ? '<button class="btn btn-primary" type="button" data-action="new-patient">تسجيل مريض</button>' : ''}</div>` : ''}${state.items.length ? `<div class="table-wrap"><table class="patients-table"><thead><tr><th scope="col">المريض / الرقم</th><th scope="col">الاسم المسجل</th><th scope="col">الهاتف</th><th scope="col">البريد الإلكتروني</th><th scope="col">الحالة</th><th scope="col"><span class="sr-only">إجراء</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}<div class="pagination"><span>عرض ${from}–${to} من ${state.total}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="previous-page" ${state.offset === 0 || state.loading ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="next-page" ${!state.hasNext || state.loading || state.offset >= 100000 ? 'disabled' : ''}>التالي</button></div></div></section>`;
+    content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">إدارة السجلات</span><h1>دليل المرضى</h1><p>ابحث في السجلات الأساسية وتابع حالة كل ملف.</p></div><div class="heading-actions">${hasManage() ? '<button class="btn btn-secondary" type="button" data-action="open-import">استيراد ملف (CSV / JSON)</button><button class="btn btn-primary" type="button" data-action="new-patient"><span aria-hidden="true">＋</span> تسجيل مريض</button>' : ''}</div></div><section class="panel" aria-label="قائمة المرضى"><form class="filters-panel" data-form="filters"><div class="field search-field"><label for="patient-search">البحث في الدليل</label><input class="control" id="patient-search" name="search" type="search" maxlength="100" value="${escapeHtml(state.search)}" placeholder="الاسم أو رقم المريض أو وسيلة التواصل"></div><div class="field"><label for="patient-status">حالة الملف</label><select class="control" id="patient-status" name="status"><option value="" ${state.status === '' ? 'selected' : ''}>كل الحالات</option><option value="ACTIVE" ${state.status === 'ACTIVE' ? 'selected' : ''}>نشط</option><option value="INACTIVE" ${state.status === 'INACTIVE' ? 'selected' : ''}>غير نشط</option></select></div><div class="filter-actions"><button class="btn btn-primary" type="submit" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ البحث…' : 'بحث'}</button><button class="btn btn-secondary" type="button" data-action="reset-filters">مسح</button></div></form><div class="list-status"><span>${state.loading ? 'جارٍ تحميل نتائج الدليل…' : `إجمالي النتائج: ${state.total}`}</span><span>تعرض القائمة بيانات الدليل الأساسية فقط.</span></div>${state.loading && !state.items.length ? `<div class="loading-state" aria-label="جارٍ التحميل">${[1,2,3].map(() => '<div class="skeleton-row"></div>').join('')}</div>` : ''}${state.error ? `<div class="error-state" role="alert"><div class="empty-mark" aria-hidden="true">!</div><h2>تعذّر تحميل القائمة</h2><p>${escapeHtml(safeMessage(state.error))}</p><button class="btn btn-secondary" type="button" data-action="retry-list">إعادة المحاولة</button></div>` : ''}${!state.loading && !state.error && !state.items.length ? `<div class="empty-state"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M17 9h4M19 7v4"/></svg></div><h2>${state.search || state.status ? 'لا توجد نتائج مطابقة' : 'لا توجد سجلات مرضى بعد'}</h2><p>${state.search || state.status ? 'جرّب تعديل عبارة البحث أو حالة الملف.' : hasManage() ? 'يمكنك تسجيل مريض جديد لبدء بناء دليل المنشأة.' : 'ستظهر السجلات هنا عند توفرها ضمن صلاحياتك.'}</p>${hasManage() && !state.search && !state.status ? '<button class="btn btn-primary" type="button" data-action="new-patient">تسجيل مريض</button>' : ''}</div>` : ''}${state.items.length ? `<div class="table-wrap"><table class="patients-table"><thead><tr><th scope="col">المريض / الرقم</th><th scope="col">الاسم المسجل</th><th scope="col">الهاتف</th><th scope="col">البريد الإلكتروني</th><th scope="col">الحالة</th><th scope="col"><span class="sr-only">إجراء</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}<div class="pagination"><span>عرض ${from}–${to} من ${state.total}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="previous-page" ${state.offset === 0 || state.loading ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="next-page" ${!state.hasNext || state.loading || state.offset >= 100000 ? 'disabled' : ''}>التالي</button></div></div></section>`;
   }
 
   function renderProfile() {
@@ -524,6 +525,17 @@
     return `<div class="field"><label for="${id}">${escapeHtml(label)}${required ? ' *' : ''}</label><input class="control ${mono ? 'mono' : ''}" id="${id}" name="${name}" type="${type || 'text'}" value="${escapeHtml(value || '')}" ${required ? 'required' : ''} ${name === 'patientNumber' ? 'maxlength="100"' : ''}></div>`;
   }
 
+  function renderImport() {
+    const content = document.getElementById('page-content');
+    const preview = state.importPreview;
+    const commit = state.importCommit;
+    const readyRows = preview ? preview.rows.filter((r) => r.status === 'ready' && r.data) : [];
+    const previewTable = preview && preview.rows.length
+      ? `<div class="table-wrap" style="margin-top:14px"><table class="patients-table"><thead><tr><th>الصف</th><th>الحالة</th><th>رقم الملف</th><th>الاسم</th><th>الجوال</th><th>ملاحظة</th></tr></thead><tbody>${preview.rows.slice(0, 50).map((r) => `<tr><td>${r.rowNumber}</td><td><span class="status-pill ${r.status === 'ready' ? '' : 'inactive'}">${r.status === 'ready' ? 'جاهز' : r.status === 'duplicate' ? 'مكرر' : 'غير صالح'}</span></td><td><bdi dir="ltr">${escapeHtml(r.data?.patientNumber || '—')}</bdi></td><td>${escapeHtml(r.data ? [r.data.firstName, r.data.middleName, r.data.lastName].filter(Boolean).join(' ') : '—')}</td><td><bdi dir="ltr">${escapeHtml(r.data?.phone || '—')}</bdi></td><td>${escapeHtml(r.reason || '—')}</td></tr>`).join('')}</tbody></table></div>`
+      : '';
+    content.innerHTML = `<div class="page-heading"><div><span class="eyebrow">نقل بيانات العيادة</span><h1>استيراد ملف مرضى (CSV / JSON)</h1><p>ارفع ملف تصدير المرضى من نظامك السابق للمعاينة وفحص التكرار قبل الحفظ. لا نطلب كلمات مرور أي نظام خارجي.</p></div><button class="btn btn-secondary" type="button" data-action="back-directory">العودة إلى الدليل</button></div><section class="panel form-panel">${state.importError ? `<div class="inline-message" role="alert">${escapeHtml(state.importError)}</div>` : ''}${commit ? `<div class="inline-message" role="status">تم استيراد ${commit.createdCount} سجل مريض بنجاح · تخطي المكرر: ${commit.skippedDuplicateCount} · فشل: ${commit.failedCount}</div>` : ''}<div class="form-grid"><div class="field"><label for="import-format">صيغة الملف</label><select class="control" id="import-format"><option value="csv" ${(state.importFormat || 'csv') === 'csv' ? 'selected' : ''}>CSV (إكسل / جداول)</option><option value="json" ${state.importFormat === 'json' ? 'selected' : ''}>JSON</option></select></div><div class="field"><label for="import-file">اختيار ملف من جهازك</label><input class="control" id="import-file" type="file" accept=".csv,.json,text/csv,application/json"></div><div class="field span-all"><label for="import-raw">محتوى الملف (يدعم الأعمدة بالعربية أو الإنجليزية مثل: رقم الملف، الاسم الكامل، رقم الجوال، البريد الإلكتروني)</label><textarea class="control mono" id="import-raw" rows="6" dir="ltr" placeholder="رقم الملف,الاسم الكامل,رقم الجوال,البريد الإلكتروني&#10;P-2001,سارة أحمد العتيبي,+966501112233,sara@example.com">${escapeHtml(state.importRaw || '')}</textarea></div><div class="field span-all"><label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer"><input type="checkbox" id="import-consent" ${state.importConsent ? 'checked' : ''} style="margin-top:3px"><span>أقرّ بأنني مخوّل رسميًا بنقل سجلات المرضى هذه إلى عيادتي في ثنارة وفق سياسات الخصوصية.</span></label></div></div><div class="form-footer"><span class="form-note">الحد الأقصى 300 سجل في الدفعة الواحدة. تُفحص الأرقام والتكرارات قبل الحفظ.</span><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="preview-import" ${state.importBusy ? 'disabled' : ''}>${state.importBusy ? 'جارٍ الفحص…' : 'معاينة وفحص التكرار'}</button>${readyRows.length ? `<button class="btn btn-primary" type="button" data-action="commit-import" ${state.importBusy ? 'disabled' : ''}>اعتماد واستيراد (${readyRows.length})</button>` : ''}</div></div>${preview ? `<div class="list-status" style="margin-top:16px"><span>إجمالي الصفوف: ${preview.totalRows} · جاهز: ${preview.readyCount} · مكرر: ${preview.duplicateCount} · غير صالح: ${preview.invalidCount}</span></div>${previewTable}` : ''}</section>`;
+  }
+
   function renderFormAfterGet(patient) {
     state.patient = patient; state.view = 'form'; state.formError = null; render();
   }
@@ -531,6 +543,24 @@
   function onChange(event) {
     if (event.target.matches('#patient-status')) {
       state.status = event.target.value; state.offset = 0; void loadPatients();
+    }
+    if (event.target.matches('#import-format')) {
+      state.importFormat = event.target.value;
+    }
+    if (event.target.matches('#import-file')) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (file.name.toLowerCase().endsWith('.json')) state.importFormat = 'json';
+      else state.importFormat = 'csv';
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.importRaw = String(reader.result || '');
+        state.importPreview = null;
+        state.importCommit = null;
+        state.importError = '';
+        render();
+      };
+      reader.readAsText(file, 'utf-8');
     }
   }
 
@@ -606,6 +636,56 @@
     if (action === 'new-patient') {
       if (!hasManage()) return;
       state.profileId = null; state.patient = null; state.formDraft = null; state.formError = null; state.view = 'form'; render(); return;
+    }
+    if (action === 'open-import') {
+      if (!hasManage()) return;
+      state.view = 'import';
+      state.importFormat = state.importFormat || 'csv';
+      state.importPreview = null;
+      state.importCommit = null;
+      state.importError = '';
+      render();
+      return;
+    }
+    if (action === 'preview-import') {
+      if (!hasManage() || !state.workspace) return;
+      state.importFormat = document.getElementById('import-format')?.value || 'csv';
+      state.importRaw = document.getElementById('import-raw')?.value || '';
+      state.importConsent = Boolean(document.getElementById('import-consent')?.checked);
+      if (!state.importRaw.trim()) { state.importError = 'ارفع ملفًا أو الصق بيانات المرضى أولًا.'; render(); return; }
+      if (!state.importConsent) { state.importError = 'يجب تأكيد الإقرار قبل المعاينة والاستيراد.'; render(); return; }
+      state.importBusy = true; state.importError = ''; state.importCommit = null; render();
+      try {
+        state.importPreview = await api.previewPatientMigration(
+          state.workspace.tenantId,
+          state.importFormat,
+          state.importRaw,
+          true,
+        );
+      } catch (error) {
+        state.importError = safeMessage(error);
+      } finally {
+        state.importBusy = false;
+        render();
+      }
+      return;
+    }
+    if (action === 'commit-import') {
+      if (!hasManage() || !state.workspace || !state.importPreview) return;
+      const readyRows = state.importPreview.rows.filter((r) => r.status === 'ready' && r.data).map((r) => r.data);
+      if (!readyRows.length) return;
+      state.importBusy = true; state.importError = ''; render();
+      try {
+        state.importCommit = await api.commitPatientMigration(state.workspace.tenantId, readyRows, true);
+        state.importPreview = null;
+        await loadPatients();
+      } catch (error) {
+        state.importError = safeMessage(error);
+      } finally {
+        state.importBusy = false;
+        render();
+      }
+      return;
     }
     if (action === 'open-patient') { await openPatient(button.dataset.id); return; }
     if (action === 'retry-history') {

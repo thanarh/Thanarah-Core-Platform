@@ -71,6 +71,8 @@ import { ClinicWebsiteService } from './clinic-website.service';
 import { ClinicWebsiteStore } from './clinic-website.store';
 import { ClinicWebsiteBookingStore } from './clinic-website-booking.store';
 import { ClinicWebsiteAvailabilityService } from './clinic-website-availability.service';
+import { ClinicMigrationController } from './clinic-migration.controller';
+import { ClinicMigrationService } from './clinic-migration.service';
 import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
 import { ClinicalWorkflowService } from './clinical-workflow.service';
 import { AiPlatformModule } from '../ai-platform/ai-platform.module';
@@ -121,6 +123,7 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
     PatientPortalController,
     ClinicWebsiteController,
     PublicClinicWebsiteController,
+    ClinicMigrationController,
   ],
   providers: [
     TenantAuthorizationGuard,
@@ -152,6 +155,7 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
     ClinicWebsiteBookingStore,
     ClinicWebsiteAvailabilityService,
     ClinicWebsiteService,
+    ClinicMigrationService,
   ],
   exports: [
     TenantEntitlementModule,

@@ -534,6 +534,27 @@
       );
     },
 
+    previewWebsiteMigration(tenantId, url, ownerConsentConfirmed) {
+      return request(tenantPath(tenantId, '/migration/website-preview'), {
+        method: 'POST',
+        body: { url, ownerConsentConfirmed },
+      });
+    },
+
+    previewPatientMigration(tenantId, format, rawText, ownerConsentConfirmed) {
+      return request(tenantPath(tenantId, '/migration/patients/preview'), {
+        method: 'POST',
+        body: { format, rawText, ownerConsentConfirmed },
+      });
+    },
+
+    commitPatientMigration(tenantId, rows, ownerConsentConfirmed) {
+      return request(tenantPath(tenantId, '/migration/patients/commit'), {
+        method: 'POST',
+        body: { rows, ownerConsentConfirmed },
+      });
+    },
+
     listPlatformTenants(options = {}) {
       return request(withQuery('/platform/tenants', listOptions(options)));
     },
