@@ -1913,6 +1913,23 @@
     },
   };
 
+  // Studio uses the same volatile session and refresh handling as clinic workspaces.
+  const studioPath = (tenantId, suffix = '') => tenantPath(tenantId, '/studio' + suffix);
+  Object.assign(api, {
+    listStudioProjects: tenantId => request(studioPath(tenantId, '/projects')),
+    createStudioProject: (tenantId, input) => request(studioPath(tenantId, '/projects'), { method: 'POST', body: input }),
+    updateStudioProject: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}`), { method: 'PATCH', body: input }),
+    listStudioProducts: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`)),
+    createStudioProduct: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`), { method: 'POST', body: input }),
+    updateStudioProduct: (tenantId, id, productId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`), { method: 'PATCH', body: input }),
+    deleteStudioProduct: (tenantId, id, productId) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`), { method: 'DELETE' }),
+    listStudioOrders: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/orders`)),
+    updateStudioOrderStatus: (tenantId, id, orderId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/orders/${encodeURIComponent(orderId)}`), { method: 'PATCH', body: input }),
+    listStudioRecords: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`)),
+    createStudioRecord: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`), { method: 'POST', body: input }),
+    updateStudioRecord: (tenantId, id, recordId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'PATCH', body: input }),
+    deleteStudioRecord: (tenantId, id, recordId) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'DELETE' }),
+  });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,30 @@
+@import url("/studio/styles.css");
+
+#studio-app.st-public {
+  min-height: 100dvh;
+}
+
+#studio-app.st-public .st-public-head {
+  background: #f8faf7;
+}
+
+#studio-app.st-public .st-public-hero {
+  isolation: isolate;
+}
+
+#studio-app.st-public .st-public-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+#studio-app.st-public .st-confirm {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+@media (max-width: 650px) {
+  #studio-app.st-public .st-public-hero {
+    margin-block: 17px 24px;
+    border-radius: 17px;
+  }
+}

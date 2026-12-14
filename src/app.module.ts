@@ -20,6 +20,7 @@ import { OperationsModule } from './internal-operations/operations.module';
 import { CustomerJourneyModule } from './customer-journey/journey.module';
 import { CustomerProjectsModule } from './customer-projects/projects.module';
 import { PlatformWhatsAppModule } from './platform-whatsapp/platform-whatsapp.module';
+import { CommerceStudioModule } from './commerce-studio/commerce-studio.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { PlatformWhatsAppModule } from './platform-whatsapp/platform-whatsapp.mo
     OperationsModule,
     CustomerJourneyModule,
     CustomerProjectsModule,
+    CommerceStudioModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

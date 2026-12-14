@@ -39,13 +39,13 @@
     '/platform', '/platform-saas', '/platform-setup', '/clinic-setup',
     '/doctor-setup', '/team-setup', '/catalog-setup', '/customer-admin',
     '/company', '/ai-admin', '/appointments', '/patients', '/encounters',
-    '/clinical-work', '/finance', '/communications', '/website-inquiries', '/website-builder'
+    '/clinical-work', '/finance', '/communications', '/website-inquiries', '/website-builder', '/studio'
   ];
   var isStaffRoute = staffRoutes.indexOf(path) !== -1;
   var tenantWorkspaceRoutes = [
     '/clinic-setup', '/doctor-setup', '/team-setup', '/catalog-setup',
     '/appointments', '/patients', '/encounters', '/clinical-work',
-    '/finance', '/communications', '/ai-admin', '/website-builder'
+    '/finance', '/communications', '/ai-admin', '/website-builder', '/studio'
   ];
   var isTenantWorkspaceRoute = tenantWorkspaceRoutes.indexOf(path) !== -1;
   if (document.body && document.body.classList) {
@@ -73,6 +73,7 @@
     '/company': ['عمليات الشركة', 'Company operations'],
     '/website-inquiries': ['استفسارات الموقع', 'Website inquiries'],
     '/website-builder': ['محرر موقع العيادة', 'Clinic website builder'],
+    '/studio': ['المتاجر وبناء الأنظمة', 'Stores & systems studio'],
     '/ai-admin': ['إدارة الذكاء الاصطناعي', 'AI administration'],
     '/appointments': ['المواعيد', 'Appointments'],
     '/patients': ['المرضى', 'Patients'],
@@ -445,6 +446,7 @@
       en: 'Team and access'
     },
     { path: '/website-builder', group: 'operations', any: ['tenant.websites.manage'], ar: 'موقع العيادة', en: 'Clinic website' },
+    { path: '/studio', group: 'operations', any: ['tenant.websites.manage'], ar: 'المتاجر وبناء الأنظمة', en: 'Stores & systems' },
     { path: '/finance', group: 'operations', any: ['tenant.finance.read'], ar: 'المالية', en: 'Finance' },
     {
       path: '/communications',
@@ -458,7 +460,7 @@
   var activeWorkspacePermissions = null;
   var tenantRoutesWithNativeSidebar = [
     '/appointments', '/patients', '/clinic-setup', '/doctor-setup',
-    '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder'
+    '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder', '/studio'
   ];
 
   function tenantNavigationMarkup(items, activePath) {
