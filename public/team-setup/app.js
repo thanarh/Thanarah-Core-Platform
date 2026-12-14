@@ -296,8 +296,8 @@
     if (state.screen === 'signin')
       return card(
         'تسجيل الدخول',
-        'سجّل الدخول من صفحة المواعيد ثم افتح إدارة الفريق.',
-        '<a class="btn btn-primary" href="/appointments/">الانتقال لتسجيل الدخول</a>',
+        'سجّل الدخول بحساب الموظف أو المالك للمتابعة إلى إدارة الفريق.',
+        '<button class="btn btn-primary" type="button" data-thanarah-auth="login" data-auth-audience="staff">تسجيل الدخول</button>',
       );
     if (state.screen === 'select')
       return card(

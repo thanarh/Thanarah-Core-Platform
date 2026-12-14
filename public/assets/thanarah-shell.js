@@ -964,11 +964,21 @@
 
   async function restorePublicSession() {
     if (!isPublicPage) return;
+    var hasSessionHint = false;
+    try {
+      hasSessionHint = localStorage.getItem('thanarah.hasSession') === '1';
+    } catch (_) {}
+    if (!hasSessionHint) {
+      authStatus = 'guest';
+      setLocaleUI(language === 'ar');
+      return;
+    }
     authStatus = 'checking';
     setLocaleUI(language === 'ar');
     try {
       var api = await loadCompanyApi();
       if (!(await api.restoreSession())) {
+        try { localStorage.removeItem('thanarah.hasSession'); } catch (_) {}
         authStatus = 'guest';
         setLocaleUI(language === 'ar');
         return;
@@ -979,6 +989,7 @@
           detail: { audience: audience }
         }));
       } else {
+        try { localStorage.removeItem('thanarah.hasSession'); } catch (_) {}
         authStatus = 'guest';
         setLocaleUI(language === 'ar');
       }
@@ -993,6 +1004,7 @@
     try {
       var api = await loadCompanyApi();
       await api.logout();
+      try { localStorage.removeItem('thanarah.hasSession'); } catch (_) {}
       root.dispatchEvent(new CustomEvent('thanarah:auth-changed', {
         detail: { authenticated: false }
       }));
