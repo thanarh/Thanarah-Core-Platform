@@ -468,33 +468,374 @@ html:lang(ar) body * {
   background: var(--surface, #f5f2ec);
 }
 
-.section-tone,
+/* Signature architectural editorial headers & cards for interior public pages */
 .page-intro {
-  background: #f3f6f2 !important;
+  position: relative;
+  overflow: hidden;
+  padding: 42px 0 38px;
+  background:
+    linear-gradient(135deg, #102d1f 0%, #173d2c 56%, #20523b 100%),
+    #173d2c;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(182, 200, 157, 0.14), transparent 44%),
+    linear-gradient(135deg, #102d1f 0%, #173d2c 58%, #20523b 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
-.page-intro,
-.page-intro h1,
-.about-page .prose-grid:first-child,
-.about-page .prose-grid:first-child h2 {
-  color: #292c25 !important;
+.page-intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to left, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
 }
 
-.page-intro p,
-.about-page .prose-grid:first-child p {
-  color: #555e52 !important;
+.page-intro-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 960px;
+}
+
+.page-intro .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(216, 226, 205, 0.25);
+  color: #d8e5c8;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.page-intro .eyebrow::before,
+.services-cta .eyebrow::before {
+  display: none !important;
+}
+
+.services-cta .eyebrow {
+  display: inline-flex;
+  color: #d8e5c8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-intro h1 {
+  color: #ffffff;
+  margin: 0 0 10px;
+  font-size: clamp(30px, 4.1vw, 48px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: 0;
+}
+
+.page-intro p {
+  color: #d6e2d9;
+  max-width: 720px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+.intro-services .page-intro-inner {
+  padding-inline-start: 20px;
+  border-inline-start: 3px solid #b6c89d;
+}
+
+.page-body {
+  padding: 48px 0 72px;
+  background: #f5f4ef;
+}
+
+/* About page editorial chapters & leadership gallery */
+.about-page .prose-grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 32px;
+  margin-bottom: 28px;
+  padding: 32px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e1e6df;
 }
 
 .about-page .prose-grid:first-child {
-  background: transparent;
-  padding: 0 0 24px;
-  border-bottom: 1px solid #d8d0c7;
+  background: #eef4ef;
+  border: 1px solid #cddbd0;
+  border-inline-start: 4px solid #173d2c;
+  color: #1c3028;
 }
 
-.prose-grid,
-.statement {
-  grid-template-columns: minmax(0, 1fr);
+.about-page .prose-grid:first-child .prose-label {
+  color: #173d2c;
+}
+
+.about-page .prose-grid:first-child h2 {
+  color: #123324;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.about-page .prose-grid:first-child p {
+  color: #3e5246;
+}
+
+.about-page .prose-grid:nth-child(2) {
+  border-inline-start: 4px solid #87ac96;
+}
+
+.about-page .prose-label {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f1f5f1;
+  color: #1d4e37;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.about-page .prose-grid h2 {
+  margin: 0 0 10px;
+  color: #173025;
+  font-size: clamp(22px, 2.6vw, 28px);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.about-page .principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.about-page .principle {
+  padding: 18px;
+  border-radius: 12px;
+  background: #f7f9f6;
+  border: 1px solid #dce5dc;
+  border-top: 3px solid #173d2c;
+}
+
+.about-page .principle strong {
+  color: #173d2c;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.leadership-section {
+  margin-top: 44px;
+  padding-top: 36px;
+  border-top: 1px solid #dce2da;
+}
+
+.leadership-head {
+  margin-bottom: 24px;
+}
+
+.leadership-head h2 {
+  margin: 0 0 6px;
+  color: #143325;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.leadership-head p {
+  margin: 0;
+  color: #55665c;
+  font-size: 15px;
+}
+
+.leadership-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.leadership-grid .founder-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #dce3dc;
+  border-radius: 16px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.leadership-grid .founder-profile:nth-of-type(even) .founder-photo-wrap {
+  order: 0;
+}
+
+.leadership-grid .founder-photo-wrap {
+  width: 100%;
+  max-width: none;
+  aspect-ratio: 4 / 4.2;
+  max-height: 320px;
+  background: #e8ede7;
+  overflow: hidden;
+}
+
+.leadership-grid .founder-photo {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  object-position: center 22%;
+  filter: none;
+}
+
+.leadership-grid .founder-copy {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.leadership-grid .founder-copy h2 {
+  margin: 4px 0 2px;
+  font-family: var(--thanarah-font-ui);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: #143325;
+}
+
+.leadership-grid .founder-role {
+  color: #4f6357;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Services & Why-Thanarah & Packages & Contact polish */
+.services-cta-wrap {
+  background: #f5f4ef;
+  padding-top: 28px;
+}
+
+.services-cta {
+  border-radius: 16px;
+  padding: 26px 28px;
+  background: linear-gradient(135deg, #133526 0%, #1c4c36 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.services-cta-copy h2 {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.services-cta-copy p {
+  color: #d4e1d8;
+}
+
+.services-cta-actions .button {
+  background: #ffffff;
+  color: #143526;
+  border-color: #ffffff;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.services-cta-actions .button.ghost {
+  background: transparent;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.service-card,
+.benefit,
+.package-detail {
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #dce3dc;
+}
+
+.service-card {
+  border-top: 3px solid #173d2c;
+}
+
+.benefit {
+  padding: 24px;
+  border-top: 3px solid #173d2c;
+}
+
+.benefit .num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #eaf1ec;
+  color: #173d2c;
+  font-weight: 800;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.packages-page .package-detail:nth-child(2) {
+  background: #f6faf7;
+  border-color: #9cbba7;
+  border-top: 4px solid #173d2c;
+}
+
+.contact-grid .contact-aside {
+  padding: 28px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, #113022 0%, #1a4833 100%);
+  color: #ffffff;
+}
+
+.contact-grid .contact-aside h2 {
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.contact-grid .contact-aside p {
+  color: #d4e1d8;
+}
+
+.contact-grid .contact-note {
+  background: rgba(255, 255, 255, 0.1);
+  border-inline-start: 3px solid #b6c89d;
+  border-radius: 10px;
+  color: #eef5f0;
+}
+
+.contact-grid .contact-form {
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #dce3dc;
+  border-top: 4px solid #173d2c;
+}
+
+.contact-grid .field input,
+.contact-grid .field select,
+.contact-grid .field textarea {
+  border-radius: 8px;
+}
+
+.trust-boundary {
+  border-radius: 16px;
 }
 
 .page-intro::after,
@@ -507,12 +848,26 @@ html:lang(ar) body * {
 .hero-index,
 .photo-index,
 .drawing-index,
-.eyebrow,
 .rh-eyebrow,
 .ai-eyebrow,
-.prose-label,
 .statement-num {
   display: none !important;
+}
+
+@media (max-width: 900px) {
+  .about-page .prose-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 22px;
+  }
+  .about-page .principles,
+  .leadership-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html:lang(ar) :where(h1, h2, h3, .section h2, .page-intro h1) {
+  letter-spacing: 0 !important;
 }
 
 /* No geometry changes on hover for the vertically centered desktop CTA. */

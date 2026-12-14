@@ -559,25 +559,31 @@
           );
         })
         .join('') +
-      '</div></div></article><section class="founder-profile" id="founder" aria-labelledby="founder-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/faisal-alenizi.jpg" alt="' +
+      '</div></div></article><div class="leadership-section"><div class="leadership-head"><h2>' +
+      (locale === 'ar' ? 'قيادة ثنارة' : 'Thanarah Leadership') +
+      '</h2><p>' +
+      (locale === 'ar'
+        ? 'الفريق المؤسس والقيادة التقنية خلف منظومة ثنارة الصحية.'
+        : 'The founding and technical leadership behind the Thanarah healthcare platform.') +
+      '</p></div><div class="leadership-grid"><section class="founder-profile" id="founder" aria-labelledby="founder-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/faisal-alenizi.jpg" alt="' +
       t.founderImageAlt +
-      '" width="900" height="908" loading="lazy" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="900" height="908" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
       t.founderLabel +
       '</div><h2 id="founder-name" dir="ltr">Faisal alenizi</h2><p class="founder-role">' +
       t.founderRole +
       '</p></div></section><section class="founder-profile" id="partner" aria-labelledby="partner-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/ziad-alkhathlan.jpg" alt="' +
       t.partnerImageAlt +
-      '" width="900" height="918" style="aspect-ratio:900/918" loading="lazy" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="900" height="918" style="aspect-ratio:900/918" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
       t.partnerLabel +
       '</div><h2 id="partner-name" dir="ltr">Ziad alkhathlan</h2><p class="founder-role">' +
       t.partnerRole +
       '</p></div></section><section class="founder-profile" id="cto" aria-labelledby="cto-name"><div class="founder-photo-wrap"><img class="founder-photo" src="/assets/youssef-darwish.jpg" alt="' +
       t.ctoImageAlt +
-      '" width="871" height="1000" style="aspect-ratio:871/1000" loading="lazy" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
+      '" width="871" height="1000" style="aspect-ratio:871/1000" loading="eager" decoding="async"></div><div class="founder-copy"><div class="prose-label">' +
       t.ctoLabel +
       '</div><h2 id="cto-name" dir="ltr">Youssef Darwish</h2><p class="founder-role">' +
       t.ctoRole +
-      '</p></div></section></div></section></main>'
+      '</p></div></section></div></div></div></section></main>'
     );
   }
   function packagesPage() {
