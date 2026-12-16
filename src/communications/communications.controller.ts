@@ -193,6 +193,15 @@ export class CommunicationsController {
     return this.voiceReceptionist.simulateCall(context, body);
   }
 
+  @Get('voice-calls')
+  @RequireTenantPermissions('tenant.communications.read')
+  @ApiOperation({ summary: 'List per-clinic live telephony voice call logs' })
+  listVoiceCalls(
+    @CurrentTenantContext() context: TrustedTenantContext,
+  ): ReturnType<VoiceReceptionistService['listCallLogs']> {
+    return this.voiceReceptionist.listCallLogs(context, 30);
+  }
+
   @Get('whatsapp/status')
   @RequireTenantPermissions('tenant.communications.read')
   @ApiOperation({ summary: 'Get per-clinic Baileys WhatsApp connection & QR status' })
@@ -321,5 +330,65 @@ export class CommunicationsWebhookController {
       rawBody: request.rawBody,
       headers: request.headers,
     });
+  }
+}
+
+@ApiTags('Public Per-Clinic Voice Telephony Gateway')
+@Controller(`${APP_CONSTANTS.apiVersion}/public/voice`)
+export class VoiceTelephonyGatewayController {
+  constructor(private readonly voiceReceptionist: VoiceReceptionistService) {}
+
+  @Post('twilio/incoming')
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Twilio TwiML webhook routing each incoming phone call by dialed clinic number to its tenant AI receptionist',
+  })
+  async handleTwilioIncoming(
+    @Body() body: Record<string, unknown>,
+    @Req() request: FastifyRequest,
+    @Res({ passthrough: true }) response: FastifyReply,
+  ): Promise<string> {
+    const proto = String(request.headers['x-forwarded-proto'] || 'https');
+    const host = String(request.headers['x-forwarded-host'] || request.headers.host || '');
+    const actionUrl = host
+      ? `${proto}://${host}/api/${APP_CONSTANTS.apiVersion}/public/voice/twilio/incoming`
+      : `/api/${APP_CONSTANTS.apiVersion}/public/voice/twilio/incoming`;
+    const result = await this.voiceReceptionist.handleLiveTelephonyCall({
+      toPhone: String(body?.To ?? body?.to ?? ''),
+      fromPhone: String(body?.From ?? body?.from ?? ''),
+      callSid: String(body?.CallSid ?? body?.callSid ?? ''),
+      speechResult: String(body?.SpeechResult ?? body?.speechResult ?? body?.utterance ?? ''),
+      actionUrl,
+    });
+    response.type('application/xml; charset=utf-8');
+    return result.twiml;
+  }
+
+  @Post('webhook/incoming')
+  @Public()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Provider-neutral JSON webhook for Unifonic / SIP / custom telephony gateways routing by per-clinic phone number',
+  })
+  async handleGenericIncoming(@Body() body: Record<string, unknown>) {
+    const result = await this.voiceReceptionist.handleLiveTelephonyCall({
+      toPhone: String(body?.to ?? body?.To ?? ''),
+      fromPhone: String(body?.from ?? body?.From ?? ''),
+      callSid: String(body?.callSid ?? body?.CallSid ?? ''),
+      speechResult: String(body?.utterance ?? body?.SpeechResult ?? body?.speechResult ?? ''),
+      actionUrl: `/api/${APP_CONSTANTS.apiVersion}/public/voice/webhook/incoming`,
+    });
+    return {
+      matchedTenantId: result.matchedTenantId,
+      matchedCallerName: result.matchedCallerName,
+      replyText: result.replyText,
+      handoffTriggered: result.handoffTriggered,
+      handoffTarget: result.handoffTarget,
+    };
   }
 }

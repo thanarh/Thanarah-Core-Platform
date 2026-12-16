@@ -10,6 +10,7 @@ import type { CommunicationStorage } from './communications.types';
 import {
   CommunicationsController,
   CommunicationsWebhookController,
+  VoiceTelephonyGatewayController,
 } from './communications.controller';
 import {
   InMemoryCommunicationsStorage,
@@ -25,7 +26,11 @@ import { TenantWhatsAppBaileysService } from './tenant-whatsapp-baileys.service'
 
 @Module({
   imports: [AuthModule, ConfigModule, PlatformMongoModule, TenantModule],
-  controllers: [CommunicationsController, CommunicationsWebhookController],
+  controllers: [
+    CommunicationsController,
+    CommunicationsWebhookController,
+    VoiceTelephonyGatewayController,
+  ],
   providers: [
     MongoCommunicationsStorage,
     InMemoryCommunicationsStorage,

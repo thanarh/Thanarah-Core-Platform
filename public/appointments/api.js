@@ -1936,6 +1936,7 @@
     listTenantWhatsAppConversations: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/conversations')),
     testIncomingTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/test-incoming'), { method: 'POST', body: input }),
     sendTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/send'), { method: 'POST', body: input }),
+    listTenantVoiceCalls: tenantId => request(tenantPath(tenantId, '/communications/voice-calls')),
   });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

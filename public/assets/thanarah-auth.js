@@ -449,7 +449,6 @@
           return;
         }
       }
-      try { localStorage.setItem('thanarah.hasSession', '1'); } catch (_) {}
       // The existing applications, not the dialog, load their authorized views.
       root.dispatchEvent(new CustomEvent('thanarah:authenticated', { detail: { audience } }));
       root.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience } }));

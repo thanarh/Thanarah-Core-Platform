@@ -560,7 +560,7 @@
       '<p>' +
       (locale === 'ar'
         ? 'تأسست ثنارة لتمنح العيادات والمراكز الطبية منظومة رقمية متكاملة تجمع التشغيل الطبي والإداري والحضور الرقمي للعيادة في مكان واحد، بعيداً عن تشتت الأنظمة وتعقيد الأدوات التقليدية.'
-        : 'Thanarah was founded to give clinics and medical centers a cohesive digital backbone—uniting clinical workflows, administration, and patient-facing presence without fragmented legacy tools.') +
+        : 'Thanarah was founded to give clinics and medical centers a cohesive digital backbone, uniting clinical workflows, administration, and patient-facing presence without fragmented legacy tools.') +
       '</p>' +
       '<div class="about-showcase-tags">' +
       (locale === 'ar'

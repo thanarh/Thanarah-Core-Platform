@@ -75,6 +75,28 @@ export type VoiceDetectedIntent =
   | 'HUMAN_HANDOFF'
   | 'OUT_OF_SCOPE';
 
+export interface VoiceCallLogRecord {
+  id: string;
+  tenantId: string;
+  callSid: string;
+  toPhone: string;
+  fromPhone: string;
+  matchedCallerName: string | null;
+  detectedIntent: VoiceDetectedIntent;
+  handoffTriggered: boolean;
+  transcript: Array<{ speaker: 'RECEPTIONIST' | 'CALLER'; text: string }>;
+  createdAt: string;
+}
+
+function escapeXml(value: string): string {
+  return String(value ?? '')
+    .replace(/&/gu, '&amp;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;')
+    .replace(/"/gu, '&quot;')
+    .replace(/'/gu, '&apos;');
+}
+
 export interface VoiceCallSimulationResult {
   callId: string;
   tenantId: string;
@@ -324,6 +346,146 @@ export class VoiceReceptionistService {
         { speaker: 'RECEPTIONIST', text: reply },
       ],
       recordedAt: new Date().toISOString(),
+    };
+  }
+
+  async listCallLogs(context: TrustedTenantContext, limit = 30): Promise<VoiceCallLogRecord[]> {
+    if (!this.mongo) return [];
+    const db = await this.mongo.getDatabase();
+    const docs = await db
+      .collection<VoiceCallLogRecord & { _id: string }>('tenant_voice_call_logs')
+      .find({ tenantId: context.tenantId })
+      .sort({ createdAt: -1 })
+      .limit(Math.min(100, Math.max(1, limit)))
+      .toArray();
+    return docs.map(({ _id: _ignored, ...rest }) => rest);
+  }
+
+  async handleLiveTelephonyCall(input: {
+    toPhone: string;
+    fromPhone: string;
+    callSid?: string;
+    speechResult?: string;
+    actionUrl: string;
+  }): Promise<{
+    matchedTenantId: string | null;
+    matchedCallerName: string | null;
+    replyText: string;
+    handoffTriggered: boolean;
+    handoffTarget: string | null;
+    twiml: string;
+  }> {
+    const toSuffix = extractPhoneMatchSuffix(input.toPhone || '');
+    const fromSuffix = extractPhoneMatchSuffix(input.fromPhone || '');
+    const callSid = (input.callSid || randomUUID()).trim();
+
+    if (!this.mongo || toSuffix.length < 7) {
+      const msg = 'عذرًا، الرقم غير مرتبط بعيادة مفعّلة في منصة ثنارة حاليًا.';
+      return {
+        matchedTenantId: null,
+        matchedCallerName: null,
+        replyText: msg,
+        handoffTriggered: false,
+        handoffTarget: null,
+        twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ar-SA">${escapeXml(msg)}</Say><Hangup/></Response>`,
+      };
+    }
+
+    const db = await this.mongo.getDatabase();
+    const configs = await db
+      .collection<VoiceReceptionistConfig & { _id: string }>('tenant_voice_receptionist_configs')
+      .find({ enabled: true })
+      .toArray();
+
+    const matched = configs.find(
+      (cfg) => extractPhoneMatchSuffix(cfg.displayPhoneNumber || '') === toSuffix,
+    );
+
+    if (!matched) {
+      const msg = 'عذرًا، هذا الرقم غير مفعّل للاستقبال الصوتي في عيادات ثنارة حاليًا.';
+      return {
+        matchedTenantId: null,
+        matchedCallerName: null,
+        replyText: msg,
+        handoffTriggered: false,
+        handoffTarget: null,
+        twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ar-SA">${escapeXml(msg)}</Say><Hangup/></Response>`,
+      };
+    }
+
+    const tenantId = matched.tenantId || matched._id;
+    let matchedCallerName: string | null = null;
+    if (fromSuffix.length >= 7) {
+      const escaped = fromSuffix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+      const pat = await db
+        .collection<{ firstName?: string; preferredName?: string }>('patients')
+        .findOne({ _tenantId: tenantId, phone: { $regex: new RegExp(`${escaped}$`, 'u') } });
+      if (pat) matchedCallerName = (pat.preferredName || pat.firstName || '').trim() || null;
+    }
+
+    const utterance = (input.speechResult || '').trim();
+    const lang = matched.language === 'en' ? 'en-US' : 'ar-SA';
+
+    if (!utterance) {
+      const greeting = matchedCallerName
+        ? lang === 'en-US'
+          ? `Hello ${matchedCallerName}! ${matched.greetingEn || matched.greetingAr}`
+          : `هلا ${matchedCallerName}! ${matched.greetingAr}`
+        : lang === 'en-US'
+          ? matched.greetingEn || matched.greetingAr
+          : matched.greetingAr;
+
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(greeting)}</Say></Gather><Say language="${lang}">${escapeXml('لم أسمع ردك، يسعدنا تواصلك معنا في أي وقت.')}</Say></Response>`;
+      return {
+        matchedTenantId: tenantId,
+        matchedCallerName,
+        replyText: greeting,
+        handoffTriggered: false,
+        handoffTarget: null,
+        twiml,
+      };
+    }
+
+    const sim = await this.simulateCall(
+      { tenantId, platformUserId: 'telephony-gateway', membershipId: 'telephony-gateway' } as TrustedTenantContext,
+      {
+        callerUtterance: utterance,
+        callerPhone: input.fromPhone,
+        callerRef: callSid.slice(0, 64),
+        simulateAfterHours: false,
+      },
+    );
+
+    const replyText = sim.transcript[sim.transcript.length - 1]?.text || matched.greetingAr;
+    const logRecord: VoiceCallLogRecord & { _id: string } = {
+      _id: randomUUID(),
+      id: sim.callId,
+      tenantId,
+      callSid,
+      toPhone: input.toPhone,
+      fromPhone: input.fromPhone,
+      matchedCallerName: sim.matchedCallerName,
+      detectedIntent: sim.detectedIntent,
+      handoffTriggered: sim.handoffTriggered,
+      transcript: sim.transcript,
+      createdAt: new Date().toISOString(),
+    };
+    await db
+      .collection<VoiceCallLogRecord & { _id: string }>('tenant_voice_call_logs')
+      .insertOne(logRecord);
+
+    const twiml =
+      sim.handoffTriggered && sim.handoffTarget
+        ? `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="${lang}">${escapeXml(replyText)}</Say><Dial>${escapeXml(sim.handoffTarget)}</Dial></Response>`
+        : `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(replyText)}</Say></Gather></Response>`;
+
+    return {
+      matchedTenantId: tenantId,
+      matchedCallerName: sim.matchedCallerName,
+      replyText,
+      handoffTriggered: sim.handoffTriggered,
+      handoffTarget: sim.handoffTarget,
+      twiml,
     };
   }
 }

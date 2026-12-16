@@ -1256,3 +1256,18 @@ html:lang(ar) :where(h1, h2, h3, .section h2, .page-intro h1) {
     line-height: 1.5;
   }
 }
+
+.page-intro h1,
+.page-intro .page-intro-title {
+  color: #292c25 !important;
+}
+
+.page-intro p,
+.page-intro .page-intro-copy {
+  color: #555e52 !important;
+}
+
+.prose-grid,
+.statement {
+  grid-template-columns: minmax(0, 1fr);
+}
