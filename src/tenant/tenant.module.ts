@@ -76,6 +76,7 @@ import { ClinicMigrationService } from './clinic-migration.service';
 import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.controller';
 import { ClinicalWorkflowService } from './clinical-workflow.service';
 import { AiPlatformModule } from '../ai-platform/ai-platform.module';
+import { ClinicLaunchService } from '../health-os/clinic-launch.service';
 
 @Module({
   imports: [
@@ -156,6 +157,7 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
     ClinicWebsiteAvailabilityService,
     ClinicWebsiteService,
     ClinicMigrationService,
+    ClinicLaunchService,
   ],
   exports: [
     TenantEntitlementModule,
@@ -169,6 +171,7 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
     TenantMembershipValidatorService,
     TrustedTenantContextFactoryService,
     ClinicWebsiteService,
+    ClinicLaunchService,
   ],
 })
 export class TenantModule {}

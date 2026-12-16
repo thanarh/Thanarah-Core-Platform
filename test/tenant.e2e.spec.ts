@@ -162,7 +162,11 @@ describe('Tenant administration HTTP security boundary', () => {
       method: 'POST',
       url: '/api/v1/platform/tenants',
       headers: { authorization: 'Bearer valid' },
-      payload: { slug: ' North---Clinic ', legalName: ' North   Health Group ' },
+      payload: {
+        slug: ' North---Clinic ',
+        legalName: ' North   Health Group ',
+        clinicAdminPhone: '+966551234567',
+      },
     });
 
     expect(invalidResponse.statusCode).toBe(400);
@@ -171,6 +175,7 @@ describe('Tenant administration HTTP security boundary', () => {
       expect.objectContaining({
         slug: 'north-clinic',
         legalName: 'North Health Group',
+        clinicAdminPhone: '+966551234567',
       }),
       authenticatedUser,
       expect.any(Object),

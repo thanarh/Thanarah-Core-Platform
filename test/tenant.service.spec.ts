@@ -48,6 +48,29 @@ describe('TenantService', () => {
     changeStatusIfCurrent: vi.fn(),
   };
   const audit = { recordAudit: vi.fn() };
+  const clinicLaunch = {
+    validateInitialTenantAdmin: vi.fn().mockResolvedValue({
+      clinicPhone: '+966551234567',
+      phoneNormalized: '551234567',
+      adminEmail: 'admin@north-clinic.example',
+    }),
+    provisionInitialTenantAdmin: vi.fn().mockResolvedValue({
+      tenantId,
+      clinicSlug: 'north-clinic',
+      clinicSiteUrl: '/clinic-sites/?slug=north-clinic',
+      clinicAdminLoginUrl: '/clinic-sites/?slug=north-clinic&admin=1',
+      customDomain: null,
+      dnsVerificationRecord: null,
+      adminCredentials: {
+        userId: 'clinic-admin-id',
+        email: 'admin@north-clinic.example',
+        clinicPhone: '+966551234567',
+        temporaryPassword: 'temporary',
+        mustChangePassword: true,
+      },
+      provisionedAt: timestamp.toISOString(),
+    }),
+  };
   let service: TenantService;
 
   beforeEach(() => {
@@ -63,12 +86,17 @@ describe('TenantService', () => {
     service = new TenantService(
       repository as unknown as TenantRepository,
       audit as unknown as PlatformAuditService,
+      clinicLaunch as any,
     );
   });
 
   it('normalizes tenant identity and attributes creation audit to the authenticated actor', async () => {
     await service.create(
-      { slug: '  North---Clinic ', legalName: '  North   Health Group  ' },
+      {
+        slug: '  North---Clinic ',
+        legalName: '  North   Health Group  ',
+        clinicAdminPhone: '+966551234567',
+      },
       actor,
       { requestId: 'req-123' },
     );
@@ -90,9 +118,39 @@ describe('TenantService', () => {
     );
   });
 
+  it('provisions the initial clinic owner and site as part of platform tenant creation', async () => {
+    const result = await service.create(
+      {
+        slug: 'north-clinic',
+        legalName: 'North Health Group',
+        clinicAdminPhone: '+966 55 123 4567',
+        clinicAdminEmail: 'admin@north-clinic.example',
+      },
+      actor,
+    );
+
+    expect(clinicLaunch.validateInitialTenantAdmin.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.create.mock.invocationCallOrder[0],
+    );
+    expect(clinicLaunch.provisionInitialTenantAdmin).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId,
+        clinicSlug: 'north-clinic',
+        clinicName: 'North Health Group',
+        clinicPhone: '+966 55 123 4567',
+        adminEmail: 'admin@north-clinic.example',
+      }),
+      actor,
+    );
+    expect(result.clinicLaunch?.adminCredentials.mustChangePassword).toBe(true);
+  });
+
   it('rejects missing or invalid required identity fields before persistence', async () => {
     await expect(
       service.create({ slug: 'x', legalName: '   ' } as never, actor),
+    ).rejects.toBeInstanceOf(TenantInputValidationError);
+    await expect(
+      service.create({ slug: 'north-clinic', legalName: 'North Clinic' } as never, actor),
     ).rejects.toBeInstanceOf(TenantInputValidationError);
     expect(repository.create).not.toHaveBeenCalled();
   });
@@ -101,7 +159,11 @@ describe('TenantService', () => {
     repository.findBySlug.mockResolvedValue(tenant());
 
     await expect(
-      service.create({ slug: 'NORTH CLINIC', legalName: 'Other Organization' }, actor),
+      service.create({
+        slug: 'NORTH CLINIC',
+        legalName: 'Other Organization',
+        clinicAdminPhone: '+966551234567',
+      }, actor),
     ).rejects.toBeInstanceOf(TenantSlugConflictError);
     expect(repository.create).not.toHaveBeenCalled();
   });
@@ -116,7 +178,11 @@ describe('TenantService', () => {
     );
 
     await expect(
-      service.create({ slug: 'north-clinic', legalName: 'North Health Group' }, actor),
+      service.create({
+        slug: 'north-clinic',
+        legalName: 'North Health Group',
+        clinicAdminPhone: '+966551234567',
+      }, actor),
     ).rejects.toBeInstanceOf(TenantSlugConflictError);
   });
 

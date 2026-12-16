@@ -30,6 +30,7 @@
     platformRoles: [],
     platformRolesLoaded: false,
     setupLink: '',
+    clinicLaunchKit: null,
     storage: null,
     storageLoading: false,
     membershipsLoading: false,
@@ -626,7 +627,10 @@
             <label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label>
             <label class="field"><span>الاسم القانوني *</span><input name="legalName" maxlength="191" required></label>
             <label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label>
-            <button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الحفظ…' : 'إنشاء المؤسسة'}</button>
+            <label class="field"><span>جوال مسؤول العيادة *</span><input name="clinicAdminPhone" type="tel" dir="ltr" autocomplete="tel" required maxlength="40" placeholder="+9665xxxxxxxx"></label>
+            <label class="field"><span>بريد مسؤول العيادة</span><input name="clinicAdminEmail" type="email" dir="ltr" autocomplete="email" maxlength="254" placeholder="admin@clinic.sa"></label>
+            <p class="platform-muted">ينشئ هذا الطلب حساب مسؤول ورابط موقع ابتدائيًا. لا ينشئ اشتراكًا أو فاتورة. احفظ كلمة المرور المؤقتة التي ستظهر بعد الإنشاء؛ لا تُرسل تلقائيًا.</p>
+            <button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ إنشاء العيادة والحساب…' : 'إنشاء العيادة والحساب'}</button>
           </form></details>`
         : ''}
       <section class="platform-card pw-directory">
@@ -643,8 +647,10 @@
     if (!tenant) {
       return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">دليل المنصة</span><h1>ملف العيادة</h1><p>اختر عيادة من الدليل لعرض العضويات والتخزين.</p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div><div class="platform-empty">لا توجد عيادة محددة.</div></section>`;
     }
+    const launchKit = state.clinicLaunchKit?.tenantId === tenant.id ? state.clinicLaunchKit : null;
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">ملف المؤسسة</span><h1><bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h1><p><bdi data-locale-skip>${esc(tenant.legalName)}</bdi> · <bdi dir="ltr">${esc(tenant.slug)}</bdi></p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div>
+      ${launchKit ? `<section class="platform-card" aria-live="polite"><div class="platform-card-head"><div><h2>تم إنشاء موقع العيادة وحساب المسؤول</h2><p class="platform-muted">بيانات كلمة المرور المؤقتة موجودة في ذاكرة هذه الصفحة فقط؛ انسخها واحفظها في مكان آمن الآن.</p></div></div><p>موقع العيادة: <a href="${esc(launchKit.clinicSiteUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicSiteUrl)}</a></p><p>الدخول: <a href="${esc(launchKit.clinicAdminLoginUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicAdminLoginUrl)}</a></p><p>البريد: <code dir="ltr">${esc(launchKit.adminCredentials.email)}</code></p><p>الجوال: <code dir="ltr">${esc(launchKit.adminCredentials.clinicPhone)}</code></p><p>كلمة المرور المؤقتة: <code dir="ltr">${esc(launchKit.adminCredentials.temporaryPassword)}</code></p><p class="platform-muted">يُطلب تغيير كلمة المرور عند أول دخول. لم يُرسل البريد أو رسالة الجوال آليًا.</p></section>` : ''}
       <div class="pw-tenant-summary"><span>حالة المؤسسة <strong>${esc(tenantStatus(tenant.status))}</strong></span><span>المعرّف <code dir="ltr">${esc(tenant.slug)}</code></span></div>
       ${renderMemberships(tenant)}
     </section>`;
@@ -1089,9 +1095,14 @@
           slug: String(data.get('slug') || ''),
           legalName: String(data.get('legalName') || ''),
           displayName: String(data.get('displayName') || '').trim() || undefined,
+          clinicAdminPhone: String(data.get('clinicAdminPhone') || ''),
+          clinicAdminEmail: String(data.get('clinicAdminEmail') || '').trim() || undefined,
         });
+        state.clinicLaunchKit = tenant.clinicLaunch || null;
         state.selectedId = tenant.id;
-        state.success = 'تم إنشاء المؤسسة.';
+        state.success = tenant.clinicLaunch
+          ? 'تم إنشاء العيادة والحساب؛ انسخ كلمة المرور المؤقتة من أعلى ملف العيادة الآن.'
+          : 'تم إنشاء المؤسسة، لكن حساب العيادة لم يُنشأ. راجع حالة التهيئة.';
         nextRoute = routeHash('clinic-detail', tenant.id);
       } else if (form.dataset.form === 'membership' && state.selectedId) {
         await api.invitePlatformTenantMembership(

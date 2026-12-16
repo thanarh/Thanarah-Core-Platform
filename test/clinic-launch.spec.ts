@@ -30,6 +30,9 @@ function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> |
     getDatabase: vi.fn().mockResolvedValue({ collection }),
   };
   const passwords = { hash: vi.fn().mockResolvedValue('hashed-temporary-password') };
+  const tenantRoles = {
+    bootstrapInitialOwner: vi.fn().mockResolvedValue({ ownerMembershipId: 'owner-membership' }),
+  };
   const websites = {
     get: vi.fn().mockResolvedValue({
       currentVersion: 1,
@@ -50,11 +53,12 @@ function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> |
     publish: vi.fn().mockResolvedValue({ publishedVersion: 2 }),
   };
   return {
-    service: new ClinicLaunchService(mongo as any, passwords as any, websites as any),
+    service: new ClinicLaunchService(mongo as any, passwords as any, websites as any, tenantRoles as any),
     inserts,
     updates,
     passwords,
     websites,
+    tenantRoles,
     collection,
   };
 }
@@ -104,5 +108,34 @@ describe('clinic standalone onboarding', () => {
     })).rejects.toThrow('Admin email already belongs to an existing account');
     expect(h.inserts).toEqual([]);
     expect(h.updates).toEqual([]);
+  });
+
+  it('bootstraps the initial platform-created clinic account as owner and publishes its site', async () => {
+    const h = clinicLaunchHarness();
+    const result = await h.service.provisionInitialTenantAdmin({
+      tenantId: 'tenant-1',
+      clinicSlug: 'north-clinic',
+      clinicName: 'عيادة النور',
+      clinicPhone: '+966 55 123 4567',
+      adminEmail: 'admin@north-clinic.example',
+    }, {
+      userId: 'platform-operator',
+      sessionId: 'platform-session',
+      tokenVersion: 1,
+      platformRoleIds: [],
+    } as any);
+
+    expect(result.clinicSiteUrl).toBe('/clinic-sites/?slug=north-clinic');
+    expect(result.adminCredentials.mustChangePassword).toBe(true);
+    expect(h.tenantRoles.bootstrapInitialOwner).toHaveBeenCalledWith(
+      'tenant-1',
+      { platformUserId: result.adminCredentials.userId, createMembershipIfTenantEmpty: true },
+      expect.objectContaining({ userId: 'platform-operator' }),
+    );
+    expect(h.inserts.map((item) => item.collection)).toEqual([
+      'platform_users',
+      'clinic_standalone_credentials',
+    ]);
+    expect(h.websites.publish).toHaveBeenCalledOnce();
   });
 });

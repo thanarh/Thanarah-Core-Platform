@@ -309,6 +309,9 @@ export class TenantRoleService {
     const result = await this.roles.bootstrapInitialOwner({
       tenantId,
       platformUserId: parsed.data.platformUserId,
+      ...(parsed.data.createMembershipIfTenantEmpty
+        ? { createMembershipIfTenantEmpty: true }
+        : {}),
     });
 
     for (const role of result.roles) {

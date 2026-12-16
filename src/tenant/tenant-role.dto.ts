@@ -43,6 +43,7 @@ export type ReplaceTenantRolePermissionsInput = z.infer<typeof replaceTenantRole
 export const bootstrapTenantOwnerSchema = z
   .object({
     platformUserId: z.string().uuid(),
+    createMembershipIfTenantEmpty: z.boolean().optional(),
   })
   .strict();
 

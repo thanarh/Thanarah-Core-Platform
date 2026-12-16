@@ -4,6 +4,8 @@ import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.cli
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
 import { ClinicWebsiteService } from '../tenant/clinic-website.service';
+import type { AuthenticatedPlatformUser } from '../auth/auth.types';
+import { TenantRoleService } from '../tenant/tenant-role.service';
 
 export interface StandaloneClinicLaunchResult {
   tenantId: string;
@@ -52,7 +54,140 @@ export class ClinicLaunchService {
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
     @Optional() @Inject(PasswordHasherService) private readonly passwords?: PasswordHasherService,
     @Optional() @Inject(ClinicWebsiteService) private readonly websites?: ClinicWebsiteService,
+    @Optional() @Inject(TenantRoleService) private readonly tenantRoles?: TenantRoleService,
   ) {}
+
+  async validateInitialTenantAdmin(
+    input: { clinicPhone: string; adminEmail?: string; clinicSlug: string },
+  ): Promise<{ clinicPhone: string; phoneNormalized: string; adminEmail: string }> {
+    if (!this.mongo) throw new BadRequestException('Clinic account storage is unavailable');
+    const phoneClean = input.clinicPhone.trim();
+    const phoneNormalized = normalizePhone(phoneClean);
+    if (phoneNormalized.length < 7) {
+      throw new BadRequestException('Valid clinic phone number is required');
+    }
+    const adminEmail = (
+      input.adminEmail?.trim() || `admin.${toSlug(input.clinicSlug)}@clinic.thanarah.sa`
+    ).toLowerCase();
+    const db = await this.mongo.getDatabase();
+    const existingPhone = await db
+      .collection<{ tenantId: string }>('clinic_standalone_credentials')
+      .findOne({ phoneNormalized });
+    if (existingPhone) {
+      throw new BadRequestException('This phone number is already assigned to a clinic admin');
+    }
+    const existingUser = await db
+      .collection<{ _id: string }>('platform_users')
+      .findOne({ email: adminEmail }, { collation: { locale: 'en', strength: 1 } });
+    if (existingUser) {
+      throw new BadRequestException('Admin email already belongs to an existing account');
+    }
+    return { clinicPhone: phoneClean, phoneNormalized, adminEmail };
+  }
+
+  async provisionInitialTenantAdmin(
+    input: {
+      tenantId: string;
+      clinicSlug: string;
+      clinicName: string;
+      clinicPhone: string;
+      adminEmail?: string;
+    },
+    actor: AuthenticatedPlatformUser,
+  ): Promise<StandaloneClinicLaunchResult> {
+    if (!this.mongo || !this.passwords || !this.tenantRoles) {
+      throw new BadRequestException('Clinic provisioning dependencies unavailable');
+    }
+    const contact = await this.validateInitialTenantAdmin({
+      clinicPhone: input.clinicPhone,
+      adminEmail: input.adminEmail,
+      clinicSlug: input.clinicSlug,
+    });
+    const temporaryPassword = generateStrongTemporaryPassword();
+    const passwordHash = await this.passwords.hash(temporaryPassword);
+    const now = new Date();
+    const userId = randomUUID();
+    const db = await this.mongo.getDatabase();
+    await db.collection<Record<string, unknown> & { _id: string }>('platform_users').insertOne({
+      _id: userId,
+      email: contact.adminEmail,
+      passwordHash,
+      fullName: `${input.clinicName.trim()} — Admin`,
+      status: 'ACTIVE',
+      tokenVersion: 1,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      createdAt: now,
+      updatedAt: now,
+      schemaVersion: 1,
+    });
+    await db.collection('clinic_standalone_credentials').insertOne({
+      tenantId: input.tenantId,
+      userId,
+      email: contact.adminEmail,
+      clinicPhone: contact.clinicPhone,
+      phoneNormalized: contact.phoneNormalized,
+      clinicSlug: input.clinicSlug,
+      mustChangePassword: true,
+      provisionedAt: now.toISOString(),
+    });
+
+    let ownerMembershipId: string;
+    try {
+      const bootstrap = await this.tenantRoles.bootstrapInitialOwner(
+        input.tenantId,
+        { platformUserId: userId, createMembershipIfTenantEmpty: true },
+        actor,
+      );
+      ownerMembershipId = bootstrap.ownerMembershipId;
+    } catch (error) {
+      const membership = await db.collection('tenant_memberships').findOne({
+        tenantId: input.tenantId,
+        platformUserId: userId,
+      });
+      if (!membership) {
+        await db.collection('clinic_standalone_credentials').deleteOne({
+          tenantId: input.tenantId,
+          userId,
+        });
+        await db
+          .collection<Record<string, unknown> & { _id: string }>('platform_users')
+          .deleteOne({ _id: userId });
+      }
+      throw error;
+    }
+
+    const tenantContext = {
+      tenantId: input.tenantId,
+      platformUserId: userId,
+      membershipId: ownerMembershipId,
+    } as TrustedTenantContext;
+    if (this.websites) {
+      await this.publishStarterSite(
+        tenantContext,
+        input.clinicName.trim(),
+        contact.clinicPhone,
+        input.clinicSlug,
+      );
+    }
+
+    return {
+      tenantId: input.tenantId,
+      clinicSlug: input.clinicSlug,
+      clinicSiteUrl: `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}`,
+      clinicAdminLoginUrl: `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}&admin=1`,
+      customDomain: null,
+      dnsVerificationRecord: null,
+      adminCredentials: {
+        userId,
+        email: contact.adminEmail,
+        clinicPhone: contact.clinicPhone,
+        temporaryPassword,
+        mustChangePassword: true,
+      },
+      provisionedAt: now.toISOString(),
+    };
+  }
 
   async getLaunchStatus(context: TrustedTenantContext): Promise<{
     tenantId: string;
@@ -294,27 +429,7 @@ export class ClinicLaunchService {
       };
     }
 
-    // Publish only an untouched starter site. Never replace a clinic's own work.
-    if (this.websites) {
-      const site = await this.websites.get(context, context.platformUserId);
-      if (site.publishedVersion === null && site.currentVersion === 1) {
-        const draft = {
-          ...site.draft,
-          slug: clinicSlug,
-          brand: { ...site.draft.brand, name: clinicName },
-          pages: site.draft.pages.map((page) => ({
-            ...page,
-            sections: page.sections.map((section) =>
-              section.type === 'contact'
-                ? { ...section, content: { ...section.content, phone: phoneClean } }
-                : section,
-            ),
-          })),
-        };
-        const saved = await this.websites.saveDraft(context, context.platformUserId, site.currentVersion, draft);
-        await this.websites.publish(context, context.platformUserId, saved.currentVersion);
-      }
-    }
+    await this.publishStarterSite(context, clinicName, phoneClean, clinicSlug);
 
     return {
       tenantId: context.tenantId,
@@ -380,5 +495,36 @@ export class ClinicLaunchService {
       txtHost: `_thanarah-verify.${clean}`,
       txtToken,
     };
+  }
+
+  private async publishStarterSite(
+    context: TrustedTenantContext,
+    clinicName: string,
+    clinicPhone: string,
+    clinicSlug: string,
+  ): Promise<void> {
+    if (!this.websites) return;
+    const site = await this.websites.get(context, context.platformUserId);
+    if (site.publishedVersion !== null || site.currentVersion !== 1) return;
+    const draft = {
+      ...site.draft,
+      slug: clinicSlug,
+      brand: { ...site.draft.brand, name: clinicName },
+      pages: site.draft.pages.map((page) => ({
+        ...page,
+        sections: page.sections.map((section) =>
+          section.type === 'contact'
+            ? { ...section, content: { ...section.content, phone: clinicPhone } }
+            : section,
+        ),
+      })),
+    };
+    const saved = await this.websites.saveDraft(
+      context,
+      context.platformUserId,
+      site.currentVersion,
+      draft,
+    );
+    await this.websites.publish(context, context.platformUserId, saved.currentVersion);
   }
 }

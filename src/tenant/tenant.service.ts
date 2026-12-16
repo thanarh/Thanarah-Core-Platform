@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { PlatformAuditEventType, TenantStatus } from '../common/domain-enums';
 import { isLegacyUniqueConstraintError } from '../common/legacy-unique-constraint';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
@@ -24,6 +24,7 @@ import {
 import type { TenantRecord } from './tenant.repository';
 import { PlatformAuditService } from '../platform-security/platform-audit.service';
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
+import { ClinicLaunchService, type StandaloneClinicLaunchResult } from '../health-os/clinic-launch.service';
 
 export type TenantRequestAuditContext = Pick<
   TrustedSecurityContext,
@@ -35,13 +36,14 @@ export class TenantService {
   constructor(
     @Inject(TENANT_PERSISTENCE) private readonly tenants: TenantPersistencePort,
     private readonly audit: PlatformAuditService,
+    @Optional() @Inject(ClinicLaunchService) private readonly clinicLaunch?: ClinicLaunchService,
   ) {}
 
   async create(
     input: CreateTenantInput,
     actor: AuthenticatedPlatformUser,
     requestContext: TenantRequestAuditContext = {},
-  ): Promise<TenantRecord> {
+  ): Promise<TenantRecord & { clinicLaunch: StandaloneClinicLaunchResult }> {
     const parsed = createTenantSchema.safeParse(input);
     if (!parsed.success) throw new TenantInputValidationError();
 
@@ -54,6 +56,15 @@ export class TenantService {
     if (await this.tenants.findBySlug(tenantInput.slug)) {
       throw new TenantSlugConflictError();
     }
+
+    if (!this.clinicLaunch) {
+      throw new BadRequestException('Clinic admin provisioning is unavailable');
+    }
+    await this.clinicLaunch.validateInitialTenantAdmin({
+      clinicPhone: parsed.data.clinicAdminPhone,
+      adminEmail: parsed.data.clinicAdminEmail,
+      clinicSlug: tenantInput.slug,
+    });
 
     let tenant: TenantRecord;
     try {
@@ -72,7 +83,17 @@ export class TenantService {
       metadata: { tenantSlug: tenant.slug, status: tenant.status },
     });
 
-    return tenant;
+    const clinicLaunch = await this.clinicLaunch.provisionInitialTenantAdmin(
+      {
+        tenantId: tenant.id,
+        clinicSlug: tenant.slug,
+        clinicName: tenant.displayName || tenant.legalName,
+        clinicPhone: parsed.data.clinicAdminPhone,
+        adminEmail: parsed.data.clinicAdminEmail,
+      },
+      actor,
+    );
+    return { ...tenant, clinicLaunch };
   }
 
   async list(query: ListTenantsQuery): Promise<{
