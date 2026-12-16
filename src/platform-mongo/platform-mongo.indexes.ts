@@ -2,6 +2,15 @@ import type { Db, IndexDescription } from 'mongodb';
 import { PlatformMongoUnavailableError } from './platform-mongo.errors';
 
 export const PLATFORM_MONGO_INDEXES: Readonly<Record<string, readonly IndexDescription[]>> = {
+  clinic_standalone_credentials: [
+    { key: { tenantId: 1 }, name: 'ux_clinic_standalone_credentials_tenant', unique: true },
+    { key: { phoneNormalized: 1 }, name: 'ux_clinic_standalone_credentials_phone', unique: true },
+    { key: { userId: 1 }, name: 'ix_clinic_standalone_credentials_user' },
+  ],
+  tenant_custom_domains: [
+    { key: { tenantId: 1 }, name: 'ux_tenant_custom_domains_tenant', unique: true },
+    { key: { customDomain: 1 }, name: 'ux_tenant_custom_domains_domain', unique: true },
+  ],
   customer_projects: [
     {
       key: { createdBy: 1, operationId: 1 },

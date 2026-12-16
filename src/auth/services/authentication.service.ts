@@ -219,7 +219,10 @@ export class AuthenticationService {
     const nextHash = await this.passwords.hash(cleanNew);
     await db
       .collection<{ _id: string }>('platform_users')
-      .updateOne({ _id: userId }, { $set: { passwordHash: nextHash, updatedAt: new Date() } });
+      .updateOne(
+        { _id: userId },
+        { $set: { passwordHash: nextHash, updatedAt: new Date() }, $inc: { tokenVersion: 1 } },
+      );
     await db
       .collection('clinic_standalone_credentials')
       .updateMany(

@@ -144,19 +144,34 @@ export class ClinicLaunchService {
     const adminEmail = (
       input.adminEmail?.trim() || `admin.${clinicSlug}@clinic.thanarah.sa`
     ).toLowerCase();
+    const existingCredential = await db
+      .collection<{ tenantId: string; userId: string }>('clinic_standalone_credentials')
+      .findOne({ clinicPhone: phoneClean });
+    if (existingCredential && existingCredential.tenantId !== context.tenantId) {
+      throw new BadRequestException('This phone number is already assigned to another clinic admin');
+    }
     const temporaryPassword = generateStrongTemporaryPassword();
     const passwordHash = await this.passwords.hash(temporaryPassword);
     const now = new Date();
 
-    // 1. Create or update the Clinic Admin user in platform_users with random temporary password
+    // Never reset an unrelated existing platform account during tenant provisioning.
     const usersCol = db.collection<Record<string, unknown> & { _id: string }>('platform_users');
     const existingUser = await usersCol.findOne({ email: adminEmail });
+    const previousCredential = await db
+      .collection<{ tenantId: string; userId: string }>('clinic_standalone_credentials')
+      .findOne({ tenantId: context.tenantId });
+    if (
+      existingUser &&
+      (!previousCredential || previousCredential.userId !== String(existingUser._id))
+    ) {
+      throw new BadRequestException('Admin email already belongs to an existing account');
+    }
     let userId: string;
     if (existingUser) {
       userId = String(existingUser._id);
       await usersCol.updateOne(
         { _id: existingUser._id },
-        { $set: { passwordHash, status: 'ACTIVE', failedLoginAttempts: 0, lockedUntil: null, updatedAt: now } },
+        { $set: { passwordHash, status: 'ACTIVE', failedLoginAttempts: 0, lockedUntil: null, updatedAt: now }, $inc: { tokenVersion: 1 } },
       );
     } else {
       userId = randomUUID();
@@ -171,6 +186,7 @@ export class ClinicLaunchService {
         lockedUntil: null,
         createdAt: now,
         updatedAt: now,
+        schemaVersion: 1,
       });
     }
 
@@ -194,44 +210,41 @@ export class ClinicLaunchService {
         tenantId: context.tenantId,
         platformUserId: userId,
         status: 'ACTIVE',
-        invitedByUserId: context.platformUserId,
+        statusChangedAt: now,
         activatedAt: now,
+        suspendedAt: null,
+        removedAt: null,
         createdAt: now,
         updatedAt: now,
+        schemaVersion: 1,
       });
     }
 
-    // Copy owner's tenant roles to the newly provisioned clinic admin so they have full clinic control
-    const invokerMem = await membershipsCol.findOne({
+    // Use the tenant's existing ADMIN role, not the OWNER role or a copied permission set.
+    const adminRole = await db.collection<{ _id: string }>('tenant_roles').findOne({
       tenantId: context.tenantId,
-      platformUserId: context.platformUserId,
+      code: 'ADMIN',
     });
-    if (invokerMem) {
-      const roleLinks = await db
-        .collection<{ tenantRoleId: string }>('tenant_membership_roles')
-        .find({ tenantId: context.tenantId, membershipId: String(invokerMem._id) })
-        .toArray();
-      for (const link of roleLinks) {
-        await db.collection('tenant_membership_roles').updateOne(
-          { tenantId: context.tenantId, membershipId, tenantRoleId: link.tenantRoleId },
-          {
-            $setOnInsert: {
-              _id: randomUUID(),
-              tenantId: context.tenantId,
-              membershipId,
-              tenantRoleId: link.tenantRoleId,
-              assignedByUserId: context.platformUserId,
-              createdAt: now,
-            },
-          },
-          { upsert: true },
-        );
-      }
+    if (!adminRole) {
+      throw new BadRequestException('Clinic ADMIN role is not initialized for this tenant');
     }
+    await db.collection('tenant_membership_roles').updateOne(
+      { tenantId: context.tenantId, membershipId, tenantRoleId: adminRole._id },
+      {
+        $setOnInsert: {
+          _id: randomUUID(),
+          tenantId: context.tenantId,
+          membershipId,
+          tenantRoleId: adminRole._id,
+          assignedAt: now,
+        },
+      },
+      { upsert: true },
+    );
 
     // 3. Persist standalone credential binding (phone login + mustChangePassword = true)
     await db.collection('clinic_standalone_credentials').updateOne(
-      { tenantId: context.tenantId, userId },
+      { tenantId: context.tenantId },
       {
         $set: {
           tenantId: context.tenantId,

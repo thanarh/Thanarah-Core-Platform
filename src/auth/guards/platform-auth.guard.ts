@@ -1,9 +1,10 @@
-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { IS_PUBLIC_KEY } from '../auth.constants';
 import { AuthenticationError } from '../errors/auth.errors';
 import { AccessTokenService } from '../services/access-token.service';
+import { PlatformMongoClientManager } from '../../platform-mongo/platform-mongo.client.manager';
 import {
   PLATFORM_SESSION_PERSISTENCE,
   PLATFORM_USER_PERSISTENCE,
@@ -20,6 +21,8 @@ export class PlatformAuthGuard implements CanActivate {
     private readonly users: PlatformUserPersistencePort,
     @Inject(PLATFORM_SESSION_PERSISTENCE)
     private readonly sessions: PlatformSessionPersistencePort,
+    @Optional() @Inject(PlatformMongoClientManager)
+    private readonly mongo?: PlatformMongoClientManager,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -60,6 +63,26 @@ export class PlatformAuthGuard implements CanActivate {
     }
     if (session.status === 'EXPIRED' || session.expiresAt <= new Date()) {
       throw new AuthenticationError('AUTH_SESSION_EXPIRED', 'Session has expired');
+    }
+
+    if (this.mongo) {
+      const path = String(request.url || '').split('?')[0];
+      const db = await this.mongo.getDatabase();
+      const forced = await db
+        .collection<{ userId: string; mustChangePassword?: boolean }>(
+          'clinic_standalone_credentials',
+        )
+        .findOne({ userId: user.id, mustChangePassword: true });
+      if (
+        forced &&
+        path !== '/api/v1/auth/change-password' &&
+        path !== '/api/v1/auth/logout'
+      ) {
+        throw new AuthenticationError(
+          'AUTH_PASSWORD_CHANGE_REQUIRED',
+          'Change your temporary password before using the clinic workspace',
+        );
+      }
     }
 
     request.authenticatedPlatformUser = {
