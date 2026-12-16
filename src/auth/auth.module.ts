@@ -19,6 +19,7 @@ import { PlatformRolePolicyService } from './services/platform-role-policy.servi
 import { RefreshTokenService } from './services/refresh-token.service';
 import { AuthenticationService } from './services/authentication.service';
 import { PlatformSecurityModule } from '../platform-security/platform-security.module';
+import { PlatformMongoModule } from '../platform-mongo/platform-mongo.module';
 import { PlatformAuthorizationModule } from './platform-authorization.module';
 import { PlatformAdminService } from './services/platform-admin.service';
 
@@ -45,6 +46,7 @@ const providers = [
     AuthPersistenceModule,
     PlatformAuthorizationModule,
     PlatformSecurityModule,
+    PlatformMongoModule,
     JwtModule.register({}),
   ],
   controllers: [AuthController, PlatformPermissionsController, PlatformAdminController],

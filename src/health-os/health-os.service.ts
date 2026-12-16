@@ -7,8 +7,14 @@ import type {
   AdjustPharmacyStockInput,
   AnalyzeLabValuesInput,
   CreateAllergyInput,
+  CreateInsuranceClaimInput,
+  CreatePurchaseOrderInput,
+  CreateTriageInput,
   CreateVitalsInput,
   MedicationSafetyCheckInput,
+  UpdateBedStatusInput,
+  UpdateInsuranceClaimStatusInput,
+  UpsertBedInput,
   UpsertPharmacyItemInput,
 } from './health-os.dto';
 
@@ -938,6 +944,331 @@ export class HealthOsService {
         'مراجعة طلبات المختبر والأشعة المفتوحة',
       ],
       disclaimerAr,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  // ==================== HMS: EMERGENCY TRIAGE & BEDS ====================
+
+  async listTriageQueue(context: TrustedTenantContext) {
+    if (!this.mongo) return [];
+    const db = await this.mongo.getDatabase();
+    const docs = await db
+      .collection<Record<string, unknown>>('tenant_hms_triage')
+      .find({ tenantId: context.tenantId })
+      .sort({ ctasLevel: 1, arrivedAt: 1 })
+      .limit(100)
+      .toArray();
+    return docs.map(({ _id: _ignored, ...rest }) => rest);
+  }
+
+  async createTriageCase(context: TrustedTenantContext, input: CreateTriageInput) {
+    const labels: Record<number, string> = {
+      1: 'إنعاش فوري (CTAS 1)',
+      2: 'طارئ جداً (CTAS 2)',
+      3: 'عاجل (CTAS 3)',
+      4: 'أقل استعجالاً (CTAS 4)',
+      5: 'غير عاجل (CTAS 5)',
+    };
+    const record = {
+      id: randomUUID(),
+      tenantId: context.tenantId,
+      patientId: input.patientId,
+      chiefComplaint: input.chiefComplaint,
+      ctasLevel: input.ctasLevel,
+      ctasLabelAr: labels[input.ctasLevel] || `CTAS ${input.ctasLevel}`,
+      arrivalMode: input.arrivalMode,
+      status: 'WAITING',
+      notes: input.notes ?? null,
+      triagedBy: context.platformUserId,
+      arrivedAt: new Date().toISOString(),
+    };
+    if (this.mongo) {
+      const db = await this.mongo.getDatabase();
+      await db.collection('tenant_hms_triage').insertOne({ _id: record.id as never, ...record });
+    }
+    return record;
+  }
+
+  async listBeds(context: TrustedTenantContext) {
+    if (!this.mongo) return [];
+    const db = await this.mongo.getDatabase();
+    const docs = await db
+      .collection<Record<string, unknown>>('tenant_hms_beds')
+      .find({ tenantId: context.tenantId })
+      .sort({ wardName: 1, roomNumber: 1, bedCode: 1 })
+      .toArray();
+    return docs.map(({ _id: _ignored, ...rest }) => rest);
+  }
+
+  async upsertBed(context: TrustedTenantContext, input: UpsertBedInput) {
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const record = {
+      id,
+      tenantId: context.tenantId,
+      wardName: input.wardName,
+      roomNumber: input.roomNumber,
+      bedCode: input.bedCode,
+      bedType: input.bedType,
+      status: 'AVAILABLE' as const,
+      patientId: null as string | null,
+      updatedAt: now,
+    };
+    if (this.mongo) {
+      const db = await this.mongo.getDatabase();
+      const col = db.collection('tenant_hms_beds');
+      const existing = await col.findOne({ tenantId: context.tenantId, bedCode: input.bedCode });
+      if (existing) {
+        await col.updateOne(
+          { _id: existing._id },
+          { $set: { wardName: input.wardName, roomNumber: input.roomNumber, bedType: input.bedType, updatedAt: now } },
+        );
+        return { ...existing, id: String(existing._id), wardName: input.wardName, roomNumber: input.roomNumber, bedType: input.bedType, updatedAt: now };
+      }
+      await col.insertOne({ _id: id as never, ...record });
+    }
+    return record;
+  }
+
+  async updateBedStatus(context: TrustedTenantContext, bedId: string, input: UpdateBedStatusInput) {
+    if (!this.mongo) throw new NotFoundException('Bed not found');
+    const db = await this.mongo.getDatabase();
+    const col = db.collection('tenant_hms_beds');
+    const existing = await col.findOne({ _id: bedId as never, tenantId: context.tenantId });
+    if (!existing) throw new NotFoundException('Bed not found');
+    const now = new Date().toISOString();
+    const nextPatientId = input.status === 'OCCUPIED' ? (input.patientId ?? existing.patientId ?? null) : null;
+    await col.updateOne(
+      { _id: bedId as never, tenantId: context.tenantId },
+      { $set: { status: input.status, patientId: nextPatientId, updatedAt: now } },
+    );
+    return { ...existing, id: String(existing._id), status: input.status, patientId: nextPatientId, updatedAt: now };
+  }
+
+  // ==================== RCM: INSURANCE CLAIMS & PROCUREMENT ====================
+
+  async listInsuranceClaims(context: TrustedTenantContext) {
+    if (!this.mongo) return [];
+    const db = await this.mongo.getDatabase();
+    const docs = await db
+      .collection<Record<string, unknown>>('tenant_rcm_claims')
+      .find({ tenantId: context.tenantId })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
+    return docs.map(({ _id: _ignored, ...rest }) => rest);
+  }
+
+  async createInsuranceClaim(context: TrustedTenantContext, input: CreateInsuranceClaimInput) {
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const record = {
+      id,
+      tenantId: context.tenantId,
+      patientId: input.patientId,
+      payerName: input.payerName,
+      policyNumber: input.policyNumber,
+      serviceSummary: input.serviceSummary,
+      claimedAmountSar: input.claimedAmountSar,
+      approvedAmountSar: null as number | null,
+      icd10Code: input.icd10Code ?? null,
+      status: 'SUBMITTED' as const,
+      payerNote: null as string | null,
+      createdBy: context.platformUserId,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (this.mongo) {
+      const db = await this.mongo.getDatabase();
+      await db.collection('tenant_rcm_claims').insertOne({ _id: id as never, ...record });
+    }
+    return record;
+  }
+
+  async updateInsuranceClaimStatus(
+    context: TrustedTenantContext,
+    claimId: string,
+    input: UpdateInsuranceClaimStatusInput,
+  ) {
+    if (!this.mongo) throw new NotFoundException('Claim not found');
+    const db = await this.mongo.getDatabase();
+    const col = db.collection('tenant_rcm_claims');
+    const existing = await col.findOne({ _id: claimId as never, tenantId: context.tenantId });
+    if (!existing) throw new NotFoundException('Claim not found');
+    const now = new Date().toISOString();
+    await col.updateOne(
+      { _id: claimId as never, tenantId: context.tenantId },
+      {
+        $set: {
+          status: input.status,
+          approvedAmountSar: input.approvedAmountSar ?? existing.approvedAmountSar ?? null,
+          payerNote: input.payerNote ?? existing.payerNote ?? null,
+          updatedAt: now,
+        },
+      },
+    );
+    return {
+      ...existing,
+      id: String(existing._id),
+      status: input.status,
+      approvedAmountSar: input.approvedAmountSar ?? existing.approvedAmountSar ?? null,
+      payerNote: input.payerNote ?? existing.payerNote ?? null,
+      updatedAt: now,
+    };
+  }
+
+  async listPurchaseOrders(context: TrustedTenantContext) {
+    if (!this.mongo) return [];
+    const db = await this.mongo.getDatabase();
+    const docs = await db
+      .collection<Record<string, unknown>>('tenant_rcm_purchase_orders')
+      .find({ tenantId: context.tenantId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray();
+    return docs.map(({ _id: _ignored, ...rest }) => rest);
+  }
+
+  async createPurchaseOrder(context: TrustedTenantContext, input: CreatePurchaseOrderInput) {
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const record = {
+      id,
+      tenantId: context.tenantId,
+      supplierName: input.supplierName,
+      itemSummary: input.itemSummary,
+      quantity: input.quantity,
+      totalCostSar: input.totalCostSar,
+      status: 'ORDERED',
+      createdBy: context.platformUserId,
+      createdAt: now,
+    };
+    if (this.mongo) {
+      const db = await this.mongo.getDatabase();
+      await db.collection('tenant_rcm_purchase_orders').insertOne({ _id: id as never, ...record });
+    }
+    return record;
+  }
+
+  // ==================== INTEROPERABILITY: FHIR R4 BUNDLE ====================
+
+  async exportFhirPatientBundle(context: TrustedTenantContext, patientId: string) {
+    const data = await this.getPatientTimeline(context, patientId);
+    const vitals = await this.listVitals(context, patientId, 10);
+    const entries: Array<{ resource: Record<string, unknown> }> = [];
+
+    if (data.patient) {
+      entries.push({
+        resource: {
+          resourceType: 'Patient',
+          id: patientId,
+          identifier: [{ system: 'https://thanarah.sa/mrn', value: String(data.patient.patientNumber || patientId) }],
+          name: [{ family: String(data.patient.lastName || ''), given: [String(data.patient.firstName || '')] }],
+          telecom: data.patient.phone ? [{ system: 'phone', value: String(data.patient.phone) }] : [],
+        },
+      });
+    }
+    for (const a of data.allergies) {
+      entries.push({
+        resource: {
+          resourceType: 'AllergyIntolerance',
+          id: a.id,
+          clinicalStatus: { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical', code: a.status.toLowerCase() }] },
+          code: { text: a.allergen },
+          patient: { reference: `Patient/${patientId}` },
+          reaction: [{ description: a.reaction, severity: a.severity.toLowerCase() }],
+        },
+      });
+    }
+    for (const v of vitals) {
+      if (v.systolicBp !== null) {
+        entries.push({
+          resource: {
+            resourceType: 'Observation',
+            id: `${v.id}-bp`,
+            status: 'final',
+            code: { coding: [{ system: 'http://loinc.org', code: '85354-9', display: 'Blood pressure panel' }] },
+            subject: { reference: `Patient/${patientId}` },
+            effectiveDateTime: v.recordedAt,
+            component: [
+              { code: { text: 'Systolic BP' }, valueQuantity: { value: v.systolicBp, unit: 'mmHg' } },
+              ...(v.diastolicBp !== null ? [{ code: { text: 'Diastolic BP' }, valueQuantity: { value: v.diastolicBp, unit: 'mmHg' } }] : []),
+            ],
+          },
+        });
+      }
+    }
+
+    return {
+      resourceType: 'Bundle',
+      id: randomUUID(),
+      type: 'collection',
+      timestamp: new Date().toISOString(),
+      meta: { profile: ['http://hl7.org/fhir/StructureDefinition/Bundle'], tag: [{ system: 'https://thanarah.sa/tenant', code: context.tenantId }] },
+      total: entries.length,
+      entry: entries,
+    };
+  }
+
+  // ==================== POPULATION HEALTH & ANALYTICS ====================
+
+  async getAnalyticsOverview(context: TrustedTenantContext) {
+    if (!this.mongo) {
+      return {
+        tenantId: context.tenantId,
+        patientsCount: 0,
+        activeTriageCount: 0,
+        bedsTotal: 0,
+        bedsOccupied: 0,
+        bedOccupancyRatePct: 0,
+        pharmacyItemsCount: 0,
+        pharmacyAlertCount: 0,
+        claimsTotal: 0,
+        claimsApprovedCount: 0,
+        claimsApprovalRatePct: 0,
+        voiceCallsCount: 0,
+        generatedAt: new Date().toISOString(),
+      };
+    }
+    const db = await this.mongo.getDatabase();
+    const [
+      patientsCount,
+      activeTriageCount,
+      beds,
+      pharmacy,
+      claims,
+      voiceCallsCount,
+    ] = await Promise.all([
+      db.collection('patients').countDocuments({ _tenantId: context.tenantId }),
+      db.collection('tenant_hms_triage').countDocuments({ tenantId: context.tenantId, status: 'WAITING' }),
+      this.listBeds(context),
+      this.listPharmacyInventory(context),
+      this.listInsuranceClaims(context),
+      db.collection('tenant_voice_call_logs').countDocuments({ tenantId: context.tenantId }),
+    ]);
+
+    const bedsTotal = beds.length;
+    const bedsOccupied = beds.filter((b) => b.status === 'OCCUPIED').length;
+    const bedOccupancyRatePct = bedsTotal ? Math.round((bedsOccupied / bedsTotal) * 100) : 0;
+    const pharmacyAlertCount = pharmacy.filter((p) => (p.alerts || []).length > 0).length;
+    const claimsTotal = claims.length;
+    const claimsApprovedCount = claims.filter((c) => c.status === 'APPROVED').length;
+    const claimsApprovalRatePct = claimsTotal ? Math.round((claimsApprovedCount / claimsTotal) * 100) : 0;
+
+    return {
+      tenantId: context.tenantId,
+      patientsCount,
+      activeTriageCount,
+      bedsTotal,
+      bedsOccupied,
+      bedOccupancyRatePct,
+      pharmacyItemsCount: pharmacy.length,
+      pharmacyAlertCount,
+      claimsTotal,
+      claimsApprovedCount,
+      claimsApprovalRatePct,
+      voiceCallsCount,
       generatedAt: new Date().toISOString(),
     };
   }

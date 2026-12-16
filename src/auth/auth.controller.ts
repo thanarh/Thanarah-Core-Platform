@@ -60,14 +60,22 @@ export class AuthController {
   @ApiOkResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: 'Malformed login request' })
   async login(
-    @Body() body: LoginDto,
+    @Body() body: LoginDto & { identifier?: string; phone?: string },
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<{ accessToken: string }> {
-    if (!body || typeof body.email !== 'string' || typeof body.password !== 'string') {
+  ): Promise<{ accessToken: string; mustChangePassword?: boolean; clinicSlug?: string | null }> {
+    const loginIdentifier =
+      typeof body?.email === 'string' && body.email.trim()
+        ? body.email
+        : typeof body?.identifier === 'string' && body.identifier.trim()
+          ? body.identifier
+          : typeof body?.phone === 'string' && body.phone.trim()
+            ? body.phone
+            : null;
+    if (!body || !loginIdentifier || typeof body.password !== 'string') {
       throw new BadRequestException('Invalid login request');
     }
-    const result = await this.authentication.login(body.email, body.password, {
+    const result = await this.authentication.login(loginIdentifier, body.password, {
       ipAddress: request.ip,
       userAgent:
         typeof request.headers['user-agent'] === 'string'
@@ -75,7 +83,28 @@ export class AuthController {
           : null,
     });
     this.cookies.setRefreshToken(reply, result.refreshToken);
-    return { accessToken: result.accessToken };
+    return {
+      accessToken: result.accessToken,
+      ...(result.mustChangePassword
+        ? { mustChangePassword: true, clinicSlug: result.clinicSlug ?? null }
+        : {}),
+    };
+  }
+
+  @Post('change-password')
+  @ApiBearerAuth()
+  @UseGuards(PlatformAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change password (required on first login for auto-provisioned clinic admins)' })
+  async changePassword(
+    @CurrentPlatformUser() user: AuthenticatedPlatformUser,
+    @Body() body: { currentPassword?: string; newPassword?: string },
+  ): Promise<{ changed: true }> {
+    return this.authentication.changePassword(
+      user.userId,
+      String(body?.currentPassword ?? ''),
+      String(body?.newPassword ?? ''),
+    );
   }
 
   @Post('refresh')

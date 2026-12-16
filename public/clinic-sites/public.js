@@ -4,6 +4,25 @@
   const params = new URLSearchParams(location.search);
   const slug = params.get('slug');
   const pageSlug = params.get('page');
+  const adminRequested = params.get('admin') === '1';
+
+  // Mount standalone clinic admin bar so the clinic's own website URL doubles as its admin entry door
+  function mountClinicAdminEntry() {
+    if (document.getElementById('clinic-admin-entry-bar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'clinic-admin-entry-bar';
+    bar.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:900;display:flex;gap:8px;align-items:center;background:#14533b;color:#fff;padding:8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(10,30,20,0.18);font:600 13px/1.3 system-ui,sans-serif';
+    bar.innerHTML = '<a href="/appointments/" style="color:#fff;text-decoration:none">بوابة إدارة العيادة (الأدمن)</a>';
+    document.body.appendChild(bar);
+    if (adminRequested) {
+      window.location.assign('/appointments/');
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountClinicAdminEntry);
+  } else {
+    mountClinicAdminEntry();
+  }
   host.addEventListener('change', event => {
     const form = event.target.closest('form[data-booking-form]');
     if (!form || !host.contains(form)) return;

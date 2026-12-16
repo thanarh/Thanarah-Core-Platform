@@ -70,3 +70,73 @@ export const analyzeLabValuesSchema = z.object({
 });
 
 export type AnalyzeLabValuesInput = z.infer<typeof analyzeLabValuesSchema>;
+
+export const createTriageSchema = z.object({
+  patientId: z.string().trim().min(1).max(128),
+  chiefComplaint: z.string().trim().min(2).max(400),
+  ctasLevel: z.number().int().min(1).max(5),
+  arrivalMode: z.enum(['WALK_IN', 'AMBULANCE', 'REFERRAL']).default('WALK_IN'),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export type CreateTriageInput = z.infer<typeof createTriageSchema>;
+
+export const upsertBedSchema = z.object({
+  wardName: z.string().trim().min(2).max(120),
+  roomNumber: z.string().trim().min(1).max(40),
+  bedCode: z.string().trim().min(1).max(40),
+  bedType: z.enum(['GENERAL', 'ICU', 'ER', 'PEDIATRIC', 'MATERNITY', 'VIP']).default('GENERAL'),
+});
+
+export type UpsertBedInput = z.infer<typeof upsertBedSchema>;
+
+export const updateBedStatusSchema = z.object({
+  status: z.enum(['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE']),
+  patientId: z.string().trim().max(128).nullable().optional(),
+});
+
+export type UpdateBedStatusInput = z.infer<typeof updateBedStatusSchema>;
+
+export const createInsuranceClaimSchema = z.object({
+  patientId: z.string().trim().min(1).max(128),
+  payerName: z.string().trim().min(2).max(160),
+  policyNumber: z.string().trim().min(2).max(80),
+  serviceSummary: z.string().trim().min(2).max(300),
+  claimedAmountSar: z.number().positive().max(10_000_000),
+  icd10Code: z.string().trim().max(24).optional(),
+});
+
+export type CreateInsuranceClaimInput = z.infer<typeof createInsuranceClaimSchema>;
+
+export const updateInsuranceClaimStatusSchema = z.object({
+  status: z.enum(['DRAFT', 'SUBMITTED', 'APPROVED', 'DENIED', 'APPEALED']),
+  approvedAmountSar: z.number().min(0).max(10_000_000).optional(),
+  payerNote: z.string().trim().max(400).optional(),
+});
+
+export type UpdateInsuranceClaimStatusInput = z.infer<typeof updateInsuranceClaimStatusSchema>;
+
+export const createPurchaseOrderSchema = z.object({
+  supplierName: z.string().trim().min(2).max(160),
+  itemSummary: z.string().trim().min(2).max(300),
+  quantity: z.number().int().positive().max(1_000_000),
+  totalCostSar: z.number().min(0).max(10_000_000),
+});
+
+export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
+
+export const provisionStandaloneClinicSchema = z.object({
+  clinicNameAr: z.string().trim().min(2).max(160).optional(),
+  clinicPhone: z.string().trim().min(7).max(30),
+  adminEmail: z.string().trim().email().optional(),
+  desiredSlug: z.string().trim().min(2).max(48).optional(),
+  customDomain: z.string().trim().max(160).optional(),
+});
+
+export type ProvisionStandaloneClinicInput = z.infer<typeof provisionStandaloneClinicSchema>;
+
+export const bindCustomDomainSchema = z.object({
+  customDomain: z.string().trim().min(4).max(160),
+});
+
+export type BindCustomDomainInput = z.infer<typeof bindCustomDomainSchema>;

@@ -15,6 +15,14 @@
     safetyResult: null,
     labAnalysis: null,
     pharmacyItems: [],
+    triageQueue: [],
+    beds: [],
+    claims: [],
+    purchaseOrders: [],
+    analytics: null,
+    fhirBundle: null,
+    launchStatus: null,
+    provisionedKit: null,
     busy: false,
     message: '',
     error: '',
@@ -52,9 +60,15 @@
   }
 
   async function loadInitialData() {
-    const [pRes, phRes] = await Promise.allSettled([
+    const [pRes, phRes, trRes, bedRes, clRes, poRes, anRes, lnRes] = await Promise.allSettled([
       api.listPatients(state.tenantId, { limit: 30 }),
       api.listHealthOsPharmacy(state.tenantId),
+      api.listHealthOsTriage(state.tenantId),
+      api.listHealthOsBeds(state.tenantId),
+      api.listHealthOsClaims(state.tenantId),
+      api.listHealthOsPurchaseOrders(state.tenantId),
+      api.getHealthOsAnalytics(state.tenantId),
+      api.getClinicLaunchStatus(state.tenantId),
     ]);
     state.patients =
       pRes.status === 'fulfilled'
@@ -65,6 +79,12 @@
             : []
         : [];
     state.pharmacyItems = phRes.status === 'fulfilled' && Array.isArray(phRes.value) ? phRes.value : [];
+    state.triageQueue = trRes.status === 'fulfilled' && Array.isArray(trRes.value) ? trRes.value : [];
+    state.beds = bedRes.status === 'fulfilled' && Array.isArray(bedRes.value) ? bedRes.value : [];
+    state.claims = clRes.status === 'fulfilled' && Array.isArray(clRes.value) ? clRes.value : [];
+    state.purchaseOrders = poRes.status === 'fulfilled' && Array.isArray(poRes.value) ? poRes.value : [];
+    state.analytics = anRes.status === 'fulfilled' ? anRes.value : null;
+    state.launchStatus = lnRes.status === 'fulfilled' ? lnRes.value : null;
     if (!state.selectedPatientId && state.patients[0]) {
       state.selectedPatientId = state.patients[0].id;
     }
@@ -294,6 +314,242 @@
     `;
   }
 
+  function renderHmsTab() {
+    return `
+      <div class="hos-grid">
+        <section class="hos-card">
+          <h3>فرز الطوارئ (Emergency Triage · CTAS 1–5)</h3>
+          <form class="hos-form" id="hos-triage-form">
+            <label>الشكوى الرئيسية<input name="chiefComplaint" required placeholder="مثال: ألم صدر حاد أو ضيق تنفس"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label>تصنيف الفرز (CTAS)
+                <select name="ctasLevel">
+                  <option value="1">1 — إنعاش فوري</option>
+                  <option value="2">2 — طارئ جداً</option>
+                  <option value="3" selected>3 — عاجل</option>
+                  <option value="4">4 — أقل استعجالاً</option>
+                  <option value="5">5 — غير عاجل</option>
+                </select>
+              </label>
+              <label>طريقة الوصول
+                <select name="arrivalMode">
+                  <option value="WALK_IN">حضور مباشر</option>
+                  <option value="AMBULANCE">إسعاف</option>
+                  <option value="REFERRAL">تحويل طبي</option>
+                </select>
+              </label>
+            </div>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إضافة لقائمة الطوارئ</button>
+          </form>
+          <div class="hos-list">
+            ${
+              state.triageQueue.length
+                ? state.triageQueue
+                    .map(
+                      (t) =>
+                        `<div class="hos-row"><span class="hos-badge ${t.ctasLevel <= 2 ? 'CRITICAL' : t.ctasLevel === 3 ? 'MAJOR' : 'SAFE'}">${esc(t.ctasLabelAr)}</span> <strong>${esc(t.chiefComplaint)}</strong> · ${esc(t.arrivalMode)}</div>`,
+                    )
+                    .join('')
+                : '<p style="font-size:13px;color:#556">لا توجد حالات انتظار طوارئ حالياً.</p>'
+            }
+          </div>
+        </section>
+
+        <section class="hos-card">
+          <h3>إدارة الأسرّة والأجنحة (Beds &amp; Capacity)</h3>
+          <form class="hos-form" id="hos-bed-form">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+              <label>الجناح<input name="wardName" required placeholder="الجناح أ"></label>
+              <label>الغرفة<input name="roomNumber" required placeholder="101"></label>
+              <label>رمز السرير<input name="bedCode" required placeholder="A-101-1"></label>
+            </div>
+            <label>النوع
+              <select name="bedType">
+                <option value="GENERAL">عام</option>
+                <option value="ICU">عناية مركزة (ICU)</option>
+                <option value="ER">طوارئ (ER)</option>
+                <option value="VIP">جناح خاص (VIP)</option>
+              </select>
+            </label>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>تسجيل السرير</button>
+          </form>
+          <div class="hos-list">
+            ${
+              state.beds.length
+                ? state.beds
+                    .map(
+                      (b) =>
+                        `<div class="hos-row">
+                          <strong>${esc(b.wardName)} · غرفة ${esc(b.roomNumber)} · ${esc(b.bedCode)}</strong>
+                          <span class="hos-badge ${b.status === 'OCCUPIED' ? 'MAJOR' : b.status === 'AVAILABLE' ? 'SAFE' : 'CRITICAL'}">${esc(b.status)}</span>
+                          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="OCCUPIED">تنويم</button>
+                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="AVAILABLE">إتاحة</button>
+                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="CLEANING">تعقيم</button>
+                          </div>
+                        </div>`,
+                    )
+                    .join('')
+                : '<p style="font-size:13px;color:#556">لا توجد أسرّة مسجلة بعد.</p>'
+            }
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderRcmTab() {
+    return `
+      <div class="hos-grid">
+        <section class="hos-card">
+          <h3>مطالبات التأمين الطبي (RCM Claims)</h3>
+          <form class="hos-form" id="hos-claim-form">
+            <label>شركة التأمين<input name="payerName" required placeholder="مثال: بوبا العربية أو التعاونية"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label>رقم الوثيقة<input name="policyNumber" required placeholder="POL-99881"></label>
+              <label>المبلغ (ريال)<input name="claimedAmountSar" type="number" required value="450"></label>
+            </div>
+            <label>وصف الخدمة / كود ICD-10<input name="serviceSummary" required placeholder="كشف تخصصي + تحاليل شاملة"></label>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>رفع المطالبة</button>
+          </form>
+          <div class="hos-list">
+            ${
+              state.claims.length
+                ? state.claims
+                    .map(
+                      (c) =>
+                        `<div class="hos-row">
+                          <strong>${esc(c.payerName)}</strong> · ${esc(c.claimedAmountSar)} ر.س
+                          <span class="hos-badge ${c.status === 'APPROVED' ? 'SAFE' : c.status === 'DENIED' ? 'CRITICAL' : 'MAJOR'}">${esc(c.status)}</span>
+                          <div>${esc(c.serviceSummary)}</div>
+                          <div style="margin-top:6px;display:flex;gap:6px">
+                            <button class="hos-btn outline" type="button" data-claim="${esc(c.id)}" data-cstatus="APPROVED">اعتماد</button>
+                            <button class="hos-btn outline" type="button" data-claim="${esc(c.id)}" data-cstatus="DENIED">رفض</button>
+                          </div>
+                        </div>`,
+                    )
+                    .join('')
+                : '<p style="font-size:13px;color:#556">لا توجد مطالبات تأمين مسجلة بعد.</p>'
+            }
+          </div>
+        </section>
+
+        <section class="hos-card">
+          <h3>أوامر الشراء والموردين (Procurement)</h3>
+          <form class="hos-form" id="hos-po-form">
+            <label>اسم المورد<input name="supplierName" required placeholder="مثال: شركة التوريدات الطبية المتحدة"></label>
+            <label>الأصناف المطلوبة<input name="itemSummary" required placeholder="مستلزمات مختبر + أدوية طوارئ"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label>الكمية<input name="quantity" type="number" required value="100"></label>
+              <label>التكلفة الإجمالية (ريال)<input name="totalCostSar" type="number" required value="3200"></label>
+            </div>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء أمر شراء</button>
+          </form>
+          <div class="hos-list">
+            ${
+              state.purchaseOrders.length
+                ? state.purchaseOrders
+                    .map(
+                      (po) =>
+                        `<div class="hos-row"><strong>${esc(po.supplierName)}</strong> · ${esc(po.itemSummary)} (${esc(po.quantity)} قطعة · ${esc(po.totalCostSar)} ر.س)</div>`,
+                    )
+                    .join('')
+                : '<p style="font-size:13px;color:#556">لا توجد أوامر شراء مسجلة بعد.</p>'
+            }
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderAnalyticsTab() {
+    const an = state.analytics || {};
+    return `
+      <div class="hos-grid">
+        <section class="hos-card">
+          <h3>مؤشرات الأداء السريري والتشغيلي (Population Health &amp; KPIs)</h3>
+          <div class="hos-list">
+            <div class="hos-row"><strong>إجمالي المرضى المسجلين:</strong> ${esc(an.patientsCount ?? 0)}</div>
+            <div class="hos-row"><strong>حالات انتظار الطوارئ النشطة:</strong> ${esc(an.activeTriageCount ?? 0)}</div>
+            <div class="hos-row"><strong>إشغال الأسرّة:</strong> ${esc(an.bedsOccupied ?? 0)} / ${esc(an.bedsTotal ?? 0)} (${esc(an.bedOccupancyRatePct ?? 0)}%)</div>
+            <div class="hos-row"><strong>تنبيهات مخزون الصيدلية:</strong> ${esc(an.pharmacyAlertCount ?? 0)} من أصل ${esc(an.pharmacyItemsCount ?? 0)} صنف</div>
+            <div class="hos-row"><strong>نسبة قبول مطالبات التأمين:</strong> ${esc(an.claimsApprovalRatePct ?? 0)}% (${esc(an.claimsApprovedCount ?? 0)} / ${esc(an.claimsTotal ?? 0)})</div>
+            <div class="hos-row"><strong>مكالمات الاستقبال الصوتي المسجلة:</strong> ${esc(an.voiceCallsCount ?? 0)}</div>
+          </div>
+        </section>
+
+        <section class="hos-card">
+          <h3>التكامل المعياري (HL7 FHIR R4 Bundle Export)</h3>
+          <p style="font-size:13px;color:#556">تصدير ملف المريض النشط والحساسيات والقياسات الحيوية بصيغة HL7 FHIR R4 القياسية للربط مع المنصات الصحية.</p>
+          <button class="hos-btn" type="button" id="hos-fhir-btn" ${state.busy ? 'disabled' : ''}>تصدير حزمة FHIR R4 للمريض النشط</button>
+          ${
+            state.fhirBundle
+              ? `<pre dir="ltr" style="margin-top:10px;max-height:260px;overflow:auto;background:#101a14;color:#d6f5e3;padding:12px;border-radius:10px;font-size:11.5px">${esc(JSON.stringify(state.fhirBundle, null, 2))}</pre>`
+              : ''
+          }
+        </section>
+      </div>
+    `;
+  }
+
+  function renderLaunchTab() {
+    const ls = state.launchStatus || {};
+    const kit = state.provisionedKit;
+    const origin = window.location.origin;
+    return `
+      <div class="hos-grid">
+        <section class="hos-card">
+          <h3>رابط العيادة المستقل وبيانات الأدمن العشوائية</h3>
+          <p style="font-size:13px;color:#556">أنشئ رابط موقع العيادة الخاص بها كنظام مستقل، مع توليد بيانات أدمن عشوائية وتغيير إجباري لكلمة المرور عند أول تسجيل دخول (بالجوال أو البريد الإلكتروني).</p>
+          ${
+            ls.clinicSiteUrl
+              ? `<div class="hos-note">
+                  <div><strong>رابط موقع العيادة:</strong> <a href="${esc(ls.clinicSiteUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicSiteUrl)}</a></div>
+                  <div style="margin-top:4px"><strong>رابط دخول الأدمن من الموقع:</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>
+                </div>`
+              : ''
+          }
+          <form class="hos-form" id="hos-launch-form" style="margin-top:12px">
+            <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
+            <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>
+            <label>بريد الأدمن (اختياري — يُولّد تلقائياً إن تُرك فارغاً)<input name="adminEmail" dir="ltr" type="email" placeholder="admin@clinic.sa"></label>
+            <label>النطاق الخاص بالعيادة (اختياري)<input name="customDomain" dir="ltr" placeholder="clinic.alnoor.sa"></label>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>توليد رابط العيادة وبيانات الأدمن الآن</button>
+          </form>
+          ${
+            kit
+              ? `<div class="hos-note" style="background:#eefcf3;border-color:#86efac">
+                  <strong>تم تجهيز العيادة المستقلة بنجاح (احفظ كلمة المرور المؤقتة — تُعرض مرة واحدة):</strong>
+                  <div style="margin-top:6px">البريد: <code dir="ltr">${esc(kit.adminCredentials.email)}</code></div>
+                  <div>الجوال: <code dir="ltr">${esc(kit.adminCredentials.clinicPhone)}</code></div>
+                  <div>كلمة المرور المؤقتة: <code dir="ltr" style="font-weight:700;color:#9b1c1c">${esc(kit.adminCredentials.temporaryPassword)}</code></div>
+                  <div>الحالة: <strong>يتطلب تغيير كلمة المرور عند أول تسجيل دخول</strong></div>
+                </div>`
+              : ''
+          }
+        </section>
+
+        <section class="hos-card">
+          <h3>ربط نطاق العيادة الخاص (Custom Domain)</h3>
+          <p style="font-size:13px;color:#556">اربط نطاق عيادتك الخاص ليعمل كموقع العيادة ولوحة الإدارة الخاصة بها مباشرة.</p>
+          <form class="hos-form" id="hos-domain-form">
+            <label>النطاق الخاص<input name="customDomain" dir="ltr" required value="${esc(ls.customDomain || '')}" placeholder="clinic.example.sa"></label>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>ربط النطاق وتوليد سجلات DNS</button>
+          </form>
+          ${
+            ls.customDomain
+              ? `<div class="hos-note">
+                  <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(ls.customDomainStatus)})</div>
+                  <div><strong>سجل CNAME:</strong> <code dir="ltr">${esc(ls.customDomain)} → ${esc(ls.dnsTarget)}</code></div>
+                  ${ls.txtToken ? `<div><strong>سجل التحقق TXT:</strong> <code dir="ltr">${esc(ls.txtToken)}</code></div>` : ''}
+                </div>`
+              : ''
+          }
+        </section>
+      </div>
+    `;
+  }
+
   function render() {
     appEl.innerHTML = `
       <div class="hos-head">
@@ -317,11 +573,29 @@
       ${state.message ? `<div class="hos-note" style="margin-bottom:12px">${esc(state.message)}</div>` : ''}
       ${state.error ? `<div class="hos-row" style="border-color:#f8b4b4;background:#fde8e8;color:#9b1c1c;margin-bottom:12px">${esc(state.error)}</div>` : ''}
       <div class="hos-tabs">
-        <button class="hos-tab ${state.tab === 'ehr' ? 'active' : ''}" type="button" data-tab="ehr">ملف المريض 360 والخط الزمني</button>
+        <button class="hos-tab ${state.tab === 'ehr' ? 'active' : ''}" type="button" data-tab="ehr">ملف المريض 360</button>
         <button class="hos-tab ${state.tab === 'pharmacy' ? 'active' : ''}" type="button" data-tab="pharmacy">سلامة الدواء والصيدلية</button>
-        <button class="hos-tab ${state.tab === 'lab' ? 'active' : ''}" type="button" data-tab="lab">ذكاء نتائج المختبر</button>
+        <button class="hos-tab ${state.tab === 'lab' ? 'active' : ''}" type="button" data-tab="lab">ذكاء المختبر</button>
+        <button class="hos-tab ${state.tab === 'hms' ? 'active' : ''}" type="button" data-tab="hms">الطوارئ والأسرّة (HMS)</button>
+        <button class="hos-tab ${state.tab === 'rcm' ? 'active' : ''}" type="button" data-tab="rcm">التأمين والمشتريات (RCM)</button>
+        <button class="hos-tab ${state.tab === 'analytics' ? 'active' : ''}" type="button" data-tab="analytics">التحليلات وFHIR</button>
+        <button class="hos-tab ${state.tab === 'launch' ? 'active' : ''}" type="button" data-tab="launch">رابط العيادة والنطاق المستقل</button>
       </div>
-      ${state.tab === 'ehr' ? renderEhrTab() : state.tab === 'pharmacy' ? renderPharmacyTab() : renderLabTab()}
+      ${
+        state.tab === 'ehr'
+          ? renderEhrTab()
+          : state.tab === 'pharmacy'
+            ? renderPharmacyTab()
+            : state.tab === 'lab'
+              ? renderLabTab()
+              : state.tab === 'hms'
+                ? renderHmsTab()
+                : state.tab === 'rcm'
+                  ? renderRcmTab()
+                  : state.tab === 'analytics'
+                    ? renderAnalyticsTab()
+                    : renderLaunchTab()
+      }
     `;
 
     const sel = document.getElementById('hos-patient-select');
@@ -499,6 +773,207 @@
           });
         } catch (err) {
           state.error = err.message || 'تعذر تحليل النتيجة.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const triageForm = document.getElementById('hos-triage-form');
+    if (triageForm) {
+      triageForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(triageForm);
+        state.busy = true;
+        render();
+        try {
+          await api.createHealthOsTriage(state.tenantId, {
+            patientId: state.selectedPatientId,
+            chiefComplaint: String(fd.get('chiefComplaint') || ''),
+            ctasLevel: Number(fd.get('ctasLevel') || 3),
+            arrivalMode: String(fd.get('arrivalMode') || 'WALK_IN'),
+          });
+          state.triageQueue = await api.listHealthOsTriage(state.tenantId);
+          state.message = 'تم تسجيل حالة الطوارئ في قائمة الفرز.';
+        } catch (err) {
+          state.error = err.message || 'تعذر تسجيل حالة الطوارئ.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const bedForm = document.getElementById('hos-bed-form');
+    if (bedForm) {
+      bedForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(bedForm);
+        state.busy = true;
+        render();
+        try {
+          await api.upsertHealthOsBed(state.tenantId, {
+            wardName: String(fd.get('wardName') || ''),
+            roomNumber: String(fd.get('roomNumber') || ''),
+            bedCode: String(fd.get('bedCode') || ''),
+            bedType: String(fd.get('bedType') || 'GENERAL'),
+          });
+          state.beds = await api.listHealthOsBeds(state.tenantId);
+          state.message = 'تم تسجيل السرير بنجاح.';
+        } catch (err) {
+          state.error = err.message || 'تعذر حفظ السرير.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    appEl.querySelectorAll('[data-bed]').forEach((btn) => {
+      btn.onclick = async () => {
+        const bedId = btn.getAttribute('data-bed');
+        const status = btn.getAttribute('data-status');
+        state.busy = true;
+        render();
+        try {
+          await api.updateHealthOsBedStatus(state.tenantId, bedId, {
+            status,
+            patientId: status === 'OCCUPIED' ? state.selectedPatientId : null,
+          });
+          state.beds = await api.listHealthOsBeds(state.tenantId);
+        } catch (err) {
+          state.error = err.message || 'تعذر تحديث حالة السرير.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    });
+
+    const claimForm = document.getElementById('hos-claim-form');
+    if (claimForm) {
+      claimForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(claimForm);
+        state.busy = true;
+        render();
+        try {
+          await api.createHealthOsClaim(state.tenantId, {
+            patientId: state.selectedPatientId,
+            payerName: String(fd.get('payerName') || ''),
+            policyNumber: String(fd.get('policyNumber') || ''),
+            serviceSummary: String(fd.get('serviceSummary') || ''),
+            claimedAmountSar: Number(fd.get('claimedAmountSar') || 0),
+          });
+          state.claims = await api.listHealthOsClaims(state.tenantId);
+          state.message = 'تم رفع مطالبة التأمين بنجاح.';
+        } catch (err) {
+          state.error = err.message || 'تعذر رفع المطالبة.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    appEl.querySelectorAll('[data-claim]').forEach((btn) => {
+      btn.onclick = async () => {
+        const claimId = btn.getAttribute('data-claim');
+        const status = btn.getAttribute('data-cstatus');
+        state.busy = true;
+        render();
+        try {
+          await api.updateHealthOsClaimStatus(state.tenantId, claimId, { status });
+          state.claims = await api.listHealthOsClaims(state.tenantId);
+        } catch (err) {
+          state.error = err.message || 'تعذر تحديث حالة المطالبة.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    });
+
+    const poForm = document.getElementById('hos-po-form');
+    if (poForm) {
+      poForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(poForm);
+        state.busy = true;
+        render();
+        try {
+          await api.createHealthOsPurchaseOrder(state.tenantId, {
+            supplierName: String(fd.get('supplierName') || ''),
+            itemSummary: String(fd.get('itemSummary') || ''),
+            quantity: Number(fd.get('quantity') || 1),
+            totalCostSar: Number(fd.get('totalCostSar') || 0),
+          });
+          state.purchaseOrders = await api.listHealthOsPurchaseOrders(state.tenantId);
+          state.message = 'تم إنشاء أمر الشراء.';
+        } catch (err) {
+          state.error = err.message || 'تعذر إنشاء أمر الشراء.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const fhirBtn = document.getElementById('hos-fhir-btn');
+    if (fhirBtn) {
+      fhirBtn.onclick = async () => {
+        state.busy = true;
+        render();
+        try {
+          state.fhirBundle = await api.getHealthOsFhirBundle(state.tenantId, state.selectedPatientId);
+        } catch (err) {
+          state.error = err.message || 'تعذر تصدير حزمة FHIR.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const launchForm = document.getElementById('hos-launch-form');
+    if (launchForm) {
+      launchForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(launchForm);
+        state.busy = true;
+        render();
+        try {
+          state.provisionedKit = await api.provisionStandaloneClinic(state.tenantId, {
+            clinicNameAr: String(fd.get('clinicNameAr') || '') || undefined,
+            clinicPhone: String(fd.get('clinicPhone') || ''),
+            adminEmail: String(fd.get('adminEmail') || '') || undefined,
+            customDomain: String(fd.get('customDomain') || '') || undefined,
+          });
+          state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
+          state.message = 'تم تجهيز رابط العيادة وبيانات الأدمن العشوائية بنجاح.';
+        } catch (err) {
+          state.error = err.message || 'تعذر تجهيز بيانات العيادة المستقلة.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const domainForm = document.getElementById('hos-domain-form');
+    if (domainForm) {
+      domainForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(domainForm);
+        state.busy = true;
+        render();
+        try {
+          await api.bindClinicCustomDomain(state.tenantId, String(fd.get('customDomain') || ''));
+          state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
+          state.message = 'تم ربط النطاق وتوليد سجلات DNS بنجاح.';
+        } catch (err) {
+          state.error = err.message || 'تعذر ربط النطاق.';
         } finally {
           state.busy = false;
           render();
