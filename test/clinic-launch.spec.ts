@@ -203,4 +203,20 @@ describe('clinic standalone onboarding', () => {
     await expect(service.verifyCustomDomain(context)).rejects.toMatchObject({ status: 409 });
     expect(updateOne).not.toHaveBeenCalled();
   });
+
+  it('creates a pending ownership challenge without inventing a DNS routing target', async () => {
+    const h = clinicLaunchHarness();
+    const result = await h.service.bindCustomDomain(context, 'https://Clinic.Example.SA/path');
+
+    expect(result).toMatchObject({
+      tenantId: 'tenant-1',
+      customDomain: 'clinic.example.sa',
+      status: 'PENDING_DNS',
+      txtHost: '_thanarah-verify.clinic.example.sa',
+    });
+    expect(result.txtToken).toMatch(/^thanarah-verify=[a-f0-9]{24}$/u);
+    expect(result).not.toHaveProperty('cnameTarget');
+    expect(h.updates.find((item) => item.collection === 'tenant_custom_domains')?.update)
+      .toMatchObject({ $set: { status: 'PENDING_DNS', txtHost: result.txtHost } });
+  });
 });

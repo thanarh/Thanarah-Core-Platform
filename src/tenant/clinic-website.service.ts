@@ -13,6 +13,7 @@ import {
 } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import {
+  ClinicWebsiteNotPublishedError,
   ClinicWebsiteBookingUnavailableError,
   ClinicWebsiteInputError,
 } from './clinic-website.errors';

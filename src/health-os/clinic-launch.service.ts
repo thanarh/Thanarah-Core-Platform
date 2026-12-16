@@ -287,7 +287,6 @@ export class ClinicLaunchService {
       clinicPhone: string;
       adminEmail?: string;
       desiredSlug?: string;
-      customDomain?: string;
     },
   ): Promise<StandaloneClinicLaunchResult> {
     if (!this.mongo || !this.passwords) {
@@ -444,19 +443,6 @@ export class ClinicLaunchService {
       { upsert: true },
     );
 
-    // 4. Optional custom domain binding
-    let customDomain: string | null = null;
-    let dnsVerificationRecord: StandaloneClinicLaunchResult['dnsVerificationRecord'] = null;
-    if (input.customDomain?.trim()) {
-      const bound = await this.bindCustomDomain(context, input.customDomain.trim());
-      customDomain = bound.customDomain;
-      dnsVerificationRecord = {
-        type: 'TXT',
-        host: `_thanarah-verify.${bound.customDomain}`,
-        value: bound.txtToken,
-      };
-    }
-
     await this.publishStarterSite(context, clinicName, phoneClean, clinicSlug);
 
     return {
@@ -464,8 +450,8 @@ export class ClinicLaunchService {
       clinicSlug,
       clinicSiteUrl: `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}`,
       clinicAdminLoginUrl: `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}&admin=1`,
-      customDomain,
-      dnsVerificationRecord,
+      customDomain: null,
+      dnsVerificationRecord: null,
       adminCredentials: {
         userId,
         email: adminEmail,

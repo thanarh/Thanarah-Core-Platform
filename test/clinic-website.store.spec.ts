@@ -41,8 +41,10 @@ function makeStore() {
         }
       }),
       findOne: vi.fn(async (filter) => {
-        const row =
-          rows!.get(filter._id) || [...rows!.values()].find((item) => matches(item, filter));
+        const direct = rows!.get(filter._id);
+        const row = direct && matches(direct, filter)
+          ? direct
+          : [...rows!.values()].find((item) => matches(item, filter));
         return row ? structuredClone(row) : null;
       }),
       replaceOne: vi.fn(async (filter, replacement) => {

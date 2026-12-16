@@ -518,7 +518,6 @@
             <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
             <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>
             <label>بريد الأدمن (اختياري — يُولّد تلقائياً إن تُرك فارغاً)<input name="adminEmail" dir="ltr" type="email" placeholder="admin@clinic.sa"></label>
-            <label>النطاق الخاص بالعيادة (اختياري)<input name="customDomain" dir="ltr" placeholder="clinic.alnoor.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>توليد رابط العيادة وبيانات الأدمن الآن</button>
           </form>
           ${
@@ -953,7 +952,6 @@
             clinicNameAr: String(fd.get('clinicNameAr') || '') || undefined,
             clinicPhone: String(fd.get('clinicPhone') || ''),
             adminEmail: String(fd.get('adminEmail') || '') || undefined,
-            customDomain: String(fd.get('customDomain') || '') || undefined,
           });
           state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
           state.message = 'تم تجهيز رابط العيادة وبيانات الأدمن العشوائية بنجاح.';

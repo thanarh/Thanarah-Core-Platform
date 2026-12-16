@@ -130,7 +130,6 @@ export const provisionStandaloneClinicSchema = z.object({
   clinicPhone: z.string().trim().min(7).max(30),
   adminEmail: z.string().trim().email().optional(),
   desiredSlug: z.string().trim().min(2).max(48).optional(),
-  customDomain: z.string().trim().max(160).optional(),
 });
 
 export type ProvisionStandaloneClinicInput = z.infer<typeof provisionStandaloneClinicSchema>;

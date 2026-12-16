@@ -1,0 +1,20 @@
+---
+name: Custom clinic domains
+description: Replit deployment requirements and Thanarah's per-clinic public host routing.
+---
+
+Connecting a clinic's external domain has two separate steps. The workspace owner
+must add each hostname to Replit Publishing's Domains settings and use the A and
+`replit-verify` records shown there; Replit provides TLS. Thanarah separately
+checks its tenant-specific TXT ownership challenge before routing that verified
+host to the clinic's published public site. Never invent a CNAME target or mark
+the domain live based only on the Thanarah TXT check.
+
+**Why:** Replit's documented domain flow is deployment-level, while Thanarah
+routes public clinic content by verified host. Replit does not document a custom
+domain target or automatic multi-tenant domain registration API.
+
+**How to apply:** Keep host-based routing limited to published, active clinic
+sites and never use a hostname to create tenant authentication or authorization.
+For production setup, use the actual records from Replit Publishing, verify the
+Thanarah TXT challenge, and only then test the clinic domain and TLS.
