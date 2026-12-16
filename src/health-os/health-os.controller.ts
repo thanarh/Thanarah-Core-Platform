@@ -308,4 +308,12 @@ export class HealthOsController {
   ) {
     return this.clinicLaunch.bindCustomDomain(context, body.customDomain);
   }
+
+  @Post('clinic-launch/custom-domain/verify')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.patients.manage')
+  @ApiOperation({ summary: 'Verify clinic domain ownership using the configured DNS TXT record' })
+  verifyClinicCustomDomain(@CurrentTenantContext() context: TrustedTenantContext) {
+    return this.clinicLaunch.verifyCustomDomain(context);
+  }
 }

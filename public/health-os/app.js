@@ -497,9 +497,9 @@
     const kit = state.provisionedKit;
     const origin = window.location.origin;
     const domainStatusLabel = ls.customDomainStatus === 'PENDING_DNS'
-      ? 'بانتظار تحقق DNS — النطاق ليس منشورًا بعد'
+      ? 'بانتظار إثبات ملكية DNS — لم يُفعّل التوجيه بعد'
       : ls.customDomainStatus === 'VERIFIED'
-        ? 'تم التحقق — يلزم تفعيل توجيه النطاق والشهادة'
+        ? 'تم إثبات الملكية — أضف النطاق إلى إعدادات النشر لتوجيهه'
         : ls.customDomainStatus || 'غير مهيأ';
     return `
       <div class="hos-grid">
@@ -536,17 +536,17 @@
 
         <section class="hos-card">
           <h3>ربط نطاق العيادة الخاص (Custom Domain)</h3>
-          <p style="font-size:13px;color:#556">احفظ طلب النطاق وسجل التحقق. سيبقى النطاق غير منشور حتى يكتمل تحقق DNS وتهيئة التوجيه وشهادة TLS على بيئة النشر.</p>
+          <p style="font-size:13px;color:#556">هناك خطوتان منفصلتان: أضف النطاق في إعدادات النشر لدى Replit واستخدم سجلات A وreplit-verify التي يعرضها Replit، ثم أثبت ملكية النطاق داخل ثنارة بسجل TXT أدناه. لا تستخدم CNAME أو هدف DNS ثابتًا من هذه الصفحة. Replit يدير شهادة TLS بعد ربط النطاق بالنشر.</p>
           <form class="hos-form" id="hos-domain-form">
             <label>النطاق الخاص<input name="customDomain" dir="ltr" required value="${esc(ls.customDomain || '')}" placeholder="clinic.example.sa"></label>
-            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>ربط النطاق وتوليد سجلات DNS</button>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ النطاق وتوليد رمز إثباته</button>
           </form>
           ${
             ls.customDomain
               ? `<div class="hos-note">
                   <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(domainStatusLabel)})</div>
-                  <div><strong>سجل CNAME المقترح:</strong> <code dir="ltr">${esc(ls.customDomain)} → ${esc(ls.dnsTarget)}</code></div>
-                  ${ls.txtToken ? `<div><strong>سجل التحقق TXT:</strong> <code dir="ltr">${esc(ls.txtToken)}</code></div>` : ''}
+                  ${ls.customDomainStatus === 'PENDING_DNS' && ls.txtToken ? `<div><strong>أضف سجل TXT:</strong> الاسم <code dir="ltr">${esc(ls.txtHost)}</code> · القيمة <code dir="ltr">${esc(ls.txtToken)}</code></div><button class="hos-btn" type="button" data-action="verify-clinic-domain" ${state.busy ? 'disabled' : ''}>تحقق من سجل TXT</button>` : ''}
+                  ${ls.customDomainStatus === 'VERIFIED' ? '<div>إثبات الملكية اكتمل. تأكد أيضًا من إضافة هذا النطاق إلى إعدادات النشر في Replit؛ التحقق هنا لا يضيفه إلى النشر تلقائيًا.</div>' : ''}
                 </div>`
               : ''
           }
@@ -976,9 +976,27 @@
         try {
           await api.bindClinicCustomDomain(state.tenantId, String(fd.get('customDomain') || ''));
           state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
-          state.message = 'تم حفظ طلب النطاق ورمز TXT. النطاق ما زال بانتظار التحقق وتهيئة التوجيه والشهادة.';
+          state.message = 'تم حفظ النطاق. أضفه إلى إعدادات النشر في Replit، ثم أضف سجل TXT الظاهر واضغط تحقق.';
         } catch (err) {
           state.error = err.message || 'تعذر ربط النطاق.';
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
+    const verifyDomainButton = root.querySelector('[data-action="verify-clinic-domain"]');
+    if (verifyDomainButton) {
+      verifyDomainButton.onclick = async () => {
+        state.busy = true;
+        render();
+        try {
+          await api.verifyClinicCustomDomain(state.tenantId);
+          state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
+          state.message = 'تم إثبات ملكية النطاق. أكمل ربطه من إعدادات النشر في Replit لتوجيه الزيارات إليه.';
+        } catch (err) {
+          state.error = err.message || 'لم يتم العثور على سجل TXT الصحيح بعد.';
         } finally {
           state.busy = false;
           render();

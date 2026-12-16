@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveTxt } from 'node:dns/promises';
 import { ClinicLaunchService } from '../src/health-os/clinic-launch.service';
+
+vi.mock('node:dns/promises', () => ({ resolveTxt: vi.fn() }));
 
 function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> | null } = {}) {
   const inserts: Array<{ collection: string; document: unknown }> = [];
@@ -137,5 +140,67 @@ describe('clinic standalone onboarding', () => {
       'clinic_standalone_credentials',
     ]);
     expect(h.websites.publish).toHaveBeenCalledOnce();
+  });
+
+  it('marks a clinic domain verified only when its exact TXT ownership token resolves', async () => {
+    const binding = {
+      tenantId: 'tenant-1',
+      customDomain: 'clinic.example.sa',
+      status: 'PENDING_DNS' as const,
+      txtHost: '_thanarah-verify.clinic.example.sa',
+      txtToken: 'thanarah-verify=synthetic-token',
+    };
+    const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1 });
+    const domains = {
+      findOne: vi.fn().mockResolvedValue(binding),
+      updateOne,
+    };
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn(() => domains),
+      }),
+    };
+    const service = new ClinicLaunchService(mongo as any);
+    vi.mocked(resolveTxt).mockResolvedValueOnce([[binding.txtToken]]);
+
+    const result = await service.verifyCustomDomain(context);
+
+    expect(result).toMatchObject({
+      tenantId: 'tenant-1',
+      customDomain: 'clinic.example.sa',
+      status: 'VERIFIED',
+    });
+    expect(updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 'tenant-1',
+        status: 'PENDING_DNS',
+        txtToken: binding.txtToken,
+      }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: 'VERIFIED' }) }),
+    );
+  });
+
+  it('leaves the clinic domain pending when its TXT value does not match', async () => {
+    const binding = {
+      tenantId: 'tenant-1',
+      customDomain: 'clinic.example.sa',
+      status: 'PENDING_DNS' as const,
+      txtHost: '_thanarah-verify.clinic.example.sa',
+      txtToken: 'thanarah-verify=expected',
+    };
+    const updateOne = vi.fn();
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn(() => ({
+          findOne: vi.fn().mockResolvedValue(binding),
+          updateOne,
+        })),
+      }),
+    };
+    const service = new ClinicLaunchService(mongo as any);
+    vi.mocked(resolveTxt).mockResolvedValueOnce([['thanarah-verify=other']]);
+
+    await expect(service.verifyCustomDomain(context)).rejects.toMatchObject({ status: 409 });
+    expect(updateOne).not.toHaveBeenCalled();
   });
 });

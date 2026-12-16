@@ -55,6 +55,12 @@ describe('ClinicWebsiteService public catalog', () => {
         draft,
         publishedAt: new Date('2026-01-01T00:00:00.000Z'),
       })),
+      findPublishedByCustomDomain: vi.fn(async () => ({
+        tenantId,
+        version: 3,
+        draft,
+        publishedAt: new Date('2026-01-01T00:00:00.000Z'),
+      })),
     };
     const doctors = {
       listForTenant: vi.fn(async () => [
@@ -135,6 +141,9 @@ describe('ClinicWebsiteService public catalog', () => {
     );
 
     const site = await service.publicSite('clinic-public');
+    const domainSite = await service.publicSiteByHost('CLINIC.EXAMPLE.SA:443');
+    expect(domainSite.slug).toBe('clinic-public');
+    expect(store.findPublishedByCustomDomain).toHaveBeenCalledWith('clinic.example.sa');
     expect(site.catalog.doctors).toEqual([
       {
         id: doctorId,

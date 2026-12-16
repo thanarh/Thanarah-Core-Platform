@@ -1,5 +1,15 @@
-import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { resolveTxt } from 'node:dns/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { domainToASCII } from 'node:url';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
@@ -13,7 +23,7 @@ export interface StandaloneClinicLaunchResult {
   clinicSiteUrl: string;
   clinicAdminLoginUrl: string;
   customDomain: string | null;
-  dnsVerificationRecord: { type: 'CNAME' | 'TXT'; host: string; value: string } | null;
+  dnsVerificationRecord: { type: 'TXT'; host: string; value: string } | null;
   adminCredentials: {
     userId: string;
     email: string;
@@ -46,6 +56,23 @@ function generateStrongTemporaryPassword(): string {
 function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/gu, '');
   return digits.length >= 9 ? digits.slice(-9) : digits;
+}
+
+function normalizeCustomDomain(raw: string): string {
+  const withoutScheme = raw.trim().toLowerCase().replace(/^https?:\/\//u, '');
+  const hostname = withoutScheme.split(/[/?#]/u, 1)[0].replace(/\.$/u, '');
+  if (!hostname || hostname.includes(':')) {
+    throw new BadRequestException('Enter a hostname without a port or path');
+  }
+  const ascii = domainToASCII(hostname);
+  if (
+    !ascii ||
+    ascii.length > 253 ||
+    !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(ascii)
+  ) {
+    throw new BadRequestException('Invalid custom domain name');
+  }
+  return ascii;
 }
 
 @Injectable()
@@ -196,7 +223,7 @@ export class ClinicLaunchService {
     clinicAdminLoginUrl: string | null;
     customDomain: string | null;
     customDomainStatus: 'UNCONFIGURED' | 'PENDING_DNS' | 'VERIFIED';
-    dnsTarget: string;
+    txtHost: string | null;
     txtToken: string | null;
     adminEmail: string | null;
     clinicPhone: string | null;
@@ -210,7 +237,7 @@ export class ClinicLaunchService {
         clinicAdminLoginUrl: null,
         customDomain: null,
         customDomainStatus: 'UNCONFIGURED',
-        dnsTarget: 'thanarah.sa',
+        txtHost: null,
         txtToken: null,
         adminEmail: null,
         clinicPhone: null,
@@ -226,6 +253,7 @@ export class ClinicLaunchService {
       .collection<{
         customDomain?: string;
         status?: 'PENDING_DNS' | 'VERIFIED';
+        txtHost?: string;
         txtToken?: string;
       }>('tenant_custom_domains')
       .findOne({ tenantId: context.tenantId });
@@ -244,8 +272,8 @@ export class ClinicLaunchService {
       clinicAdminLoginUrl: slug ? `/clinic-sites/?slug=${encodeURIComponent(slug)}&admin=1` : null,
       customDomain: domainDoc?.customDomain ?? null,
       customDomainStatus: domainDoc?.status ?? 'UNCONFIGURED',
-      dnsTarget: 'thanarah.sa',
-      txtToken: domainDoc?.txtToken ?? null,
+      txtHost: domainDoc?.status === 'PENDING_DNS' ? domainDoc.txtHost ?? null : null,
+      txtToken: domainDoc?.status === 'PENDING_DNS' ? domainDoc.txtToken ?? null : null,
       adminEmail: credDoc?.email ?? null,
       clinicPhone: credDoc?.clinicPhone ?? null,
       mustChangePassword: Boolean(credDoc?.mustChangePassword),
@@ -456,44 +484,112 @@ export class ClinicLaunchService {
     tenantId: string;
     customDomain: string;
     status: 'PENDING_DNS';
-    cnameTarget: string;
     txtHost: string;
     txtToken: string;
   }> {
-    const clean = rawDomain
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//u, '')
-      .replace(/\/.*$/u, '');
-    if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(clean)) {
-      throw new BadRequestException('Invalid custom domain name');
-    }
+    if (!this.mongo) throw new ServiceUnavailableException('Custom domain storage is unavailable');
+    const clean = normalizeCustomDomain(rawDomain);
     const txtToken = `thanarah-verify=${randomBytes(12).toString('hex')}`;
-    if (this.mongo) {
-      const db = await this.mongo.getDatabase();
-      await db.collection('tenant_custom_domains').updateOne(
+    const db = await this.mongo.getDatabase();
+    const domains = db.collection('tenant_custom_domains');
+    const owner = await domains.findOne({ customDomain: clean });
+    if (owner && owner.tenantId !== context.tenantId) {
+      throw new ConflictException('This domain is already assigned to another clinic');
+    }
+    try {
+      await domains.updateOne(
         { tenantId: context.tenantId },
         {
           $set: {
             tenantId: context.tenantId,
             customDomain: clean,
             status: 'PENDING_DNS',
-            cnameTarget: 'thanarah.sa',
             txtHost: `_thanarah-verify.${clean}`,
             txtToken,
             updatedAt: new Date().toISOString(),
+            verifiedAt: null,
           },
         },
         { upsert: true },
       );
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        throw new ConflictException('This domain is already assigned to another clinic');
+      }
+      throw error;
     }
     return {
       tenantId: context.tenantId,
       customDomain: clean,
       status: 'PENDING_DNS',
-      cnameTarget: 'thanarah.sa',
       txtHost: `_thanarah-verify.${clean}`,
       txtToken,
+    };
+  }
+
+  async verifyCustomDomain(context: TrustedTenantContext): Promise<{
+    tenantId: string;
+    customDomain: string;
+    status: 'VERIFIED';
+    verifiedAt: string;
+  }> {
+    if (!this.mongo) throw new ServiceUnavailableException('Custom domain storage is unavailable');
+    const db = await this.mongo.getDatabase();
+    const domains = db.collection<{
+      tenantId: string;
+      customDomain: string;
+      status: 'PENDING_DNS' | 'VERIFIED';
+      txtHost: string;
+      txtToken: string;
+      verifiedAt?: string;
+    }>('tenant_custom_domains');
+    const binding = await domains.findOne({ tenantId: context.tenantId });
+    if (!binding) throw new NotFoundException('No custom domain is configured for this clinic');
+    if (binding.status === 'VERIFIED') {
+      return {
+        tenantId: context.tenantId,
+        customDomain: binding.customDomain,
+        status: 'VERIFIED',
+        verifiedAt: binding.verifiedAt || new Date().toISOString(),
+      };
+    }
+
+    let records: string[][];
+    try {
+      records = await resolveTxt(binding.txtHost);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENODATA' || code === 'ENOTFOUND' || code === 'ESERVFAIL') {
+        throw new ConflictException('DNS verification record was not found yet');
+      }
+      throw new ServiceUnavailableException('DNS verification could not be checked right now');
+    }
+    const values = records.map((record) => record.join(''));
+    if (!values.includes(binding.txtToken)) {
+      throw new ConflictException('DNS verification record does not match this clinic');
+    }
+
+    const verifiedAt = new Date().toISOString();
+    const result = await domains.updateOne(
+      {
+        tenantId: context.tenantId,
+        customDomain: binding.customDomain,
+        status: 'PENDING_DNS',
+        txtToken: binding.txtToken,
+      },
+      { $set: { status: 'VERIFIED', verifiedAt, updatedAt: verifiedAt } },
+    );
+    if (!result.matchedCount) {
+      const latest = await domains.findOne({ tenantId: context.tenantId });
+      if (latest?.status !== 'VERIFIED') {
+        throw new ConflictException('Custom domain setup changed; reload and try again');
+      }
+    }
+    return {
+      tenantId: context.tenantId,
+      customDomain: binding.customDomain,
+      status: 'VERIFIED',
+      verifiedAt,
     };
   }
 

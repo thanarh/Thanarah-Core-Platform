@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -116,6 +116,13 @@ export class ClinicWebsiteController {
 @Controller(`${APP_CONSTANTS.apiVersion}/public/clinic-sites`)
 export class PublicClinicWebsiteController {
   constructor(@Inject(ClinicWebsiteService) private readonly websites: ClinicWebsiteService) {}
+
+  @Get('by-host')
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  getByHost(@Headers('host') host: string | undefined): ReturnType<ClinicWebsiteService['publicSiteByHost']> {
+    return this.websites.publicSiteByHost(host || '');
+  }
 
   @Get(':slug')
   @Public()

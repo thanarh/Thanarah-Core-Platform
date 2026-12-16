@@ -2,7 +2,7 @@
   'use strict';
   const host = document.getElementById('public-site');
   const params = new URLSearchParams(location.search);
-  const slug = params.get('slug');
+  let slug = params.get('slug');
   const pageSlug = params.get('page');
   const adminRequested = params.get('admin') === '1';
 
@@ -222,14 +222,13 @@
     host.replaceChildren(card);
   }
   async function load() {
-    if (!slug) {
-      show('الرابط غير مكتمل', 'لم يُحدّد معرّف موقع العيادة في الرابط.');
-      return;
-    }
     host.className = '';
     host.innerHTML = '<section class="state-card"><div class="skeleton" style="width:55%;margin:0 auto 14px"></div><div class="skeleton" style="width:80%;margin:auto"></div><p style="margin-top:18px">جارٍ تحميل موقع العيادة…</p></section>';
     try {
-      const response = await fetch('/api/v1/public/clinic-sites/' + encodeURIComponent(slug), {
+      const endpoint = slug
+        ? '/api/v1/public/clinic-sites/' + encodeURIComponent(slug)
+        : '/api/v1/public/clinic-sites/by-host';
+      const response = await fetch(endpoint, {
         method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }
       });
       if (!response.ok) {
@@ -239,6 +238,11 @@
         return;
       }
       const payload = await response.json();
+      if (!slug && typeof payload?.slug === 'string') slug = payload.slug;
+      if (!slug) {
+        show('الرابط غير مكتمل', 'لم يُحدّد موقع العيادة لهذا النطاق.');
+        return;
+      }
       if (!payload || typeof payload !== 'object' || Object.prototype.hasOwnProperty.call(payload, 'draft')) {
         show('الموقع غير متاح', 'تعذّر التحقق من النسخة المنشورة لهذا الرابط.');
         return;

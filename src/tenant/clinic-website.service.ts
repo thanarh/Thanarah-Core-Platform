@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { domainToASCII } from 'node:url';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import {
   DOCTOR_PERSISTENCE,
@@ -120,6 +121,21 @@ export class ClinicWebsiteService {
   async publicSite(slug: string): Promise<PublicClinicWebsite> {
     const site = await this.store.findPublishedBySlug(slug);
     return this.toPublicSite(site);
+  }
+
+  async publicSiteByHost(hostHeader: string): Promise<PublicClinicWebsite & { slug: string }> {
+    const rawHost = hostHeader.trim().toLowerCase().replace(/\.$/u, '');
+    const hostname = rawHost.startsWith('[') ? '' : rawHost.replace(/:\d+$/u, '');
+    const host = domainToASCII(hostname);
+    if (
+      !host ||
+      host.length > 253 ||
+      !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u.test(host)
+    ) {
+      throw new ClinicWebsiteNotPublishedError();
+    }
+    const site = await this.store.findPublishedByCustomDomain(host);
+    return { ...(await this.toPublicSite(site)), slug: site.draft.slug };
   }
 
   async createBookingRequest(

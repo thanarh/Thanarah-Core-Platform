@@ -196,6 +196,35 @@ describe('ClinicWebsiteStore', () => {
     });
   });
 
+  it('routes a verified custom domain only to its active tenant published site', async () => {
+    const { store, data } = makeStore();
+    await store.get(tenantId, actorId);
+    const draft = defaultClinicWebsiteDraft('clinic-domain');
+    await store.saveDraft(tenantId, actorId, 0, draft);
+    await store.publish(tenantId, actorId, 1);
+    data.set('tenant_custom_domains', new Map([[
+      'domain-row',
+      {
+        _id: 'domain-row',
+        tenantId,
+        customDomain: 'clinic.example.sa',
+        status: 'VERIFIED',
+      },
+    ]]));
+
+    expect(await store.findPublishedByCustomDomain('clinic.example.sa')).toMatchObject({
+      tenantId,
+      draft: { slug: 'clinic-domain' },
+    });
+    await expect(store.findPublishedByCustomDomain('other.example.sa')).rejects.toMatchObject({
+      status: 404,
+    });
+    data.get('tenants')?.set(tenantId, { _id: tenantId, status: 'SUSPENDED' });
+    await expect(store.findPublishedByCustomDomain('clinic.example.sa')).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it('rejects saves based on a stale version', async () => {
     const { store } = makeStore();
     await store.get(tenantId, actorId);

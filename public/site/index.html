@@ -18,6 +18,26 @@
     <link rel="stylesheet" href="/assets/thanarah-shell.css" />
     <link rel="stylesheet" href="/site/service-promo.css" />
     <title>ثنارة | بنية رقمية للرعاية الصحية</title>
+    <script>
+      (() => {
+        const host = location.hostname.toLowerCase();
+        const platformHost = host === 'localhost' || host === '127.0.0.1' ||
+          host === 'thanarah.sa' || host.endsWith('.thanarah.sa') ||
+          host.endsWith('.replit.dev') || host.endsWith('.replit.app');
+        if (platformHost || location.pathname !== '/') return;
+        fetch('/api/v1/public/clinic-sites/by-host', {
+          credentials: 'omit',
+          headers: { Accept: 'application/json' }
+        }).then(async response => {
+          if (!response.ok) return null;
+          return response.json();
+        }).then(site => {
+          if (site && typeof site.slug === 'string' && site.slug) {
+            location.replace('/clinic-sites/?slug=' + encodeURIComponent(site.slug));
+          }
+        }).catch(() => {});
+      })();
+    </script>
     <script defer src="/site/content.js"></script>
     <script defer src="/assets/thanarah-currency.js"></script>
     <script defer src="/site/reference-home.js"></script>

@@ -189,6 +189,33 @@ export class ClinicWebsiteStore {
     };
   }
 
+  async findPublishedByCustomDomain(domain: string): Promise<PublishedClinicWebsite> {
+    const db = await this.mongo.getDatabase();
+    const binding = await db.collection<{ tenantId: string }>('tenant_custom_domains').findOne({
+      customDomain: domain,
+      status: 'VERIFIED',
+    });
+    if (!binding) throw new ClinicWebsiteNotPublishedError();
+    const raw = await db.collection<WebsiteRow>('clinic_website_sites').findOne({
+      _id: binding.tenantId,
+      'published.draft': { $exists: true },
+    });
+    if (!raw) throw new ClinicWebsiteNotPublishedError();
+    const record = this.parseRecord(raw);
+    if (!record.published) throw new ClinicWebsiteNotPublishedError();
+    const activeTenant = await db.collection<{ _id: string; status: string }>('tenants').findOne({
+      _id: record.tenantId,
+      status: 'ACTIVE',
+    });
+    if (!activeTenant) throw new ClinicWebsiteNotPublishedError();
+    return {
+      tenantId: record.tenantId,
+      version: record.published.version,
+      draft: record.published.draft,
+      publishedAt: record.published.publishedAt,
+    };
+  }
+
   private async mutate(
     tenantId: string,
     actorId: string,
