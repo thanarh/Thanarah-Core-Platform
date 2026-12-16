@@ -142,6 +142,14 @@ export class ConfigService {
     return this.config.get('AI_OLLAMA_ENABLED', { infer: true });
   }
 
+  get openaiApiKey(): string {
+    return this.config.get('OPENAI_API_KEY', { infer: true }).trim();
+  }
+
+  get openaiModel(): string {
+    return this.config.get('OPENAI_MODEL', { infer: true }).trim() || 'gpt-6.1-sol';
+  }
+
   get aiPatientPortalPrivacyApproved(): boolean {
     return this.config.get('AI_PATIENT_PORTAL_PRIVACY_APPROVED', { infer: true });
   }

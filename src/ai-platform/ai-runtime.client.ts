@@ -35,7 +35,7 @@ export class AiRuntimeClient implements AiInferenceRuntime, OnApplicationShutdow
     prompt: string;
     maxOutputTokens: number;
   }): Promise<AiInferenceResult> {
-    if (input.provider === 'openai-compatible') {
+    if (input.provider === 'openai-compatible' && !this.config.openaiApiKey) {
       throw new AiProviderUnavailableError();
     }
     if (input.provider === 'ollama' && !this.config.aiOllamaEnabled) {
@@ -103,6 +103,8 @@ export class AiRuntimeClient implements AiInferenceRuntime, OnApplicationShutdow
           env: {
             NODE_ENV: this.config.nodeEnv,
             AI_OLLAMA_ENABLED: String(this.config.aiOllamaEnabled),
+            OPENAI_API_KEY: this.config.openaiApiKey,
+            OPENAI_MODEL: this.config.openaiModel,
           },
           execArgv: [],
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'],

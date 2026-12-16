@@ -1929,6 +1929,13 @@
     createStudioRecord: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`), { method: 'POST', body: input }),
     updateStudioRecord: (tenantId, id, recordId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'PATCH', body: input }),
     deleteStudioRecord: (tenantId, id, recordId) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'DELETE' }),
+    getTenantWhatsAppStatus: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/status')),
+    saveTenantWhatsAppConfig: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/config'), { method: 'PUT', body: input }),
+    reconnectTenantWhatsApp: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/reconnect'), { method: 'POST', body: {} }),
+    logoutTenantWhatsApp: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/logout'), { method: 'POST', body: {} }),
+    listTenantWhatsAppConversations: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/conversations')),
+    testIncomingTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/test-incoming'), { method: 'POST', body: input }),
+    sendTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/send'), { method: 'POST', body: input }),
   });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

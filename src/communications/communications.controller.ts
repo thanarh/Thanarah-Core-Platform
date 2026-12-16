@@ -59,6 +59,15 @@ import {
   type SaveVoiceReceptionistConfigInput,
   type SimulateVoiceCallInput,
 } from './voice-receptionist.service';
+import {
+  TenantWhatsAppBaileysService,
+  saveTenantWhatsAppConfigSchema,
+  sendTenantWhatsAppSchema,
+  testIncomingWhatsAppSchema,
+  type SaveTenantWhatsAppConfigInput,
+  type SendTenantWhatsAppInput,
+  type TestIncomingWhatsAppInput,
+} from './tenant-whatsapp-baileys.service';
 
 @ApiTags('Tenant Communications')
 @ApiBearerAuth()
@@ -68,6 +77,7 @@ export class CommunicationsController {
   constructor(
     private readonly communications: CommunicationsService,
     private readonly voiceReceptionist: VoiceReceptionistService,
+    private readonly tenantWhatsApp: TenantWhatsAppBaileysService,
   ) {}
 
   @Get('providers')
@@ -181,6 +191,85 @@ export class CommunicationsController {
     @Body(new ZodValidationPipe(simulateVoiceCallSchema)) body: SimulateVoiceCallInput,
   ): ReturnType<VoiceReceptionistService['simulateCall']> {
     return this.voiceReceptionist.simulateCall(context, body);
+  }
+
+  @Get('whatsapp/status')
+  @RequireTenantPermissions('tenant.communications.read')
+  @ApiOperation({ summary: 'Get per-clinic Baileys WhatsApp connection & QR status' })
+  getTenantWhatsAppStatus(
+    @CurrentTenantContext() context: TrustedTenantContext,
+  ): ReturnType<TenantWhatsAppBaileysService['getStatus']> {
+    return this.tenantWhatsApp.getStatus(context);
+  }
+
+  @Put('whatsapp/config')
+  @RequireTenantPermissions('tenant.communications.manage')
+  @ApiOperation({ summary: 'Save per-clinic Baileys WhatsApp & AI auto-reply settings' })
+  saveTenantWhatsAppConfig(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Body(new ZodValidationPipe(saveTenantWhatsAppConfigSchema))
+    body: SaveTenantWhatsAppConfigInput,
+  ): ReturnType<TenantWhatsAppBaileysService['saveConfig']> {
+    return this.tenantWhatsApp.saveConfig(context, body, actor.userId);
+  }
+
+  @Post('whatsapp/reconnect')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.communications.manage')
+  @ApiOperation({ summary: 'Reconnect per-clinic Baileys WhatsApp session or generate fresh QR' })
+  reconnectTenantWhatsApp(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ): ReturnType<TenantWhatsAppBaileysService['reconnect']> {
+    return this.tenantWhatsApp.reconnect(context, actor.userId);
+  }
+
+  @Post('whatsapp/logout')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.communications.manage')
+  @ApiOperation({ summary: 'Disconnect and wipe per-clinic Baileys WhatsApp session from MongoDB' })
+  logoutTenantWhatsApp(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ): ReturnType<TenantWhatsAppBaileysService['logout']> {
+    return this.tenantWhatsApp.logout(context, actor.userId);
+  }
+
+  @Get('whatsapp/conversations')
+  @RequireTenantPermissions('tenant.communications.read')
+  @ApiOperation({ summary: 'List per-clinic WhatsApp AI conversations with matched patients' })
+  listTenantWhatsAppConversations(
+    @CurrentTenantContext() context: TrustedTenantContext,
+  ): ReturnType<TenantWhatsAppBaileysService['listConversations']> {
+    return this.tenantWhatsApp.listConversations(context, 30);
+  }
+
+  @Post('whatsapp/test-incoming')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.communications.simulate')
+  @ApiOperation({
+    summary:
+      'Test incoming customer WhatsApp message with real patient lookup, OpenAI concierge, and auto-booking',
+  })
+  testIncomingTenantWhatsApp(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(testIncomingWhatsAppSchema)) body: TestIncomingWhatsAppInput,
+  ) {
+    return this.tenantWhatsApp.processIncomingMessage(context.tenantId, body.phone, body.message, {
+      sendViaSocket: false,
+    });
+  }
+
+  @Post('whatsapp/send')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.communications.manage')
+  @ApiOperation({ summary: 'Send a manual WhatsApp message from this clinic connected number' })
+  sendTenantWhatsApp(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(sendTenantWhatsAppSchema)) body: SendTenantWhatsAppInput,
+  ) {
+    return this.tenantWhatsApp.sendManualMessage(context, body);
   }
 }
 

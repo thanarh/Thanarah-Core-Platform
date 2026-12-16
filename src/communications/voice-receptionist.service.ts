@@ -1,8 +1,10 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { ConfigService } from '../config/config.service';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import { extractPhoneMatchSuffix } from './tenant-whatsapp-baileys.service';
 
 export const VOICE_ALLOWED_ACTIONS = [
   'CLINIC_INFO',
@@ -47,6 +49,7 @@ export type SaveVoiceReceptionistConfigInput = z.infer<typeof saveVoiceReception
 
 export const simulateVoiceCallSchema = z.object({
   callerUtterance: z.string().trim().min(2).max(500),
+  callerPhone: z.string().trim().max(32).optional().default(''),
   callerRef: z
     .string()
     .trim()
@@ -75,9 +78,10 @@ export type VoiceDetectedIntent =
 export interface VoiceCallSimulationResult {
   callId: string;
   tenantId: string;
-  mode: 'SIMULATOR_ONLY';
+  mode: 'SIMULATOR_ONLY' | 'AI_ASSISTED_SIMULATOR';
   providerCostSar: 0;
   detectedIntent: VoiceDetectedIntent;
+  matchedCallerName: string | null;
   actionAllowed: boolean;
   withinBusinessHours: boolean;
   handoffTriggered: boolean;
@@ -146,6 +150,7 @@ export class VoiceReceptionistService {
 
   constructor(
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
+    @Optional() private readonly appConfig?: ConfigService,
   ) {}
 
   private async collection() {
@@ -202,7 +207,32 @@ export class VoiceReceptionistService {
     const detectedIntent = classifyVoiceIntent(input.callerUtterance);
     const withinBusinessHours = !input.simulateAfterHours;
     const isEnglish = !/[\u0600-\u06FF]/u.test(input.callerUtterance);
-    const greeting = isEnglish && config.greetingEn ? config.greetingEn : config.greetingAr;
+
+    let matchedCallerName: string | null = null;
+    if (input.callerPhone && this.mongo) {
+      try {
+        const suffix = extractPhoneMatchSuffix(input.callerPhone);
+        if (suffix.length >= 7) {
+          const db = await this.mongo.getDatabase();
+          const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+          const pat = await db
+            .collection<{ firstName?: string; preferredName?: string; lastName?: string }>('patients')
+            .findOne({ _tenantId: context.tenantId, phone: { $regex: new RegExp(`${escaped}$`, 'u') } });
+          if (pat) {
+            matchedCallerName = (pat.preferredName || pat.firstName || '').trim() || null;
+          }
+        }
+      } catch {
+        // Ignore lookup error and continue gracefully.
+      }
+    }
+
+    const baseGreeting = isEnglish && config.greetingEn ? config.greetingEn : config.greetingAr;
+    const greeting = matchedCallerName
+      ? isEnglish
+        ? `Hello ${matchedCallerName}! ${baseGreeting}`
+        : `هلا ${matchedCallerName}! ${baseGreeting}`
+      : baseGreeting;
 
     const actionAllowed =
       detectedIntent !== 'OUT_OF_SCOPE' && config.allowedActions.includes(detectedIntent);
@@ -210,6 +240,7 @@ export class VoiceReceptionistService {
     let reply = '';
     let handoffTriggered = false;
     let handoffTarget: string | null = null;
+    let mode: 'SIMULATOR_ONLY' | 'AI_ASSISTED_SIMULATOR' = 'SIMULATOR_ONLY';
 
     if (!withinBusinessHours) {
       reply = config.businessHours.afterHoursMessage;
@@ -221,31 +252,68 @@ export class VoiceReceptionistService {
         : isEnglish
           ? 'This request requires direct review by clinic staff. Please contact our reception desk.'
           : 'هذا الطلب يحتاج متابعة مباشرة من فريق الاستقبال في العيادة.';
-    } else if (detectedIntent === 'HOURS_LOCATION') {
-      const days = config.businessHours.openDays.join('، ');
-      reply = isEnglish
-        ? `Our clinic hours are ${config.businessHours.startTime} to ${config.businessHours.endTime} (${config.businessHours.timezone}). Address: ${config.clinicAddress || 'available via reception'}.`
-        : `أوقات الدوام لدينا من ${config.businessHours.startTime} حتى ${config.businessHours.endTime} (${days}). العنوان: ${config.clinicAddress || 'متاح عبر الاستقبال'}.`;
-    } else if (detectedIntent === 'SERVICES_PRICING') {
-      reply = isEnglish
-        ? `Available clinic services: ${config.servicesSummary || 'General and specialty care'}. Exact pricing is confirmed at booking.`
-        : `الخدمات المتوفرة لدينا: ${config.servicesSummary || 'العيادات التخصصية والفحوصات'}. ولتأكيد السعر أو حجز موعد يمكنني تسجيل طلبك الآن.`;
-    } else if (detectedIntent === 'BOOKING_INTAKE') {
-      reply = isEnglish
-        ? 'I can register your appointment request right away. Please share the preferred specialty, day, and time, and our reception team will confirm.'
-        : 'أبشر، يسعدني تسجيل طلب موعدك الآن. اذكر لي التخصص واليوم والوقت المناسب لك وسيؤكد فريق الاستقبال الموعد فورًا عبر النظام.';
-    } else {
-      reply = isEnglish
-        ? `Welcome! ${config.servicesSummary || 'We are happy to help with clinic hours, services, or booking requests.'}`
-        : `أهلاً بك! ${config.servicesSummary || 'يسعدني مساعدتك في أوقات الدوام أو الخدمات أو تسجيل طلب موعد.'}`;
+    } else if (this.appConfig?.openaiApiKey) {
+      try {
+        const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${this.appConfig.openaiApiKey}`,
+          },
+          body: JSON.stringify({
+            model: this.appConfig.openaiModel,
+            messages: [
+              {
+                role: 'system',
+                content: `أنت موظف استقبال صوتي ذكي للعيادة. أجب في جملتين قصيرتين مناسبتين لمكالمة هاتفية بلهجة سعودية لطيفة (أو بالإنجليزية إن تكلم المتصل بالإنجليزية). ${matchedCallerName ? `اسم المتصل: ${matchedCallerName}.` : ''} خدمات العيادة: ${config.servicesSummary}. العنوان: ${config.clinicAddress}. الدوام: ${config.businessHours.startTime}-${config.businessHours.endTime}.`,
+              },
+              { role: 'user', content: input.callerUtterance },
+            ],
+            max_completion_tokens: 180,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (aiRes.ok) {
+          const data = (await aiRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          const text = data.choices?.[0]?.message?.content?.trim();
+          if (text) {
+            reply = text;
+            mode = 'AI_ASSISTED_SIMULATOR';
+          }
+        }
+      } catch {
+        // Fallback to deterministic local response below.
+      }
+    }
+
+    if (!reply) {
+      if (detectedIntent === 'HOURS_LOCATION') {
+        const days = config.businessHours.openDays.join('، ');
+        reply = isEnglish
+          ? `Our clinic hours are ${config.businessHours.startTime} to ${config.businessHours.endTime} (${config.businessHours.timezone}). Address: ${config.clinicAddress || 'available via reception'}.`
+          : `أوقات الدوام لدينا من ${config.businessHours.startTime} حتى ${config.businessHours.endTime} (${days}). العنوان: ${config.clinicAddress || 'متاح عبر الاستقبال'}.`;
+      } else if (detectedIntent === 'SERVICES_PRICING') {
+        reply = isEnglish
+          ? `Available clinic services: ${config.servicesSummary || 'General and specialty care'}. Exact pricing is confirmed at booking.`
+          : `الخدمات المتوفرة لدينا: ${config.servicesSummary || 'العيادات التخصصية والفحوصات'}. ولتأكيد السعر أو حجز موعد يمكنني تسجيل طلبك الآن.`;
+      } else if (detectedIntent === 'BOOKING_INTAKE') {
+        reply = isEnglish
+          ? 'I can register your appointment request right away. Please share the preferred specialty, day, and time, and our reception team will confirm.'
+          : 'أبشر، يسعدني تسجيل طلب موعدك الآن. اذكر لي التخصص واليوم والوقت المناسب لك وسيؤكد فريق الاستقبال الموعد فورًا عبر النظام.';
+      } else {
+        reply = isEnglish
+          ? `Welcome! ${config.servicesSummary || 'We are happy to help with clinic hours, services, or booking requests.'}`
+          : `أهلاً بك! ${config.servicesSummary || 'يسعدني مساعدتك في أوقات الدوام أو الخدمات أو تسجيل طلب موعد.'}`;
+      }
     }
 
     return {
       callId: randomUUID(),
       tenantId: context.tenantId,
-      mode: 'SIMULATOR_ONLY',
+      mode,
       providerCostSar: 0,
       detectedIntent,
+      matchedCallerName,
       actionAllowed,
       withinBusinessHours,
       handoffTriggered,

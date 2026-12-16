@@ -443,6 +443,51 @@ export class ClinicWebsiteService {
       }
     }
 
+    const openAiKey = (process.env.OPENAI_API_KEY || '').trim();
+    const openAiModel = (process.env.OPENAI_MODEL || 'gpt-6.1-sol').trim();
+    if (openAiKey && process.env.NODE_ENV !== 'test' && process.env.VITEST !== 'true') {
+      try {
+        const servicesText = publicSite.catalog.services.map((s) => s.name).join('، ');
+        const doctorsText = publicSite.catalog.doctors.map((d) => d.displayName).join('، ');
+        const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${openAiKey}`,
+          },
+          body: JSON.stringify({
+            model: openAiModel,
+            messages: [
+              {
+                role: 'system',
+                content: `أنت المساعد الذكي لموقع «${clinicName}». أجب باختصار ولطف باللهجة السعودية (أو الإنجليزية إذا سأل الزائر بالإنجليزية). الخدمات: ${servicesText || 'خدمات العيادة'}. الأطباء: ${doctorsText || 'فريق العيادة'}. المعلومات المطابقة: ${parts.join(' | ')}. لا تقدم تشخيصًا طبيًا، وشجع الزائر على حجز موعد عند رغبته.`,
+              },
+              { role: 'user', content: question },
+            ],
+            max_completion_tokens: 280,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (aiRes.ok) {
+          const data = (await aiRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          const aiText = data.choices?.[0]?.message?.content?.trim();
+          if (aiText) {
+            return {
+              clinicName,
+              reply: aiText,
+              sources,
+              suggestedAction,
+              estimatedCostSar: 0,
+            };
+          }
+        }
+      } catch {
+        // Gracefully fall back to local grounded response below.
+      }
+    }
+
     if (!parts.length) {
       const svcPreview = publicSite.catalog.services.slice(0, 4).map((s) => s.name).join('، ');
       parts.push(

@@ -21,6 +21,12 @@
     events: [],
     consent: null,
     simulation: null,
+    waStatus: null,
+    waConversations: [],
+    waTestResult: null,
+    waTestPhone: '',
+    waTestMessage: '',
+    voiceCallerPhone: '',
     error: '',
     success: '',
     loading: false,
@@ -99,6 +105,8 @@
       api.getCommunicationPolicy(tenantId),
       api.listCommunicationEvents(tenantId, { limit: 50 }),
       api.getVoiceReceptionistConfig(tenantId),
+      api.getTenantWhatsAppStatus(tenantId),
+      api.listTenantWhatsAppConversations(tenantId),
     ]);
     if (state.workspace?.tenantId !== tenantId) return;
     const unauthorized = results.find(
@@ -113,7 +121,9 @@
     state.policy = results[1].status === 'fulfilled' ? results[1].value : null;
     state.events = results[2].status === 'fulfilled' ? listItems(results[2].value) : [];
     state.voiceConfig = results[3].status === 'fulfilled' ? results[3].value : null;
-    const failed = results.find((result) => result.status === 'rejected');
+    state.waStatus = results[4].status === 'fulfilled' ? results[4].value : null;
+    state.waConversations = results[5].status === 'fulfilled' ? listItems(results[5].value) : [];
+    const failed = results.slice(0, 4).find((result) => result.status === 'rejected');
     state.error = failed?.reason ? message(failed.reason) : '';
     state.loading = false;
     render();
@@ -149,7 +159,29 @@
       root.innerHTML = `<section class="screen"><div class="auth-card"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><p class="eyebrow">الوصول محدود</p><h1>الصلاحية غير متاحة</h1><p class="intro">تتطلب الصفحة صلاحية tenant.communications.read. لم تُحمّل بيانات التواصل.</p><button class="button quiet" type="button" data-action="switch">اختيار مساحة أخرى</button></div></section>`;
       return;
     }
-    root.innerHTML = `<div class="layout"><header class="topbar"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="top-actions"><span class="workspace-label">${esc(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><button class="button quiet small" type="button" data-action="switch">تبديل المساحة</button><button class="button quiet small" type="button" data-action="logout">خروج</button></div></header><main class="content"><div class="page-heading"><div><p class="eyebrow">إدارة مساحة العمل · خصوصية أولًا</p><h1>قنوات التواصل والأتمتة</h1><p class="intro">إدارة موافقات التواصل، سياسات الاحتفاظ، واختبارات اصطناعية دون اتصال حي.</p></div><button class="button secondary" type="button" data-action="refresh" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ التحديث…' : 'تحديث'}</button></div>${state.error ? `<p class="alert error" role="alert">${esc(state.error)}</p>` : ''}${state.success ? `<p class="alert success" role="status">${esc(state.success)}</p>` : ''}<section class="notice" role="note"><strong>الإرسال والمكالمات الحية معطّلة</strong><p>لم يتم اختيار موفر أو إعداد بيانات اعتماد. جميع سيناريوهات الاختبار محلية، ولا تُخزّن نصوص الرسائل أو أرقام الاتصال أو حمولات الويب هوك.</p></section><div class="grid"><section class="panel"><div class="panel-heading"><div><p class="eyebrow">حالة الاتصال</p><h2>موفرو الخدمة</h2></div></div><div class="provider-list">${state.providers.length ? state.providers.map(providerRow).join('') : '<p class="muted">لا توجد موفّرات حية مهيّأة.</p>'}</div></section>${voiceReceptionistPanel()}${voiceSimulatorPanel()}${policyPanel()}${consentPanel()}${simulationPanel()}</div><section class="panel events"><div class="panel-heading"><div><p class="eyebrow">سجل محدود</p><h2>حالات التسليم والمحاكاة</h2><p class="muted">يعرض السجل رموز الحالة والوقت فقط، ولا يعرض الرسالة أو بيانات الاتصال.</p></div></div>${state.events.length ? `<div class="table-wrap"><table><thead><tr><th>القناة</th><th>النوع</th><th>الحالة</th><th>القالب</th><th>المحاولات</th><th>الوقت</th></tr></thead><tbody>${state.events.map(eventRow).join('')}</tbody></table></div>` : '<p class="empty">لا توجد أحداث ضمن فترة الاحتفاظ الحالية.</p>'}</section></main></div>`;
+    root.innerHTML = `<div class="layout"><header class="topbar"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="top-actions"><span class="workspace-label">${esc(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><button class="button quiet small" type="button" data-action="switch">تبديل المساحة</button><button class="button quiet small" type="button" data-action="logout">خروج</button></div></header><main class="content"><div class="page-heading"><div><p class="eyebrow">إدارة مساحة العمل · واتساب العيادة الذكي والمكالمات</p><h1>قنوات التواصل والأتمتة الذكية</h1><p class="intro">ربط رقم واتساب مستقل لهذه العيادة عبر Baileys مع حفظ الجلسة والتعرّف التلقائي على المرضى والرد الذكي وحجز المواعيد.</p></div><button class="button secondary" type="button" data-action="refresh" ${state.loading ? 'disabled' : ''}>${state.loading ? 'جارٍ التحديث…' : 'تحديث'}</button></div>${state.error ? `<p class="alert error" role="alert">${esc(state.error)}</p>` : ''}${state.success ? `<p class="alert success" role="status">${esc(state.success)}</p>` : ''}<div class="grid">${tenantWhatsAppPanel()}${tenantWhatsAppTesterPanel()}${tenantWhatsAppConversationsPanel()}${voiceReceptionistPanel()}${voiceSimulatorPanel()}<section class="panel"><div class="panel-heading"><div><p class="eyebrow">حالة الاتصال</p><h2>موفرو الخدمة</h2></div></div><div class="provider-list">${state.providers.length ? state.providers.map(providerRow).join('') : '<p class="muted">لا توجد موفّرات حية مهيّأة.</p>'}</div></section>${policyPanel()}${consentPanel()}${simulationPanel()}</div><section class="panel events"><div class="panel-heading"><div><p class="eyebrow">سجل محدود</p><h2>حالات التسليم والمحاكاة</h2><p class="muted">يعرض السجل رموز الحالة والوقت فقط، ولا يعرض الرسالة أو بيانات الاتصال.</p></div></div>${state.events.length ? `<div class="table-wrap"><table><thead><tr><th>القناة</th><th>النوع</th><th>الحالة</th><th>القالب</th><th>المحاولات</th><th>الوقت</th></tr></thead><tbody>${state.events.map(eventRow).join('')}</tbody></table></div>` : '<p class="empty">لا توجد أحداث ضمن فترة الاحتفاظ الحالية.</p>'}</section></main></div>`;
+  }
+
+  function tenantWhatsAppPanel() {
+    const wa = state.waStatus || {};
+    const stateLabels = {
+      DISABLED: 'معطّل',
+      DISCONNECTED: 'غير متصل',
+      CONNECTING: 'جارٍ الاتصال…',
+      QR_READY: 'جاهز لمسح QR',
+      CONNECTED: 'متصل برقم العيادة',
+    };
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">واتساب مستقل لهذه العيادة (Baileys + MongoDB)</p><h2>ربط واتساب العيادة والرد الذكي</h2></div><span class="status ${wa.state === 'CONNECTED' ? '' : 'disabled'}">${esc(stateLabels[wa.state] || 'معطّل')}</span></div><p class="muted">كل عيادة تربط رقم واتسابها الخاص بها وتُحفظ جلستها بالكامل في MongoDB. عند مراسلة أي عميل يتعرّف الذكاء الاصطناعي (${esc(wa.aiEnabled ? `OpenAI · ${wa.aiModel}` : 'محلي')}) على ملف المريض تلقائيًا ويرد ويحجز المواعيد.</p>${wa.connectedPhone ? `<p class="alert success">الرقم المرتبط بهذه العيادة: <bdi dir="ltr">${esc(wa.connectedPhone)}</bdi></p>` : ''}${wa.lastError ? `<p class="alert error">${esc(wa.lastError)}</p>` : ''}${wa.qrDataUrl ? `<div style="margin:12px 0;text-align:center;padding:12px;border:1px solid #d7ded8;border-radius:12px;background:#fff"><p style="margin:0 0 8px;font-weight:700">افتح واتساب على جوال العيادة ← الأجهزة المرتبطة ← ربط جهاز وامسح الرمز:</p><img src="${esc(wa.qrDataUrl)}" alt="QR واتساب العيادة" style="width:220px;height:220px;border-radius:8px"></div>` : ''}${allowed('manage') ? `<form class="form compact" data-form="wa-config"><label><input type="checkbox" name="enabled" ${wa.enabled ? 'checked' : ''}> تفعيل واتساب هذه العيادة وحفظ الجلسة</label><label><input type="checkbox" name="autoReplyEnabled" ${wa.autoReplyEnabled !== false ? 'checked' : ''}> تفعيل الرد التلقائي بالذكاء الاصطناعي</label><label><input type="checkbox" name="bookingAutoCreate" ${wa.bookingAutoCreate !== false ? 'checked' : ''}> إنشاء المواعيد تلقائيًا عند تأكيد العميل</label><label>اسم العيادة في ردود واتساب<input name="clinicDisplayName" value="${esc(wa.clinicDisplayName || state.workspace?.displayName || '')}" placeholder="مثال: عيادة ثنارة التجريبية"></label><label>تخصص ووصف العيادة<input name="clinicSpecialty" value="${esc(wa.clinicSpecialty || '')}" placeholder="مثال: عيادة متخصصة لطب وتجميل الأسنان"></label><label>رسالة ترحيب اختيارية<input name="welcomeGreeting" value="${esc(wa.welcomeGreeting || '')}" placeholder="مثال: حياك الله في عيادة ثنارة للأسنان"></label><div class="form-actions"><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>حفظ وتفعيل الربط</button><button class="button secondary" type="button" data-action="wa-reconnect" ${state.saving ? 'disabled' : ''}>تحديث QR / إعادة الاتصال</button><button class="button quiet" type="button" data-action="wa-logout" ${state.saving ? 'disabled' : ''}>فصل ومسح الجلسة</button></div></form>` : `<p class="read-only">الحالة: ${esc(stateLabels[wa.state] || 'معطّل')}</p>`}</section>`;
+  }
+
+  function tenantWhatsAppTesterPanel() {
+    const res = state.waTestResult;
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">اختبار فوري للرد الذكي والحجز التلقائي</p><h2>تجربة محادثة عميل برقم جواله</h2></div></div><p class="muted">أدخل رقم جوال مريض مسجّل في العيادة (مثل 0532441566) ورسالته لترى كيف يتعرّف النظام على اسمه وهويته ويرد عليه بالذكاء الاصطناعي ويحجز له موعدًا حقيقيًا.</p>${allowed('simulate') ? `<form class="form compact" data-form="wa-test"><label>رقم جوال العميل<input name="phone" dir="ltr" required placeholder="0532441566" value="${esc(state.waTestPhone || '0532441566')}"></label><label>رسالة العميل<input name="message" required placeholder="السلام عليكم، من أنتم؟ أبي أحجز موعد" value="${esc(state.waTestMessage || '')}"></label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>إرسال واختبار الذكاء الاصطناعي</button></form>` : ''}${res ? `<div class="simulation-result" style="margin-top:12px"><strong>${res.matchedPatient ? `تم التعرف على المريض: ${esc(res.matchedPatient.fullName)}` : 'عميل جديد (غير مسجل بعد)'}</strong><span>المحرك: ${esc(res.model)} ${res.bookingCreated ? `· تم إنشاء ${res.bookingCreated.kind === 'APPOINTMENT' ? 'موعد رسمي' : 'طلب حجز'}` : ''}</span><div style="margin-top:8px;padding:10px;border-radius:8px;background:#e7f0ea;white-space:pre-wrap">${esc(res.reply)}</div></div>` : ''}</section>`;
+  }
+
+  function tenantWhatsAppConversationsPanel() {
+    const list = state.waConversations || [];
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">سجل المحادثات الحية لهذه العيادة</p><h2>محادثات العملاء عبر واتساب</h2></div></div>${list.length ? `<div style="display:grid;gap:10px;max-height:360px;overflow:auto">${list.map((conv) => `<div style="padding:10px;border:1px solid #d7ded8;border-radius:10px;background:#fafbf9"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>${esc(conv.patientName || 'عميل جديد')}</strong><span dir="ltr" class="muted">${esc(conv.phoneDisplay)}</span></div><div style="margin-top:6px;display:grid;gap:4px">${conv.messages.slice(-4).map((m) => `<div style="font-size:13px;padding:6px 8px;border-radius:8px;background:${m.role === 'user' ? '#f1f3f1' : '#e6f0e9'}"><strong>${m.role === 'user' ? 'العميل:' : m.role === 'staff' ? 'الموظف:' : 'المساعد الذكي:'}</strong> ${esc(m.text)}</div>`).join('')}</div></div>`).join('')}</div>` : '<p class="muted">لا توجد محادثات واتساب مسجّلة لهذه العيادة بعد.</p>'}</section>`;
   }
 
   function providerRow(provider) {
@@ -174,7 +206,7 @@
       HUMAN_HANDOFF: 'تحويل إلى موظف بشري',
       OUT_OF_SCOPE: 'خارج النطاق (تحويل آمن)',
     };
-    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">اختبار مجاني · 0 ر.س</p><h2>محاكي مكالمة ثنارة كولينج</h2></div></div><p class="muted">جرّب كيف يردّ موظف الاستقبال الصوتي على المتصلين باللهجة السعودية أو الإنجليزية دون إجراء مكالمة فعلية.</p>${allowed('simulate') ? `<form class="form compact" data-form="voice-simulate"><label>جملة المتصل التجريبية<input name="callerUtterance" required placeholder="مثال: أبغى أحجز موعد أسنان بكرة الساعة 5" value="${esc(state.voiceUtterance || '')}"></label><label><input type="checkbox" name="simulateAfterHours"> محاكاة اتصال خارج أوقات الدوام</label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>بدء محاكاة المكالمة</button></form>` : '<p class="read-only">لا تملك صلاحية تشغيل المحاكي.</p>'}${sim ? `<div class="simulation-result" style="margin-top:12px"><strong>النية المكتشفة: ${esc(intentLabels[sim.detectedIntent] || sim.detectedIntent)}</strong><span>${sim.handoffTriggered ? `تحويل للموظف (${sim.handoffTarget || 'الاستقبال'})` : 'رد آلي من إعدادات العيادة'} · التكلفة: 0 ر.س</span><div style="margin-top:8px;display:grid;gap:6px">${sim.transcript.map((turn) => `<div style="padding:8px 10px;border-radius:8px;background:${turn.speaker === 'CALLER' ? '#f3f5f2' : '#e7f0ea'}"><strong>${turn.speaker === 'CALLER' ? 'المتصل:' : 'ثنارة كولينج:'}</strong> ${esc(turn.text)}</div>`).join('')}</div></div>` : ''}</section>`;
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">اختبار فوري · التعرّف على المتصل بالذكاء الاصطناعي</p><h2>محاكي مكالمة ثنارة كولينج</h2></div></div><p class="muted">جرّب كيف يتعرّف موظف الاستقبال الصوتي على المتصل من رقم جواله ويرد عليه باللهجة السعودية عبر الذكاء الاصطناعي.</p>${allowed('simulate') ? `<form class="form compact" data-form="voice-simulate"><label>رقم جوال المتصل (للتعرّف التلقائي على اسمه)<input name="callerPhone" dir="ltr" placeholder="0532441566" value="${esc(state.voiceCallerPhone || '')}"></label><label>جملة المتصل التجريبية<input name="callerUtterance" required placeholder="مثال: السلام عليكم، أبي أحجز موعد أسنان بكرة الساعة 5" value="${esc(state.voiceUtterance || '')}"></label><label><input type="checkbox" name="simulateAfterHours"> محاكاة اتصال خارج أوقات الدوام</label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>بدء محاكاة المكالمة</button></form>` : '<p class="read-only">لا تملك صلاحية تشغيل المحاكي.</p>'}${sim ? `<div class="simulation-result" style="margin-top:12px"><strong>النية المكتشفة: ${esc(intentLabels[sim.detectedIntent] || sim.detectedIntent)}${sim.matchedCallerName ? ` · المتصل: ${esc(sim.matchedCallerName)}` : ''}</strong><span>${sim.handoffTriggered ? `تحويل للموظف (${sim.handoffTarget || 'الاستقبال'})` : 'رد ذكي من إعدادات العيادة'}</span><div style="margin-top:8px;display:grid;gap:6px">${sim.transcript.map((turn) => `<div style="padding:8px 10px;border-radius:8px;background:${turn.speaker === 'CALLER' ? '#f3f5f2' : '#e7f0ea'}"><strong>${turn.speaker === 'CALLER' ? 'المتصل:' : 'ثنارة كولينج:'}</strong> ${esc(turn.text)}</div>`).join('')}</div></div>` : ''}</section>`;
   }
 
   function policyPanel() {
@@ -297,14 +329,39 @@
           handoffMessage: String(data.get('handoffMessage') || '').trim(),
         });
         state.success = 'حُفظت إعدادات موظف الاستقبال الصوتي (ثنارة كولينج).';
+      } else if (kind === 'wa-config') {
+        state.waStatus = await api.saveTenantWhatsAppConfig(tenantId, {
+          enabled: Boolean(data.get('enabled')),
+          autoReplyEnabled: Boolean(data.get('autoReplyEnabled')),
+          bookingAutoCreate: Boolean(data.get('bookingAutoCreate')),
+          clinicDisplayName: String(data.get('clinicDisplayName') || '').trim(),
+          clinicSpecialty: String(data.get('clinicSpecialty') || '').trim(),
+          welcomeGreeting: String(data.get('welcomeGreeting') || '').trim(),
+        });
+        state.success = state.waStatus.enabled
+          ? 'تم حفظ إعدادات واتساب العيادة وبدء الاتصال. اضغط تحديث بعد ثوانٍ لظهور رمز QR.'
+          : 'تم حفظ إعدادات واتساب العيادة.';
+      } else if (kind === 'wa-test') {
+        const phone = String(data.get('phone') || '').trim();
+        const messageText = String(data.get('message') || '').trim();
+        state.waTestPhone = phone;
+        state.waTestMessage = '';
+        state.waTestResult = await api.testIncomingTenantWhatsApp(tenantId, {
+          phone,
+          message: messageText,
+        });
+        state.success = 'تم تنفيذ الرد الذكي وحفظ المحادثة في سجل العيادة.';
       } else if (kind === 'voice-simulate') {
         const callerUtterance = String(data.get('callerUtterance') || '').trim();
+        const callerPhone = String(data.get('callerPhone') || '').trim();
         state.voiceUtterance = callerUtterance;
+        state.voiceCallerPhone = callerPhone;
         state.voiceSim = await api.simulateVoiceCall(tenantId, {
           callerUtterance,
+          callerPhone,
           simulateAfterHours: Boolean(data.get('simulateAfterHours')),
         });
-        state.success = 'اكتملت محاكاة المكالمة الصوتية محلياً (التكلفة: 0 ر.س).';
+        state.success = 'اكتملت محاكاة المكالمة الصوتية بنجاح.';
       } else if (kind === 'simulate') {
         const result = await api.simulateCommunication(tenantId, {
           subjectRef: String(data.get('subjectRef') || '').trim(),
@@ -350,6 +407,36 @@
     if (button.dataset.action === 'choose') {
       const workspace = state.workspaces[Number(button.dataset.index)];
       if (workspace) await chooseWorkspace(workspace);
+      return;
+    }
+    if (button.dataset.action === 'wa-reconnect' && state.workspace) {
+      state.saving = true;
+      state.error = '';
+      render();
+      try {
+        state.waStatus = await api.reconnectTenantWhatsApp(state.workspace.tenantId);
+        state.success = 'جارٍ تجهيز رمز QR جديد لواتساب العيادة. اضغط تحديث بعد ثانيتين إن لم يظهر فورًا.';
+      } catch (error) {
+        state.error = message(error);
+      } finally {
+        state.saving = false;
+        render();
+      }
+      return;
+    }
+    if (button.dataset.action === 'wa-logout' && state.workspace) {
+      state.saving = true;
+      state.error = '';
+      render();
+      try {
+        state.waStatus = await api.logoutTenantWhatsApp(state.workspace.tenantId);
+        state.success = 'تم فصل واتساب العيادة ومسح جلستها المحفوظة بنجاح.';
+      } catch (error) {
+        state.error = message(error);
+      } finally {
+        state.saving = false;
+        render();
+      }
       return;
     }
     if (button.dataset.action === 'load-consent') {

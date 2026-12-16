@@ -84,6 +84,8 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    OPENAI_API_KEY: z.string().default(''),
+    OPENAI_MODEL: z.string().default('gpt-6.1-sol'),
     AI_PATIENT_PORTAL_PRIVACY_APPROVED: z
       .enum(['true', 'false'])
       .default('false')

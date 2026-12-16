@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
 import { ConfigService } from '../config/config.service';
+import { PlatformMongoModule } from '../platform-mongo/platform-mongo.module';
 import { TenantModule } from '../tenant/tenant.module';
 import { effectiveTenantStorageProvider } from '../tenant/tenant-storage.mode';
 import { COMMUNICATIONS_STORAGE, COMMUNICATIONS_WEBHOOK_ADAPTER } from './communications.types';
@@ -20,9 +21,10 @@ import {
   UnconfiguredCommunicationWebhookAdapter,
 } from './communications.service';
 import { VoiceReceptionistService } from './voice-receptionist.service';
+import { TenantWhatsAppBaileysService } from './tenant-whatsapp-baileys.service';
 
 @Module({
-  imports: [AuthModule, ConfigModule, TenantModule],
+  imports: [AuthModule, ConfigModule, PlatformMongoModule, TenantModule],
   controllers: [CommunicationsController, CommunicationsWebhookController],
   providers: [
     MongoCommunicationsStorage,
@@ -58,6 +60,7 @@ import { VoiceReceptionistService } from './voice-receptionist.service';
     },
     CommunicationsService,
     VoiceReceptionistService,
+    TenantWhatsAppBaileysService,
   ],
 })
 export class CommunicationsModule {}
