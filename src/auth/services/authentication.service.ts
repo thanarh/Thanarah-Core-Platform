@@ -13,6 +13,7 @@ import {
   InvalidCredentialsError,
   RefreshRotationFailedError,
 } from '../errors/auth.errors';
+import { AUTH_REVOCATION_REASONS } from '../auth.constants';
 import { PlatformAuthorizationService } from './platform-authorization.service';
 import { PlatformSessionService } from './platform-session.service';
 import {
@@ -48,14 +49,21 @@ export class AuthenticationService {
   constructor(
     @Inject(PLATFORM_USER_PERSISTENCE)
     private readonly users: PlatformUserPersistencePort,
+    @Inject(PasswordHasherService)
     private readonly passwords: PasswordHasherService,
+    @Inject(ConfigService)
     private readonly config: ConfigService,
+    @Inject(PlatformSessionService)
     private readonly sessions: PlatformSessionService,
+    @Inject(RefreshTokenService)
     private readonly refreshTokens: RefreshTokenService,
+    @Inject(AccessTokenService)
     private readonly access: AccessTokenService,
+    @Inject(TokenGeneratorService)
     private readonly generator: TokenGeneratorService,
+    @Inject(PlatformAuthorizationService)
     private readonly authorization: PlatformAuthorizationService,
-    @Optional() private readonly audit?: PlatformAuditService,
+    @Optional() @Inject(PlatformAuditService) private readonly audit?: PlatformAuditService,
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
   ) {}
 
@@ -70,20 +78,11 @@ export class AuthenticationService {
     if (trimmed.includes('@')) return trimmed.toLowerCase();
     const suffix = this.normalizePhoneSuffix(trimmed);
     if (suffix.length < 7 || !this.mongo) return trimmed.toLowerCase();
-    try {
-      const db = await this.mongo.getDatabase();
-      const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-      const cred = await db
-        .collection<{ email?: string }>('clinic_standalone_credentials')
-        .findOne({ phoneNormalized: suffix });
-      if (cred?.email) return cred.email.toLowerCase();
-      const cust = await db
-        .collection<{ email?: string }>('customer_accounts')
-        .findOne({ phone: { $regex: new RegExp(`${escaped}$`, 'u') } });
-      if (cust?.email) return cust.email.toLowerCase();
-    } catch {
-      // Fall through to normal lookup
-    }
+    const db = await this.mongo.getDatabase();
+    const cred = await db
+      .collection<{ email?: string }>('clinic_standalone_credentials')
+      .findOne({ phoneNormalized: suffix });
+    if (cred?.email) return cred.email.toLowerCase();
     return trimmed.toLowerCase();
   }
 
@@ -144,6 +143,18 @@ export class AuthenticationService {
       });
       throw new AccountInactiveError();
     }
+    let mustChangePassword = false;
+    let clinicSlug: string | null = null;
+    if (this.mongo) {
+      const db = await this.mongo.getDatabase();
+      const cred = await db
+        .collection<{ mustChangePassword?: boolean; clinicSlug?: string }>('clinic_standalone_credentials')
+        .findOne({ userId: record.id });
+      if (cred?.mustChangePassword) {
+        mustChangePassword = true;
+        clinicSlug = cred.clinicSlug ?? null;
+      }
+    }
     await this.users.resetFailedLogins(record.id);
     const issued = this.refreshTokens.issue();
     const session = await this.sessions.create({
@@ -162,22 +173,6 @@ export class AuthenticationService {
       ...context,
       metadata: { method: 'PASSWORD' },
     });
-    let mustChangePassword = false;
-    let clinicSlug: string | null = null;
-    if (this.mongo) {
-      try {
-        const db = await this.mongo.getDatabase();
-        const cred = await db
-          .collection<{ mustChangePassword?: boolean; clinicSlug?: string }>('clinic_standalone_credentials')
-          .findOne({ userId: record.id });
-        if (cred?.mustChangePassword) {
-          mustChangePassword = true;
-          clinicSlug = cred.clinicSlug ?? null;
-        }
-      } catch {
-        // Non-blocking
-      }
-    }
     return {
       refreshToken: issued.token,
       accessToken: await this.access.sign({
@@ -199,8 +194,17 @@ export class AuthenticationService {
       throw new BadRequestException('Current and new passwords are required');
     }
     const cleanNew = newPassword.trim();
-    if (cleanNew.length < 10) {
-      throw new BadRequestException('New password must be at least 10 characters');
+    if (
+      cleanNew.length < 12 ||
+      cleanNew.length > 128 ||
+      !/[a-z]/u.test(cleanNew) ||
+      !/[A-Z]/u.test(cleanNew) ||
+      !/\d/u.test(cleanNew) ||
+      !/[^A-Za-z0-9]/u.test(cleanNew)
+    ) {
+      throw new BadRequestException(
+        'New password must be 12–128 characters and contain uppercase, lowercase, a number, and a special character',
+      );
     }
     if (!this.mongo) {
       throw new BadRequestException('Password store is unavailable');
@@ -223,6 +227,11 @@ export class AuthenticationService {
         { _id: userId },
         { $set: { passwordHash: nextHash, updatedAt: new Date() }, $inc: { tokenVersion: 1 } },
       );
+    await this.sessions.revokeAllForUser(
+      userId,
+      userId,
+      AUTH_REVOCATION_REASONS.PASSWORD_CHANGED,
+    );
     await db
       .collection('clinic_standalone_credentials')
       .updateMany(

@@ -165,6 +165,7 @@
     async login(email, password) {
       const result = await request('/auth/login', { method: 'POST', body: { email, password } }, true);
       token = result?.accessToken || null;
+      api.lastLoginMeta = result || null;
       forgetClinicNavigationSession();
       return Boolean(token);
     },
@@ -177,6 +178,13 @@
       }
     },
     clearSession() { token = null; forgetClinicNavigationSession(); },
+    async changePassword(currentPassword, newPassword) {
+      return request('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword }
+      });
+    },
+    lastLoginMeta: null,
     session() { return request('/internal/session'); },
     list(kind, options = {}) { return request(query(`/internal/records/${encodeURIComponent(kind)}`, { page: 1, limit: 100, ...options })); },
     create(kind, data, operationId) { return mutation(`/internal/records/${encodeURIComponent(kind)}`, 'POST', { data }, operationId); },

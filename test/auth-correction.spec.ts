@@ -41,6 +41,7 @@ function auth(overrides: any = {}) {
   const passwords = { verify: vi.fn().mockResolvedValue(true), ...overrides.passwords };
   const sessions = {
     create: vi.fn().mockResolvedValue({ id: 's1', userId: 'u1' }),
+    revokeAllForUser: vi.fn(),
     ...overrides.sessions,
   };
   const refreshTokens = {
@@ -63,6 +64,8 @@ function auth(overrides: any = {}) {
       access as any,
       { generateTokenFamilyId: () => 'family' } as any,
       authorization as any,
+      undefined,
+      overrides.mongo as any,
     ),
     users,
     passwords,
@@ -82,6 +85,48 @@ describe('AuthenticationService correction contract', () => {
     expect(a.users.findLoginRecordByEmail).toHaveBeenCalledWith('user@example.com');
     expect(a.passwords.verify).toHaveBeenCalledOnce();
     expect(a.passwords.verify.mock.calls[0][0]).toMatch(/^\$argon2id\$/);
+  });
+
+  it('allows clinic administrators to sign in by normalized phone and signals forced password change', async () => {
+    const credential = {
+      email: 'admin@clinic.example',
+      userId: 'u1',
+      mustChangePassword: true,
+      clinicSlug: 'clinic-example',
+    };
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn(() => ({ findOne: vi.fn().mockResolvedValue(credential) })),
+      }),
+    };
+    const a = auth({ mongo });
+    const result = await a.service.login('+966 55 123 4567', 'temporary', {
+      ipAddress: '127.0.0.1',
+      userAgent: null,
+    });
+    expect(a.users.findLoginRecordByEmail).toHaveBeenCalledWith('admin@clinic.example');
+    expect(result).toMatchObject({ mustChangePassword: true, clinicSlug: 'clinic-example' });
+  });
+
+  it('requires a strong new password and revokes sessions before clearing the forced-change flag', async () => {
+    const userUpdate = vi.fn();
+    const credentialsUpdate = vi.fn();
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn((name: string) =>
+          name === 'platform_users'
+            ? { findOne: vi.fn().mockResolvedValue({ _id: 'u1', passwordHash: 'old-hash' }), updateOne: userUpdate }
+            : { updateMany: credentialsUpdate },
+        ),
+      }),
+    };
+    const a = auth({ mongo, passwords: { hash: vi.fn().mockResolvedValue('new-hash') } });
+    await expect(a.service.changePassword('u1', 'temporary', 'weak')).rejects.toThrow();
+    await a.service.changePassword('u1', 'temporary', 'StrongPassword#123');
+    expect(a.passwords.verify).toHaveBeenCalledWith('old-hash', 'temporary');
+    expect(userUpdate).toHaveBeenCalledOnce();
+    expect(a.sessions.revokeAllForUser).toHaveBeenCalledWith('u1', 'u1', 'PASSWORD_CHANGED');
+    expect(credentialsUpdate).toHaveBeenCalledOnce();
   });
 
   it('records invalid credentials and locks at the configured threshold', async () => {

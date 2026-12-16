@@ -6,4 +6,5 @@ export const JWT_AUDIENCE = 'thanarah-platform';
 export const AUTH_REVOCATION_REASONS = {
   USER_LOGOUT: 'USER_LOGOUT',
   USER_LOGOUT_ALL: 'USER_LOGOUT_ALL',
+  PASSWORD_CHANGED: 'PASSWORD_CHANGED',
 } as const;

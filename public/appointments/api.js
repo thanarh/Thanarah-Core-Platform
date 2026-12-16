@@ -482,9 +482,11 @@
         false,
       );
       accessToken = payload.accessToken;
+      api.lastLoginMeta = payload || null;
       await shareAccessToken(accessToken);
       return true;
     },
+    lastLoginMeta: null,
 
     getCurrentPlatformPermissions() {
       return request('/auth/permissions');
@@ -499,6 +501,13 @@
         accessToken = null;
         await clearSharedAccessToken();
       }
+    },
+
+    changePassword(currentPassword, newPassword) {
+      return request('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+      });
     },
 
     clearSession() {

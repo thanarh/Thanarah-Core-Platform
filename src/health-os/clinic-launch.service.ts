@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import { ClinicWebsiteService } from '../tenant/clinic-website.service';
 
 export interface StandaloneClinicLaunchResult {
   tenantId: string;
@@ -50,6 +51,7 @@ export class ClinicLaunchService {
   constructor(
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
     @Optional() @Inject(PasswordHasherService) private readonly passwords?: PasswordHasherService,
+    @Optional() @Inject(ClinicWebsiteService) private readonly websites?: ClinicWebsiteService,
   ) {}
 
   async getLaunchStatus(context: TrustedTenantContext): Promise<{
@@ -146,7 +148,7 @@ export class ClinicLaunchService {
     ).toLowerCase();
     const existingCredential = await db
       .collection<{ tenantId: string; userId: string }>('clinic_standalone_credentials')
-      .findOne({ clinicPhone: phoneClean });
+      .findOne({ phoneNormalized });
     if (existingCredential && existingCredential.tenantId !== context.tenantId) {
       throw new BadRequestException('This phone number is already assigned to another clinic admin');
     }
@@ -166,12 +168,29 @@ export class ClinicLaunchService {
     ) {
       throw new BadRequestException('Admin email already belongs to an existing account');
     }
+    // Validate the role before creating or changing any account records.
+    const adminRole = await db.collection<{ _id: string }>('tenant_roles').findOne({
+      tenantId: context.tenantId,
+      code: 'ADMIN',
+    });
+    if (!adminRole) {
+      throw new BadRequestException('Clinic ADMIN role is not initialized for this tenant');
+    }
     let userId: string;
     if (existingUser) {
       userId = String(existingUser._id);
       await usersCol.updateOne(
         { _id: existingUser._id },
-        { $set: { passwordHash, status: 'ACTIVE', failedLoginAttempts: 0, lockedUntil: null, updatedAt: now }, $inc: { tokenVersion: 1 } },
+        {
+          $set: {
+            passwordHash,
+            status: 'ACTIVE',
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            updatedAt: now,
+            tokenVersion: Number(existingUser.tokenVersion || 0) + 1,
+          },
+        },
       );
     } else {
       userId = randomUUID();
@@ -201,7 +220,16 @@ export class ClinicLaunchService {
       membershipId = String(existingMem._id);
       await membershipsCol.updateOne(
         { _id: existingMem._id },
-        { $set: { status: 'ACTIVE', updatedAt: now } },
+        {
+          $set: {
+            status: 'ACTIVE',
+            statusChangedAt: now,
+            activatedAt: existingMem.activatedAt || now,
+            suspendedAt: null,
+            removedAt: null,
+            updatedAt: now,
+          },
+        },
       );
     } else {
       membershipId = randomUUID();
@@ -221,13 +249,6 @@ export class ClinicLaunchService {
     }
 
     // Use the tenant's existing ADMIN role, not the OWNER role or a copied permission set.
-    const adminRole = await db.collection<{ _id: string }>('tenant_roles').findOne({
-      tenantId: context.tenantId,
-      code: 'ADMIN',
-    });
-    if (!adminRole) {
-      throw new BadRequestException('Clinic ADMIN role is not initialized for this tenant');
-    }
     await db.collection('tenant_membership_roles').updateOne(
       { tenantId: context.tenantId, membershipId, tenantRoleId: adminRole._id },
       {
@@ -271,6 +292,28 @@ export class ClinicLaunchService {
         host: `_thanarah-verify.${bound.customDomain}`,
         value: bound.txtToken,
       };
+    }
+
+    // Publish only an untouched starter site. Never replace a clinic's own work.
+    if (this.websites) {
+      const site = await this.websites.get(context, context.platformUserId);
+      if (site.publishedVersion === null && site.currentVersion === 1) {
+        const draft = {
+          ...site.draft,
+          slug: clinicSlug,
+          brand: { ...site.draft.brand, name: clinicName },
+          pages: site.draft.pages.map((page) => ({
+            ...page,
+            sections: page.sections.map((section) =>
+              section.type === 'contact'
+                ? { ...section, content: { ...section.content, phone: phoneClean } }
+                : section,
+            ),
+          })),
+        };
+        const saved = await this.websites.saveDraft(context, context.platformUserId, site.currentVersion, draft);
+        await this.websites.publish(context, context.platformUserId, saved.currentVersion);
+      }
     }
 
     return {

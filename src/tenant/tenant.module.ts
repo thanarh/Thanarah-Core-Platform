@@ -168,6 +168,7 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
     TenantContextGuard,
     TenantMembershipValidatorService,
     TrustedTenantContextFactoryService,
+    ClinicWebsiteService,
   ],
 })
 export class TenantModule {}

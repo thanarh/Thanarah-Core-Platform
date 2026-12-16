@@ -496,11 +496,16 @@
     const ls = state.launchStatus || {};
     const kit = state.provisionedKit;
     const origin = window.location.origin;
+    const domainStatusLabel = ls.customDomainStatus === 'PENDING_DNS'
+      ? 'بانتظار تحقق DNS — النطاق ليس منشورًا بعد'
+      : ls.customDomainStatus === 'VERIFIED'
+        ? 'تم التحقق — يلزم تفعيل توجيه النطاق والشهادة'
+        : ls.customDomainStatus || 'غير مهيأ';
     return `
       <div class="hos-grid">
         <section class="hos-card">
           <h3>رابط العيادة المستقل وبيانات الأدمن العشوائية</h3>
-          <p style="font-size:13px;color:#556">أنشئ رابط موقع العيادة الخاص بها كنظام مستقل، مع توليد بيانات أدمن عشوائية وتغيير إجباري لكلمة المرور عند أول تسجيل دخول (بالجوال أو البريد الإلكتروني).</p>
+          <p style="font-size:13px;color:#556">جهّز موقع العيادة ورابط دخول الأدمن، مع بيانات مؤقتة وتغيير إجباري لكلمة المرور عند أول دخول (بالجوال أو البريد الإلكتروني). تظهر كلمة المرور هنا مرة واحدة؛ سلّمها للمسؤول بأمان.</p>
           ${
             ls.clinicSiteUrl
               ? `<div class="hos-note">
@@ -531,7 +536,7 @@
 
         <section class="hos-card">
           <h3>ربط نطاق العيادة الخاص (Custom Domain)</h3>
-          <p style="font-size:13px;color:#556">اربط نطاق عيادتك الخاص ليعمل كموقع العيادة ولوحة الإدارة الخاصة بها مباشرة.</p>
+          <p style="font-size:13px;color:#556">احفظ طلب النطاق وسجل التحقق. سيبقى النطاق غير منشور حتى يكتمل تحقق DNS وتهيئة التوجيه وشهادة TLS على بيئة النشر.</p>
           <form class="hos-form" id="hos-domain-form">
             <label>النطاق الخاص<input name="customDomain" dir="ltr" required value="${esc(ls.customDomain || '')}" placeholder="clinic.example.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>ربط النطاق وتوليد سجلات DNS</button>
@@ -539,8 +544,8 @@
           ${
             ls.customDomain
               ? `<div class="hos-note">
-                  <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(ls.customDomainStatus)})</div>
-                  <div><strong>سجل CNAME:</strong> <code dir="ltr">${esc(ls.customDomain)} → ${esc(ls.dnsTarget)}</code></div>
+                  <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(domainStatusLabel)})</div>
+                  <div><strong>سجل CNAME المقترح:</strong> <code dir="ltr">${esc(ls.customDomain)} → ${esc(ls.dnsTarget)}</code></div>
                   ${ls.txtToken ? `<div><strong>سجل التحقق TXT:</strong> <code dir="ltr">${esc(ls.txtToken)}</code></div>` : ''}
                 </div>`
               : ''
@@ -971,7 +976,7 @@
         try {
           await api.bindClinicCustomDomain(state.tenantId, String(fd.get('customDomain') || ''));
           state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
-          state.message = 'تم ربط النطاق وتوليد سجلات DNS بنجاح.';
+          state.message = 'تم حفظ طلب النطاق ورمز TXT. النطاق ما زال بانتظار التحقق وتهيئة التوجيه والشهادة.';
         } catch (err) {
           state.error = err.message || 'تعذر ربط النطاق.';
         } finally {

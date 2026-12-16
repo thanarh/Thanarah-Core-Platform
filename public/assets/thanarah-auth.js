@@ -7,6 +7,8 @@
   const protectedPage = !publicPaths.includes(path) && path !== '/platform';
   const legacySelector = 'form#auth-form, form#staff-login, form#login-form, form#inbox-login, form#signin-form, form[data-form="signin"], form[data-form="login"]';
   let dialog, opener, busy = false, mode = 'login', method = 'email', audience = 'customer';
+  let mustChangePassword = false;
+  let temporaryPassword = '';
   let pendingRegistration = null, registered = false, observedForm = null, dismissedForm = null;
   let ready = null;
   let pagePosition = { top: 0, left: 0 };
@@ -265,6 +267,24 @@
   function draw() {
     const register = mode === 'register';
     const draft = drafts[mode];
+    if (mustChangePassword) {
+      dialog.lang = ar() ? 'ar' : 'en';
+      dialog.dir = ar() ? 'rtl' : 'ltr';
+      dialog.innerHTML = `<div class="ta-head"><a href="/" class="ta-brand"><img src="/assets/logo-mark.svg" width="34" height="34" alt=""><span>${text('ثنارة', 'Thanarah')}</span></a><button type="button" class="ta-close" data-auth-close aria-label="${text('إغلاق', 'Close')}">×</button></div>
+        <h2>${text('غيّر كلمة المرور المؤقتة', 'Change your temporary password')}</h2>
+        <p class="ta-description">${text('يلزم تعيين كلمة مرور جديدة قبل فتح مساحة العيادة.', 'Set a new password before entering the clinic workspace.')}</p>
+        <form id="thanarah-auth-form">
+          <label for="ta-new-password">${text('كلمة المرور الجديدة', 'New password')}</label>
+           <input id="ta-new-password" name="newPassword" type="password" dir="ltr" minlength="12" maxlength="128" autocomplete="new-password" required>
+          <label for="ta-confirm-password">${text('تأكيد كلمة المرور', 'Confirm password')}</label>
+          <input id="ta-confirm-password" name="confirmPassword" type="password" dir="ltr" minlength="10" maxlength="128" autocomplete="new-password" required>
+          <button class="ta-submit" type="submit">${text('حفظ كلمة المرور', 'Save password')}</button>
+        </form>
+         <p class="ta-help">${text('12–128 محرفًا، مع حرف كبير وصغير ورقم ورمز خاص.', 'Use 12–128 characters with uppercase, lowercase, a number and a special character.')}</p>
+         <p class="ta-message" data-auth-message role="alert" aria-live="polite"></p><p class="ta-help" data-auth-reference></p>`;
+      dialog.querySelector('#ta-new-password')?.focus({ preventScroll: true });
+      return;
+    }
     const description = patientPortalPage
       ? text(
         'سجّل الدخول بحسابك في ثنارة للوصول إلى فواتير العيادة بعد التحقق من ملكية سجل المريض.',
@@ -286,7 +306,9 @@
       <p class="ta-description">${escape(description)}</p>
       ${audience === 'customer' ? `<div class="ta-tabs ta-account-tabs" role="group" aria-label="${text('نوع العملية', 'Account action')}"><button type="button" data-auth-mode="login" aria-pressed="${!register}">${text('تسجيل الدخول', 'Sign in')}</button><button type="button" data-auth-mode="register" aria-pressed="${register}">${text('إنشاء حساب', 'Create account')}</button></div>` : ''}
       <div class="ta-tabs ta-method-tabs" role="group" aria-label="${text('طريقة الدخول', 'Sign-in method')}"><button type="button" data-auth-method="email" aria-pressed="${method === 'email'}">${text('البريد الإلكتروني', 'Email')}</button><button type="button" data-auth-method="phone" aria-pressed="${method === 'phone'}">${text('رقم الجوال', 'Mobile number')}</button></div>
-      ${method === 'phone' ? `<div class="ta-phone"><div class="ta-country-field"><label for="ta-country-trigger">${text('الدولة ورمز الاتصال', 'Country and calling code')}</label><button id="ta-country-trigger" class="ta-country-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="ta-country-options" data-region="${escape(draft.phoneCountry || 'SA')}"></button><div id="ta-country-panel" class="ta-country-panel" hidden><label class="ta-visually-hidden" for="ta-country-search">${text('ابحث باسم الدولة أو رمز الاتصال', 'Search country or calling code')}</label><input id="ta-country-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ta-country-options" autocomplete="off" placeholder="${text('ابحث باسم الدولة أو الرمز', 'Search country or code')}"><div id="ta-country-options" class="ta-country-options" role="listbox" aria-label="${text('الدول ورموز الاتصال', 'Countries and calling codes')}"></div><p class="ta-country-empty" data-country-empty hidden>${text('لا توجد دولة مطابقة.', 'No matching country.')}</p></div></div><div class="ta-phone-number"><label for="ta-phone">${text('رقم الجوال', 'Mobile number')}</label><input id="ta-phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel-national" placeholder="${text('مثال: 05xxxxxxxx', 'Example: 05xxxxxxxx')}" value="${escape(draft.phone)}"><p class="ta-phone-preview" data-phone-preview aria-live="polite" hidden></p></div><p role="status">${text('التحقق برقم الجوال عبر واتساب غير مفعّل بعد؛ لم تُرسل أي رسالة ولا تُنشأ جلسة. يُضاف رمز الدولة إلى الرقم بصيغة دولية. يمكنك استخدام البريد الإلكتروني الآن.', 'Phone sign-in over WhatsApp is not enabled; no message is sent and no session is created. The country code is combined with your number in international format. You can use email now.')}</p><button type="button" disabled>${text('إرسال رمز عبر واتساب غير متاح حاليًا', 'WhatsApp verification is not available yet')}</button></div>` : `
+      ${method === 'phone' && !register ? `<form id="thanarah-auth-form"><div class="ta-phone"><div class="ta-country-field"><label for="ta-country-trigger">${text('الدولة ورمز الاتصال', 'Country and calling code')}</label><button id="ta-country-trigger" class="ta-country-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="ta-country-options" data-region="${escape(draft.phoneCountry || 'SA')}"></button><div id="ta-country-panel" class="ta-country-panel" hidden><label class="ta-visually-hidden" for="ta-country-search">${text('ابحث باسم الدولة أو رمز الاتصال', 'Search country or calling code')}</label><input id="ta-country-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ta-country-options" autocomplete="off" placeholder="${text('ابحث باسم الدولة أو الرمز', 'Search country or code')}"><div id="ta-country-options" class="ta-country-options" role="listbox" aria-label="${text('الدول ورموز الاتصال', 'Countries and calling codes')}"></div><p class="ta-country-empty" data-country-empty hidden>${text('لا توجد دولة مطابقة.', 'No matching country.')}</p></div></div><div class="ta-phone-number"><label for="ta-phone">${text('رقم الجوال', 'Mobile number')}</label><input id="ta-phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel-national" placeholder="${text('مثال: 05xxxxxxxx', 'Example: 05xxxxxxxx')}" value="${escape(draft.phone)}"><p class="ta-phone-preview" data-phone-preview aria-live="polite" hidden></p></div></div>
+        <label for="ta-password">${text('كلمة المرور', 'Password')}</label><div class="ta-password-control"><input id="ta-password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required value="${escape(draft.password)}"><button class="ta-password-toggle" type="button" data-password-toggle aria-pressed="false" aria-label="${text('إظهار كلمة المرور', 'Show password')}">${text('إظهار', 'Show')}</button></div>
+        <button class="ta-submit" type="submit">${text('دخول', 'Sign in')}</button></form>` : method === 'phone' && register ? `<p class="ta-help">${text('إنشاء الحساب متاح بالبريد الإلكتروني. اختر البريد لإكمال التسجيل؛ يمكن تسجيل الدخول برقم الجوال وكلمة المرور بعد تفعيل حساب العيادة.', 'Account registration uses email. Switch to email to register; clinic admins can sign in with phone and password after activation.')}</p>` : `
       <form id="thanarah-auth-form">
       ${register ? `<label for="ta-name">${text('الاسم الكامل', 'Full name')}</label><input id="ta-name" name="fullName" autocomplete="name" maxlength="191" required value="${escape(draft.fullName)}">` : ''}
       <label for="ta-email">${text('البريد الإلكتروني', 'Email')}</label><input id="ta-email" name="email" type="email" dir="ltr" autocomplete="username" required value="${escape(draft.email)}">
@@ -303,6 +325,18 @@
       renderCountryOptions();
       updatePhonePreview();
     }
+     if (method === 'phone' && register) {
+       const note = document.createElement('p');
+       note.className = 'ta-help';
+       note.textContent = text(
+         'التحقق برقم الجوال عبر واتساب غير مفعّل بعد؛ لم تُرسل أي رسالة ولا تُنشأ جلسة.',
+         'WhatsApp phone verification is not enabled; no message is sent and no session is created.'
+       );
+       const unavailableTemplate = document.createElement('template');
+       unavailableTemplate.innerHTML = `<button type="button" disabled>${text('إرسال رمز عبر واتساب غير متاح حاليًا', 'WhatsApp verification is unavailable')}</button>`;
+       const unavailable = unavailableTemplate.content.firstElementChild;
+       dialog.querySelector('.ta-help')?.after(note, unavailable);
+     }
     const initialFocus = method === 'phone'
       ? dialog.querySelector('#ta-phone')
       : dialog.querySelector('input') || dialog.querySelector('button[data-auth-mode]') || dialog.querySelector('.ta-close');
@@ -413,9 +447,42 @@
     event.stopImmediatePropagation();
     if (busy) return;
     const form = event.target;
+    if (mustChangePassword) {
+      const formData = new FormData(form);
+      const nextPassword = String(formData.get('newPassword') || '');
+      const confirmPassword = String(formData.get('confirmPassword') || '');
+      if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{12,128}$/u.test(nextPassword) || nextPassword !== confirmPassword) {
+        message(text('يجب أن تتطابق كلمتا المرور وتحقق الجديدة متطلبات القوة.', 'Passwords must match and the new password must meet the strength requirements.'));
+        return;
+      }
+      busy = true;
+      dialog.querySelectorAll('button').forEach(button => { button.disabled = true; });
+      try {
+        const api = await services();
+        if (typeof api.changePassword !== 'function') throw new Error(text('تحديث كلمة المرور غير متاح.', 'Password update is unavailable.'));
+        await api.changePassword(temporaryPassword, nextPassword);
+        api.clearSession?.();
+        mustChangePassword = false;
+        temporaryPassword = '';
+        mode = 'login';
+        drafts.login.password = '';
+        draw();
+        message(text('تم تغيير كلمة المرور. سجّل الدخول مجددًا بكلمة المرور الجديدة.', 'Password changed. Sign in again with your new password.'), false);
+      } catch (error) {
+        message(error.message || text('تعذر تغيير كلمة المرور.', 'Could not change the password.'));
+      } finally {
+        busy = false;
+        dialog.querySelectorAll('button').forEach(button => { button.disabled = false; });
+      }
+      return;
+    }
     let activeForm = form;
     remember();
     const data = drafts[mode];
+    if (method === 'phone' && mode === 'register') {
+      message(text('اختر البريد الإلكتروني لإكمال إنشاء الحساب.', 'Choose email to finish account registration.'));
+      return;
+    }
     if (mode === 'register' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{12,}$/.test(data.password)) {
       message(text('تحقق من متطلبات كلمة المرور قبل المتابعة.', 'Check the password requirements before continuing.')); return;
     }
@@ -441,7 +508,18 @@
           message(text('الحساب موجود. جارٍ التحقق من تسجيل الدخول…', 'Account exists. Checking sign-in…'), false);
         }
       }
-      if (!await api.login(data.email.trim(), data.password)) throw new Error(text('تعذر بدء الجلسة.', 'Could not start the session.'));
+      const loginIdentifier = method === 'phone'
+        ? normalizePhoneNumber(data.phone || '', data.phoneCountry || 'SA')
+        : data.email.trim();
+      if (!loginIdentifier) throw new Error(text('أدخل رقم جوال صالحًا.', 'Enter a valid mobile number.'));
+      if (!await api.login(loginIdentifier, data.password)) throw new Error(text('تعذر بدء الجلسة.', 'Could not start the session.'));
+      if (api.lastLoginMeta?.mustChangePassword) {
+        mustChangePassword = true;
+        temporaryPassword = data.password;
+        draw();
+        message(text('يلزم تغيير كلمة المرور المؤقتة قبل استخدام العيادة.', 'Change the temporary password before using the clinic.'), false);
+        return;
+      }
       if (audience === 'customer') {
         const destination = await resolveCustomerDestination(api);
         if (destination) {

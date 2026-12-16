@@ -502,6 +502,41 @@ describe('PlatformAuthGuard', () => {
     });
   });
 
+  it('blocks workspace access until the temporary clinic password changes', async () => {
+    const request = {
+      headers: { authorization: 'Bearer token' },
+      url: '/api/v1/tenants/tenant/patients',
+    };
+    const reflector = { getAllAndOverride: vi.fn().mockReturnValue(false) } as unknown as Reflector;
+    const access = {
+      verify: vi.fn().mockResolvedValue({
+        sub: 'user',
+        sessionId: 'session',
+        tokenVersion: 1,
+        platformRoleIds: ['role'],
+      }),
+    } as unknown as AccessTokenService;
+    const users = {
+      findAuthRecordById: vi.fn().mockResolvedValue({
+        id: 'user',
+        status: UserStatus.ACTIVE,
+        tokenVersion: 1,
+      }),
+    } as unknown as PlatformUserRepository;
+    const sessions = { findById: vi.fn().mockResolvedValue(session()) } as unknown as PlatformSessionRepository;
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn().mockReturnValue({
+          findOne: vi.fn().mockResolvedValue({ mustChangePassword: true }),
+        }),
+      }),
+    };
+    const protectedGuard = new PlatformAuthGuard(reflector, access, users, sessions, mongo as any);
+    await expect(protectedGuard.canActivate(context(request))).rejects.toMatchObject({
+      response: { code: 'AUTH_PASSWORD_CHANGE_REQUIRED' },
+    });
+  });
+
   it.each([
     [null, session(), 'AUTH_USER_NOT_FOUND'],
     [
