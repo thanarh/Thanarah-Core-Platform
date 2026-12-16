@@ -39,12 +39,12 @@
     '/platform', '/platform-saas', '/platform-setup', '/clinic-setup',
     '/doctor-setup', '/team-setup', '/catalog-setup', '/customer-admin',
     '/company', '/ai-admin', '/appointments', '/patients', '/encounters',
-    '/clinical-work', '/finance', '/communications', '/website-inquiries', '/website-builder', '/studio'
+    '/clinical-work', '/health-os', '/finance', '/communications', '/website-inquiries', '/website-builder', '/studio'
   ];
   var isStaffRoute = staffRoutes.indexOf(path) !== -1;
   var tenantWorkspaceRoutes = [
     '/clinic-setup', '/doctor-setup', '/team-setup', '/catalog-setup',
-    '/appointments', '/patients', '/encounters', '/clinical-work',
+    '/appointments', '/patients', '/encounters', '/clinical-work', '/health-os',
     '/finance', '/communications', '/ai-admin', '/website-builder', '/studio'
   ];
   var isTenantWorkspaceRoute = tenantWorkspaceRoutes.indexOf(path) !== -1;
@@ -79,6 +79,7 @@
     '/patients': ['المرضى', 'Patients'],
     '/encounters': ['الزيارات الطبية', 'Encounters'],
     '/clinical-work': ['الطلبات الطبية', 'Clinical work'],
+    '/health-os': ['ثنارة Health OS', 'Health OS'],
     '/finance': ['المالية', 'Finance'],
     '/communications': ['التواصل', 'Communications']
   };

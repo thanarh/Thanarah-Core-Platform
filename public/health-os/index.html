@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ef">
+  <link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">
+  <title>ثنارة Health OS — السجل الموحد وسلامة الدواء والمختبر</title>
+  <link rel="stylesheet" href="/assets/thanarah-web-experience.css">
+  <link rel="stylesheet" href="/assets/thanarah-shell.css">
+  <script src="/appointments/api.js" defer></script>
+  <script src="/assets/thanarah-auth.js" defer></script>
+  <script src="/assets/thanarah-shell.js" defer></script>
+  <script src="/health-os/app.js" defer></script>
+  <style>
+    .hos-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 18px 64px; }
+    .hos-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .hos-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .hos-tab { padding: 9px 16px; border-radius: 999px; border: 1px solid #cdd7cf; background: #fff; color: #24342b; cursor: pointer; font-weight: 600; font-size: 13.5px; }
+    .hos-tab.active { background: #14533b; color: #fff; border-color: #14533b; }
+    .hos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .hos-card { background: #fff; border: 1px solid #dde3de; border-radius: 14px; padding: 18px; }
+    .hos-card h3 { margin: 0 0 10px; font-size: 16px; color: #1a2b22; }
+    .hos-badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .hos-badge.CRITICAL, .hos-badge.EXPIRED, .hos-badge.OUT_OF_STOCK { background: #fde8e8; color: #9b1c1c; }
+    .hos-badge.MAJOR, .hos-badge.HIGH, .hos-badge.LOW, .hos-badge.LOW_STOCK, .hos-badge.EXPIRING_SOON { background: #fef3c7; color: #92400e; }
+    .hos-badge.SAFE, .hos-badge.NORMAL { background: #def7ec; color: #03543f; }
+    .hos-form { display: grid; gap: 10px; }
+    .hos-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: #2f3e35; }
+    .hos-form input, .hos-form select, .hos-form textarea { padding: 8px 10px; border: 1px solid #c8d2ca; border-radius: 8px; font: inherit; }
+    .hos-btn { padding: 9px 14px; border-radius: 8px; border: 1px solid #14533b; background: #14533b; color: #fff; font-weight: 600; cursor: pointer; }
+    .hos-btn.outline { background: #fff; color: #14533b; }
+    .hos-list { display: grid; gap: 8px; margin-top: 10px; }
+    .hos-row { padding: 10px 12px; border: 1px solid #e3e8e4; border-radius: 10px; background: #fafbf9; font-size: 13px; }
+    .hos-note { padding: 10px 12px; border-radius: 10px; background: #f2f7f4; border: 1px solid #cfe0d6; font-size: 12.5px; color: #234133; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <main id="health-os-app" class="hos-wrap" aria-live="polite">
+    <div class="hos-card"><p>جارٍ تحميل مساحة Thanarah Health OS…</p></div>
+  </main>
+</body>
+</html>

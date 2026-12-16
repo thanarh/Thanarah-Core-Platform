@@ -21,6 +21,7 @@ import { CustomerJourneyModule } from './customer-journey/journey.module';
 import { CustomerProjectsModule } from './customer-projects/projects.module';
 import { PlatformWhatsAppModule } from './platform-whatsapp/platform-whatsapp.module';
 import { CommerceStudioModule } from './commerce-studio/commerce-studio.module';
+import { HealthOsModule } from './health-os/health-os.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { CommerceStudioModule } from './commerce-studio/commerce-studio.module';
     CustomerJourneyModule,
     CustomerProjectsModule,
     CommerceStudioModule,
+    HealthOsModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

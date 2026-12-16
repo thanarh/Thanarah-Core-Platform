@@ -1937,6 +1937,15 @@
     testIncomingTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/test-incoming'), { method: 'POST', body: input }),
     sendTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/send'), { method: 'POST', body: input }),
     listTenantVoiceCalls: tenantId => request(tenantPath(tenantId, '/communications/voice-calls')),
+    getHealthOsPatientTimeline: (tenantId, patientId) => request(tenantPath(tenantId, `/health-os/patients/${encodeURIComponent(patientId)}/timeline`)),
+    addHealthOsAllergy: (tenantId, input) => request(tenantPath(tenantId, '/health-os/allergies'), { method: 'POST', body: input }),
+    recordHealthOsVitals: (tenantId, input) => request(tenantPath(tenantId, '/health-os/vitals'), { method: 'POST', body: input }),
+    checkHealthOsMedicationSafety: (tenantId, input) => request(tenantPath(tenantId, '/health-os/medication-safety/check'), { method: 'POST', body: input }),
+    analyzeHealthOsLab: (tenantId, input) => request(tenantPath(tenantId, '/health-os/lab-intelligence/analyze'), { method: 'POST', body: input }),
+    listHealthOsPharmacy: tenantId => request(tenantPath(tenantId, '/health-os/pharmacy/inventory')),
+    upsertHealthOsPharmacy: (tenantId, input) => request(tenantPath(tenantId, '/health-os/pharmacy/inventory'), { method: 'POST', body: input }),
+    adjustHealthOsPharmacy: (tenantId, itemId, input) => request(tenantPath(tenantId, `/health-os/pharmacy/inventory/${encodeURIComponent(itemId)}/adjust`), { method: 'POST', body: input }),
+    generateHealthOsCopilot: (tenantId, patientId) => request(tenantPath(tenantId, `/health-os/patients/${encodeURIComponent(patientId)}/copilot-summary`), { method: 'POST' }),
   });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
