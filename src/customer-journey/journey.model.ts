@@ -6,16 +6,28 @@ export const reason = z.string().trim().min(3).max(500);
 export const minor = z.string().regex(/^(0|[1-9]\d{0,11})$/u);
 export const command = { operationId: id };
 export const version = z.number().int().nonnegative();
-export const packageCode = z.enum(['Lite', 'Pro', 'Customize']);
+export const packageCode = z.enum([
+  'BookingOnline',
+  'ClinicManagement',
+  'SmartAgent',
+  'IntegratedSystem',
+  'CompleteSystem',
+  'Lite',
+  'Pro',
+  'Customize',
+]);
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/u);
 export const requirement = z.object({ key, label: short, required: z.boolean() }).strict();
 export const packageSchema = z
   .object({
     code: packageCode,
+    nameAr: z.string().trim().max(120).optional(),
+    nameEn: z.string().trim().max(120).optional(),
     description: z.string().trim().max(1000),
     features: z.array(short).max(30),
     planId: id.nullable(),
     priceMinor: minor.nullable(),
+    annualPriceMinor: minor.nullable().optional(),
     published: z.boolean(),
   })
   .strict();
@@ -44,7 +56,7 @@ export const catalogDataSchema = z
           .strict(),
       )
       .max(30),
-    packages: z.array(packageSchema).length(3),
+    packages: z.array(packageSchema).min(3).max(8),
     documents: z.array(requirement).max(10),
     seller: sellerSchema.nullable(),
   })

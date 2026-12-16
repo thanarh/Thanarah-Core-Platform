@@ -138,6 +138,20 @@ export class JourneyOrders {
       { orderId: order._id },
       { session: tx.session },
     );
+    const paymentSettingsRaw = await collection(tx, 'subscription_payment_settings').findOne(
+      { _id: 'default' },
+      { session: tx.session },
+    );
+    const bankTransfer =
+      paymentSettingsRaw && paymentSettingsRaw.enabled === true
+        ? {
+            enabled: true,
+            bankName: String(paymentSettingsRaw.bankName || ''),
+            accountHolder: String(paymentSettingsRaw.accountHolder || ''),
+            iban: String(paymentSettingsRaw.iban || ''),
+            currencyCode: String(paymentSettingsRaw.currencyCode || 'SAR'),
+          }
+        : { enabled: false };
     let deliveryAvailable = false;
     if (order.status === 'ACTIVE' || order.status === 'DELIVERED') {
       // Revalidate actual access even after handoff: suspension must remove the link.
@@ -156,6 +170,7 @@ export class JourneyOrders {
       events,
       invoices: invoices.map((x) => stored(invoiceSchema, x)),
       review: review ? stored(reviewSchema, review) : null,
+      bankTransfer,
       delivery: { available: deliveryAvailable, url: deliveryAvailable ? '/clinic-setup/' : null },
     };
   }

@@ -235,6 +235,9 @@
       var price = item && item.priceMinor !== null && item.priceMinor !== undefined
         ? packagePrice(item.priceMinor)
         : null;
+      var annualPrice = item && item.annualPriceMinor !== null && item.annualPriceMinor !== undefined
+        ? packagePrice(item.annualPriceMinor)
+        : null;
       var priceLabel = String((catalog && catalog.termsText) || '').includes('تجريبي')
         ? t.demoPriceLabel
         : t.publishedPriceLabel;
@@ -246,16 +249,41 @@
         ? (ar ? 'ابدأ طلب الباقة' : 'Start this package')
         : (code === 'Customize' ? (ar ? 'ناقش احتياجك' : 'Discuss your needs') :
           (ar ? 'اطلب الباقة' : 'Discuss this package'));
-      return '<article class="rh-package-card' + (code === 'Pro' ? ' rh-package-pro' : '') +
-        '"><span class="rh-package-icon">' + icon(code === 'Lite' ? 'bolt' : code === 'Pro' ? 'layers' : 'compass') +
-        '</span><h3 dir="ltr">' + code + '</h3><strong class="rh-package-code">' + pack[1] + '</strong><p>' +
+      var heading = (item && (ar ? item.nameAr : item.nameEn)) || pack[1] || code;
+      var showLatinHeading = ['Lite', 'Pro', 'Customize'].indexOf(code) !== -1;
+      return '<article class="rh-package-card' + (code === 'Pro' || code === 'IntegratedSystem' ? ' rh-package-pro' : '') +
+        '"><span class="rh-package-icon">' + icon(code === 'Lite' || code === 'BookingOnline' ? 'bolt' : code === 'Pro' || code === 'IntegratedSystem' || code === 'CompleteSystem' ? 'layers' : 'compass') +
+        '</span><h3' + (showLatinHeading ? ' dir="ltr"' : '') + '>' + esc(showLatinHeading ? code : heading) + '</h3><strong class="rh-package-code">' + esc(showLatinHeading ? pack[1] : pack[2]) + '</strong><p>' +
         description + '</p>' + (price ? '<strong class="rh-package-price">' + esc(priceLabel) + ' · ' +
-        price + (ar ? ' / شهرياً' : ' / month') + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
+        price + (ar ? ' / شهرياً' : ' / month') + (annualPrice ? (ar ? ' · ' + annualPrice + ' سنوياً (قبل الضريبة)' : ' · ' + annualPrice + ' / year (excl. VAT)') : '') + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
           return '<li>' + esc(feature) + '</li>';
         }).join('') + '</ul>' : '') + '<a href="' + esc(actionUrl) + '">' +
         esc(actionLabel) + '<span aria-hidden="true">←</span></a></article>';
     }
     function packages(data) {
+      var list = data && Array.isArray(data.packages) ? data.packages.filter(function (p) { return p && p.published; }) : [];
+      var hasFiveTier = list.some(function (p) {
+        return ['BookingOnline', 'ClinicManagement', 'SmartAgent', 'IntegratedSystem', 'CompleteSystem'].indexOf(p.code) !== -1;
+      });
+      if (hasFiveTier) {
+        var tierLabels = ar ? {
+          BookingOnline: ['الحجز الإلكتروني', 'حجز إلكتروني سريع للعيادات'],
+          ClinicManagement: ['إدارة العيادات', 'تشغيل كامل للعيادة والملف الطبي'],
+          SmartAgent: ['الموظف الذكي', 'واتساب العيادة والذكاء الاصطناعي'],
+          IntegratedSystem: ['النظام المتكامل', 'إدارة العيادة + الموظف الذكي + الموقع'],
+          CompleteSystem: ['النظام الشامل', 'منظومة شاملة للفروع والأتمتة الكاملة']
+        } : {
+          BookingOnline: ['Online Booking', 'Fast clinic booking & scheduling'],
+          ClinicManagement: ['Clinic Management', 'Full clinic & clinical records'],
+          SmartAgent: ['Smart AI Agent', 'Clinic WhatsApp & AI receptionist'],
+          IntegratedSystem: ['Integrated System', 'Clinic + AI Agent + Website'],
+          CompleteSystem: ['Complete System', 'Full multi-branch health suite']
+        };
+        return list.map(function (item) {
+          var meta = tierLabels[item.code] || [item.nameAr || item.code, ''];
+          return packageCard([item.code, meta[0], meta[1]], data);
+        }).join('');
+      }
       var labels = ar ? {
         Customize: ['مخصصة', 'حل مصمم حسب احتياجاتك'],
         Pro: ['احترافية', 'مزايا متقدمة لاحتياجات أكبر'],

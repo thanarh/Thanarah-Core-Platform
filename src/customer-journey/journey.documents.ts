@@ -42,13 +42,22 @@ export class JourneyDocuments {
         const account = await this.store.account(tx, userId);
         const order = await this.store.order(tx, orderId, account._id);
         expectVersion(order.version, data.version);
-        if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))
-          fail(
-            'CUSTOMER_UPLOAD_NOT_ALLOWED',
-            'رفع الوثائق متاح في المسودة أو عند طلب التعديل فقط.',
-          );
-        if (!order.requirements.some((r) => r.key === data.key))
-          fail('CUSTOMER_DOCUMENT_KIND_INVALID', 'نوع الوثيقة غير مطلوب في هذا الطلب.', 400);
+        const isBankReceipt = data.key === 'bank-transfer-receipt';
+        if (isBankReceipt) {
+          if (!['DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(order.status))
+            fail(
+              'CUSTOMER_UPLOAD_NOT_ALLOWED',
+              'رفع إيصال التحويل البنكي متاح للطلبات المفتوحة فقط.',
+            );
+        } else {
+          if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))
+            fail(
+              'CUSTOMER_UPLOAD_NOT_ALLOWED',
+              'رفع الوثائق متاح في المسودة أو عند طلب التعديل فقط.',
+            );
+          if (!order.requirements.some((r) => r.key === data.key))
+            fail('CUSTOMER_DOCUMENT_KIND_INVALID', 'نوع الوثيقة غير مطلوب في هذا الطلب.', 400);
+        }
         const count = await collection(tx, 'customer_documents').countDocuments(
           { customerId: account._id },
           { session: tx.session },
