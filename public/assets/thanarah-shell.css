@@ -641,12 +641,27 @@ body.thanarah-workspace-route > header:not(.thanarah-shell-header) {
   align-items: center;
   gap: 10px;
   min-height: 54px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
   padding: 0 9px 14px;
   border-bottom: 1px solid var(--thanarah-workspace-line, #dfe5e1);
   color: #1d5039;
   font-size: 16px;
   font-weight: 800;
+  text-decoration: none;
+}
+
+.thanarah-generated-brand:hover {
+  color: #143b2a;
+}
+
+.thanarah-generated-workspace-name {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e8f0e9;
+  color: #1d5039 !important;
+  font-weight: 700 !important;
 }
 
 .thanarah-generated-brand img {
@@ -665,18 +680,58 @@ body.thanarah-workspace-route > header:not(.thanarah-shell-header) {
 
 .thanarah-generated-workspace-nav nav {
   display: grid;
-  gap: 4px;
+  gap: 8px;
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-group {
+  min-width: 0;
+  border-radius: 10px;
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--thanarah-workspace-muted, #5f6e65);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-group summary::after {
+  content: '+';
+  flex: 0 0 auto;
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-group[open] summary::after {
+  content: '−';
+}
+
+.thanarah-generated-workspace-nav .thanarah-tenant-nav-items {
+  display: grid;
+  gap: 3px;
+  padding: 2px 0 4px;
 }
 
 .thanarah-generated-workspace-nav nav a {
   display: flex;
   align-items: center;
-  min-height: 42px;
+  min-height: 40px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 9px;
+  border-inline-start: 3px solid transparent;
   color: #42564a;
-  font-size: 14px;
+  font-size: 13.5px;
   text-decoration: none;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
 .thanarah-generated-workspace-nav nav a:hover,
@@ -686,11 +741,11 @@ body.thanarah-workspace-route > header:not(.thanarah-shell-header) {
   font-weight: 700;
 }
 
-body.thanarah-generated-nav :is(#app, #encounter-app) {
-  margin-inline-start: 236px;
+.thanarah-generated-workspace-nav nav a[aria-current="page"] {
+  border-inline-start-color: #1d5039;
 }
 
-body.thanarah-generated-nav #health-os-app {
+body.thanarah-generated-nav :is(#app, #encounter-app, #health-os-app, #studio-app) {
   margin-inline-start: 236px;
 }
 
@@ -714,11 +769,7 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
 }
 
 @media (max-width: 760px) {
-  body.thanarah-generated-nav :is(#app, #encounter-app) {
-    margin-inline-start: 0;
-  }
-
-  body.thanarah-generated-nav #health-os-app {
+  body.thanarah-generated-nav :is(#app, #encounter-app, #health-os-app, #studio-app) {
     margin-inline-start: 0;
   }
 

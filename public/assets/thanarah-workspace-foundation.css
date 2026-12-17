@@ -324,36 +324,15 @@ body.thanarah-workspace-route #app .thanarah-tenant-nav-group {
 }
 
 body.thanarah-workspace-route #app .thanarah-tenant-nav-group summary {
-  min-height: 34px;
-  padding-inline: 9px;
-  color: var(--workspace-foundation-muted);
-  font-size: 11px;
-  font-weight: 800;
-}
-
-body.thanarah-workspace-route #app .thanarah-tenant-nav-items a {
-  min-height: 40px;
-  padding-inline: 12px;
-  border-radius: 9px;
-  transition: color 140ms ease, background-color 140ms ease;
-}
-
-body.thanarah-workspace-route #app .thanarah-tenant-nav-items a[aria-current="page"] {
-  color: var(--workspace-foundation-accent);
-  background: var(--workspace-foundation-accent-soft);
-  box-shadow: inset 3px 0 #285b41;
-}
-
-body.thanarah-workspace-route #app .thanarah-tenant-nav-group summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 40px;
-  padding: 7px 10px;
-  color: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--workspace-foundation-muted);
+  font-size: 12px;
+  font-weight: 800;
   cursor: pointer;
   list-style: none;
 }
@@ -374,18 +353,27 @@ body.thanarah-workspace-route #app .thanarah-tenant-nav-group[open] summary::aft
 body.thanarah-workspace-route #app .thanarah-tenant-nav-items {
   display: grid;
   gap: 3px;
-  padding: 4px;
+  padding: 2px 0 4px;
 }
 
 body.thanarah-workspace-route #app .thanarah-tenant-nav-items a {
   display: flex;
   align-items: center;
-  min-height: 38px;
-  padding: 7px 10px;
-  border-radius: 7px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border-inline-start: 3px solid transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   text-decoration: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+body.thanarah-workspace-route #app .thanarah-tenant-nav-items a[aria-current="page"] {
+  color: var(--workspace-foundation-accent);
+  background: var(--workspace-foundation-accent-soft);
+  border-inline-start-color: #1d5039;
+  font-weight: 700;
 }
 
 body.thanarah-workspace-route #app .thanarah-tenant-nav-items a:hover,

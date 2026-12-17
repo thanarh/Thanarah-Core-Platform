@@ -138,6 +138,8 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
       'communications',
       'encounters',
       'ai-admin',
+      'website-builder',
+      'studio',
     ]) {
       expect(readFileSync(`public/${path}/app.js`, 'utf8')).toContain(
         'ThanarahWorkspaceNavigation?.setPermissions',

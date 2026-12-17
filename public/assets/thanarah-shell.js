@@ -469,7 +469,7 @@
   var activeWorkspaceName = '';
   var tenantRoutesWithNativeSidebar = [
     '/appointments', '/patients', '/clinical-work', '/clinic-setup', '/doctor-setup',
-    '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder', '/studio'
+    '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder'
   ];
 
   function tenantNavigationMarkup(items, activePath) {
@@ -640,6 +640,7 @@
       }).map(function (item) {
         return {
           path: item.path + '/',
+          group: item.group,
           label: language === 'en' ? item.en : item.ar,
           active: path === item.path
         };
@@ -716,17 +717,24 @@
       }).join('|');
       if (generatedNav.dataset.navSignature !== signature) {
         generatedNav.dataset.navSignature = signature;
+        var navEntries = tenantItems.map(function (item) {
+          var cleanPath = (item.path || '').replace(/\/+$/u, '');
+          var source = tenantNavigation.find(function (entry) { return entry.path === cleanPath; });
+          return source || {
+            path: cleanPath,
+            group: item.group || 'care',
+            ar: item.label,
+            en: item.label
+          };
+        });
         generatedNav.innerHTML =
-        '<div class="thanarah-generated-brand"><img src="/assets/logo-mark.svg" alt=""><span>' +
+        '<a class="thanarah-generated-brand" href="/appointments/"><img src="/assets/logo-mark.svg" alt=""><span>' +
         (language === 'en' ? 'Thanarah' : 'ثنارة') + '<small>' +
         (language === 'en' ? 'Clinic workspace' : 'مساحة العيادة') + '</small>' +
         (activeWorkspaceName ? '<small class="thanarah-generated-workspace-name">' + escapeHtml(activeWorkspaceName) + '</small>' : '') +
-        '</span></div><nav aria-label="' +
+        '</span></a><nav class="thanarah-generated-groups" aria-label="' +
         (language === 'en' ? 'Workspace destinations' : 'وجهات مساحة العمل') + '">' +
-        tenantItems.map(function (item) {
-          return '<a href="' + item.path + '"' + (item.active ? ' aria-current="page"' : '') +
-            '>' + escapeHtml(item.label) + '</a>';
-        }).join('') + '</nav>';
+        tenantNavigationMarkup(navEntries, path) + '</nav>';
       }
     } else if (generatedNav) {
       // Authentication can finish before the route renders its real sidebar.

@@ -1031,13 +1031,75 @@
              ${transferHistory}
              ${transferActionContent}`
           : `<p class="overview-muted">لا توجد باقة مرتبطة بهذه العيادة حتى الآن.</p>${transferHistory}`;
-    const modules = (window.ThanarahWorkspaceNavigation?.getItems() || [])
-      .filter((item) => item.path !== '/appointments/')
-      .map((item) => `<a class="overview-link" href="${escapeHtml(item.path)}"><span>${escapeHtml(item.label)}</span><span aria-hidden="true">←</span></a>`);
-    if (permission(PERMISSIONS.appointmentsRead))
-      modules.unshift('<button class="overview-link" type="button" data-action="view-appointments"><span>قائمة المواعيد</span><span aria-hidden="true">←</span></button>');
-    if (permission(PERMISSIONS.policyManage))
-      modules.push('<button class="overview-link" type="button" data-action="view-policy"><span>سياسة الجدولة</span><span aria-hidden="true">←</span></button>');
+    const moduleDescriptions = {
+      '/patients/': 'ملفات المرضى والبحث في السجلات',
+      '/encounters/': 'توثيق الزيارات والتشخيصات',
+      '/clinical-work/': 'الوصفات وطلبات المختبر والأشعة والتأمين',
+      '/health-os/': 'الملف الموحّد والصيدلية والمختبر والطوارئ والنطاق',
+      '/clinic-setup/': 'إدارة المنشآت والفروع ومواقع العمل',
+      '/doctor-setup/': 'ملفات الأطباء وتخصصاتهم',
+      '/catalog-setup/': 'الأقسام والتخصصات والخدمات',
+      '/team-setup/': 'الموظفون والأدوار والصلاحيات',
+      '/website-builder/': 'تخصيص ونشر موقع العيادة',
+      '/studio/': 'إدارة المتاجر والأنظمة المنشأة',
+      '/finance/': 'الفواتير والتحويلات وإعدادات المالية',
+      '/communications/': 'قنوات التواصل والرسائل',
+      '/ai-admin/': 'إعداد المساعد الذكي ومعرفة العيادة',
+    };
+    const groupedModules = {
+      care: [],
+      setup: [],
+      operations: [],
+    };
+    if (permission(PERMISSIONS.appointmentsRead)) {
+      groupedModules.care.push(
+        '<button class="overview-link overview-link-detailed" type="button" data-action="view-appointments"><span><strong>قائمة المواعيد</strong><small>جدول اليوم والحجوزات والإجراءات</small></span><span aria-hidden="true">←</span></button>',
+      );
+    }
+    if (permission(PERMISSIONS.policyManage)) {
+      groupedModules.setup.push(
+        '<button class="overview-link overview-link-detailed" type="button" data-action="view-policy"><span><strong>سياسة الجدولة</strong><small>أوقات العمل والمنطقة الزمنية للمواعيد</small></span><span aria-hidden="true">←</span></button>',
+      );
+    }
+    const navItems =
+      typeof window !== 'undefined' && window.ThanarahWorkspaceNavigation?.getItems
+        ? window.ThanarahWorkspaceNavigation.getItems()
+        : [
+            { path: '/patients/', group: 'care', label: 'المرضى', allow: permission(PERMISSIONS.patientsRead) },
+            { path: '/encounters/', group: 'care', label: 'الزيارات الطبية', allow: permission('tenant.encounters.read') },
+            { path: '/health-os/', group: 'care', label: 'ثنارة Health OS', allow: permission(PERMISSIONS.patientsRead) },
+            { path: '/clinic-setup/', group: 'setup', label: 'المنشآت والفروع', allow: permission(PERMISSIONS.facilitiesRead) || permission(PERMISSIONS.branchesRead) },
+            { path: '/doctor-setup/', group: 'setup', label: 'الأطباء', allow: permission(PERMISSIONS.doctorsRead) },
+            { path: '/catalog-setup/', group: 'setup', label: 'التخصصات والخدمات', allow: permission(PERMISSIONS.departmentsRead) || permission(PERMISSIONS.specialtiesRead) || permission(PERMISSIONS.servicesRead) },
+            { path: '/team-setup/', group: 'setup', label: 'الفريق والصلاحيات', allow: permission('tenant.members.read') || permission('tenant.staff.read') },
+            { path: '/website-builder/', group: 'operations', label: 'موقع العيادة', allow: permission('tenant.websites.manage') },
+            { path: '/studio/', group: 'operations', label: 'المتاجر وبناء الأنظمة', allow: permission('tenant.websites.manage') },
+            { path: '/finance/', group: 'operations', label: 'المالية', allow: permission('tenant.finance.read') },
+            { path: '/communications/', group: 'operations', label: 'التواصل', allow: permission('tenant.communications.read') },
+            { path: '/ai-admin/', group: 'operations', label: 'المساعد الذكي', allow: permission('tenant.ai.read') },
+          ].filter((entry) => entry.allow);
+    for (const item of navItems) {
+      if (item.path === '/appointments/') continue;
+      const bucket = groupedModules[item.group] || groupedModules.operations;
+      const desc = moduleDescriptions[item.path] || '';
+      bucket.push(
+        `<a class="overview-link overview-link-detailed" href="${escapeHtml(item.path)}"><span><strong>${escapeHtml(item.label)}</strong>${desc ? `<small>${escapeHtml(desc)}</small>` : ''}</span><span aria-hidden="true">←</span></a>`,
+      );
+    }
+    const moduleGroupMeta = [
+      { key: 'care', title: 'الرعاية والمرضى', subtitle: 'العمل اليومي مع المواعيد والمرضى والزيارات' },
+      { key: 'setup', title: 'إدارة العيادة', subtitle: 'المنشآت والأطباء والخدمات وفريق العمل' },
+      { key: 'operations', title: 'التشغيل والخدمات', subtitle: 'الموقع الإلكتروني والمالية والتواصل والذكاء الاصطناعي' },
+    ];
+    const renderedModuleGroups = moduleGroupMeta
+      .filter((group) => groupedModules[group.key].length)
+      .map(
+        (group) => `<section class="overview-module-group" aria-label="${escapeHtml(group.title)}">
+          <div class="overview-module-group-head"><h3>${escapeHtml(group.title)}</h3><p>${escapeHtml(group.subtitle)}</p></div>
+          <div class="overview-module-grid">${groupedModules[group.key].join('')}</div>
+        </section>`,
+      );
+    const hasModules = renderedModuleGroups.length > 0;
     const startingLinks = [];
     const hasAppointmentAccess = permission(PERMISSIONS.appointmentsRead);
     if (hasAppointmentAccess)
@@ -1117,9 +1179,9 @@
           )
         : ''}
       <section class="overview-modules" aria-labelledby="overview-modules-title">
-        <div class="overview-section-heading"><div><span class="eyebrow">مسارات العمل</span><h2 id="overview-modules-title">أدوات العيادة</h2></div><span class="overview-muted">تظهر الأدوات التي يتيحها دورك فقط</span></div>
-        ${modules.length
-          ? `<div class="overview-module-grid">${modules.join('')}</div>`
+        <div class="overview-section-heading"><div><span class="eyebrow">خريطة النظام</span><h2 id="overview-modules-title">أقسام العيادة</h2></div><span class="overview-muted">نفس الترتيب الظاهر في القائمة الجانبية بحسب صلاحياتك</span></div>
+        ${hasModules
+          ? `<div class="overview-module-groups">${renderedModuleGroups.join('')}</div>`
           : '<p class="overview-muted">لا توجد أدوات متاحة لهذا الحساب حاليًا. اطلب من مسؤول العيادة مراجعة صلاحياتك.</p>'}
       </section>`;
   }

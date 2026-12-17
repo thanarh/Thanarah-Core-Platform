@@ -253,6 +253,10 @@
     const ws = state.workspaces.filter(x=>(x.permissionCodes || []).includes(permission))[index];
     if (!ws) return;
     state.epoch++; state.workspace = ws; state.project = null; state.projects = []; state.error = '';
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      ws.permissionCodes,
+      ws.displayName || ws.slug || '',
+    );
     await loadProjects(state.epoch);
   }
   async function boot() {
@@ -289,10 +293,13 @@
     if (btn.dataset.action === 'language') { saveLocale(state.locale === 'ar' ? 'en' : 'ar'); return; }
     if (btn.dataset.action === 'retry') { if(state.workspace) await loadProjects(state.epoch); else await boot(); return; }
     if (btn.dataset.action === 'workspaces') {
-      state.epoch++; state.project=null; state.screen='workspaces'; render(); return;
+      state.epoch++; state.project=null; state.screen='workspaces';
+      window.ThanarahWorkspaceNavigation?.setPermissions([], '');
+      render(); return;
     }
     if (btn.dataset.action === 'logout') {
       state.epoch++; state.workspace=null; state.project=null; state.projects=[]; state.products=[]; state.orders=[]; state.records=[]; state.authenticated=false;
+      window.ThanarahWorkspaceNavigation?.setPermissions([], '');
       try { await api.logout(); } catch (_) {} state.screen='login'; render(); return;
     }
     if (btn.dataset.workspace != null) { await chooseWorkspace(Number(btn.dataset.workspace)); return; }

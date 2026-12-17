@@ -496,6 +496,10 @@
     state.workspaceEpoch += 1;
     const epoch = state.workspaceEpoch;
     state.workspace = workspace;
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     state.data = null;
     state.draft = null;
     if (denied()) {
