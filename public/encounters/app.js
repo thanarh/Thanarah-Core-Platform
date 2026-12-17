@@ -178,7 +178,10 @@
       return;
     }
     state.workspace = workspace;
-    window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     state.resourceErrors = {};
     state.screen = 'workspace';
     state.view = can(PERMISSIONS.encounterRead)

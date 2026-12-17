@@ -31,6 +31,7 @@ const workspaceRoutes = [
   'patients',
   'encounters',
   'clinical-work',
+  'health-os',
   'finance',
   'communications',
   'website-builder',
@@ -65,6 +66,12 @@ describe('shared workspace visual foundation', () => {
     expect(styles).not.toMatch(/^\s*body\s*\{/mu);
   });
 
+  it('links Health OS only to the permission required by its read APIs', () => {
+    const healthOs = tenantNavigation.find((item) => item.path === '/health-os');
+    expect(healthOs?.any).toEqual(['tenant.patients.read']);
+    expect(shellSource).not.toMatch(/\w+Section\.dataset\s*=/u);
+  });
+
   it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const aiSidebar = createAiSidebar();
@@ -79,14 +86,15 @@ describe('shared workspace visual foundation', () => {
 
   it('renders tenant destinations as expandable, grouped links', () => {
     const renderMarkup = runInNewContext(
-      `(function (items, escapeHtml) {
+      `(function (items, escapeHtml, activePath) {
         var language = 'ar';
         ${tenantNavigationMarkupSource}
-        return tenantNavigationMarkup(items, '/patients');
+        return tenantNavigationMarkup(items, activePath);
       })`,
     ) as (
       items: Array<{ path: string; group: string; ar: string; en: string }>,
       escapeHtml: (value: unknown) => string,
+      activePath: string,
     ) => string;
     const markup = renderMarkup(
       [
@@ -94,12 +102,23 @@ describe('shared workspace visual foundation', () => {
         { path: '/finance', group: 'operations', ar: 'المالية', en: 'Finance' },
       ],
       (value) => String(value),
+      '/patients',
     );
 
     expect(markup).toContain('data-workspace-nav-group="care" open');
     expect(markup).toContain('href="/patients/" aria-current="page">المرضى</a>');
     expect(markup).toContain('data-workspace-nav-group="operations"');
     expect(markup).toContain('href="/finance/">المالية</a>');
+    const financeMarkup = renderMarkup(
+      [
+        { path: '/patients', group: 'care', ar: 'المرضى', en: 'Patients' },
+        { path: '/finance', group: 'operations', ar: 'المالية', en: 'Finance' },
+      ],
+      (value) => String(value),
+      '/finance',
+    );
+    expect(financeMarkup).toContain('data-workspace-nav-group="operations" open');
+    expect(financeMarkup).not.toContain('data-workspace-nav-group="care" open');
   });
 
   it('uses a vertical mobile workspace drawer without revealing permission-hidden links', () => {
@@ -157,6 +176,7 @@ function renderAiWorkspaceLinks(
       document,
       tenantNavigation,
       activeWorkspacePermissions: permissions,
+      activeWorkspaceName: '',
       isTenantWorkspaceRoute: true,
       language: 'ar',
       path: '/ai-admin',

@@ -378,7 +378,10 @@
     clearTenantData();
     const epoch = state.workspaceEpoch;
     state.workspace = workspace;
-    window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     state.view = OVERVIEW_PERMISSIONS.some(permission) ? 'overview' : 'no-access';
     if (state.view === 'no-access') {
       state.screen = 'workspace';
@@ -1028,33 +1031,30 @@
              ${transferHistory}
              ${transferActionContent}`
           : `<p class="overview-muted">لا توجد باقة مرتبطة بهذه العيادة حتى الآن.</p>${transferHistory}`;
-    const modules = [];
+    const modules = (window.ThanarahWorkspaceNavigation?.getItems() || [])
+      .filter((item) => item.path !== '/appointments/')
+      .map((item) => `<a class="overview-link" href="${escapeHtml(item.path)}"><span>${escapeHtml(item.label)}</span><span aria-hidden="true">←</span></a>`);
     if (permission(PERMISSIONS.appointmentsRead))
-      modules.push('<button class="overview-link" type="button" data-action="view-appointments"><span>المواعيد</span><span aria-hidden="true">←</span></button>');
-    if (permission(PERMISSIONS.patientsRead))
-      modules.push('<a class="overview-link" href="/patients/"><span>ملفات المرضى</span><span aria-hidden="true">←</span></a>');
-    if (permission('tenant.encounters.read'))
-      modules.push('<a class="overview-link" href="/encounters/"><span>السجلات الطبية</span><span aria-hidden="true">←</span></a>');
-    if (permission('tenant.finance.read'))
-      modules.push('<a class="overview-link" href="/finance/"><span>الفوترة والماليات</span><span aria-hidden="true">←</span></a>');
-    if (permission('tenant.communications.read'))
-      modules.push('<a class="overview-link" href="/communications/"><span>قنوات التواصل</span><span aria-hidden="true">←</span></a>');
-    if (permission('tenant.members.read') || permission('tenant.staff.read'))
-      modules.push('<a class="overview-link" href="/team-setup/"><span>الأعضاء والفريق</span><span aria-hidden="true">←</span></a>');
-    if (permission(PERMISSIONS.doctorsRead))
-      modules.push('<a class="overview-link" href="/doctor-setup/"><span>الأطباء</span><span aria-hidden="true">←</span></a>');
-    if (
-      permission(PERMISSIONS.servicesRead) ||
-      permission(PERMISSIONS.departmentsRead) ||
-      permission(PERMISSIONS.specialtiesRead)
-    )
-      modules.push('<a class="overview-link" href="/catalog-setup/"><span>التخصصات والخدمات</span><span aria-hidden="true">←</span></a>');
+      modules.unshift('<button class="overview-link" type="button" data-action="view-appointments"><span>قائمة المواعيد</span><span aria-hidden="true">←</span></button>');
     if (permission(PERMISSIONS.policyManage))
       modules.push('<button class="overview-link" type="button" data-action="view-policy"><span>سياسة الجدولة</span><span aria-hidden="true">←</span></button>');
+    const startingLinks = [];
+    const hasAppointmentAccess = permission(PERMISSIONS.appointmentsRead);
+    if (hasAppointmentAccess)
+      startingLinks.push('<button class="clinic-start-link clinic-start-link-primary" type="button" data-action="view-appointments"><span class="clinic-start-index">01</span><span><strong>افتح قائمة المواعيد</strong><small>راجع المواعيد وإجراءاتها</small></span><span aria-hidden="true">←</span></button>');
+    if (permission(PERMISSIONS.patientsRead))
+      startingLinks.push('<a class="clinic-start-link" href="/patients/"><span class="clinic-start-index">02</span><span><strong>افتح ملفات المرضى</strong><small>ابحث في السجلات المصرح بها</small></span><span aria-hidden="true">←</span></a>');
+    if (permission(PERMISSIONS.facilitiesRead) || permission(PERMISSIONS.branchesRead))
+      startingLinks.push('<a class="clinic-start-link" href="/clinic-setup/"><span class="clinic-start-index">03</span><span><strong>راجع منشآت العيادة</strong><small>تابع المواقع والفروع المتاحة</small></span><span aria-hidden="true">←</span></a>');
+    const clinicName = state.workspace.displayName || state.workspace.slug || 'مساحة العمل';
+    const introduction = hasAppointmentAccess
+      ? 'ابدأ من قائمة المواعيد أو انتقل إلى القسم الذي تحتاجه.'
+      : 'اختر أحد الأقسام المتاحة لحسابك.';
     content.innerHTML = `
       <div class="page-heading">
-        <div><span class="eyebrow">مساحة العيادة</span><h1>لوحة العيادة</h1><p>إدارة العيادة والاشتراك والخدمات المتاحة لحسابك من مكان واحد.</p></div>
+        <div><span class="eyebrow">مساحة العيادة · نقطة البداية</span><h1>لوحة العيادة</h1><p><span>العيادة الحالية:</span> <strong>${escapeHtml(clinicName)}</strong></p><p>${escapeHtml(introduction)}</p></div>
       </div>
+      ${startingLinks.length ? `<section class="clinic-start-panel" aria-labelledby="clinic-start-title"><div class="clinic-start-heading"><span class="eyebrow">وجهاتك المتاحة</span><h2 id="clinic-start-title">ابدأ من هنا</h2><p>اختر القسم الذي تحتاج إليه الآن.</p></div><div class="clinic-start-list">${startingLinks.join('')}</div></section>` : ''}
       <section class="overview-grid" aria-label="ملخص مساحة العيادة">
         <article class="overview-card overview-clinic-card">
           <span class="overview-label">العيادة الحالية</span>

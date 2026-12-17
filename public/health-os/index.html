@@ -3,23 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f4ef">
+  <meta name="theme-color" content="#f3f6f2">
   <link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">
   <title>ثنارة Health OS — السجل الموحد وسلامة الدواء والمختبر</title>
   <link rel="stylesheet" href="/assets/thanarah-web-experience.css">
   <link rel="stylesheet" href="/assets/thanarah-shell.css">
+  <link rel="stylesheet" href="/assets/thanarah-workspace-foundation.css">
+  <script src="/assets/thanarah-translations.js" defer></script>
+  <script src="/health-os/translations.js?v=clinic-workspace" defer></script>
+  <script src="/assets/thanarah-i18n.js" defer></script>
   <script src="/appointments/api.js" defer></script>
   <script src="/assets/thanarah-auth.js" defer></script>
   <script src="/assets/thanarah-shell.js" defer></script>
-  <script src="/health-os/app.js" defer></script>
+  <script src="/health-os/app.js?v=clinic-workspace" defer></script>
   <style>
-    .hos-wrap { max-width: 1200px; margin: 0 auto; padding: 24px 18px 64px; }
+    .hos-wrap { max-width: 1440px; margin: 0 auto; padding: 30px clamp(18px, 4vw, 56px) 72px; }
+    .hos-screen-card { max-width: 720px; margin: clamp(36px, 9vh, 96px) auto; padding: clamp(24px, 5vw, 48px); border-radius: 20px; }
+    .hos-screen-card h1 { margin: 8px 0; color: #26372f; font-size: clamp(26px, 4vw, 38px); }
+    .hos-screen-card > p { color: #52645a; line-height: 1.8; }
+    .hos-eyebrow { color: #55715e; font: 700 11px/1.5 'Manrope', sans-serif; letter-spacing: .12em; }
+    .hos-skeleton { height: 16px; margin-block: 10px; border-radius: 99px; background: linear-gradient(90deg,#e8eee9,#f5f7f4,#e8eee9); }
+    .hos-skeleton.short { width: 62%; }
+    .hos-workspace-list { display: grid; gap: 10px; margin-top: 24px; }
+    .hos-workspace-option { display: flex; min-height: 76px; align-items: center; gap: 14px; padding: 14px; border: 1px solid #d9e2db; border-radius: 13px; color: #26372f; background: #fbfcfa; text-align: start; cursor: pointer; transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease; }
+    .hos-workspace-option:hover { transform: translateY(-2px); border-color: #9eafa1; background: #f1f6f1; }
+    .hos-workspace-mark { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 12px; background: #e8f0e9; }
+    .hos-workspace-mark img { width: 30px; height: 30px; object-fit: contain; }
+    .hos-workspace-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
+    .hos-workspace-copy strong { font-size: 15px; }
+    .hos-workspace-copy small { color: #66756b; font-size: 12px; }
+    .hos-workspace-context { margin: 6px 0 0; color: #52645a; font-size: 13px; }
     .hos-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .hos-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-    .hos-tab { padding: 9px 16px; border-radius: 999px; border: 1px solid #cdd7cf; background: #fff; color: #24342b; cursor: pointer; font-weight: 600; font-size: 13.5px; }
-    .hos-tab.active { background: #14533b; color: #fff; border-color: #14533b; }
+    .hos-context-actions { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-end; gap: 10px; }
+    .hos-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 18px 0; padding: 7px; border: 1px solid #d9e2db; border-radius: 15px; background: #eaf0eb; }
+    .hos-tab { min-height: 42px; padding: 9px 15px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: #43574a; cursor: pointer; font-weight: 700; font-size: 13px; }
+    .hos-tab.active { background: #1d5039; color: #fffefa; border-color: #1d5039; }
     .hos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-    .hos-card { background: #fff; border: 1px solid #dde3de; border-radius: 14px; padding: 18px; }
+    .hos-card { background: #fffefa; border: 1px solid #d9e2db; border-radius: 15px; padding: 20px; }
     .hos-card h3 { margin: 0 0 10px; font-size: 16px; color: #1a2b22; }
     .hos-badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
     .hos-badge.CRITICAL, .hos-badge.EXPIRED, .hos-badge.OUT_OF_STOCK { background: #fde8e8; color: #9b1c1c; }
@@ -28,16 +48,26 @@
     .hos-form { display: grid; gap: 10px; }
     .hos-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: #2f3e35; }
     .hos-form input, .hos-form select, .hos-form textarea { padding: 8px 10px; border: 1px solid #c8d2ca; border-radius: 8px; font: inherit; }
-    .hos-btn { padding: 9px 14px; border-radius: 8px; border: 1px solid #14533b; background: #14533b; color: #fff; font-weight: 600; cursor: pointer; }
+    .hos-btn { min-height: 42px; padding: 9px 15px; border-radius: 9px; border: 1px solid #1d5039; background: #1d5039; color: #fffefa; font-weight: 700; cursor: pointer; }
     .hos-btn.outline { background: #fff; color: #14533b; }
     .hos-list { display: grid; gap: 8px; margin-top: 10px; }
     .hos-row { padding: 10px 12px; border: 1px solid #e3e8e4; border-radius: 10px; background: #fafbf9; font-size: 13px; }
     .hos-note { padding: 10px 12px; border-radius: 10px; background: #f2f7f4; border: 1px solid #cfe0d6; font-size: 12.5px; color: #234133; margin-top: 10px; }
+    #health-os-app :is(a, button, input, select, textarea):focus-visible { outline: 3px solid #547b61; outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { .hos-workspace-option { transition: none; } }
+    @media (max-width: 760px) {
+      .hos-wrap { padding: 22px 14px 48px; }
+      .hos-head { align-items: flex-start; }
+      .hos-context-actions { justify-content: flex-start; }
+      .hos-grid { grid-template-columns: minmax(0, 1fr); }
+      .hos-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; }
+      .hos-tab { flex: 0 0 auto; }
+    }
   </style>
 </head>
 <body>
-  <main id="health-os-app" class="hos-wrap" aria-live="polite">
-    <div class="hos-card"><p>جارٍ تحميل مساحة Thanarah Health OS…</p></div>
+  <main id="health-os-app" class="hos-wrap" aria-live="polite" tabindex="-1">
+    <div class="hos-card hos-screen-card" role="status"><div class="hos-skeleton"></div><div class="hos-skeleton short"></div><p>جارٍ تحميل مساحة العيادة الصحية…</p></div>
   </main>
 </body>
 </html>

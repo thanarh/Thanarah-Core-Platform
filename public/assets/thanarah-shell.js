@@ -403,7 +403,7 @@
   }
 
   var tenantNavigation = [
-    { path: '/appointments', group: 'care', any: ['tenant.appointments.read'], ar: 'المواعيد', en: 'Appointments' },
+    { path: '/appointments', group: 'care', any: ['tenant.appointments.read'], ar: 'لوحة العيادة', en: 'Clinic home' },
     { path: '/patients', group: 'care', any: ['tenant.patients.read'], ar: 'المرضى', en: 'Patients' },
     {
       path: '/encounters',
@@ -423,6 +423,13 @@
       ],
       ar: 'الطلبات الطبية',
       en: 'Clinical work'
+    },
+    {
+      path: '/health-os',
+      group: 'care',
+      any: ['tenant.patients.read'],
+      ar: 'ثنارة Health OS',
+      en: 'Thanarah Health OS'
     },
     {
       path: '/clinic-setup',
@@ -459,12 +466,16 @@
     { path: '/ai-admin', group: 'operations', any: ['tenant.ai.read'], ar: 'المساعد الذكي', en: 'AI assistant' }
   ];
   var activeWorkspacePermissions = null;
+  var activeWorkspaceName = '';
   var tenantRoutesWithNativeSidebar = [
     '/appointments', '/patients', '/clinical-work', '/clinic-setup', '/doctor-setup',
     '/team-setup', '/catalog-setup', '/finance', '/ai-admin', '/website-builder', '/studio'
   ];
 
   function tenantNavigationMarkup(items, activePath) {
+    function safeLabel(value) {
+      return typeof escapeHtml === 'function' ? escapeHtml(value) : String(value);
+    }
     var groups = [
       { key: 'care', ar: 'الرعاية والمرضى', en: 'Care and patients' },
       { key: 'setup', ar: 'إدارة العيادة', en: 'Clinic setup' },
@@ -473,15 +484,17 @@
     return groups.map(function (group, index) {
       var members = items.filter(function (item) { return item.group === group.key; });
       if (!members.length) return '';
+      var containsActivePath = members.some(function (item) { return item.path === activePath; });
+      var hasAnyActivePath = items.some(function (item) { return item.path === activePath; });
       return '<details class="thanarah-tenant-nav-group" data-workspace-nav-group="' +
-        group.key + '"' + (index === 0 ? ' open' : '') + '><summary>' +
+        group.key + '"' + (containsActivePath || (index === 0 && !hasAnyActivePath) ? ' open' : '') + '><summary>' +
         (language === 'en' ? group.en : group.ar) +
         '<span aria-hidden="true"></span></summary><div class="thanarah-tenant-nav-items">' +
         members.map(function (item) {
           var isActive = activePath === item.path;
           return '<a href="' + item.path + '/"' +
             (isActive ? ' aria-current="page"' : '') + '>' +
-            escapeHtml(language === 'en' ? item.en : item.ar) + '</a>';
+            safeLabel(language === 'en' ? item.en : item.ar) + '</a>';
         }).join('') + '</div></details>';
     }).join('');
   }
@@ -522,10 +535,13 @@
       }
       var signature = language + '|' + items.map(function (item) {
         return item.path + ':' + (item.path === path ? '1' : '0');
-      }).join('|');
+      }).join('|') + '|' + activeWorkspaceName;
       if (workspaceSection.dataset.navSignature !== signature) {
         workspaceSection.dataset.navSignature = signature;
-        workspaceSection.innerHTML = tenantNavigationMarkup(items, path);
+        workspaceSection.innerHTML =
+          (activeWorkspaceName
+            ? '<p class="thanarah-tenant-workspace-heading">' + escapeHtml(activeWorkspaceName) + '</p>'
+            : '') + tenantNavigationMarkup(items, path);
       }
     });
     document.querySelectorAll('.sidebar .side-nav a[href]').forEach(function (link) {
@@ -610,8 +626,9 @@
   }
 
   root.ThanarahWorkspaceNavigation = Object.freeze({
-    setPermissions: function (permissionCodes) {
+    setPermissions: function (permissionCodes, workspaceName) {
       activeWorkspacePermissions = Array.isArray(permissionCodes) ? permissionCodes.slice() : [];
+      activeWorkspaceName = typeof workspaceName === 'string' ? workspaceName.trim() : '';
       renderTenantSidebars();
       enhanceWorkspaceNavigation();
     },
@@ -630,6 +647,7 @@
     },
     clear: function () {
       activeWorkspacePermissions = null;
+      activeWorkspaceName = '';
     }
   });
 
@@ -693,7 +711,7 @@
         document.body.insertBefore(generatedNav, document.body.firstChild);
         document.body.classList.add('thanarah-generated-nav');
       }
-      var signature = language + '|' + tenantItems.map(function (item) {
+      var signature = language + '|' + activeWorkspaceName + '|' + tenantItems.map(function (item) {
         return item.path + ':' + item.label + ':' + (item.active ? '1' : '0');
       }).join('|');
       if (generatedNav.dataset.navSignature !== signature) {
@@ -701,8 +719,9 @@
         generatedNav.innerHTML =
         '<div class="thanarah-generated-brand"><img src="/assets/logo-mark.svg" alt=""><span>' +
         (language === 'en' ? 'Thanarah' : 'ثنارة') + '<small>' +
-        (language === 'en' ? 'Clinic workspace' : 'مساحة العيادة') +
-        '</small></span></div><nav aria-label="' +
+        (language === 'en' ? 'Clinic workspace' : 'مساحة العيادة') + '</small>' +
+        (activeWorkspaceName ? '<small class="thanarah-generated-workspace-name">' + escapeHtml(activeWorkspaceName) + '</small>' : '') +
+        '</span></div><nav aria-label="' +
         (language === 'en' ? 'Workspace destinations' : 'وجهات مساحة العمل') + '">' +
         tenantItems.map(function (item) {
           return '<a href="' + item.path + '"' + (item.active ? ' aria-current="page"' : '') +

@@ -6,6 +6,59 @@ body.clinic-workspace #app > .app-frame {
   min-height: 100dvh;
 }
 
+.clinic-start-panel {
+  display: grid;
+  grid-template-columns: minmax(190px, .72fr) minmax(0, 1.6fr);
+  gap: clamp(20px, 4vw, 48px);
+  margin-block: 20px 10px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid #d8e3da;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(224, 237, 225, .76), transparent 45%),
+    #fffefa;
+}
+
+.clinic-start-heading { align-self: center; }
+.clinic-start-heading h2 { margin: 5px 0; color: #1d5039; font-size: clamp(22px, 2.4vw, 30px); }
+.clinic-start-heading p { margin: 0; color: #617067; font-size: 13px; line-height: 1.7; }
+.clinic-start-list { display: grid; gap: 8px; }
+.clinic-start-link {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  padding: 11px 14px;
+  border: 1px solid #e1e9e2;
+  border-radius: 12px;
+  color: #26372f;
+  background: rgba(255, 255, 255, .78);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+.clinic-start-link:hover { transform: translateY(-2px); border-color: #9fb8a4; background: #f4f8f3; }
+.clinic-start-link-primary { border-color: #1d5039; color: #fffefa; background: #1d5039; }
+.clinic-start-link-primary:hover { border-color: #285b41; color: #fffefa; background: #285b41; }
+.clinic-start-index { color: #65816c; font: 700 11px/1 'Manrope', sans-serif; }
+.clinic-start-link-primary .clinic-start-index { color: #c9ddce; }
+.clinic-start-link strong, .clinic-start-link small { display: block; }
+.clinic-start-link strong { font-size: 14px; }
+.clinic-start-link small { margin-top: 3px; color: #718078; font-size: 11px; }
+.clinic-start-link-primary small { color: #d9e8dc; }
+.clinic-start-link > span:last-child { font-size: 17px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .clinic-start-link { transition: none; }
+}
+
+@media (max-width: 760px) {
+  .clinic-start-panel { grid-template-columns: 1fr; gap: 16px; }
+  .clinic-start-link { min-height: 62px; }
+}
+
 body.clinic-workspace #app > .app-frame > .sidebar {
   min-height: 100dvh;
   height: 100dvh;

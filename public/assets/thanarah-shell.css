@@ -690,6 +690,10 @@ body.thanarah-generated-nav :is(#app, #encounter-app) {
   margin-inline-start: 236px;
 }
 
+body.thanarah-generated-nav #health-os-app {
+  margin-inline-start: 236px;
+}
+
 body.thanarah-customer-workspace-route .customer-workspace-menu a[href^="/services"],
 body.thanarah-customer-workspace-route .customer-workspace-menu a[href^="/packages"],
 body.thanarah-customer-workspace-route .customer-workspace-menu a[href^="/contact"],
@@ -711,6 +715,10 @@ body.thanarah-customer-workspace-route .customer-workspace-actions > a[href^="/w
 
 @media (max-width: 760px) {
   body.thanarah-generated-nav :is(#app, #encounter-app) {
+    margin-inline-start: 0;
+  }
+
+  body.thanarah-generated-nav #health-os-app {
     margin-inline-start: 0;
   }
 

@@ -94,7 +94,10 @@
     state.directoryRequestId += 1;
     state.detailRequestId += 1;
     state.workspace = w;
-    window.ThanarahWorkspaceNavigation?.setPermissions(w.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      w.permissionCodes,
+      w.displayName || w.slug || '',
+    );
     state.screen = 'workspace';
     state.members = [];
     state.staff = [];

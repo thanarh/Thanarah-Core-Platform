@@ -76,7 +76,10 @@
     }
     clearWorkspaceData();
     state.workspace = workspace;
-    window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     state.screen = 'workspace';
     render();
     if (allowed(PERMISSIONS.facilityRead)) await loadFacilities();

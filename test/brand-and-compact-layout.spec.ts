@@ -129,6 +129,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
     for (const path of [
       'appointments',
       'patients',
+      'health-os',
       'clinic-setup',
       'doctor-setup',
       'team-setup',
@@ -142,6 +143,14 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
         'ThanarahWorkspaceNavigation?.setPermissions',
       );
     }
+  });
+  it('requires an explicit Health OS clinic choice when the account has several clinics', () => {
+    const healthOs = readFileSync('public/health-os/app.js', 'utf8');
+    expect(healthOs).toContain('if (workspaces.length === 1)');
+    expect(healthOs).toContain("state.screen = 'select'");
+    expect(healthOs).toContain('function showWorkspaceSelection()');
+    expect(healthOs).toContain("setPermissions([], '')");
+    expect(healthOs).toContain('workspace.displayName || workspace.slug ||');
   });
   it('keeps platform and customer page links inside their three-line workspace menus', () => {
     const platform = readFileSync('public/platform-setup/app.js', 'utf8');
@@ -202,6 +211,7 @@ describe('Supplied Thanarah symbol and desktop-like compact layouts', () => {
           href: '',
           className: '',
           textContent: '',
+          dataset: {},
           getAttribute: (name: string) =>
             name === 'href' ? link.href : (attributes[name] ?? null),
           setAttribute: (name: string, value: string) => {

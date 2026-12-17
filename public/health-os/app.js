@@ -6,6 +6,9 @@
 
   const api = root.ThanarahApi;
   const state = {
+    screen: 'loading',
+    workspaces: [],
+    workspace: null,
     tenantId: '',
     patients: [],
     selectedPatientId: '',
@@ -27,6 +30,11 @@
     message: '',
     error: '',
   };
+  let workspaceRequestId = 0;
+
+  function english() {
+    return document.documentElement.lang === 'en';
+  }
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({
@@ -38,38 +46,116 @@
     }[c]));
   }
 
+  function clearWorkspaceData() {
+    state.workspace = null;
+    state.tenantId = '';
+    state.patients = [];
+    state.selectedPatientId = '';
+    state.timelineData = null;
+    state.copilotResult = null;
+    state.safetyResult = null;
+    state.labAnalysis = null;
+    state.pharmacyItems = [];
+    state.triageQueue = [];
+    state.beds = [];
+    state.claims = [];
+    state.purchaseOrders = [];
+    state.analytics = null;
+    state.fhirBundle = null;
+    state.launchStatus = null;
+    state.provisionedKit = null;
+    state.tab = 'ehr';
+    state.busy = false;
+    state.message = '';
+    state.error = '';
+  }
+
   async function init() {
+    const requestId = ++workspaceRequestId;
+    clearWorkspaceData();
+    state.workspaces = [];
+    root.ThanarahWorkspaceNavigation?.setPermissions([], '');
+    state.screen = 'loading';
+    state.error = '';
+    render();
     try {
-      const ws = await api.listWorkspaces();
-      const workspaces = Array.isArray(ws?.items) ? ws.items : Array.isArray(ws) ? ws : [];
-      if (!workspaces.length) {
-        appEl.innerHTML =
-          '<section class="hos-card"><h2>تسجيل الدخول مطلوب</h2><p>سجّل الدخول بحساب عيادة مفعّل للوصول إلى مساحة Thanarah Health OS.</p><button class="hos-btn" type="button" data-open-auth>تسجيل الدخول</button></section>';
-        const btn = appEl.querySelector('[data-open-auth]');
-        if (btn && root.ThanarahAuth) btn.onclick = () => root.ThanarahAuth.open({ mode: 'login' });
+      if (!(await api.restoreSession())) {
+        if (requestId !== workspaceRequestId) return;
+        state.screen = 'signin';
+        render();
         return;
       }
-      state.tenantId = workspaces[0].tenantId;
-      await loadInitialData();
+      const ws = await api.listWorkspaces();
+      const workspaces = Array.isArray(ws?.items) ? ws.items : Array.isArray(ws) ? ws : [];
+      if (requestId !== workspaceRequestId) return;
+      state.workspaces = workspaces;
+      if (!workspaces.length) {
+        state.screen = 'empty';
+        render();
+        return;
+      }
+      if (workspaces.length === 1) {
+        await chooseWorkspace(workspaces[0]);
+        return;
+      }
+      state.screen = 'select';
       render();
     } catch (err) {
-      appEl.innerHTML = `<section class="hos-card"><h2>مساحة Thanarah Health OS</h2><p>${esc(err.status === 401 ? 'سجّل الدخول بحساب عيادة مفعّل للوصول إلى السجل الموحد وسلامة الدواء وذكاء المختبر والصيدلية.' : (err.message || 'سجّل الدخول للمتابعة.'))}</p><button class="hos-btn" type="button" data-open-auth>تسجيل الدخول</button></section>`;
-      const btn = appEl.querySelector('[data-open-auth]');
-      if (btn && root.ThanarahAuth) btn.onclick = () => root.ThanarahAuth.open({ mode: 'login' });
+      if (requestId !== workspaceRequestId) return;
+      state.screen = err.status === 401 ? 'signin' : 'error';
+      state.error = err.message || '';
+      render();
     }
   }
 
-  async function loadInitialData() {
+  async function chooseWorkspace(workspace) {
+    const requestId = ++workspaceRequestId;
+    if (!workspace || typeof workspace.tenantId !== 'string' ||
+        !Array.isArray(workspace.permissionCodes)) {
+      state.screen = 'error';
+      state.error = english()
+        ? 'This clinic workspace is missing its access information. Reload and try again.'
+        : 'تعذّر التحقق من صلاحيات مساحة العيادة. أعد المحاولة.';
+      render();
+      return;
+    }
+    clearWorkspaceData();
+    state.workspace = workspace;
+    state.tenantId = workspace.tenantId;
+    root.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
+    state.screen = 'opening';
+    render();
+    await loadInitialData(requestId);
+    if (requestId !== workspaceRequestId) return;
+    state.screen = 'workspace';
+    render();
+  }
+
+  function showWorkspaceSelection() {
+    if (state.workspaces.length < 2) return;
+    workspaceRequestId += 1;
+    clearWorkspaceData();
+    root.ThanarahWorkspaceNavigation?.setPermissions([], '');
+    state.screen = 'select';
+    render();
+  }
+
+  async function loadInitialData(requestId) {
+    const tenantId = state.tenantId;
     const [pRes, phRes, trRes, bedRes, clRes, poRes, anRes, lnRes] = await Promise.allSettled([
-      api.listPatients(state.tenantId, { limit: 30 }),
-      api.listHealthOsPharmacy(state.tenantId),
-      api.listHealthOsTriage(state.tenantId),
-      api.listHealthOsBeds(state.tenantId),
-      api.listHealthOsClaims(state.tenantId),
-      api.listHealthOsPurchaseOrders(state.tenantId),
-      api.getHealthOsAnalytics(state.tenantId),
-      api.getClinicLaunchStatus(state.tenantId),
+      api.listPatients(tenantId, { limit: 30 }),
+      api.listHealthOsPharmacy(tenantId),
+      api.listHealthOsTriage(tenantId),
+      api.listHealthOsBeds(tenantId),
+      api.listHealthOsClaims(tenantId),
+      api.listHealthOsPurchaseOrders(tenantId),
+      api.getHealthOsAnalytics(tenantId),
+      api.getClinicLaunchStatus(tenantId),
     ]);
+    if (requestId !== workspaceRequestId) return;
     state.patients =
       pRes.status === 'fulfilled'
         ? Array.isArray(pRes.value?.items)
@@ -89,17 +175,21 @@
       state.selectedPatientId = state.patients[0].id;
     }
     if (state.selectedPatientId) {
-      await loadPatientTimeline(state.selectedPatientId);
+      await loadPatientTimeline(state.selectedPatientId, requestId);
     }
   }
 
-  async function loadPatientTimeline(patientId) {
+  async function loadPatientTimeline(patientId, requestId = workspaceRequestId) {
     state.selectedPatientId = patientId;
     state.copilotResult = null;
     state.safetyResult = null;
+    const tenantId = state.tenantId;
     try {
-      state.timelineData = await api.getHealthOsPatientTimeline(state.tenantId, patientId);
+      const timeline = await api.getHealthOsPatientTimeline(tenantId, patientId);
+      if (requestId !== workspaceRequestId) return;
+      state.timelineData = timeline;
     } catch (err) {
+      if (requestId !== workspaceRequestId) return;
       state.error = err.message || 'تعذر تحميل الخط الزمني للمريض.';
     }
   }
@@ -555,13 +645,61 @@
   }
 
   function render() {
+    if (state.screen === 'loading' || state.screen === 'opening') {
+      const message = state.screen === 'opening'
+        ? (english() ? 'Opening the selected clinic…' : 'جارٍ فتح العيادة المختارة…')
+        : (english() ? 'Checking your clinic workspaces…' : 'جارٍ التحقق من مساحات العيادة…');
+      appEl.innerHTML = '<section class="hos-card hos-screen-card" role="status"><div class="hos-skeleton"></div><div class="hos-skeleton short"></div><p>' +
+        esc(message) +
+        '</p></section>';
+      return;
+    }
+    if (state.screen === 'select') {
+      appEl.innerHTML = `<section class="hos-card hos-screen-card">
+        <span class="hos-eyebrow">${english() ? 'THANARAH · CLINIC WORKSPACE' : 'ثنارة · مساحة العيادة'}</span>
+        <h1>${english() ? 'Choose a clinic' : 'اختر العيادة'}</h1>
+        <p>${english() ? 'Select the clinic you want to open. Access is checked for each workspace.' : 'اختر العيادة التي تريد فتحها. تُراجع صلاحيات الوصول لكل مساحة.'}</p>
+        <div class="hos-workspace-list">${state.workspaces.map((workspace, index) => `<button class="hos-workspace-option" type="button" data-workspace-index="${index}">
+          <span class="hos-workspace-mark" aria-hidden="true"><img src="/assets/logo-mark.svg" alt=""></span><span class="hos-workspace-copy"><strong>${esc(workspace.displayName || (english() ? 'Clinic workspace' : 'مساحة عيادة'))}</strong><small>${esc(workspace.slug || '')}</small></span><span aria-hidden="true">←</span>
+        </button>`).join('')}</div>
+      </section>`;
+      appEl.querySelectorAll('[data-workspace-index]').forEach((button) => {
+        button.onclick = () => chooseWorkspace(state.workspaces[Number(button.dataset.workspaceIndex)]);
+      });
+      return;
+    }
+    if (state.screen === 'empty' || state.screen === 'signin' || state.screen === 'error') {
+      const title = state.screen === 'empty'
+        ? (english() ? 'No clinic workspace available' : 'لا توجد مساحة عيادة متاحة')
+        : state.screen === 'error'
+          ? (english() ? 'Could not open clinic workspaces' : 'تعذّر تحميل مساحات العيادة')
+          : (english() ? 'Sign in required' : 'تسجيل الدخول مطلوب');
+      const message = state.screen === 'empty'
+        ? (english() ? 'No clinic workspace is linked to this account. Contact your clinic administrator if you expected one here.' : 'لا توجد مساحة عيادة مرتبطة بهذا الحساب. تواصل مع مسؤول العيادة إذا كان هذا غير متوقع.')
+        : state.screen === 'error'
+          ? (state.error || (english() ? 'Try again to check your access.' : 'أعد المحاولة للتحقق من الوصول.'))
+          : (english() ? 'Sign in with an enabled clinic account to open Thanarah Health OS.' : 'سجّل الدخول بحساب عيادة مفعّل للوصول إلى مساحة العيادة الصحية.');
+      appEl.innerHTML = `<section class="hos-card hos-screen-card"><span class="hos-eyebrow">THANARAH · HEALTH OS</span><h1>${esc(title)}</h1><p>${esc(message)}</p>${state.screen === 'signin'
+        ? '<button class="hos-btn" type="button" data-open-auth>' + (english() ? 'Sign in' : 'تسجيل الدخول') + '</button>'
+        : state.screen === 'error'
+          ? '<button class="hos-btn" type="button" data-retry-workspaces>' + (english() ? 'Try again' : 'إعادة المحاولة') + '</button>'
+          : ''}</section>`;
+      const authButton = appEl.querySelector('[data-open-auth]');
+      if (authButton && root.ThanarahAuth) authButton.onclick = () => root.ThanarahAuth.open({ mode: 'login' });
+      const retryButton = appEl.querySelector('[data-retry-workspaces]');
+      if (retryButton) retryButton.onclick = () => init();
+      return;
+    }
+    if (state.screen !== 'workspace' || !state.workspace) return;
     appEl.innerHTML = `
       <div class="hos-head">
         <div>
-          <span class="eyebrow">Thanarah Health OS · السجل الموحد وسلامة الدواء والمختبر</span>
-          <h1 style="margin:4px 0 0;font-size:24px">مساحة الصحة الذكية (Health OS)</h1>
+          <span class="eyebrow">${english() ? 'CLINIC WORKSPACE · HEALTH OS' : 'مساحة العيادة · Health OS'}</span>
+          <h1 style="margin:4px 0 0;font-size:24px">${english() ? 'Health OS' : 'مساحة الصحة الذكية'}</h1>
+          <p class="hos-workspace-context">${esc(state.workspace.displayName || state.workspace.slug || (english() ? 'Clinic workspace' : 'مساحة العيادة'))}</p>
         </div>
-        <div>
+        <div class="hos-context-actions">
+          ${state.workspaces.length > 1 ? `<button class="hos-btn outline" type="button" data-switch-workspace ${state.busy ? 'disabled' : ''}>${english() ? 'Switch clinic' : 'تغيير العيادة'}</button>` : ''}
           <label style="font-size:13px;font-weight:600">المريض النشط:
             <select id="hos-patient-select" style="padding:8px 10px;border-radius:8px;border:1px solid #c8d2ca">
               ${state.patients
@@ -602,6 +740,10 @@
       }
     `;
 
+    const switchWorkspaceButton = appEl.querySelector('[data-switch-workspace]');
+    if (switchWorkspaceButton) {
+      switchWorkspaceButton.onclick = showWorkspaceSelection;
+    }
     const sel = document.getElementById('hos-patient-select');
     if (sel) {
       sel.onchange = async () => {
@@ -1004,6 +1146,7 @@
   }
 
   root.addEventListener('thanarah:authenticated', init);
+  root.addEventListener('thanarah:locale-changed', render);
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

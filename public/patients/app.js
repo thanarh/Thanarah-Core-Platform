@@ -106,7 +106,10 @@
     } catch (_) {
       /* Workspace persistence is an optional navigation hint only. */
     }
-    window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     state.screen = 'workspace';
     state.view = hasRead() ? 'directory' : 'no-access';
     state.loading = hasRead() &&

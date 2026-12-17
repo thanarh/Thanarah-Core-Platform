@@ -116,7 +116,10 @@
     }
     state.workspace = workspace;
     state.permissions = new Set(workspace.permissionCodes);
-    window.ThanarahWorkspaceNavigation?.setPermissions(workspace.permissionCodes);
+    window.ThanarahWorkspaceNavigation?.setPermissions(
+      workspace.permissionCodes,
+      workspace.displayName || workspace.slug || '',
+    );
     const first = access.visibleTabs(state.permissions).find(key => tabInfo[key]);
     state.screen = 'workspace'; state.tab = first || 'prescriptions'; render();
     if (!first) return;
