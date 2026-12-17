@@ -76,11 +76,10 @@ between separate central and clinical clusters is claimed.
 
 ## Current development readiness — 2026-12-17
 
-- The latest shared development `/ready` probe returned `503 DATABASE_UNAVAILABLE`.
-  The shared development database is not currently verified as available.
-- The successful clinic-admin and Health OS browser journey used a separate,
-  disposable local MongoDB replica set. It does not establish shared-development
-  readiness or production availability.
+- After initializing the missing central indexes (`clinic_standalone_credentials` and `tenant_custom_domains`) via `NODE_ENV=development node scripts/bootstrap-platform-admin-dev.cjs --references-only` (without creating or changing accounts), the shared development `/ready` probe returned `200 OK` with `database`, `tenantStorage`, and `platformMongo` all reporting `available`.
+- The earlier clinic-admin and Health OS browser journey used a separate,
+  disposable local MongoDB replica set. It does not establish production
+  availability or clinical production acceptance.
 - No production database was accessed or changed.
 
 The 84 tests skipped by the general command are the 78 Mongo tests above plus
