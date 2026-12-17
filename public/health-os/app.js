@@ -984,7 +984,7 @@
       };
     }
 
-    const verifyDomainButton = root.querySelector('[data-action="verify-clinic-domain"]');
+    const verifyDomainButton = appEl.querySelector('[data-action="verify-clinic-domain"]');
     if (verifyDomainButton) {
       verifyDomainButton.onclick = async () => {
         state.busy = true;

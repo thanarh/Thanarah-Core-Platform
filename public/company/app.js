@@ -85,6 +85,7 @@
     const el=document.createElement('div'); el.className=`toast${bad?' bad':''}`; el.textContent=message;
     toastRegion.append(el); setTimeout(()=>el.remove(),5000);
   }
+  function clearToasts() { toastRegion?.replaceChildren(); }
   function statusPill(status) {
     const warn=['DRAFT','SUBMITTED','ESCALATED','LEAD','PROPOSAL'].includes(status);
     const bad=['REJECTED','LOST','INACTIVE','ARCHIVED','CANCELLED'].includes(status);
@@ -175,7 +176,7 @@
     return all;
   }
   async function renderView() {
-    if(!state.session)return;
+    if(!state.session)return false;
     state.loading=true; shell(loadingPage());
     try {
       let html;
@@ -184,13 +185,14 @@
       else if(state.view==='audit') html=await auditPage();
       else if(state.view==='accruals') html=await accrualPage();
       else if(state.view==='hierarchy') html=await hierarchyPage();
-      else if(['employees','contracts','clients','requests','accounts','journals','policies'].includes(state.view)) { await resourcePage(state.view); state.loading=false; return; }
+      else if(['employees','contracts','clients','requests','accounts','journals','policies'].includes(state.view)) { await resourcePage(state.view); state.loading=false; return true; }
       else html=emptyPage('هذه الصفحة غير متاحة للصلاحيات الحالية.');
-      state.loading=false; if(html!==null) shell(html);
+      state.loading=false; if(html!==null) shell(html); return true;
     } catch(error) {
       state.loading=false;
       shell(`<div class="error-state panel"><div class="empty-mark">!</div><h2>تعذّر تحميل البيانات</h2><p>${esc(error.message||'حدث خطأ غير متوقع.')}</p><button class="btn btn-outline" data-retry>إعادة المحاولة</button></div>`);
       app.querySelector('[data-retry]')?.addEventListener('click',renderView);
+      return false;
     }
   }
   function pageHead(title, intro, actions='') {
@@ -516,10 +518,12 @@
     try {
       const data=getFormData(form,state.modal.kind);
       const {kind,id,record,opId}=state.modal;
-      button.disabled=true;button.textContent='جارٍ الحفظ…';
+      button.disabled=true;button.textContent='جارٍ الحفظ…';clearToasts();
       if(id) await api.update(kind,id,data,record.version,opId); else await api.create(kind,data,opId);
-      state.modal=null;state.records={};state.refs={};toast('تم حفظ السجل بنجاح.');await renderView();
-    } catch(error) { button.disabled=false;button.textContent=state.modal.id?'حفظ التعديلات':'إنشاء سجل';toast(error.message||'تعذّر الحفظ. بيانات النموذج محفوظة.',true); }
+      state.modal=null;state.records={};state.refs={};
+      const refreshed=await renderView();
+      toast(refreshed?'تم حفظ السجل بنجاح.':'تم حفظ السجل، لكن تعذر تحديث القائمة. أعد تحميل الصفحة قبل المتابعة.',!refreshed);
+    } catch(error) { button.disabled=false;button.textContent=state.modal?.id?'حفظ التعديلات':'إنشاء سجل';toast(error.message||'تعذّر الحفظ. بيانات النموذج محفوظة.',true); }
   }
   function openAction(kind,id,action) {
     const record=(state.records[kind]||[]).find(item=>item._id===id);
@@ -537,11 +541,13 @@
     event.preventDefault();const button=event.currentTarget.querySelector('[type=submit]');
     const modal=state.modal,reason=app.querySelector('#action-reason').value.trim();
     if(reason.length<3){toast('اكتب سببًا لا يقل عن 3 أحرف.',true);return;}
-    button.disabled=true;
+    button.disabled=true;clearToasts();
     try {
       const ownerId=app.querySelector('#action-owner')?.value||undefined;
       await api.action(modal.kind,modal.id,modal.record.version,modal.action,reason,ownerId,modal.opId);
-      state.modal=null;state.records={};state.refs={};toast('اكتمل الإجراء.');await renderView();
+      state.modal=null;state.records={};state.refs={};
+      const refreshed=await renderView();
+      toast(refreshed?'اكتمل الإجراء.':'اكتمل الإجراء، لكن تعذر تحديث القائمة. أعد تحميل الصفحة قبل المتابعة.',!refreshed);
     } catch(error) { button.disabled=false;toast(error.message||'تعذّر تنفيذ الإجراء.',true); }
   }
   function statCard(title,value,note='',valueIsMarkup=false) {

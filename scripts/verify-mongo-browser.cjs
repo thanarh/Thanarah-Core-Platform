@@ -37,6 +37,12 @@ module.exports = async function verifyMongoBrowser({
   patientPortalOtpSecret,
   patientPortalOperationId,
   patientPortalChangeEmail,
+  createClinicFixture,
+  clinicAdminLoginPath,
+  clinicAdminPhone,
+  clinicAdminTemporaryPassword,
+  clinicAdminNewPassword,
+  clinicTenantId,
 }) {
   const parsedOrigin = new URL(origin);
   const isLoopbackOrigin =
@@ -52,7 +58,7 @@ module.exports = async function verifyMongoBrowser({
     'Browser checks may only use loopback or an HTTPS Replit development URL',
   );
   assert.ok(
-    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'company-operations', 'customer-projects', 'customer-journey', 'patient-portal'].includes(
+    ['workspace', 'clinical-roles', 'public-site', 'public-booking', 'website-builder', 'platform-admin', 'clinic-admin-onboarding', 'health-os-login', 'company-operations', 'customer-projects', 'customer-journey', 'patient-portal'].includes(
       mode,
     ),
   );
@@ -61,6 +67,18 @@ module.exports = async function verifyMongoBrowser({
     assert.ok(email.endsWith('@example.test'));
     assert.ok(platformRefreshCookieHeader);
     assert.ok(expectedTenantName);
+    if (createClinicFixture) {
+      assert.match(createClinicFixture.slug, /^[a-z0-9-]+$/u);
+      assert.ok(createClinicFixture.clinicAdminEmail.endsWith('@example.test'));
+      assert.match(createClinicFixture.clinicAdminPhone, /^\+9665\d{8}$/u);
+    }
+  }
+  if (mode === 'clinic-admin-onboarding') {
+    assert.ok(clinicAdminLoginPath?.startsWith('/clinic-sites/?slug='));
+    assert.ok(clinicAdminPhone?.startsWith('+9665'));
+    assert.ok(clinicAdminTemporaryPassword?.length >= 12);
+    assert.ok(clinicAdminNewPassword?.length >= 12);
+    assert.ok(clinicTenantId);
   }
   if (mode === 'company-operations') {
     for (const role of ['ceo', 'cto', 'director']) {
@@ -134,6 +152,7 @@ module.exports = async function verifyMongoBrowser({
   }
   const profile = await mkdtemp(join(tmpdir(), 'thanarah-mongo-browser-'));
   const browserErrors = [];
+  let browserResult;
   let browser;
   let socket;
   const pending = new Map();
@@ -180,6 +199,10 @@ module.exports = async function verifyMongoBrowser({
             mode === 'website-builder' &&
             status === 409 &&
             /\/clinic-website\/draft$/u.test(new URL(url).pathname);
+          const expectedUnauthenticatedClinicLookup =
+            ['clinic-admin-onboarding', 'health-os-login'].includes(mode) &&
+            status === 401 &&
+            new URL(url).pathname === '/api/v1/session/tenants';
           const patientPortalPath = `/api/v1/patient-portal/tenants/`;
           const path = new URL(url).pathname;
           const expectedPatientPortalDenial =
@@ -197,6 +220,7 @@ module.exports = async function verifyMongoBrowser({
             !anonymousRefresh &&
             !expectedProjectRoleFallback &&
             !expectedWebsiteDraftConflict &&
+            !expectedUnauthenticatedClinicLookup &&
             !expectedPatientPortalDenial
           ) {
             browserErrors.push(`Unexpected HTTP ${status}: ${url}`);
@@ -515,8 +539,13 @@ module.exports = async function verifyMongoBrowser({
       })()`);
       assert.equal(assigned, true, 'Platform root must assign the selected custom role');
       await waitFor(
-        `!document.querySelector('#record-form') && document.body.innerText.includes('تم حفظ السجل بنجاح')`,
-        'The custom role assignment was not saved',
+        `!document.querySelector('#record-form') &&
+          document.body.innerText.includes('تم حفظ السجل بنجاح') &&
+          [...document.querySelectorAll('tbody tr')].some(row =>
+            row.innerText.includes(${JSON.stringify(inviteeActor.name)}) &&
+            !!row.querySelector('[data-invite-employee]')
+          )`,
+        'The refreshed employee list did not show the invite action after the role assignment',
       );
 
       const inviteOpened = await evaluate(`(() => {
@@ -971,6 +1000,116 @@ module.exports = async function verifyMongoBrowser({
         'Explicit conflict recovery must persist the locally recovered draft',
       );
       console.log('MONGO_BROWSER_WEBSITE_EDITOR_PASSED');
+    } else if (mode === 'clinic-admin-onboarding') {
+      await send('Page.navigate', { url: `${origin}${clinicAdminLoginPath}` });
+      await waitFor(
+        `document.readyState === "complete" && location.pathname === "/appointments/"`,
+        'The clinic administrator link did not open the clinic workspace sign-in page',
+      );
+      await waitFor(
+        `!!document.querySelector('dialog.thanarah-auth[open] #thanarah-auth-form')`,
+        'The clinic administrator sign-in dialog did not open',
+      );
+      await click(
+        'dialog.thanarah-auth button[data-auth-method="phone"]',
+        'Clinic administrator must be able to select mobile sign-in',
+      );
+      const submittedTemporaryLogin = await evaluate(`(() => {
+        const form = document.querySelector('dialog.thanarah-auth #thanarah-auth-form');
+        const phone = form?.querySelector('#ta-phone');
+        const password = form?.querySelector('#ta-password');
+        if (!form || !phone || !password) return false;
+        phone.value = ${JSON.stringify(clinicAdminPhone)};
+        phone.dispatchEvent(new Event('input', { bubbles: true }));
+        password.value = ${JSON.stringify(clinicAdminTemporaryPassword)};
+        password.dispatchEvent(new Event('input', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(submittedTemporaryLogin, true, 'Synthetic clinic admin sign-in form must submit');
+      await waitFor(
+        `!!document.querySelector('dialog.thanarah-auth[open] #ta-new-password') &&
+          document.querySelector('dialog.thanarah-auth')?.innerText.includes('غيّر كلمة المرور المؤقتة')`,
+        'First login must require the clinic administrator to change the temporary password',
+      );
+      const submittedPasswordChange = await evaluate(`(() => {
+        const form = document.querySelector('dialog.thanarah-auth #thanarah-auth-form');
+        const next = form?.querySelector('#ta-new-password');
+        const confirm = form?.querySelector('#ta-confirm-password');
+        if (!form || !next || !confirm) return false;
+        next.value = ${JSON.stringify(clinicAdminNewPassword)};
+        next.dispatchEvent(new Event('input', { bubbles: true }));
+        confirm.value = ${JSON.stringify(clinicAdminNewPassword)};
+        confirm.dispatchEvent(new Event('input', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(submittedPasswordChange, true, 'The first-login password change form must submit');
+      await waitFor(
+        `!!document.querySelector('dialog.thanarah-auth[open] #ta-phone') &&
+          document.querySelector('dialog.thanarah-auth')?.innerText.includes('تم تغيير كلمة المرور')`,
+        'The UI must confirm the password change and request a fresh sign-in',
+      );
+      const submittedNewLogin = await evaluate(`(() => {
+        const form = document.querySelector('dialog.thanarah-auth #thanarah-auth-form');
+        const phone = form?.querySelector('#ta-phone');
+        const password = form?.querySelector('#ta-password');
+        if (!form || !phone || !password) return false;
+        phone.value = ${JSON.stringify(clinicAdminPhone)};
+        phone.dispatchEvent(new Event('input', { bubbles: true }));
+        password.value = ${JSON.stringify(clinicAdminNewPassword)};
+        password.dispatchEvent(new Event('input', { bubbles: true }));
+        form.requestSubmit();
+        return true;
+      })()`);
+      assert.equal(submittedNewLogin, true, 'Clinic administrator must be able to sign in with the new password');
+      await waitFor(
+        `!document.querySelector('dialog.thanarah-auth')?.open &&
+          !!document.querySelector('#app .app-frame')`,
+        'The clinic workspace did not load after the administrator signed in again',
+      );
+      const workspaces = await evaluate(`(async () => {
+        const result = await window.ThanarahApi.listWorkspaces();
+        const rows = Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : [];
+        return rows.map(row => ({ tenantId: row.tenantId, displayName: row.displayName || row.tenantName }));
+      })()`);
+      assert.ok(
+        workspaces.some((workspace) => workspace.tenantId === clinicTenantId),
+        'The new clinic administrator must receive the created clinic workspace',
+      );
+      await navigate('/health-os/');
+      await waitFor(
+        `!!document.querySelector('#health-os-app .hos-head') &&
+          document.querySelector('#health-os-app')?.innerText.includes('Health OS')`,
+        'Health OS did not render for the newly provisioned clinic administrator',
+      );
+      const healthOsTabs = await evaluate(
+        `Array.from(document.querySelectorAll('#health-os-app .hos-tab')).map(tab => tab.textContent.trim())`,
+      );
+      assert.ok(healthOsTabs.length > 0, 'Health OS must render its authenticated clinic workspace tabs');
+      console.log('MONGO_BROWSER_CLINIC_ADMIN_ONBOARDING_PASSED');
+    } else if (mode === 'health-os-login') {
+      await navigate('/health-os/');
+      await waitFor(
+        `!!document.querySelector('#health-os-app [data-open-auth]')`,
+        'Unauthenticated Health OS must show its sign-in action',
+      );
+      await click(
+        '#health-os-app [data-open-auth]',
+        'Unauthenticated Health OS sign-in action must open authentication',
+      );
+      await waitFor(
+        `!!document.querySelector('dialog.thanarah-auth[open] #thanarah-auth-form')`,
+        'The Health OS sign-in action must open an editable login form',
+      );
+      assert.equal(
+        await evaluate(
+          `!document.querySelector('dialog.thanarah-auth')?.innerText.includes('أنت داخل مساحة عمل')`,
+        ),
+        true,
+        'An unauthenticated Health OS visitor must not be treated as an existing signed-in user',
+      );
+      console.log('MONGO_BROWSER_HEALTH_OS_LOGIN_PASSED');
     } else if (mode === 'platform-admin') {
       await send('Emulation.setDeviceMetricsOverride', {
         width: 402,
@@ -1036,6 +1175,98 @@ module.exports = async function verifyMongoBrowser({
           .map(entry => ({ path: new URL(entry.name).pathname, ms: Math.round(entry.duration) }))`,
       );
       console.log(`MONGO_BROWSER_PLATFORM_ADMIN_TIMINGS ${JSON.stringify(apiTimings)}`);
+      if (createClinicFixture) {
+        await click(
+          '.side-nav .nav-item[href="#/clinics"]',
+          'Platform administrator must open clinic creation',
+        );
+        await waitFor(
+          `!!document.querySelector('.platform-page-clinics .pw-create-panel')`,
+          'Clinic creation form did not load',
+        );
+        await click(
+          '.pw-create-panel > summary',
+          'Platform administrator must expand the clinic creation form',
+        );
+        const created = await evaluate(`(() => {
+          const form = document.querySelector('form[data-form="tenant"]');
+          if (!form) return false;
+          const values = ${JSON.stringify(createClinicFixture)};
+          for (const [name, value] of Object.entries({
+            slug: values.slug,
+            legalName: values.clinicName,
+            displayName: values.clinicName,
+            clinicAdminPhone: values.clinicAdminPhone,
+            clinicAdminEmail: values.clinicAdminEmail
+          })) {
+            const input = form.elements.namedItem(name);
+            if (!input) return false;
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          form.requestSubmit();
+          return true;
+        })()`);
+        assert.equal(created, true, 'Platform clinic creation form must submit synthetic data');
+        await waitFor(
+          `Array.from(document.querySelectorAll('.platform-page h2'))
+            .some(heading => heading.textContent.includes('تم إنشاء موقع العيادة وحساب المسؤول'))`,
+          'Platform setup did not show the one-time clinic administrator credentials',
+        );
+        browserResult = await evaluate(`(() => {
+          const launchCard = Array.from(document.querySelectorAll('.platform-card'))
+            .find(card => Array.from(card.querySelectorAll('h2'))
+              .some(heading => heading.textContent.includes('تم إنشاء موقع العيادة وحساب المسؤول')));
+          if (!launchCard) return null;
+          const value = label => {
+            const row = Array.from(launchCard.querySelectorAll('p'))
+              .find(paragraph => paragraph.textContent.trim().startsWith(label));
+            return row?.querySelector('code')?.textContent.trim() || '';
+          };
+          const links = Array.from(launchCard.querySelectorAll('a'));
+          const detailParts = location.hash.split('/');
+          return {
+            tenantId: decodeURIComponent(detailParts[2] || ''),
+            clinicPhone: value('الجوال:'),
+            temporaryPassword: value('كلمة المرور المؤقتة:'),
+            siteUrl: links[0]?.href || '',
+            adminLoginUrl: links[1]?.href || ''
+          };
+        })()`);
+        assert.ok(browserResult?.tenantId, 'Created clinic identifier must be present in the detail route');
+        assert.equal(browserResult.clinicPhone, createClinicFixture.clinicAdminPhone);
+        assert.ok(browserResult.temporaryPassword.length >= 12);
+        assert.ok(new URL(browserResult.siteUrl).pathname.endsWith('/clinic-sites/'));
+        const loginUrl = new URL(browserResult.adminLoginUrl);
+        assert.equal(loginUrl.pathname, '/clinic-sites/');
+        assert.equal(loginUrl.searchParams.get('slug'), createClinicFixture.slug);
+        assert.equal(loginUrl.searchParams.get('admin'), '1');
+        try {
+          await waitFor(
+            `!!document.querySelector('.platform-storage-card [data-action="provision-storage"]')`,
+            'A new clinic must expose its explicit development storage setup action',
+          );
+        } catch {
+          throw new Error(
+            'The synthetic clinic did not expose its storage setup action; one-time credentials were withheld.',
+          );
+        }
+        await evaluate('window.confirm = () => true');
+        await click(
+          '.platform-storage-card [data-action="provision-storage"]',
+          'Platform administrator must provision the isolated synthetic clinic storage target',
+        );
+        try {
+          await waitFor(
+            `document.querySelector('.platform-storage-card .platform-status')?.textContent.includes('جاهز')`,
+            'The synthetic clinic storage target did not become ready',
+          );
+        } catch {
+          throw new Error(
+            'Synthetic clinic storage did not become ready; one-time credentials were withheld.',
+          );
+        }
+      }
     } else if (mode === 'customer-journey') {
       const customer = customerJourneyActors.customer;
       const profile = {
@@ -1969,10 +2200,15 @@ module.exports = async function verifyMongoBrowser({
             ? 'MONGO_BROWSER_WEBSITE_BOOKING_QUEUE_PASSED'
           : mode === 'platform-admin'
             ? 'MONGO_BROWSER_PLATFORM_ADMIN_PASSED'
+            : mode === 'clinic-admin-onboarding'
+              ? 'MONGO_BROWSER_CLINIC_ADMIN_ONBOARDING_PASSED'
+            : mode === 'health-os-login'
+              ? 'MONGO_BROWSER_HEALTH_OS_LOGIN_PASSED'
           : mode === 'company-operations'
             ? 'MONGO_BROWSER_COMPANY_OPERATIONS_PASSED'
             : 'MONGO_BROWSER_WORKSPACE_PASSED',
     );
+    return browserResult;
   } finally {
     for (const item of pending.values()) clearTimeout(item.timer);
     if (socket) socket.close();

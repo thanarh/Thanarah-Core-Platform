@@ -307,6 +307,7 @@ async function main() {
   }
   const client = new MongoClient(process.env.PLATFORM_MONGO_URI, { serverSelectionTimeoutMS: 5000 });
   let app;
+  let browserOrigin;
   const dbName = process.env.PLATFORM_MONGO_DATABASE;
   let clinicalName;
   let secondClinicalName;
@@ -324,20 +325,6 @@ async function main() {
     const now = new Date();
     await db.collection('platform_users').insertOne(platformUserSchema.parse({
       _id: userId, ...documentTimestamps(now), schemaVersion: 1, email, fullName: 'Synthetic administrator',
-      passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
-      tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
-    }));
-    const ownerId = randomUUID();
-    const ownerEmail = `${ownerId}@example.test`;
-    await db.collection('platform_users').insertOne(platformUserSchema.parse({
-      _id: ownerId, ...documentTimestamps(now), schemaVersion: 1, email: ownerEmail, fullName: 'Synthetic clinic owner',
-      passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
-      tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
-    }));
-    const secondOwnerId = randomUUID();
-    const secondOwnerEmail = `${secondOwnerId}@example.test`;
-    await db.collection('platform_users').insertOne(platformUserSchema.parse({
-      _id: secondOwnerId, ...documentTimestamps(now), schemaVersion: 1, email: secondOwnerEmail, fullName: 'Second synthetic clinic owner',
       passwordHash: await new PasswordHasherService().hash(password), status: 'ACTIVE',
       tokenVersion: 0, failedLoginAttempts: 0, lockedUntil: null,
     }));
@@ -407,13 +394,52 @@ async function main() {
     refreshCookie = [].concat(login.headers['set-cookie'] || [])[0]?.split(';')[0];
     assert.ok(refreshCookie);
     await request('GET', '/ready', undefined, 200);
-    const tenant = (await request('POST', '/api/v1/platform/tenants', { slug: `synthetic-${randomUUID()}`, legalName: 'Synthetic clinic' }, 201, auth())).json();
+    const clinicAdminPhone = `+9665${randomUUID().replace(/\D/gu, '').slice(0, 8)}`;
+    const clinicAdminEmail = `clinic-admin-${randomUUID()}@example.test`;
+    const tenant = (await request('POST', '/api/v1/platform/tenants', {
+      slug: `synthetic-${randomUUID()}`,
+      legalName: 'Synthetic clinic',
+      clinicAdminPhone,
+      clinicAdminEmail,
+    }, 201, auth())).json();
     assert.ok(tenant.id);
+    const ownerCredentials = tenant.clinicLaunch?.adminCredentials;
+    assert.ok(ownerCredentials?.userId);
+    assert.equal(ownerCredentials.mustChangePassword, true);
+    assert.equal(ownerCredentials.clinicPhone, clinicAdminPhone);
+    const ownerId = ownerCredentials.userId;
+    const ownerEmail = ownerCredentials.email;
     await request('POST', `/api/v1/platform/tenants/${tenant.id}/memberships`, { platformUserId: userId }, 403, auth());
-    const membership = (await request('POST', `/api/v1/platform/tenants/${tenant.id}/memberships`, { platformUserId: ownerId }, 201, auth())).json();
-    await request('POST', `/api/v1/platform/tenants/${tenant.id}/memberships/${membership.id}/activate`, {}, 200, auth());
-    await request('POST', `/api/v1/platform/tenants/${tenant.id}/roles/bootstrap`, { platformUserId: ownerId }, 200, auth());
-    const ownerLogin = await request('POST', '/api/v1/auth/login', { email: ownerEmail, password }, 200);
+    const ownerTemporaryLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { phone: clinicAdminPhone, password: ownerCredentials.temporaryPassword },
+      200,
+    );
+    assert.equal(ownerTemporaryLogin.json().mustChangePassword, true);
+    assert.equal(ownerTemporaryLogin.json().clinicSlug, tenant.slug);
+    const blockedWorkspace = await request(
+      'GET',
+      '/api/v1/session/tenants',
+      undefined,
+      401,
+      { authorization: `Bearer ${ownerTemporaryLogin.json().accessToken}` },
+    );
+    assert.equal(blockedWorkspace.json().error.code, 'AUTH_PASSWORD_CHANGE_REQUIRED');
+    await request(
+      'POST',
+      '/api/v1/auth/change-password',
+      { currentPassword: ownerCredentials.temporaryPassword, newPassword: password },
+      200,
+      { authorization: `Bearer ${ownerTemporaryLogin.json().accessToken}` },
+    );
+    const ownerLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { phone: clinicAdminPhone, password },
+      200,
+    );
+    assert.equal(ownerLogin.json().mustChangePassword, undefined);
     tenantToken = ownerLogin.json().accessToken;
     const ownerRefreshCookieHeader = [].concat(ownerLogin.headers['set-cookie'] || [])[0];
     const ownerCookie = ownerRefreshCookieHeader?.split(';')[0];
@@ -424,34 +450,33 @@ async function main() {
     await app.get(MongoTenantStorageActivationService).setPrimaryTarget(tenant.id, target.id);
     // Clinical routes use real authentication and the server-validated tenant header.
     const tenantAuth = () => ({ authorization: `Bearer ${tenantToken}`, 'x-tenant-id': tenant.id });
+    const secondClinicAdminPhone = `+9665${randomUUID().replace(/\D/gu, '').slice(0, 8)}`;
     const secondTenant = (await request('POST', '/api/v1/platform/tenants', {
-      slug: `synthetic-${randomUUID()}`, legalName: 'Second synthetic clinic',
+      slug: `synthetic-${randomUUID()}`,
+      legalName: 'Second synthetic clinic',
+      clinicAdminPhone: secondClinicAdminPhone,
+      clinicAdminEmail: `second-clinic-admin-${randomUUID()}@example.test`,
     }, 201, auth())).json();
-    const secondMembership = (await request(
+    const secondOwnerCredentials = secondTenant.clinicLaunch?.adminCredentials;
+    assert.ok(secondOwnerCredentials?.userId);
+    const secondOwnerTemporaryLogin = await request(
       'POST',
-      `/api/v1/platform/tenants/${secondTenant.id}/memberships`,
-      { platformUserId: secondOwnerId },
-      201,
-      auth(),
-    )).json();
-    await request(
-      'POST',
-      `/api/v1/platform/tenants/${secondTenant.id}/memberships/${secondMembership.id}/activate`,
-      {},
+      '/api/v1/auth/login',
+      { phone: secondClinicAdminPhone, password: secondOwnerCredentials.temporaryPassword },
       200,
-      auth(),
     );
+    assert.equal(secondOwnerTemporaryLogin.json().mustChangePassword, true);
     await request(
       'POST',
-      `/api/v1/platform/tenants/${secondTenant.id}/roles/bootstrap`,
-      { platformUserId: secondOwnerId },
+      '/api/v1/auth/change-password',
+      { currentPassword: secondOwnerCredentials.temporaryPassword, newPassword: password },
       200,
-      auth(),
+      { authorization: `Bearer ${secondOwnerTemporaryLogin.json().accessToken}` },
     );
     const secondLogin = await request(
       'POST',
       '/api/v1/auth/login',
-      { email: secondOwnerEmail, password },
+      { phone: secondClinicAdminPhone, password },
       200,
     );
     secondTenantToken = secondLogin.json().accessToken;
@@ -561,7 +586,7 @@ async function main() {
     }, 201, tenantAuth())).json();
     assert.ok(appointment.id);
     await app.listen(0, '127.0.0.1');
-    const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+    browserOrigin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
     await authenticateSmartClinicActors({
       request,
       actors: smartClinicActors,
@@ -608,7 +633,7 @@ async function main() {
       encounter,
       verifyClinicalWorkBrowser: async ({ encounterId, insuranceId, labOrderId }) => {
         await require('./verify-mongo-browser.cjs')({
-          origin,
+          origin: browserOrigin,
           mode: 'clinical-roles',
           clinicalWorkActors: smartClinicActors,
           clinicalWorkRecords: {
@@ -639,7 +664,7 @@ async function main() {
         unauthorizedTenantAuth: () => smartClinicActors.DOCTOR.auth(),
         verifyPublicBookingBrowser: async (bookingSelection) => {
           await require('./verify-mongo-browser.cjs')({
-            origin,
+            origin: browserOrigin,
             mode: 'public-booking',
             clinicWebsiteSlug: bookingSelection.slug,
             clinicWebsiteSelection: bookingSelection,
@@ -647,7 +672,7 @@ async function main() {
         },
         verifyBookingQueueBrowser: async ({ slug, reference }) => {
           await require('./verify-mongo-browser.cjs')({
-            origin,
+            origin: browserOrigin,
             mode: 'website-builder',
             ownerRefreshCookieHeader,
             clinicWebsiteSlug: slug,
@@ -732,7 +757,7 @@ async function main() {
       },
     });
     await require('./verify-mongo-browser.cjs')({
-      origin,
+      origin: browserOrigin,
       mode: 'workspace',
       email: ownerEmail,
       facilityId: facility.id,
@@ -741,14 +766,14 @@ async function main() {
       financeRefreshCookieHeader,
     });
     await require('./verify-mongo-browser.cjs')({
-      origin,
+      origin: browserOrigin,
       mode: 'platform-admin',
       email,
       platformRefreshCookieHeader: platformAdminBrowserCookieHeader,
       expectedTenantName: 'Synthetic clinic',
     });
     await require('./verify-mongo-browser.cjs')({
-      origin,
+      origin: browserOrigin,
       mode: 'company-operations',
       companyOperationsActors: {
         ceo: { email: companyCeoEmail, password },
@@ -768,7 +793,12 @@ async function main() {
       },
     });
     assert.equal((await request('GET', '/clinical-work/', undefined, 200)).statusCode, 200);
-    const foreignTenant = (await request('POST', '/api/v1/platform/tenants', { slug: `foreign-${randomUUID()}`, legalName: 'Other synthetic clinic' }, 201, auth())).json();
+    const foreignTenant = (await request('POST', '/api/v1/platform/tenants', {
+      slug: `foreign-${randomUUID()}`,
+      legalName: 'Other synthetic clinic',
+      clinicAdminPhone: `+9665${randomUUID().replace(/\D/gu, '').slice(0, 8)}`,
+      clinicAdminEmail: `foreign-clinic-admin-${randomUUID()}@example.test`,
+    }, 201, auth())).json();
     await request('GET', `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`, undefined, 403, auth());
     assert.equal((await app.inject({ method: 'GET', url: '/appointments/' })).statusCode, 200);
     // A missing invariant blocks readiness, then recovers after explicit index repair.
@@ -827,7 +857,130 @@ async function main() {
       actors: smartClinicActors,
       records: smartClinicRecords,
     });
+    await start();
+    await app.listen(0, '127.0.0.1');
+    browserOrigin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+    const clinicAdminFixture = {
+      slug: `onboarding-${randomUUID().slice(0, 8)}`,
+      clinicName: 'Synthetic clinic onboarding',
+      clinicAdminPhone: `+9665${randomUUID().replace(/\D/gu, '').slice(0, 8)}`,
+      clinicAdminEmail: `clinic-admin-${randomUUID()}@example.test`,
+    };
+    const clinicPlatformAdminLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { email, password },
+      200,
+    );
+    const clinicPlatformAdminCookieHeader = [].concat(
+      clinicPlatformAdminLogin.headers['set-cookie'] || [],
+    )[0];
+    assert.ok(clinicPlatformAdminCookieHeader, 'Clinic creation browser session must be fresh');
+    const clinicLaunch = await require('./verify-mongo-browser.cjs')({
+      origin: browserOrigin,
+      mode: 'platform-admin',
+      email,
+      platformRefreshCookieHeader: clinicPlatformAdminCookieHeader,
+      expectedTenantName: 'Synthetic clinic',
+      createClinicFixture: clinicAdminFixture,
+    });
+    assert.ok(clinicLaunch?.tenantId, 'Platform UI must return the created clinic route');
+    const clinicAdminLoginUrl = new URL(clinicLaunch.adminLoginUrl, browserOrigin);
+    assert.equal(clinicAdminLoginUrl.origin, browserOrigin);
+    const clinicAdminLoginPath = `${clinicAdminLoginUrl.pathname}${clinicAdminLoginUrl.search}`;
+    const clinicAdminNewPassword = `Synthetic-Clinic-Aa1!-${randomUUID()}`;
+    await require('./verify-mongo-browser.cjs')({
+      origin: browserOrigin,
+      mode: 'clinic-admin-onboarding',
+      clinicAdminLoginPath,
+      clinicAdminPhone: clinicAdminFixture.clinicAdminPhone,
+      clinicAdminTemporaryPassword: clinicLaunch.temporaryPassword,
+      clinicAdminNewPassword,
+      clinicTenantId: clinicLaunch.tenantId,
+    });
+    const clinicPhoneNormalized = clinicAdminFixture.clinicAdminPhone
+      .replace(/\D/gu, '')
+      .slice(-9);
+    const clinicCredentials = await db
+      .collection('clinic_standalone_credentials')
+      .findOne({ phoneNormalized: clinicPhoneNormalized });
+    assert.ok(clinicCredentials, 'The clinic login credential must persist in MongoDB');
+    assert.equal(clinicCredentials.mustChangePassword, false);
+    const clinicTenant = await db.collection('tenants').findOne({
+      _id: clinicLaunch.tenantId,
+      slug: clinicAdminFixture.slug,
+      status: 'ACTIVE',
+    });
+    assert.ok(clinicTenant, 'The UI-created clinic must persist as active');
+    const clinicOwnerMembership = await db.collection('tenant_memberships').findOne({
+      tenantId: clinicLaunch.tenantId,
+      platformUserId: clinicCredentials.userId,
+      status: 'ACTIVE',
+    });
+    assert.ok(clinicOwnerMembership, 'Clinic creation must activate its initial owner membership');
+    const clinicOwnerRole = await db.collection('tenant_roles').findOne({
+      tenantId: clinicLaunch.tenantId,
+      code: 'OWNER',
+    });
+    assert.ok(clinicOwnerRole, 'Clinic creation must provision its owner role');
+    const clinicOwnerAssignment = await db.collection('tenant_membership_roles').findOne({
+      tenantId: clinicLaunch.tenantId,
+      membershipId: clinicOwnerMembership._id,
+      tenantRoleId: clinicOwnerRole._id,
+    });
+    assert.ok(clinicOwnerAssignment, 'The initial owner must receive the owner role');
+    const clinicStorageTarget = await db.collection('tenant_storage_targets').findOne({
+      tenantId: clinicLaunch.tenantId,
+      provider: 'MONGODB',
+      status: 'ACTIVE',
+      isPrimary: true,
+    });
+    assert.ok(clinicStorageTarget, 'The platform UI must activate the clinic storage target');
+    const clinicOwnerUser = await db.collection('platform_users').findOne({
+      _id: clinicCredentials.userId,
+    });
+    assert.ok(
+      await new PasswordHasherService().verify(
+        clinicOwnerUser.passwordHash,
+        clinicAdminNewPassword,
+      ),
+      'The new password must survive persistence and the first-login change',
+    );
+    await app.close();
+    app = undefined;
+    await start();
+    await request('GET', '/ready', undefined, 200);
+    const persistedClinicLogin = await request(
+      'POST',
+      '/api/v1/auth/login',
+      { phone: clinicAdminFixture.clinicAdminPhone, password: clinicAdminNewPassword },
+      200,
+    );
+    assert.equal(persistedClinicLogin.json().mustChangePassword, undefined);
+    const persistedClinicToken = persistedClinicLogin.json().accessToken;
+    const persistedClinicWorkspaces = await request(
+      'GET',
+      '/api/v1/session/tenants',
+      undefined,
+      200,
+      { authorization: `Bearer ${persistedClinicToken}` },
+    );
+    assert.ok(
+      persistedClinicWorkspaces.json().items.some(
+        (workspace) => workspace.tenantId === clinicLaunch.tenantId,
+      ),
+      'The clinic owner workspace must survive a new application process',
+    );
+    await app.listen(0, '127.0.0.1');
+    browserOrigin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+    await require('./verify-mongo-browser.cjs')({
+      origin: browserOrigin,
+      mode: 'health-os-login',
+    });
+    await app.close();
+    app = undefined;
     console.log('SMART_CLINIC_MONGO_JOURNEY_PASSED');
+    console.log('CLINIC_ADMIN_ONBOARDING_MONGO_JOURNEY_PASSED');
     console.log('MONGO_ONLY_RUNTIME_PASSED');
   } finally {
     if (app) {

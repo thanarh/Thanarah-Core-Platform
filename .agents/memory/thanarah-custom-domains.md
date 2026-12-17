@@ -18,3 +18,13 @@ domain target or automatic multi-tenant domain registration API.
 sites and never use a hostname to create tenant authentication or authorization.
 For production setup, use the actual records from Replit Publishing, verify the
 Thanarah TXT challenge, and only then test the clinic domain and TLS.
+
+As of 2026-12-17, the user clarified that domain testing requires publishing the
+app, adding the hostname in Replit's domain settings, and applying the DNS
+records Replit displays. No test domain was provided; the app was not published
+and DNS was not changed.
+
+**Why:** The user explicitly clarified the prerequisites and current status.
+
+**How to apply:** Do not claim a clinic domain was verified until a real domain
+is provided and the Replit and DNS steps have actually been completed.

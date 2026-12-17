@@ -94,6 +94,11 @@
   const escape = value => String(value || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const formOnPage = () => document.querySelector(legacySelector);
   const isStaff = () => protectedPage && !customerPage;
+  const authMount = () =>
+    document.getElementById('app') ||
+    document.getElementById('encounter-app') ||
+    document.getElementById('inbox') ||
+    document.getElementById('health-os-app');
   const workspaceName = () =>
     document.querySelector('.thanarah-shell-brand small')?.textContent ||
     text('مساحة الفريق', 'Team workspace');
@@ -422,7 +427,7 @@
     pagePosition = { top: root.scrollY, left: root.scrollX };
     opener = document.activeElement;
     // Never change the identity underneath a signed-in workspace or its drafts.
-    if (protectedPage && !patientPortalPage && !formOnPage() && !document.body.classList.contains('thanarah-needs-auth')) {
+    if (protectedPage && knownAudience && !patientPortalPage && !formOnPage() && !document.body.classList.contains('thanarah-needs-auth')) {
       mode = 'login'; audience = isStaff() ? 'staff' : 'customer'; method = 'email';
       draw(); dialog.showModal();
       dialog.querySelectorAll('form, .ta-tabs').forEach(node => { node.hidden = true; });
@@ -572,8 +577,8 @@
     if (!form) {
       if (observedForm) document.body.classList.remove('thanarah-needs-auth');
       observedForm = null;
-      const mount = document.getElementById('app') || document.getElementById('encounter-app') || document.getElementById('inbox');
-      if (!sessionReported && protectedPage && mount?.querySelector('.app-frame, .app-shell, .appbar, .customer-workspace, .encounter-header, .platform-page, .saas-page')) {
+      const mount = authMount();
+      if (!sessionReported && protectedPage && mount?.querySelector('.app-frame, .app-shell, .appbar, .customer-workspace, .encounter-header, .platform-page, .saas-page, .hos-head')) {
         sessionReported = true;
         root.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience: isStaff() ? 'staff' : 'customer' } }));
       }
@@ -592,7 +597,7 @@
       gate.id = 'thanarah-auth-gate';
       gate.className = 'thanarah-auth-gate';
       gate.innerHTML = `<h1>${text('مساحة عملك في ثنارة', 'Your Thanarah workspace')}</h1><p>${text('سجّل الدخول للمتابعة ضمن صلاحيات حسابك.', 'Sign in to continue with your account permissions.')}</p><button type="button" data-thanarah-auth="login" data-auth-audience="${isStaff() ? 'staff' : 'customer'}">${text('تسجيل الدخول', 'Sign in')}</button>`;
-      const mount = document.getElementById('app') || document.getElementById('encounter-app') || document.getElementById('inbox');
+      const mount = authMount();
       mount.after(gate);
     }
     if (dismissedForm !== form && !dialog?.open) open({ audience: isStaff() ? 'staff' : 'customer', mode: customerPage && new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login' });

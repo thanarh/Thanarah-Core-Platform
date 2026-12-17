@@ -1149,7 +1149,8 @@ async function verifyClinicWebsiteLifecycle({
   const initial = (
     await request('GET', websiteBase, undefined, 200, tenantAuth())
   ).json();
-  assert.equal(initial.currentVersion, 0);
+  assert.equal(initial.status, 'PUBLISHED');
+  assert.equal(initial.publishedVersion, 2);
   await request('GET', websiteBase, undefined, 403, unauthorizedTenantAuth());
 
   if (secondTenantId && secondTenantAuth) {
@@ -1181,12 +1182,12 @@ async function verifyClinicWebsiteLifecycle({
     await request(
       'POST',
       `${websiteBase}/draft`,
-      { expectedVersion: 0, draft: firstDraft },
+      { expectedVersion: initial.currentVersion, draft: firstDraft },
       201,
       tenantAuth(),
     )
   ).json();
-  assert.equal(savedFirst.currentVersion, 1);
+  assert.equal(savedFirst.currentVersion, initial.currentVersion + 1);
   await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 404);
 
   const firstPublished = (
@@ -1198,7 +1199,7 @@ async function verifyClinicWebsiteLifecycle({
       tenantAuth(),
     )
   ).json();
-  assert.equal(firstPublished.publishedVersion, 2);
+  assert.equal(firstPublished.publishedVersion, initial.currentVersion + 2);
   const firstPublic = (
     await request('GET', `/api/v1/public/clinic-sites/${slug}`, undefined, 200)
   ).json();

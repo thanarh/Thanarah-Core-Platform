@@ -587,7 +587,7 @@ export class ClinicLaunchService {
   ): Promise<void> {
     if (!this.websites) return;
     const site = await this.websites.get(context, context.platformUserId);
-    if (site.publishedVersion !== null || site.currentVersion !== 1) return;
+    if (site.publishedVersion !== null || site.currentVersion > 1) return;
     const draft = {
       ...site.draft,
       slug: clinicSlug,

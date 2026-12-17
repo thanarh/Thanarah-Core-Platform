@@ -38,7 +38,7 @@ function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> |
   };
   const websites = {
     get: vi.fn().mockResolvedValue({
-      currentVersion: 1,
+      currentVersion: 0,
       publishedVersion: null,
       draft: {
         slug: 'clinic-initial',
@@ -50,10 +50,10 @@ function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> |
       },
     }),
     saveDraft: vi.fn().mockImplementation(async (_context, _actorId, _version, draft) => ({
-      currentVersion: 2,
+      currentVersion: 1,
       draft,
     })),
-    publish: vi.fn().mockResolvedValue({ publishedVersion: 2 }),
+    publish: vi.fn().mockResolvedValue({ publishedVersion: 1 }),
   };
   return {
     service: new ClinicLaunchService(mongo as any, passwords as any, websites as any, tenantRoles as any),
@@ -99,6 +99,8 @@ describe('clinic standalone onboarding', () => {
     });
     expect(h.websites.saveDraft).toHaveBeenCalledOnce();
     expect(h.websites.publish).toHaveBeenCalledOnce();
+    expect(h.websites.saveDraft.mock.calls[0]?.[2]).toBe(0);
+    expect(h.websites.publish.mock.calls[0]?.[2]).toBe(1);
   });
 
   it('does not overwrite an unrelated platform account with the requested clinic email', async () => {

@@ -1971,7 +1971,7 @@
     provisionStandaloneClinic: (tenantId, input) => request(tenantPath(tenantId, '/health-os/clinic-launch/provision'), { method: 'POST', body: input }),
     bindClinicCustomDomain: (tenantId, customDomain) => request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain'), { method: 'POST', body: { customDomain } }),
     verifyClinicCustomDomain: tenantId => request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain/verify'), { method: 'POST' }),
-    changePassword: (currentPassword, newPassword) => request('/api/v1/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
+    changePassword: (currentPassword, newPassword) => request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -70,9 +70,18 @@ between separate central and clinical clusters is claimed.
 | Full ESLint | Passed with 0 errors and 91 warnings |
 | Build, formatting, whitespace checks | Passed |
 | Restarted development preview | Login screen rendered; authenticated workspace tested separately on the disposable Mongo application |
-| Current development endpoints after restart | `/health` 200; `/ready` 200, central Mongo and tenant provider available |
+| Development endpoints at the earlier verification | `/health` 200; `/ready` 200; historical result, not current readiness |
 | Approved development Mongo initialization | Central indexes and authorization reference catalogs initialized; accounts not created or changed |
 | Subsequent approved development administrator setup | Active SUPER_ADMIN created using a securely supplied password; HTTP login returned 200 and verification-session logout returned 204 |
+
+## Current development readiness — 2026-12-17
+
+- The latest shared development `/ready` probe returned `503 DATABASE_UNAVAILABLE`.
+  The shared development database is not currently verified as available.
+- The successful clinic-admin and Health OS browser journey used a separate,
+  disposable local MongoDB replica set. It does not establish shared-development
+  readiness or production availability.
+- No production database was accessed or changed.
 
 The 84 tests skipped by the general command are the 78 Mongo tests above plus
 6 historical MySQL portal tests. Mongo tests were run explicitly with
