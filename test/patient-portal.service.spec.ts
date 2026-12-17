@@ -243,6 +243,26 @@ describe('PatientPortalService', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it('keeps a generic response when QIROX OTP delivery times out', async () => {
+    const { service, patients } = fixture();
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValue(new DOMException('The operation timed out', 'TimeoutError'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await service.startClaim(
+      tenantId,
+      { operationId, consentAccepted: true },
+      actor,
+    );
+
+    expect(response.message).not.toContain(patient.phone);
+    expect(response.message).not.toContain(patient.email);
+    expect(response.message).not.toContain('The operation timed out');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(patients.startPortalClaim).toHaveBeenCalledOnce();
+  });
+
   it('does not send when QIROX OTP is enabled outside development', async () => {
     const fixtureState = fixture();
     fixtureState.config.isDevelopment = false;
