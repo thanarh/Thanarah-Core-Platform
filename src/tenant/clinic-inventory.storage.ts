@@ -11,6 +11,7 @@ import type {
 } from '../health-os/clinic-inventory.model';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import type { TenantStorageRoute } from './tenant-storage.contract';
+import { TenantStorageNotConfiguredError } from './tenant-storage.errors';
 
 export const CLINIC_INVENTORY_STORAGE = Symbol('CLINIC_INVENTORY_STORAGE');
 
@@ -56,7 +57,7 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
   private readonly transfers = new Map<string, ClinicInventoryTransfer>();
   private tail: Promise<void> = Promise.resolve();
 
-  async listItems(context: TrustedTenantContext): Promise<ClinicInventoryItem[]> {
+  async listItems(context: TrustedTenantContext, _route: TenantStorageRoute): Promise<ClinicInventoryItem[]> {
     return [...this.items.values()].filter((item) => item.tenantId === context.tenantId).map(clone);
   }
   async saveItem(_context: TrustedTenantContext, _route: TenantStorageRoute, item: ClinicInventoryItem): Promise<ClinicInventoryItem | null> {
@@ -80,7 +81,9 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
     return batch?.tenantId === context.tenantId ? clone(batch) : null;
   }
   async saveBatch(_context: TrustedTenantContext, _route: TenantStorageRoute, batch: ClinicInventoryBatch): Promise<ClinicInventoryBatch | null> {
-    const duplicate = [...this.batches.values()].find((row) => row.tenantId === batch.tenantId && row.facilityId === batch.facilityId && row.branchId === batch.branchId && row.itemId === batch.itemId && row.batchNumber === batch.batchNumber && row.expiryDate === batch.expiryDate);
+    const duplicate = batch.batchNumber
+      ? [...this.batches.values()].find((row) => row.tenantId === batch.tenantId && row.facilityId === batch.facilityId && row.branchId === batch.branchId && row.itemId === batch.itemId && row.batchNumber === batch.batchNumber && row.expiryDate === batch.expiryDate)
+      : null;
     if (duplicate) return null;
     this.batches.set(batch.id, clone(batch));
     return clone(batch);
@@ -108,15 +111,15 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
     return [...this.movements.values()].filter((row) => row.tenantId === context.tenantId && row.facilityId === facilityId && row.branchId === branchId).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, limit).map(clone);
   }
   async overview(context: TrustedTenantContext, route: TenantStorageRoute, facilityId: string, branchId: string | null, at: string): Promise<ClinicInventoryOverview> {
-    const [items, batches] = await Promise.all([this.listItems(context, route), this.listBatches(context, route, facilityId, branchId)]);
+    const batches = await this.listBatches(context, route, facilityId, branchId);
     const now = new Date(at).getTime();
     const expiryWindow = now + 90 * 86_400_000;
     const ids = new Set(batches.filter((batch) => batch.quantityOnHand > 0).map((batch) => batch.itemId));
     return {
       itemCount: ids.size,
       lowStockBatchCount: batches.filter((batch) => batch.quantityOnHand <= batch.reorderLevel).length,
-      expiredBatchCount: batches.filter((batch) => batch.expiryDate && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() <= now).length,
-      expiringSoonBatchCount: batches.filter((batch) => batch.expiryDate && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() > now && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() <= expiryWindow).length,
+      expiredBatchCount: batches.filter((batch) => batch.expiryDate && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() + 86_400_000 <= now).length,
+      expiringSoonBatchCount: batches.filter((batch) => batch.expiryDate && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() + 86_400_000 > now && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() + 86_400_000 <= expiryWindow).length,
       totalUnits: batches.reduce((sum, batch) => sum + batch.quantityOnHand, 0),
     };
   }
@@ -161,8 +164,20 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
       if (!current || current.tenantId !== context.tenantId) return { kind: 'not-found' };
       if (current.version !== version) return { kind: 'conflict' };
       const next = { ...order, version: version + 1 };
-      for (const batch of batches) this.batches.set(batch.id, clone(batch));
-      for (const movement of movements) this.movements.set(movement.id, clone(movement));
+      const actualBatchIds = new Map<string, string>();
+      for (const batch of batches) {
+        const existing = batch.batchNumber
+          ? [...this.batches.values()].find((row) => row.tenantId === context.tenantId && row.facilityId === batch.facilityId && row.branchId === batch.branchId && row.itemId === batch.itemId && row.batchNumber === batch.batchNumber && row.expiryDate === batch.expiryDate)
+          : null;
+        if (existing) {
+          this.batches.set(existing.id, { ...existing, quantityOnHand: existing.quantityOnHand + batch.quantityOnHand, version: existing.version + 1, updatedBy: batch.updatedBy, updatedAt: batch.updatedAt });
+          actualBatchIds.set(batch.id, existing.id);
+        } else {
+          this.batches.set(batch.id, clone(batch));
+          actualBatchIds.set(batch.id, batch.id);
+        }
+      }
+      for (const movement of movements) this.movements.set(movement.id, clone({ ...movement, batchId: actualBatchIds.get(movement.batchId) ?? movement.batchId }));
       this.orders.set(order.id, clone(next));
       return { kind: 'updated', value: clone(next) };
     });
@@ -215,8 +230,20 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
       const current = this.transfers.get(transfer.id);
       if (!current || current.tenantId !== context.tenantId) return { kind: 'not-found' };
       if (current.version !== version) return { kind: 'conflict' };
-      for (const batch of batches) this.batches.set(batch.id, clone(batch));
-      for (const movement of movements) this.movements.set(movement.id, clone(movement));
+      const actualBatchIds = new Map<string, string>();
+      for (const batch of batches) {
+        const existing = batch.batchNumber
+          ? [...this.batches.values()].find((row) => row.tenantId === context.tenantId && row.facilityId === batch.facilityId && row.branchId === batch.branchId && row.itemId === batch.itemId && row.batchNumber === batch.batchNumber && row.expiryDate === batch.expiryDate)
+          : null;
+        if (existing) {
+          this.batches.set(existing.id, { ...existing, quantityOnHand: existing.quantityOnHand + batch.quantityOnHand, version: existing.version + 1, updatedBy: batch.updatedBy, updatedAt: batch.updatedAt });
+          actualBatchIds.set(batch.id, existing.id);
+        } else {
+          this.batches.set(batch.id, clone(batch));
+          actualBatchIds.set(batch.id, batch.id);
+        }
+      }
+      for (const movement of movements) this.movements.set(movement.id, clone({ ...movement, batchId: actualBatchIds.get(movement.batchId) ?? movement.batchId }));
       const next = { ...transfer, version: version + 1 };
       this.transfers.set(transfer.id, clone(next));
       return { kind: 'updated', value: clone(next) };
@@ -233,31 +260,31 @@ export class InMemoryClinicInventoryStorage implements ClinicInventoryStorage {
 
 @Injectable()
 export class UnconfiguredClinicInventoryStorage implements ClinicInventoryStorage {
-  private unavailable(): never { throw new Error('Tenant inventory storage is not configured'); }
-  listItems(): Promise<ClinicInventoryItem[]> { return Promise.reject(this.unavailable()); }
-  saveItem(): Promise<ClinicInventoryItem | null> { return Promise.reject(this.unavailable()); }
-  updateItem(): Promise<InventoryMutationResult<ClinicInventoryItem>> { return Promise.reject(this.unavailable()); }
-  listBatches(): Promise<ClinicInventoryBatch[]> { return Promise.reject(this.unavailable()); }
-  findBatch(): Promise<ClinicInventoryBatch | null> { return Promise.reject(this.unavailable()); }
-  saveBatch(): Promise<ClinicInventoryBatch | null> { return Promise.reject(this.unavailable()); }
-  updateBatch(): Promise<InventoryMutationResult<ClinicInventoryBatch>> { return Promise.reject(this.unavailable()); }
-  recordMovement(): Promise<InventoryMutationResult<ClinicInventoryBatch>> { return Promise.reject(this.unavailable()); }
-  listMovements(): Promise<ClinicInventoryMovement[]> { return Promise.reject(this.unavailable()); }
-  overview(): Promise<ClinicInventoryOverview> { return Promise.reject(this.unavailable()); }
-  listSuppliers(): Promise<ClinicSupplier[]> { return Promise.reject(this.unavailable()); }
-  saveSupplier(): Promise<ClinicSupplier | null> { return Promise.reject(this.unavailable()); }
-  updateSupplier(): Promise<InventoryMutationResult<ClinicSupplier>> { return Promise.reject(this.unavailable()); }
-  createPurchaseOrder(): Promise<ClinicPurchaseOrder | null> { return Promise.reject(this.unavailable()); }
-  listPurchaseOrders(): Promise<ClinicPurchaseOrder[]> { return Promise.reject(this.unavailable()); }
-  findPurchaseOrder(): Promise<ClinicPurchaseOrder | null> { return Promise.reject(this.unavailable()); }
-  updatePurchaseOrder(): Promise<InventoryMutationResult<ClinicPurchaseOrder>> { return Promise.reject(this.unavailable()); }
-  receivePurchaseOrder(): Promise<InventoryMutationResult<ClinicPurchaseOrder>> { return Promise.reject(this.unavailable()); }
-  createTransfer(): Promise<ClinicInventoryTransfer | null> { return Promise.reject(this.unavailable()); }
-  dispatchTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return Promise.reject(this.unavailable()); }
-  findTransfer(): Promise<ClinicInventoryTransfer | null> { return Promise.reject(this.unavailable()); }
-  listTransfers(): Promise<ClinicInventoryTransfer[]> { return Promise.reject(this.unavailable()); }
-  updateTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return Promise.reject(this.unavailable()); }
-  receiveTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return Promise.reject(this.unavailable()); }
+  private unavailable<T>(): Promise<T> { return Promise.reject(new TenantStorageNotConfiguredError()); }
+  listItems(): Promise<ClinicInventoryItem[]> { return this.unavailable(); }
+  saveItem(): Promise<ClinicInventoryItem | null> { return this.unavailable(); }
+  updateItem(): Promise<InventoryMutationResult<ClinicInventoryItem>> { return this.unavailable(); }
+  listBatches(): Promise<ClinicInventoryBatch[]> { return this.unavailable(); }
+  findBatch(): Promise<ClinicInventoryBatch | null> { return this.unavailable(); }
+  saveBatch(): Promise<ClinicInventoryBatch | null> { return this.unavailable(); }
+  updateBatch(): Promise<InventoryMutationResult<ClinicInventoryBatch>> { return this.unavailable(); }
+  recordMovement(): Promise<InventoryMutationResult<ClinicInventoryBatch>> { return this.unavailable(); }
+  listMovements(): Promise<ClinicInventoryMovement[]> { return this.unavailable(); }
+  overview(): Promise<ClinicInventoryOverview> { return this.unavailable(); }
+  listSuppliers(): Promise<ClinicSupplier[]> { return this.unavailable(); }
+  saveSupplier(): Promise<ClinicSupplier | null> { return this.unavailable(); }
+  updateSupplier(): Promise<InventoryMutationResult<ClinicSupplier>> { return this.unavailable(); }
+  createPurchaseOrder(): Promise<ClinicPurchaseOrder | null> { return this.unavailable(); }
+  listPurchaseOrders(): Promise<ClinicPurchaseOrder[]> { return this.unavailable(); }
+  findPurchaseOrder(): Promise<ClinicPurchaseOrder | null> { return this.unavailable(); }
+  updatePurchaseOrder(): Promise<InventoryMutationResult<ClinicPurchaseOrder>> { return this.unavailable(); }
+  receivePurchaseOrder(): Promise<InventoryMutationResult<ClinicPurchaseOrder>> { return this.unavailable(); }
+  createTransfer(): Promise<ClinicInventoryTransfer | null> { return this.unavailable(); }
+  dispatchTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return this.unavailable(); }
+  findTransfer(): Promise<ClinicInventoryTransfer | null> { return this.unavailable(); }
+  listTransfers(): Promise<ClinicInventoryTransfer[]> { return this.unavailable(); }
+  updateTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return this.unavailable(); }
+  receiveTransfer(): Promise<InventoryMutationResult<ClinicInventoryTransfer>> { return this.unavailable(); }
 }
 
 function clone<T>(value: T): T {

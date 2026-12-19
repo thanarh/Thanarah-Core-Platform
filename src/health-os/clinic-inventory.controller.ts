@@ -34,6 +34,20 @@ import { ClinicInventoryService } from '../tenant/clinic-inventory.service';
 export class ClinicInventoryController {
   constructor(private readonly inventory: ClinicInventoryService) {}
 
+  @Get('locations')
+  @RequireTenantPermissions('tenant.facilities.read', 'tenant.branches.read')
+  @ApiOperation({ summary: 'List active inventory locations within assigned facility and branch scope' })
+  listLocations(@CurrentTenantContext() context: TrustedTenantContext) {
+    return this.inventory.listLocations(context);
+  }
+
+  @Get('inventory/catalog')
+  @RequireTenantPermissions('tenant.inventory.catalog.read')
+  @ApiOperation({ summary: 'Read active inventory item names and units without batches or cost details' })
+  listCatalog(@CurrentTenantContext() context: TrustedTenantContext) {
+    return this.inventory.listCatalog(context);
+  }
+
   @Get('inventory')
   @RequireTenantPermissions('tenant.inventory.read')
   @ApiOperation({ summary: 'Read tenant inventory, batches, movements, and stock alerts for a scoped location' })

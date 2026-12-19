@@ -17,7 +17,13 @@
     copilotResult: null,
     safetyResult: null,
     labAnalysis: null,
-    pharmacyItems: [],
+    inventoryLocations: [],
+    selectedLocationKey: '',
+    inventoryData: null,
+    inventoryCatalog: [],
+    inventoryAvailability: null,
+    inventoryTransfers: [],
+    suppliers: [],
     triageQueue: [],
     beds: [],
     claims: [],
@@ -46,6 +52,19 @@
     }[c]));
   }
 
+  function can(permission) {
+    return Array.isArray(state.workspace?.permissionCodes) &&
+      state.workspace.permissionCodes.includes(permission);
+  }
+
+  function locationKey(location) {
+    return `${location.facilityId}|${location.branchId || ''}`;
+  }
+
+  function selectedLocation() {
+    return state.inventoryLocations.find((location) => locationKey(location) === state.selectedLocationKey) || null;
+  }
+
   function clearWorkspaceData() {
     state.workspace = null;
     state.tenantId = '';
@@ -55,7 +74,13 @@
     state.copilotResult = null;
     state.safetyResult = null;
     state.labAnalysis = null;
-    state.pharmacyItems = [];
+    state.inventoryLocations = [];
+    state.selectedLocationKey = '';
+    state.inventoryData = null;
+    state.inventoryCatalog = [];
+    state.inventoryAvailability = null;
+    state.inventoryTransfers = [];
+    state.suppliers = [];
     state.triageQueue = [];
     state.beds = [];
     state.claims = [];
@@ -145,15 +170,14 @@
 
   async function loadInitialData(requestId) {
     const tenantId = state.tenantId;
-    const [pRes, phRes, trRes, bedRes, clRes, poRes, anRes, lnRes] = await Promise.allSettled([
+    const [pRes, trRes, bedRes, clRes, anRes, lnRes, locationRes] = await Promise.allSettled([
       api.listPatients(tenantId, { limit: 30 }),
-      api.listHealthOsPharmacy(tenantId),
       api.listHealthOsTriage(tenantId),
       api.listHealthOsBeds(tenantId),
       api.listHealthOsClaims(tenantId),
-      api.listHealthOsPurchaseOrders(tenantId),
       api.getHealthOsAnalytics(tenantId),
       api.getClinicLaunchStatus(tenantId),
+      api.listClinicInventoryLocations(tenantId),
     ]);
     if (requestId !== workspaceRequestId) return;
     state.patients =
@@ -164,18 +188,64 @@
             ? pRes.value
             : []
         : [];
-    state.pharmacyItems = phRes.status === 'fulfilled' && Array.isArray(phRes.value) ? phRes.value : [];
+    state.inventoryLocations = locationRes.status === 'fulfilled' && Array.isArray(locationRes.value?.items) ? locationRes.value.items : [];
     state.triageQueue = trRes.status === 'fulfilled' && Array.isArray(trRes.value) ? trRes.value : [];
     state.beds = bedRes.status === 'fulfilled' && Array.isArray(bedRes.value) ? bedRes.value : [];
     state.claims = clRes.status === 'fulfilled' && Array.isArray(clRes.value) ? clRes.value : [];
-    state.purchaseOrders = poRes.status === 'fulfilled' && Array.isArray(poRes.value) ? poRes.value : [];
     state.analytics = anRes.status === 'fulfilled' ? anRes.value : null;
     state.launchStatus = lnRes.status === 'fulfilled' ? lnRes.value : null;
+    if (!state.selectedLocationKey && state.inventoryLocations[0]) {
+      state.selectedLocationKey = locationKey(state.inventoryLocations[0]);
+    }
+    await loadClinicOperations(requestId);
     if (!state.selectedPatientId && state.patients[0]) {
       state.selectedPatientId = state.patients[0].id;
     }
     if (state.selectedPatientId) {
       await loadPatientTimeline(state.selectedPatientId, requestId);
+    }
+  }
+
+  async function loadClinicOperations(requestId = workspaceRequestId) {
+    const location = selectedLocation();
+    if (!location) return;
+    const query = { facilityId: location.facilityId, branchId: location.branchId };
+    const tasks = [];
+    if (can('tenant.inventory.read')) {
+      tasks.push(api.listClinicInventory(state.tenantId, query).then((value) => { state.inventoryData = value; }));
+    } else if (can('tenant.inventory.availability.read')) {
+      tasks.push(api.listClinicInventoryAvailability(state.tenantId, query).then((value) => { state.inventoryAvailability = value; }));
+    }
+    if (can('tenant.inventory.catalog.read') && !can('tenant.inventory.read')) {
+      tasks.push(api.listClinicInventoryCatalog(state.tenantId).then((value) => { state.inventoryCatalog = Array.isArray(value?.items) ? value.items : []; }));
+    }
+    if (can('tenant.suppliers.read')) {
+      tasks.push(api.listClinicSuppliers(state.tenantId).then((value) => { state.suppliers = Array.isArray(value) ? value : []; }));
+    }
+    if (can('tenant.procurement.read')) {
+      tasks.push(api.listClinicPurchaseOrders(state.tenantId, query).then((value) => { state.purchaseOrders = Array.isArray(value) ? value : []; }));
+    }
+    if (can('tenant.inventory.transfer')) {
+      tasks.push(api.listClinicInventoryTransfers(state.tenantId, query).then((value) => { state.inventoryTransfers = Array.isArray(value) ? value : []; }));
+    }
+    const results = await Promise.allSettled(tasks);
+    if (requestId !== workspaceRequestId) return;
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) state.error = failed.reason?.message || 'تعذّر تحميل بيانات المخزون.';
+  }
+
+  async function performOperation(operation) {
+    state.busy = true;
+    state.error = '';
+    state.message = '';
+    render();
+    try {
+      await operation();
+    } catch (err) {
+      state.error = err.message || 'تعذّر تنفيذ العملية.';
+    } finally {
+      state.busy = false;
+      render();
     }
   }
 
@@ -300,6 +370,7 @@
     const sr = state.safetyResult;
     return `
       <div class="hos-grid">
+        ${can('tenant.patients.read') ? `
         <section class="hos-card">
           <h3>طبقة سلامة الدواء (Medication Safety Layer)</h3>
           <p style="font-size:13px;color:#556">فحص فوري لتعارض الحساسيات الدوائية (شاملاً المجموعات المتقاطعة مثل البنسلين/الأموكسيسيلين)، التكرار الدوائي، والتداخلات الدوائية الحرجة.</p>
@@ -328,45 +399,114 @@
               : ''
           }
         </section>
+        ` : ''}
 
-        <section class="hos-card">
-          <h3>مخزون الصيدلية والدفعات والصلاحية</h3>
-          <form class="hos-form" id="hos-pharmacy-form">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <label>رمز الصنف (SKU)<input name="sku" required placeholder="MED-001"></label>
-              <label>رقم الدفعة (Batch)<input name="batchNumber" required placeholder="B-2026-01"></label>
-            </div>
-            <label>اسم الدواء<input name="medicationName" required placeholder="Paracetamol 500mg"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-              <label>الكمية<input name="quantityOnHand" type="number" required value="50"></label>
-              <label>حد الطلب<input name="reorderLevel" type="number" value="15"></label>
-              <label>تاريخ الصلاحية<input name="expiryDate" type="date" required value="2027-06-30"></label>
-            </div>
-            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ الصنف في المخزون</button>
-          </form>
-          <div class="hos-list">
-            ${
-              state.pharmacyItems.length
-                ? state.pharmacyItems
-                    .map(
-                      (it) =>
-                        `<div class="hos-row">
-                          <strong>${esc(it.medicationName)}</strong> (${esc(it.sku)} · دفعة ${esc(it.batchNumber)})
-                          <div>الرصيد: <b>${esc(it.quantityOnHand)}</b> · الصلاحية: ${esc(it.expiryDate)}
-                            ${(it.alerts || []).map((al) => `<span class="hos-badge ${esc(al)}">${esc(al)}</span>`).join(' ')}
-                          </div>
-                          <div style="margin-top:6px;display:flex;gap:6px">
-                            <button class="hos-btn outline" type="button" data-adjust="${esc(it.id)}" data-delta="-1">صرف -1</button>
-                            <button class="hos-btn outline" type="button" data-adjust="${esc(it.id)}" data-delta="10">توريد +10</button>
-                          </div>
-                        </div>`,
-                    )
-                    .join('')
-                : '<p style="font-size:13px;color:#556">لا توجد أصناف مسجلة في الصيدلية بعد.</p>'
-            }
-          </div>
-        </section>
+        ${renderInventorySection()}
       </div>
+    `;
+  }
+
+  function renderInventorySection() {
+    const location = selectedLocation();
+    const inventory = state.inventoryData;
+    const catalog = inventory?.catalog || state.inventoryCatalog || [];
+    const batches = inventory?.items || [];
+    const availability = state.inventoryAvailability?.items || [];
+    const movementOptions = [
+      can('tenant.inventory.issue') ? '<option value="ISSUE">صرف</option>' : '',
+      can('tenant.inventory.return') ? '<option value="RETURN">إرجاع</option>' : '',
+      can('tenant.inventory.adjust') ? '<option value="ADJUSTMENT">تسوية</option>' : '',
+    ].filter(Boolean).join('');
+    const locationOptions = state.inventoryLocations.map((entry) =>
+      `<option value="${esc(locationKey(entry))}" ${locationKey(entry) === state.selectedLocationKey ? 'selected' : ''}>${esc(entry.facilityName)}${entry.branchName ? ` · ${esc(entry.branchName)}` : ' · مستوى المنشأة'}</option>`,
+    ).join('');
+    if (!location) {
+      return `<section class="hos-card"><h3>مخزون العيادة</h3><p>لا توجد منشأة أو فرع نشط ضمن نطاق صلاحيتك.</p></section>`;
+    }
+    return `
+      <section class="hos-card">
+        <h3>مخزون العيادة وحركة الأصناف</h3>
+        <label>الموقع التشغيلي<select id="hos-inventory-location">${locationOptions}</select></label>
+        ${inventory ? `<div class="hos-note" style="margin:10px 0">الأصناف: ${esc(inventory.overview?.itemCount ?? 0)} · وحدات الرصيد: ${esc(inventory.overview?.totalUnits ?? 0)} · دفعات منخفضة: ${esc(inventory.overview?.lowStockBatchCount ?? 0)} · منتهية: ${esc(inventory.overview?.expiredBatchCount ?? 0)} · قاربت على الانتهاء: ${esc(inventory.overview?.expiringSoonBatchCount ?? 0)}</div>` : ''}
+        ${can('tenant.inventory.manage') ? `
+          <form class="hos-form" id="hos-inventory-item-form">
+            <h4>إضافة صنف إلى الكتالوج</h4>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label>رمز الصنف<input name="sku" minlength="2" maxlength="64" required></label>
+              <label>اسم الصنف<input name="name" minlength="2" maxlength="180" required></label>
+              <label>النوع<select name="kind"><option value="MEDICATION">دواء</option><option value="GENERAL_SUPPLY">مستلزم عام</option></select></label>
+              <label>وحدة القياس<input name="unitOfMeasure" maxlength="32" required placeholder="علبة، قطعة، مل"></label>
+            </div>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ الصنف</button>
+          </form>
+          ${catalog.length ? `
+            <form class="hos-form" id="hos-inventory-batch-form">
+              <h4>فتح دفعة فارغة للتسجيل</h4>
+              <label>الصنف<select name="itemId" required>${catalog.filter((item) => item.active).map((item) => `<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.sku)}</option>`).join('')}</select></label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <label>رقم الدفعة<input name="batchNumber" maxlength="80"></label>
+                <label>تاريخ الانتهاء<input name="expiryDate" type="date"></label>
+                <label>حد التنبيه<input name="reorderLevel" type="number" min="0" max="100000" value="0" required></label>
+                <label>تكلفة الوحدة (ريال)<input name="unitCostSar" type="number" min="0" step="0.01" value="0" required></label>
+              </div>
+              <p class="hos-note">فتح الدفعة لا يضيف رصيدًا. أضف الكمية عبر استلام أمر شراء أو تسوية موثقة.</p>
+              <button class="hos-btn outline" type="submit" ${state.busy ? 'disabled' : ''}>فتح دفعة برصيد صفر</button>
+            </form>
+          ` : ''}
+        ` : ''}
+        ${state.inventoryAvailability ? `
+          <div class="hos-list">${availability.length ? availability.map((row) => `<div class="hos-row"><strong>${esc(row.name)}</strong> · ${esc(row.quantityAvailable)} ${esc(row.unitOfMeasure)} <span class="hos-badge ${row.availability === 'AVAILABLE' ? 'SAFE' : 'MAJOR'}">${esc(row.availability)}</span></div>`).join('') : '<p>لا توجد أصناف متاحة في الموقع.</p>'}</div>
+        ` : ''}
+        ${can('tenant.inventory.read') ? `
+          ${movementOptions && batches.length ? `
+            <form class="hos-form" id="hos-inventory-movement-form">
+              <h4>تسجيل حركة مخزون</h4>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <label>نوع الحركة<select name="kind">${movementOptions}</select></label>
+                <label>الدفعة<select name="batchId" required>${batches.map((row) => `<option value="${esc(row.id)}" data-version="${esc(row.version)}">${esc(row.item?.name || 'صنف')} · ${esc(row.batchNumber || 'دون رقم')} · رصيد ${esc(row.quantityOnHand)}</option>`).join('')}</select></label>
+                <label>الكمية<input name="quantity" type="number" min="1" max="100000" required></label>
+                <label class="hos-adjust-direction">اتجاه التسوية<select name="adjustmentDirection"><option value="INCREASE">زيادة</option><option value="DECREASE">نقص</option></select></label>
+              </div>
+              <label>سبب الحركة<input name="reason" minlength="2" maxlength="240" required></label>
+              <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ الحركة</button>
+            </form>
+          ` : ''}
+          <div class="hos-list">
+            ${batches.length ? batches.map((row) => `
+              <div class="hos-row">
+                <strong>${esc(row.item?.name || 'صنف غير معروف')}</strong> · ${esc(row.item?.sku || '')} · ${esc(row.quantityOnHand)} ${esc(row.item?.unitOfMeasure || '')}
+                <div>الدفعة: ${esc(row.batchNumber || 'غير محددة')} · الانتهاء: ${esc(row.expiryDate || 'غير محدد')} · تكلفة الوحدة: ${esc(row.unitCostSar)} ر.س</div>
+                ${(row.alerts || []).map((alert) => `<span class="hos-badge ${alert === 'EXPIRED' ? 'CRITICAL' : 'MAJOR'}">${esc(alert)}</span>`).join(' ')}
+                <form class="hos-form hos-inline" data-batch-update="${esc(row.id)}">
+                  <input name="reorderLevel" type="number" min="0" max="100000" value="${esc(row.reorderLevel)}" required>
+                  <input type="hidden" name="expectedVersion" value="${esc(row.version)}">
+                  <button class="hos-btn outline" type="submit">حفظ حد التنبيه</button>
+                </form>
+              </div>`).join('') : '<p>لا توجد دفعات لهذا الموقع. أضف صنفًا ثم افتح دفعة أو استلم أمر شراء.</p>'}
+          </div>
+          <h4>آخر الحركات</h4>
+          <div class="hos-list">${(inventory?.movements || []).slice(0, 20).map((movement) => `<div class="hos-row">${esc(movement.kind)} · ${esc(movement.quantity)} · ${esc(movement.reason)} <small>${esc(new Date(movement.occurredAt).toLocaleString('ar-SA'))}</small></div>`).join('') || '<p>لا توجد حركات مسجلة.</p>'}</div>
+          ${can('tenant.inventory.transfer') && batches.length ? `
+            <form class="hos-form" id="hos-inventory-transfer-form">
+              <h4>إنشاء تحويل داخلي بين المواقع</h4>
+              <label>الدفعة<select name="batchId" required>${batches.filter((row) => row.quantityOnHand > 0).map((row) => `<option value="${esc(row.id)}" data-version="${esc(row.version)}">${esc(row.item?.name || 'صنف')} · رصيد ${esc(row.quantityOnHand)}</option>`).join('')}</select></label>
+              <label>الموقع المستلم<select name="destinationKey" required>${state.inventoryLocations.filter((entry) => locationKey(entry) !== state.selectedLocationKey).map((entry) => `<option value="${esc(locationKey(entry))}">${esc(entry.facilityName)}${entry.branchName ? ` · ${esc(entry.branchName)}` : ' · مستوى المنشأة'}</option>`).join('')}</select></label>
+              <label>الكمية<input name="quantity" type="number" min="1" required></label>
+              <label>سبب التحويل<input name="reason" minlength="2" maxlength="240" required></label>
+              <button class="hos-btn outline" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء التحويل</button>
+            </form>` : ''}
+          ${can('tenant.inventory.transfer') ? `
+            <h4>التحويلات الداخلية</h4>
+            <div class="hos-list">${state.inventoryTransfers.length ? state.inventoryTransfers.map((transfer) => {
+              const destinationHere = transfer.destinationFacilityId === location.facilityId && transfer.destinationBranchId === location.branchId;
+              return `<div class="hos-row"><strong>${esc(transfer.status)}</strong> · ${esc(transfer.lines.map((line) => `${line.itemName}: ${line.quantity}`).join(', '))} <div>${esc(transfer.reason)}</div>
+                ${transfer.status === 'DRAFT' ? `<button class="hos-btn outline" type="button" data-transfer-action="DISPATCH" data-id="${esc(transfer.id)}" data-version="${esc(transfer.version)}">إرسال من الموقع المصدر</button>` : ''}
+                ${transfer.status === 'IN_TRANSIT' && destinationHere ? `<button class="hos-btn outline" type="button" data-transfer-action="RECEIVE" data-id="${esc(transfer.id)}" data-version="${esc(transfer.version)}">تأكيد الوصول</button>` : ''}
+                ${transfer.status === 'DRAFT' ? `<button class="hos-btn outline" type="button" data-transfer-action="CANCEL" data-id="${esc(transfer.id)}" data-version="${esc(transfer.version)}">إلغاء</button>` : ''}
+              </div>`;
+            }).join('') : '<p>لا توجد تحويلات مسجلة لهذا الموقع.</p>'}</div>` : ''}
+        ` : ''}
+      </section>
     `;
   }
 
@@ -524,30 +664,50 @@
           </div>
         </section>
 
-        <section class="hos-card">
-          <h3>أوامر الشراء والموردين (Procurement)</h3>
-          <form class="hos-form" id="hos-po-form">
-            <label>اسم المورد<input name="supplierName" required placeholder="مثال: شركة التوريدات الطبية المتحدة"></label>
-            <label>الأصناف المطلوبة<input name="itemSummary" required placeholder="مستلزمات مختبر + أدوية طوارئ"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <label>الكمية<input name="quantity" type="number" required value="100"></label>
-              <label>التكلفة الإجمالية (ريال)<input name="totalCostSar" type="number" required value="3200"></label>
+        ${can('tenant.procurement.read') ? `
+          <section class="hos-card">
+            <h3>الموردون وأوامر الشراء</h3>
+            ${can('tenant.suppliers.manage') ? `
+              <form class="hos-form" id="hos-supplier-form">
+                <label>اسم المورد<input name="name" minlength="2" maxlength="160" required></label>
+                <button class="hos-btn outline" type="submit" ${state.busy ? 'disabled' : ''}>إضافة مورد</button>
+              </form>` : ''}
+            <div class="hos-list">${state.suppliers.length ? state.suppliers.map((supplier) => `<div class="hos-row"><strong>${esc(supplier.name)}</strong> · ${supplier.active ? 'نشط' : 'غير نشط'} ${can('tenant.suppliers.manage') && supplier.active ? `<button class="hos-btn outline" type="button" data-supplier-disable="${esc(supplier.id)}" data-version="${esc(supplier.version)}">إيقاف</button>` : ''}</div>`).join('') : '<p>لا يوجد موردون مسجلون.</p>'}</div>
+            ${can('tenant.procurement.create') ? `
+              <form class="hos-form" id="hos-po-form">
+                <h4>إنشاء طلب شراء داخلي</h4>
+                <label>المورد<select name="supplierId" required>${state.suppliers.filter((supplier) => supplier.active).map((supplier) => `<option value="${esc(supplier.id)}">${esc(supplier.name)}</option>`).join('')}</select></label>
+                <label>الصنف<select name="itemId" required>${(state.inventoryData?.catalog || state.inventoryCatalog || []).filter((item) => item.active !== false).map((item) => `<option value="${esc(item.id)}">${esc(item.name)} · ${esc(item.sku)} (${esc(item.unitOfMeasure)})</option>`).join('')}</select></label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                  <label>الكمية المطلوبة<input name="quantity" type="number" min="1" max="100000" required></label>
+                  <label>تكلفة الوحدة التقديرية (ريال)<input name="unitCostSar" type="number" min="0" max="1000000" step="0.01" required></label>
+                </div>
+                <button class="hos-btn" type="submit" ${state.busy || !state.suppliers.some((supplier) => supplier.active) || !(state.inventoryData?.catalog || state.inventoryCatalog || []).some((item) => item.active !== false) ? 'disabled' : ''}>إنشاء مسودة طلب</button>
+                <p class="hos-note">الطلب مسودة داخلية فقط؛ لا يرسل طلبًا للمورد ولا يسدد قيمة.</p>
+              </form>` : ''}
+            <div class="hos-list">
+              ${state.purchaseOrders.length ? state.purchaseOrders.map((po) => `
+                <div class="hos-row">
+                  <strong>${esc(po.supplierName)}</strong> · <span class="hos-badge">${esc(po.status)}</span> · ${esc(po.totalCostSar)} ر.س
+                  <div>${(po.lines || []).map((line) => `${esc(line.itemName)} · ${esc(line.receivedQuantity)}/${esc(line.orderedQuantity)} ${esc(line.unitOfMeasure)} · ${esc(line.unitCostSar)} ر.س`).join('<br>')}</div>
+                  ${can('tenant.procurement.create') && po.status === 'DRAFT' ? `<button class="hos-btn outline" type="button" data-po-action="SUBMIT" data-id="${esc(po.id)}" data-version="${esc(po.version)}">إرسال للمراجعة</button>` : ''}
+                  ${can('tenant.procurement.review') && po.status === 'SUBMITTED' ? `<button class="hos-btn outline" type="button" data-po-action="APPROVE" data-id="${esc(po.id)}" data-version="${esc(po.version)}">اعتماد</button><button class="hos-btn outline" type="button" data-po-action="REJECT" data-id="${esc(po.id)}" data-version="${esc(po.version)}">رفض مع سبب</button>` : ''}
+                  ${can('tenant.procurement.ready') && po.status === 'APPROVED' ? `<button class="hos-btn outline" type="button" data-po-action="READY_TO_PURCHASE" data-id="${esc(po.id)}" data-version="${esc(po.version)}">تأكيد الجاهزية للشراء اليدوي</button>` : ''}
+                  ${can('tenant.procurement.cancel') && ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(po.status) ? `<button class="hos-btn outline" type="button" data-po-action="CANCEL" data-id="${esc(po.id)}" data-version="${esc(po.version)}">إلغاء الطلب</button>` : ''}
+                  ${can('tenant.procurement.receive') && ['READY_TO_PURCHASE', 'PARTIALLY_RECEIVED'].includes(po.status) ? `
+                    <form class="hos-form" data-po-receive="${esc(po.id)}" data-version="${esc(po.version)}">
+                      <h4>تسجيل كمية مستلمة</h4>
+                      <label>بند الطلب<select name="lineId" required>${po.lines.filter((line) => line.receivedQuantity < line.orderedQuantity).map((line) => `<option value="${esc(line.id)}" data-remaining="${esc(line.orderedQuantity - line.receivedQuantity)}">${esc(line.itemName)} · المتبقي ${esc(line.orderedQuantity - line.receivedQuantity)}</option>`).join('')}</select></label>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                        <label>الكمية المستلمة<input name="quantity" type="number" min="1" required></label>
+                        <label>رقم الدفعة إن وجد<input name="batchNumber" maxlength="80"></label>
+                        <label>الانتهاء عند انطباقه<input name="expiryDate" type="date"></label>
+                      </div>
+                      <button class="hos-btn outline" type="submit">تسجيل الاستلام الفعلي</button>
+                    </form>` : ''}
+                </div>`).join('') : '<p>لا توجد طلبات شراء في هذا الموقع.</p>'}
             </div>
-            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء أمر شراء</button>
-          </form>
-          <div class="hos-list">
-            ${
-              state.purchaseOrders.length
-                ? state.purchaseOrders
-                    .map(
-                      (po) =>
-                        `<div class="hos-row"><strong>${esc(po.supplierName)}</strong> · ${esc(po.itemSummary)} (${esc(po.quantity)} قطعة · ${esc(po.totalCostSar)} ر.س)</div>`,
-                    )
-                    .join('')
-                : '<p style="font-size:13px;color:#556">لا توجد أوامر شراء مسجلة بعد.</p>'
-            }
-          </div>
-        </section>
+          </section>` : ''}
       </div>
     `;
   }
@@ -562,7 +722,7 @@
             <div class="hos-row"><strong>إجمالي المرضى المسجلين:</strong> ${esc(an.patientsCount ?? 0)}</div>
             <div class="hos-row"><strong>حالات انتظار الطوارئ النشطة:</strong> ${esc(an.activeTriageCount ?? 0)}</div>
             <div class="hos-row"><strong>إشغال الأسرّة:</strong> ${esc(an.bedsOccupied ?? 0)} / ${esc(an.bedsTotal ?? 0)} (${esc(an.bedOccupancyRatePct ?? 0)}%)</div>
-            <div class="hos-row"><strong>تنبيهات مخزون الصيدلية:</strong> ${esc(an.pharmacyAlertCount ?? 0)} من أصل ${esc(an.pharmacyItemsCount ?? 0)} صنف</div>
+            <div class="hos-row"><strong>ملخص المخزون:</strong> ${state.inventoryData?.overview ? `إجمالي ${esc(state.inventoryData.overview.totalUnits)} وحدة · دفعات منخفضة ${esc(state.inventoryData.overview.lowStockBatchCount)} · منتهية ${esc(state.inventoryData.overview.expiredBatchCount)}` : 'افتح تبويب المخزون لعرض بيانات الموقع المحدد.'}</div>
             <div class="hos-row"><strong>نسبة قبول مطالبات التأمين:</strong> ${esc(an.claimsApprovalRatePct ?? 0)}% (${esc(an.claimsApprovedCount ?? 0)} / ${esc(an.claimsTotal ?? 0)})</div>
             <div class="hos-row"><strong>مكالمات الاستقبال الصوتي المسجلة:</strong> ${esc(an.voiceCallsCount ?? 0)}</div>
           </div>
@@ -851,52 +1011,147 @@
       };
     }
 
-    const phForm = document.getElementById('hos-pharmacy-form');
-    if (phForm) {
-      phForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(phForm);
-        state.busy = true;
+    const inventoryLocationSelect = document.getElementById('hos-inventory-location');
+    if (inventoryLocationSelect) {
+      inventoryLocationSelect.onchange = async () => {
+        state.selectedLocationKey = inventoryLocationSelect.value;
+        state.inventoryData = null;
+        state.inventoryAvailability = null;
+        state.error = '';
+        await loadClinicOperations();
         render();
-        try {
-          await api.upsertHealthOsPharmacy(state.tenantId, {
-            sku: String(fd.get('sku') || ''),
-            medicationName: String(fd.get('medicationName') || ''),
-            batchNumber: String(fd.get('batchNumber') || ''),
-            quantityOnHand: Number(fd.get('quantityOnHand') || 0),
-            reorderLevel: Number(fd.get('reorderLevel') || 15),
-            expiryDate: String(fd.get('expiryDate') || ''),
-          });
-          state.pharmacyItems = await api.listHealthOsPharmacy(state.tenantId);
-          state.message = 'تم حفظ الصنف الدوائي وتحديث تنبيهات المخزون.';
-        } catch (err) {
-          state.error = err.message || 'تعذر حفظ الصنف الدوائي.';
-        } finally {
-          state.busy = false;
-          render();
-        }
       };
     }
 
-    appEl.querySelectorAll('[data-adjust]').forEach((btn) => {
-      btn.onclick = async () => {
-        const id = btn.getAttribute('data-adjust');
-        const delta = Number(btn.getAttribute('data-delta'));
-        state.busy = true;
-        render();
-        try {
-          await api.adjustHealthOsPharmacy(state.tenantId, id, {
-            delta,
-            reason: delta < 0 ? 'صرف وصفة طبية' : 'توريد مخزون جديد',
+    const inventoryItemForm = document.getElementById('hos-inventory-item-form');
+    if (inventoryItemForm) {
+      inventoryItemForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(inventoryItemForm);
+        await performOperation(async () => {
+          await api.createClinicInventoryItem(state.tenantId, {
+            sku: String(fd.get('sku') || ''),
+            name: String(fd.get('name') || ''),
+            kind: String(fd.get('kind') || ''),
+            unitOfMeasure: String(fd.get('unitOfMeasure') || ''),
           });
-          state.pharmacyItems = await api.listHealthOsPharmacy(state.tenantId);
-        } catch (err) {
-          state.error = err.message || 'تعذر تحديث الرصيد.';
-        } finally {
-          state.busy = false;
-          render();
-        }
+          await loadClinicOperations();
+          state.message = 'تم حفظ الصنف في كتالوج العيادة.';
+        });
       };
+    }
+
+    const inventoryBatchForm = document.getElementById('hos-inventory-batch-form');
+    if (inventoryBatchForm) {
+      inventoryBatchForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(inventoryBatchForm);
+        const location = selectedLocation();
+        if (!location) return;
+        await performOperation(async () => {
+          await api.createClinicInventoryBatch(state.tenantId, {
+            facilityId: location.facilityId,
+            branchId: location.branchId,
+            itemId: String(fd.get('itemId') || ''),
+            batchNumber: String(fd.get('batchNumber') || '') || undefined,
+            expiryDate: String(fd.get('expiryDate') || '') || null,
+            quantityOnHand: 0,
+            reorderLevel: Number(fd.get('reorderLevel')),
+            unitCostSar: Number(fd.get('unitCostSar')),
+          });
+          await loadClinicOperations();
+          state.message = 'تم فتح الدفعة برصيد صفر. سجّل أي زيادة بحركة موثقة أو باستلام أمر شراء.';
+        });
+      };
+    }
+
+    const inventoryMovementForm = document.getElementById('hos-inventory-movement-form');
+    if (inventoryMovementForm) {
+      const kindSelect = inventoryMovementForm.elements.namedItem('kind');
+      const directionField = inventoryMovementForm.querySelector('.hos-adjust-direction');
+      const updateDirectionVisibility = () => {
+        if (directionField) directionField.hidden = kindSelect.value !== 'ADJUSTMENT';
+      };
+      kindSelect?.addEventListener('change', updateDirectionVisibility);
+      updateDirectionVisibility();
+      inventoryMovementForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(inventoryMovementForm);
+        const batchSelect = inventoryMovementForm.elements.namedItem('batchId');
+        const option = batchSelect.selectedOptions[0];
+        const kind = String(fd.get('kind') || '');
+        const input = {
+          batchId: String(fd.get('batchId') || ''),
+          quantity: Number(fd.get('quantity')),
+          reason: String(fd.get('reason') || ''),
+          expectedVersion: Number(option?.dataset.version),
+          ...(kind === 'ADJUSTMENT' ? { adjustmentDirection: String(fd.get('adjustmentDirection') || '') } : {}),
+        };
+        await performOperation(async () => {
+          if (kind === 'ISSUE') await api.issueClinicInventory(state.tenantId, input);
+          else if (kind === 'RETURN') await api.returnClinicInventory(state.tenantId, input);
+          else await api.adjustClinicInventory(state.tenantId, input);
+          await loadClinicOperations();
+          state.message = 'تم تسجيل حركة المخزون وتحديث الرصيد.';
+        });
+      };
+    }
+
+    appEl.querySelectorAll('[data-batch-update]').forEach((form) => {
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(form);
+        await performOperation(async () => {
+          await api.updateClinicInventoryBatch(state.tenantId, form.dataset.batchUpdate, {
+            reorderLevel: Number(fd.get('reorderLevel')),
+            expectedVersion: Number(fd.get('expectedVersion')),
+          });
+          await loadClinicOperations();
+          state.message = 'تم تحديث حد التنبيه للدفعة.';
+        });
+      };
+    });
+
+    const inventoryTransferForm = document.getElementById('hos-inventory-transfer-form');
+    if (inventoryTransferForm) {
+      inventoryTransferForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(inventoryTransferForm);
+        const location = selectedLocation();
+        const destination = state.inventoryLocations.find((entry) => locationKey(entry) === String(fd.get('destinationKey') || ''));
+        if (!location || !destination) return;
+        await performOperation(async () => {
+          await api.createClinicInventoryTransfer(state.tenantId, {
+            sourceFacilityId: location.facilityId,
+            sourceBranchId: location.branchId,
+            destinationFacilityId: destination.facilityId,
+            destinationBranchId: destination.branchId,
+            lines: [{
+              batchId: String(fd.get('batchId') || ''),
+              quantity: Number(fd.get('quantity')),
+            }],
+            reason: String(fd.get('reason') || ''),
+          });
+          await loadClinicOperations();
+          state.message = 'تم إنشاء تحويل داخلي كمسودة. لم يتغير الرصيد حتى الإرسال.';
+        });
+      };
+    }
+
+    appEl.querySelectorAll('[data-transfer-action]').forEach((button) => {
+      button.onclick = async () => performOperation(async () => {
+        const action = button.dataset.transferAction;
+        await api.transitionClinicInventoryTransfer(state.tenantId, button.dataset.id, {
+          action,
+          expectedVersion: Number(button.dataset.version),
+        });
+        await loadClinicOperations();
+        state.message = action === 'DISPATCH'
+          ? 'تم تسجيل الإرسال وخصم الرصيد من المصدر.'
+          : action === 'RECEIVE'
+            ? 'تم تأكيد الوصول وإضافة الرصيد للموقع المستلم.'
+            : 'تم إلغاء التحويل.';
+      });
     });
 
     const labForm = document.getElementById('hos-lab-form');
@@ -1041,30 +1296,106 @@
       };
     });
 
-    const poForm = document.getElementById('hos-po-form');
-    if (poForm) {
-      poForm.onsubmit = async (e) => {
-        e.preventDefault();
-        const fd = new FormData(poForm);
-        state.busy = true;
-        render();
-        try {
-          await api.createHealthOsPurchaseOrder(state.tenantId, {
-            supplierName: String(fd.get('supplierName') || ''),
-            itemSummary: String(fd.get('itemSummary') || ''),
-            quantity: Number(fd.get('quantity') || 1),
-            totalCostSar: Number(fd.get('totalCostSar') || 0),
-          });
-          state.purchaseOrders = await api.listHealthOsPurchaseOrders(state.tenantId);
-          state.message = 'تم إنشاء أمر الشراء.';
-        } catch (err) {
-          state.error = err.message || 'تعذر إنشاء أمر الشراء.';
-        } finally {
-          state.busy = false;
-          render();
-        }
+    const supplierForm = document.getElementById('hos-supplier-form');
+    if (supplierForm) {
+      supplierForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(supplierForm);
+        await performOperation(async () => {
+          await api.createClinicSupplier(state.tenantId, { name: String(fd.get('name') || '') });
+          await loadClinicOperations();
+          state.message = 'تمت إضافة المورد إلى دليل العيادة.';
+        });
       };
     }
+
+    appEl.querySelectorAll('[data-supplier-disable]').forEach((button) => {
+      button.onclick = async () => performOperation(async () => {
+        await api.setClinicSupplierStatus(state.tenantId, button.dataset.supplierDisable, {
+          active: false,
+          expectedVersion: Number(button.dataset.version),
+        });
+        await loadClinicOperations();
+        state.message = 'تم إيقاف المورد.';
+      });
+    });
+
+    const poForm = document.getElementById('hos-po-form');
+    if (poForm) {
+      poForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(poForm);
+        const location = selectedLocation();
+        if (!location) return;
+        await performOperation(async () => {
+          await api.createClinicPurchaseOrder(state.tenantId, {
+            facilityId: location.facilityId,
+            branchId: location.branchId,
+            supplierId: String(fd.get('supplierId') || ''),
+            lines: [{
+              itemId: String(fd.get('itemId') || ''),
+              quantity: Number(fd.get('quantity')),
+              unitCostSar: Number(fd.get('unitCostSar')),
+            }],
+          });
+          await loadClinicOperations();
+          state.message = 'أُنشئت مسودة طلب الشراء. لم يُرسل طلب للمورد.';
+        });
+      };
+    }
+
+    appEl.querySelectorAll('[data-po-action]').forEach((button) => {
+      button.onclick = async () => {
+        const action = button.dataset.poAction;
+        let reason = '';
+        if (action === 'REJECT' || action === 'CANCEL') {
+          const enteredReason = window.prompt(action === 'REJECT' ? 'اكتب سبب رفض الطلب:' : 'اكتب سبب الإلغاء (اختياري):');
+          if (enteredReason === null) return;
+          reason = enteredReason;
+          if (action === 'REJECT' && reason.trim().length < 2) return;
+        }
+        await performOperation(async () => {
+          const input = { expectedVersion: Number(button.dataset.version) };
+          if (action === 'SUBMIT') await api.submitClinicPurchaseOrder(state.tenantId, button.dataset.id, input);
+          else if (action === 'APPROVE' || action === 'REJECT') {
+            await api.reviewClinicPurchaseOrder(state.tenantId, button.dataset.id, { ...input, action, ...(reason ? { reason } : {}) });
+          } else if (action === 'READY_TO_PURCHASE') await api.readyClinicPurchaseOrder(state.tenantId, button.dataset.id, input);
+          else await api.cancelClinicPurchaseOrder(state.tenantId, button.dataset.id, { ...input, ...(reason ? { reason } : {}) });
+          await loadClinicOperations();
+          state.message = action === 'READY_TO_PURCHASE'
+            ? 'أصبح الطلب جاهزًا للشراء اليدوي؛ لم يتم التواصل مع المورد أو الدفع.'
+            : 'تم تحديث حالة طلب الشراء.';
+        });
+      };
+    });
+
+    appEl.querySelectorAll('[data-po-receive]').forEach((form) => {
+      const lineSelect = form.elements.namedItem('lineId');
+      const quantityInput = form.elements.namedItem('quantity');
+      const updateRemaining = () => {
+        const remaining = Number(lineSelect?.selectedOptions?.[0]?.dataset.remaining || 0);
+        if (quantityInput) quantityInput.max = String(remaining);
+      };
+      lineSelect?.addEventListener('change', updateRemaining);
+      updateRemaining();
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const fd = new FormData(form);
+        await performOperation(async () => {
+          await api.receiveClinicPurchaseOrder(state.tenantId, form.dataset.poReceive, {
+            expectedVersion: Number(form.dataset.version),
+            lines: [{
+              lineId: String(fd.get('lineId') || ''),
+              quantity: Number(fd.get('quantity')),
+              batchNumber: String(fd.get('batchNumber') || '') || undefined,
+              expiryDate: String(fd.get('expiryDate') || '') || null,
+            }],
+          });
+          await loadClinicOperations();
+          state.message = 'تم تسجيل الكمية المستلمة وتحديث الدفعات والحركات.';
+        });
+      };
+    });
 
     const fhirBtn = document.getElementById('hos-fhir-btn');
     if (fhirBtn) {

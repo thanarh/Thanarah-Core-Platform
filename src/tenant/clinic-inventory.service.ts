@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { BranchStatus, FacilityStatus } from '../common/domain-enums';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import { TENANT_STORAGE_RESOLVER } from './tenant-storage.resolver';
 import type { TenantStorageResolver } from './tenant-storage.contract';
@@ -127,6 +128,56 @@ export class ClinicInventoryService {
     };
   }
 
+  async listCatalog(context: TrustedTenantContext) {
+    const route = await this.storageResolver.resolve(context);
+    const items = await this.storage.listItems(context, route);
+    return { items: items.filter((item) => item.active).map(({ id, sku, name, kind, genericName, unitOfMeasure }) => ({ id, sku, name, kind, genericName, unitOfMeasure })) };
+  }
+
+  async listLocations(context: TrustedTenantContext) {
+    const scope = await this.staffScopes.resolveMembershipScope(context);
+    const allFacilities = await this.facilities.list(context, {
+      status: FacilityStatus.ACTIVE,
+      limit: 100,
+      offset: 0,
+    });
+    const facilityIds = scope ? new Set(scope.facilities.map(({ id }) => id)) : null;
+    const branchScope = scope ? new Set(scope.branches.map(({ id }) => id)) : null;
+    const items: Array<{
+      facilityId: string;
+      facilityName: string;
+      branchId: string | null;
+      branchName: string | null;
+    }> = [];
+    for (const facility of allFacilities.items) {
+      const facilityAssigned = facilityIds?.has(facility.id) ?? true;
+      if (facilityAssigned) {
+        items.push({
+          facilityId: facility.id,
+          facilityName: facility.name,
+          branchId: null,
+          branchName: null,
+        });
+      }
+      const branches = await this.branches.list(context, facility.id, {
+        status: BranchStatus.ACTIVE,
+        limit: 100,
+        offset: 0,
+      });
+      for (const branch of branches.items) {
+        if (facilityAssigned || branchScope?.has(branch.id)) {
+          items.push({
+            facilityId: facility.id,
+            facilityName: facility.name,
+            branchId: branch.id,
+            branchName: branch.name,
+          });
+        }
+      }
+    }
+    return { items };
+  }
+
   async createItem(context: TrustedTenantContext, input: UpsertInventoryItemInput): Promise<ClinicInventoryItem> {
     const route = await this.storageResolver.resolve(context);
     const now = new Date().toISOString();
@@ -208,6 +259,12 @@ export class ClinicInventoryService {
   }
 
   async recordMovement(context: TrustedTenantContext, input: InventoryMovementInput): Promise<ClinicInventoryBatch> {
+    if (
+      (input.kind === 'ADJUSTMENT' && !input.adjustmentDirection) ||
+      (input.kind !== 'ADJUSTMENT' && input.adjustmentDirection)
+    ) {
+      throw new ClinicInventoryInputError();
+    }
     const route = await this.storageResolver.resolve(context);
     const batch = await this.storage.findBatch(context, route, input.batchId);
     if (!batch) throw new ClinicInventoryNotFoundError();
@@ -215,7 +272,11 @@ export class ClinicInventoryService {
     const delta = input.kind === 'ISSUE' ? -input.quantity : input.quantity;
     const actualDelta =
       input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'DECREASE' ? -input.quantity : delta;
-    if (actualDelta < 0 && batch.expiryDate && new Date(`${batch.expiryDate}T00:00:00Z`).getTime() <= Date.now()) {
+    if (
+      batch.expiryDate &&
+      isExpired(batch.expiryDate) &&
+      (input.kind === 'ISSUE' || input.kind === 'RETURN' || (input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'INCREASE'))
+    ) {
       throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
     }
     const movement: ClinicInventoryMovement = {
@@ -455,7 +516,7 @@ export class ClinicInventoryService {
     const lines = input.lines.map((line) => {
       const batch = sourceBatches.find((row) => row.id === line.batchId);
       if (!batch || batch.quantityOnHand < line.quantity) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
-      if (batch.expiryDate && dateTime(batch.expiryDate) <= Date.now()) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
+      if (batch.expiryDate && isExpired(batch.expiryDate)) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
       const item = items.find((row) => row.id === batch.itemId);
       if (!item) throw new ClinicInventoryNotFoundError();
       return {
@@ -528,7 +589,7 @@ export class ClinicInventoryService {
       const versions = current.lines.map((line) => {
         const batch = batches.find((row) => row.id === line.batchId);
         if (!batch || batch.quantityOnHand < line.quantity) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
-        if (batch.expiryDate && dateTime(batch.expiryDate) <= Date.now()) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
+        if (batch.expiryDate && isExpired(batch.expiryDate)) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
         return { batchId: batch.id, version: batch.version };
       });
       const next: ClinicInventoryTransfer = {
@@ -598,11 +659,11 @@ export class ClinicInventoryService {
 
   private async location(context: TrustedTenantContext, query: InventoryLocationQuery) {
     const facility = await this.facilities.findById(context, query.facilityId);
-    if (facility.status !== 'ACTIVE') throw new ClinicInventoryScopeForbiddenError();
+    if (facility.status !== FacilityStatus.ACTIVE) throw new ClinicInventoryScopeForbiddenError();
     const branchId = query.branchId ?? null;
     if (branchId) {
       const branch = await this.branches.findById(context, query.facilityId, branchId);
-      if (branch.facilityId !== query.facilityId || branch.status !== 'ACTIVE') {
+      if (branch.facilityId !== query.facilityId || branch.status !== BranchStatus.ACTIVE) {
         throw new ClinicInventoryScopeForbiddenError();
       }
     }
@@ -624,7 +685,7 @@ export class ClinicInventoryService {
     if (kind === 'MEDICATION' && (!batchNumber?.trim() || !expiryDate)) {
       throw new ClinicInventoryInputError();
     }
-    if (expiryDate && !Number.isFinite(dateTime(expiryDate))) throw new ClinicInventoryInputError();
+    if (expiryDate && (!isValidDateOnly(expiryDate) || isExpired(expiryDate))) throw new ClinicInventoryInputError();
   }
 
   private alerts(batch: ClinicInventoryBatch, now: number): string[] {
@@ -633,7 +694,7 @@ export class ClinicInventoryService {
     else if (batch.quantityOnHand <= batch.reorderLevel) result.push('LOW_STOCK');
     if (batch.expiryDate) {
       const expiry = dateTime(batch.expiryDate);
-      if (expiry <= now) result.push('EXPIRED');
+      if (expiry + 86_400_000 <= now) result.push('EXPIRED');
       else if (expiry <= now + EXPIRY_WINDOW_DAYS * 86_400_000) result.push('EXPIRING_SOON');
     }
     return result;
@@ -665,6 +726,15 @@ export class ClinicInventoryService {
 
 function dateTime(value: string): number {
   return new Date(`${value}T00:00:00Z`).getTime();
+}
+
+function isValidDateOnly(value: string): boolean {
+  const timestamp = dateTime(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function isExpired(value: string, now = Date.now()): boolean {
+  return dateTime(value) + 86_400_000 <= now;
 }
 
 function roundCurrency(value: number): number {

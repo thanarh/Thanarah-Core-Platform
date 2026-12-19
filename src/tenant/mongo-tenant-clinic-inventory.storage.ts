@@ -25,7 +25,7 @@ import type {
   InventoryMutationResult,
 } from './clinic-inventory.storage';
 
-type DocumentOf<T> = T & { _id: string; [key: string]: unknown };
+type DocumentOf<T> = T & { _id: string };
 type InventoryDocument =
   | DocumentOf<ClinicInventoryItem>
   | DocumentOf<ClinicInventoryBatch>
@@ -57,6 +57,8 @@ const INVENTORY_INDEXES: Array<{ collection: string; name: string; key: IndexDes
 
 @Injectable()
 export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage {
+  private readonly verifiedUntil = new Map<string, number>();
+
   constructor(
     @Inject(TENANT_STORAGE_TARGET_RESOLVER) private readonly targetResolver: TenantStorageTargetResolver,
     private readonly clients: TenantMongoClientManager,
@@ -71,6 +73,7 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
           ...(index.unique ? { unique: true } : {}),
         });
       }
+      this.verifiedUntil.delete(target.id);
     } catch {
       throw new TenantStorageUnavailableError();
     }
@@ -82,7 +85,7 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
   }
   async saveItem(context: TrustedTenantContext, route: TenantStorageRoute, item: ClinicInventoryItem): Promise<ClinicInventoryItem | null> {
     try {
-      await (await this.items(context, route)).insertOne({ _id: item.id as never, ...item, normalizedSku: normalize(item.sku) });
+      await (await this.items(context, route)).insertOne({ _id: item.id as never, ...item, normalizedSku: normalize(item.sku) } as never);
       return item;
     } catch (error) {
       if (isDuplicate(error)) return null;
@@ -106,7 +109,7 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
   }
   async saveBatch(context: TrustedTenantContext, route: TenantStorageRoute, batch: ClinicInventoryBatch): Promise<ClinicInventoryBatch | null> {
     try {
-      await (await this.batches(context, route)).insertOne({ _id: batch.id as never, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) });
+      await (await this.batches(context, route)).insertOne({ _id: batch.id as never, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) } as never);
       return batch;
     } catch (error) {
       if (isDuplicate(error)) return null;
@@ -145,18 +148,18 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     return {
       itemCount: new Set(batches.filter(({ quantityOnHand }) => quantityOnHand > 0).map(({ itemId }) => itemId)).size,
       lowStockBatchCount: batches.filter(({ quantityOnHand, reorderLevel }) => quantityOnHand <= reorderLevel).length,
-      expiredBatchCount: batches.filter(({ expiryDate }) => Boolean(expiryDate && dateTime(expiryDate) <= now)).length,
-      expiringSoonBatchCount: batches.filter(({ expiryDate }) => Boolean(expiryDate && dateTime(expiryDate) > now && dateTime(expiryDate) <= limit)).length,
+      expiredBatchCount: batches.filter(({ expiryDate }) => Boolean(expiryDate && dateTime(expiryDate) + 86_400_000 <= now)).length,
+      expiringSoonBatchCount: batches.filter(({ expiryDate }) => Boolean(expiryDate && dateTime(expiryDate) + 86_400_000 > now && dateTime(expiryDate) + 86_400_000 <= limit)).length,
       totalUnits: batches.reduce((sum, row) => sum + row.quantityOnHand, 0),
     };
   }
   async listSuppliers(context: TrustedTenantContext, route: TenantStorageRoute): Promise<ClinicSupplier[]> {
-    const rows = await this.suppliers(context, route).find({ tenantId: context.tenantId }).sort({ name: 1 }).toArray();
+    const rows = await (await this.suppliers(context, route)).find({ tenantId: context.tenantId }).sort({ name: 1 }).toArray();
     return rows.map(stripId);
   }
   async saveSupplier(context: TrustedTenantContext, route: TenantStorageRoute, supplier: ClinicSupplier): Promise<ClinicSupplier | null> {
     try {
-      await this.suppliers(context, route).insertOne({ _id: supplier.id, ...supplier, normalizedName: normalize(supplier.name) });
+      await (await this.suppliers(context, route)).insertOne({ _id: supplier.id as never, ...supplier, normalizedName: normalize(supplier.name) } as never);
       return supplier;
     } catch (error) {
       if (isDuplicate(error)) return null;
@@ -164,15 +167,15 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     }
   }
   async updateSupplier(context: TrustedTenantContext, route: TenantStorageRoute, id: string, version: number, active: boolean, actorUserId: string, at: string): Promise<InventoryMutationResult<ClinicSupplier>> {
-    const collection = this.suppliers(context, route);
-    const result = await collection.updateOne({ _id: id, tenantId: context.tenantId, version }, { $set: { active, updatedBy: actorUserId, updatedAt: at }, $inc: { version: 1 } });
+    const collection = await this.suppliers(context, route);
+    const result = await collection.updateOne({ _id: id as never, tenantId: context.tenantId, version }, { $set: { active, updatedBy: actorUserId, updatedAt: at }, $inc: { version: 1 } });
     if (!result.matchedCount) return this.missingOrConflict(collection, context.tenantId, id);
-    const row = await collection.findOne({ _id: id, tenantId: context.tenantId });
+    const row = await collection.findOne({ _id: id as never, tenantId: context.tenantId });
     return row ? { kind: 'updated', value: stripId(row) } : { kind: 'not-found' };
   }
   async createPurchaseOrder(context: TrustedTenantContext, route: TenantStorageRoute, order: ClinicPurchaseOrder): Promise<ClinicPurchaseOrder | null> {
     try {
-      await this.orders(context, route).insertOne({ _id: order.id, ...order, branchKey: locationKey(order.branchId) });
+      await (await this.orders(context, route)).insertOne({ _id: order.id as never, ...order, branchKey: locationKey(order.branchId) } as never);
       return order;
     } catch (error) {
       if (isDuplicate(error)) return null;
@@ -180,23 +183,23 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     }
   }
   async listPurchaseOrders(context: TrustedTenantContext, route: TenantStorageRoute, facilityId: string, branchId: string | null, limit: number): Promise<ClinicPurchaseOrder[]> {
-    const rows = await this.orders(context, route).find({ tenantId: context.tenantId, facilityId, branchKey: locationKey(branchId) }).sort({ createdAt: -1 }).limit(limit).toArray();
+    const rows = await (await this.orders(context, route)).find({ tenantId: context.tenantId, facilityId, branchKey: locationKey(branchId) }).sort({ createdAt: -1 }).limit(limit).toArray();
     return rows.map(stripId);
   }
   async findPurchaseOrder(context: TrustedTenantContext, route: TenantStorageRoute, id: string): Promise<ClinicPurchaseOrder | null> {
-    const row = await this.orders(context, route).findOne({ _id: id, tenantId: context.tenantId });
+    const row = await (await this.orders(context, route)).findOne({ _id: id as never, tenantId: context.tenantId });
     return row ? stripId(row) : null;
   }
   async updatePurchaseOrder(context: TrustedTenantContext, route: TenantStorageRoute, order: ClinicPurchaseOrder, expectedVersion: number): Promise<InventoryMutationResult<ClinicPurchaseOrder>> {
-    const collection = this.orders(context, route);
-    const result = await collection.replaceOne({ _id: order.id, tenantId: context.tenantId, version: expectedVersion }, { _id: order.id, ...order, branchKey: locationKey(order.branchId) });
+    const collection = await this.orders(context, route);
+    const result = await collection.replaceOne({ _id: order.id as never, tenantId: context.tenantId, version: expectedVersion }, { _id: order.id as never, ...order, branchKey: locationKey(order.branchId) } as never);
     if (!result.matchedCount) return this.missingOrConflict(collection, context.tenantId, order.id);
     return { kind: 'updated', value: { ...order, version: expectedVersion + 1 } };
   }
   async receivePurchaseOrder(context: TrustedTenantContext, route: TenantStorageRoute, order: ClinicPurchaseOrder, expectedVersion: number, batches: ClinicInventoryBatch[], movements: ClinicInventoryMovement[]): Promise<InventoryMutationResult<ClinicPurchaseOrder>> {
     return this.transaction(context, route, async (db, session) => {
       const orders = db.collection<DocumentOf<ClinicPurchaseOrder>>(COLLECTIONS.orders);
-      const result = await orders.replaceOne({ _id: order.id, tenantId: context.tenantId, version: expectedVersion }, { _id: order.id, ...order, branchKey: locationKey(order.branchId), version: expectedVersion + 1 }, { session });
+      const result = await orders.replaceOne({ _id: order.id as never, tenantId: context.tenantId, version: expectedVersion }, { _id: order.id as never, ...order, branchKey: locationKey(order.branchId), version: expectedVersion + 1 } as never, { session });
       if (!result.matchedCount) return this.missingOrConflict(orders, context.tenantId, order.id, session);
       const actualBatchIds = new Map<string, string>();
       for (const batch of batches) {
@@ -208,26 +211,26 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
           batchKey: lotKey(batch),
         }, { session }) : null;
         if (current) {
-          await db.collection(COLLECTIONS.batches).updateOne({ _id: current._id, tenantId: context.tenantId }, {
+          await db.collection(COLLECTIONS.batches).updateOne({ _id: current._id as never, tenantId: context.tenantId }, {
             $inc: { quantityOnHand: batch.quantityOnHand, version: 1 },
             $set: { updatedBy: batch.updatedBy, updatedAt: batch.updatedAt },
           }, { session });
           actualBatchIds.set(batch.id, String(current._id));
         } else {
-          await db.collection(COLLECTIONS.batches).insertOne({ _id: batch.id, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) }, { session });
+          await db.collection(COLLECTIONS.batches).insertOne({ _id: batch.id as never, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) }, { session });
           actualBatchIds.set(batch.id, batch.id);
         }
       }
       for (const movement of movements) {
         const batchId = actualBatchIds.get(movement.batchId) ?? movement.batchId;
-        await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id, ...movement, batchId, branchKey: locationKey(movement.branchId) }, { session });
+        await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id as never, ...movement, batchId, branchKey: locationKey(movement.branchId) }, { session });
       }
       return { kind: 'updated', value: { ...order, version: expectedVersion + 1 } };
     });
   }
   async createTransfer(context: TrustedTenantContext, route: TenantStorageRoute, transfer: ClinicInventoryTransfer): Promise<ClinicInventoryTransfer | null> {
     try {
-      await this.transfers(context, route).insertOne({ _id: transfer.id, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId) });
+      await (await this.transfers(context, route)).insertOne({ _id: transfer.id as never, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId) } as never);
       return transfer;
     } catch (error) {
       if (isDuplicate(error)) return null;
@@ -235,31 +238,38 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     }
   }
   async dispatchTransfer(context: TrustedTenantContext, route: TenantStorageRoute, transfer: ClinicInventoryTransfer, expectedVersion: number, sourceVersions: Array<{ batchId: string; version: number }>, movements: ClinicInventoryMovement[]): Promise<InventoryMutationResult<ClinicInventoryTransfer>> {
-    return this.transaction(context, route, async (db, session) => {
-      const transfers = db.collection<DocumentOf<ClinicInventoryTransfer>>(COLLECTIONS.transfers);
-      const updated = await transfers.replaceOne({ _id: transfer.id, tenantId: context.tenantId, version: expectedVersion, status: 'DRAFT' }, { _id: transfer.id, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 }, { session });
-      if (!updated.matchedCount) return this.missingOrConflict(transfers, context.tenantId, transfer.id, session);
-      for (const line of transfer.lines) {
-        const version = sourceVersions.find((row) => row.batchId === line.batchId)?.version;
-        if (version === undefined) return { kind: 'conflict' };
-        const changed = await db.collection(COLLECTIONS.batches).updateOne(
-          { _id: line.batchId, tenantId: context.tenantId, facilityId: transfer.sourceFacilityId, branchKey: locationKey(transfer.sourceBranchId), version, quantityOnHand: { $gte: line.quantity } },
-          { $inc: { quantityOnHand: -line.quantity, version: 1 }, $set: { updatedBy: transfer.createdBy, updatedAt: transfer.updatedAt } },
-          { session },
-        );
-        if (!changed.matchedCount) return { kind: 'conflict' };
-      }
-      for (const movement of movements) await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id, ...movement, branchKey: locationKey(movement.branchId) }, { session });
-      return { kind: 'updated', value: { ...transfer, version: expectedVersion + 1 } };
-    });
+    if (transfer.lines.some((line) => !sourceVersions.some((row) => row.batchId === line.batchId))) {
+      return { kind: 'conflict' };
+    }
+    try {
+      return await this.transaction(context, route, async (db, session) => {
+        const transfers = db.collection<DocumentOf<ClinicInventoryTransfer>>(COLLECTIONS.transfers);
+        const updated = await transfers.replaceOne({ _id: transfer.id as never, tenantId: context.tenantId, version: expectedVersion, status: 'DRAFT' }, { _id: transfer.id as never, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 } as never, { session });
+        if (!updated.matchedCount) return this.missingOrConflict(transfers, context.tenantId, transfer.id, session);
+        for (const line of transfer.lines) {
+          const version = sourceVersions.find((row) => row.batchId === line.batchId)!.version;
+          const changed = await db.collection(COLLECTIONS.batches).updateOne(
+            { _id: line.batchId as never, tenantId: context.tenantId, facilityId: transfer.sourceFacilityId, branchKey: locationKey(transfer.sourceBranchId), version, quantityOnHand: { $gte: line.quantity } },
+            { $inc: { quantityOnHand: -line.quantity, version: 1 }, $set: { updatedBy: transfer.createdBy, updatedAt: transfer.updatedAt } },
+            { session },
+          );
+          if (!changed.matchedCount) throw new InventoryStorageConflict();
+        }
+        for (const movement of movements) await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id as never, ...movement, branchKey: locationKey(movement.branchId) }, { session });
+        return { kind: 'updated', value: { ...transfer, version: expectedVersion + 1 } };
+      });
+    } catch (error) {
+      if (error instanceof InventoryStorageConflict) return { kind: 'conflict' };
+      throw error;
+    }
   }
   async findTransfer(context: TrustedTenantContext, route: TenantStorageRoute, id: string): Promise<ClinicInventoryTransfer | null> {
-    const row = await this.transfers(context, route).findOne({ _id: id, tenantId: context.tenantId });
+    const row = await (await this.transfers(context, route)).findOne({ _id: id as never, tenantId: context.tenantId });
     return row ? stripId(row) : null;
   }
   async listTransfers(context: TrustedTenantContext, route: TenantStorageRoute, facilityId: string, branchId: string | null, limit: number): Promise<ClinicInventoryTransfer[]> {
     const branchKey = locationKey(branchId);
-    const rows = await this.transfers(context, route)
+    const rows = await (await this.transfers(context, route))
       .find({
         tenantId: context.tenantId,
         $or: [
@@ -273,16 +283,17 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     return rows.map(stripId);
   }
   async updateTransfer(context: TrustedTenantContext, route: TenantStorageRoute, transfer: ClinicInventoryTransfer, expectedVersion: number): Promise<InventoryMutationResult<ClinicInventoryTransfer>> {
-    const collection = this.transfers(context, route);
-    const result = await collection.replaceOne({ _id: transfer.id, tenantId: context.tenantId, version: expectedVersion }, { _id: transfer.id, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 });
+    const collection = await this.transfers(context, route);
+    const result = await collection.replaceOne({ _id: transfer.id as never, tenantId: context.tenantId, version: expectedVersion }, { _id: transfer.id as never, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 } as never);
     if (!result.matchedCount) return this.missingOrConflict(collection, context.tenantId, transfer.id);
     return { kind: 'updated', value: { ...transfer, version: expectedVersion + 1 } };
   }
   async receiveTransfer(context: TrustedTenantContext, route: TenantStorageRoute, transfer: ClinicInventoryTransfer, expectedVersion: number, batches: ClinicInventoryBatch[], movements: ClinicInventoryMovement[]): Promise<InventoryMutationResult<ClinicInventoryTransfer>> {
     return this.transaction(context, route, async (db, session) => {
       const transfers = db.collection<DocumentOf<ClinicInventoryTransfer>>(COLLECTIONS.transfers);
-      const changed = await transfers.replaceOne({ _id: transfer.id, tenantId: context.tenantId, version: expectedVersion, status: 'IN_TRANSIT' }, { _id: transfer.id, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 }, { session });
+      const changed = await transfers.replaceOne({ _id: transfer.id as never, tenantId: context.tenantId, version: expectedVersion, status: 'IN_TRANSIT' }, { _id: transfer.id as never, ...transfer, sourceBranchKey: locationKey(transfer.sourceBranchId), destinationBranchKey: locationKey(transfer.destinationBranchId), version: expectedVersion + 1 } as never, { session });
       if (!changed.matchedCount) return this.missingOrConflict(transfers, context.tenantId, transfer.id, session);
+      const actualBatchIds = new Map<string, string>();
       for (const batch of batches) {
         const current = batch.batchNumber ? await db.collection<DocumentOf<ClinicInventoryBatch>>(COLLECTIONS.batches).findOne({
           tenantId: context.tenantId,
@@ -292,16 +303,16 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
           batchKey: lotKey(batch),
         }, { session }) : null;
         if (current) {
-          await db.collection(COLLECTIONS.batches).updateOne({ _id: current._id, tenantId: context.tenantId }, { $inc: { quantityOnHand: batch.quantityOnHand, version: 1 }, $set: { updatedBy: batch.updatedBy, updatedAt: batch.updatedAt } }, { session });
+          await db.collection(COLLECTIONS.batches).updateOne({ _id: current._id as never, tenantId: context.tenantId }, { $inc: { quantityOnHand: batch.quantityOnHand, version: 1 }, $set: { updatedBy: batch.updatedBy, updatedAt: batch.updatedAt } }, { session });
           actualBatchIds.set(batch.id, String(current._id));
         } else {
-          await db.collection(COLLECTIONS.batches).insertOne({ _id: batch.id, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) }, { session });
+          await db.collection(COLLECTIONS.batches).insertOne({ _id: batch.id as never, ...batch, branchKey: locationKey(batch.branchId), batchKey: lotKey(batch) }, { session });
           actualBatchIds.set(batch.id, batch.id);
         }
       }
       for (const movement of movements) {
         const batchId = actualBatchIds.get(movement.batchId) ?? movement.batchId;
-        await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id, ...movement, batchId, branchKey: locationKey(movement.branchId) }, { session });
+        await db.collection(COLLECTIONS.movements).insertOne({ _id: movement.id as never, ...movement, batchId, branchKey: locationKey(movement.branchId) }, { session });
       }
       return { kind: 'updated', value: { ...transfer, version: expectedVersion + 1 } };
     });
@@ -316,11 +327,39 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
 
   private async database(context: TrustedTenantContext, route: TenantStorageRoute): Promise<Db> {
     const target = await this.target(context, route);
-    return this.clients.getDatabase(target);
+    const database = await this.clients.getDatabase(target);
+    await this.assertIndexes(target, database);
+    return database;
   }
   private async transaction<T>(context: TrustedTenantContext, route: TenantStorageRoute, operation: (db: Db, session: ClientSession) => Promise<T>): Promise<T> {
     const target = await this.target(context, route);
+    const database = await this.clients.getDatabase(target);
+    await this.assertIndexes(target, database);
     return this.clients.withTransaction(target, operation);
+  }
+  private async assertIndexes(target: TenantStorageTargetRecord, database: Db): Promise<void> {
+    const now = Date.now();
+    if ((this.verifiedUntil.get(target.id) ?? 0) > now) return;
+    try {
+      const indexesByCollection = new Map<string, IndexDescription[]>();
+      for (const definition of INVENTORY_INDEXES) {
+        let indexes = indexesByCollection.get(definition.collection);
+        if (!indexes) {
+          indexes = await database.collection(definition.collection).indexes();
+          indexesByCollection.set(definition.collection, indexes);
+        }
+        const found = indexes.some(
+          (index) =>
+            index.name === definition.name &&
+            JSON.stringify(index.key) === JSON.stringify(definition.key) &&
+            Boolean(index.unique) === Boolean(definition.unique),
+        );
+        if (!found) throw new TenantStorageUnavailableError();
+      }
+      this.verifiedUntil.set(target.id, now + 60_000);
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
   }
   private async target(context: TrustedTenantContext, route: TenantStorageRoute): Promise<TenantStorageTargetRecord> {
     if (!context || !isWellFormedTrustedTenantContext(context)) throw new TenantContextInvalidError();
@@ -339,6 +378,8 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
     return existing ? { kind: 'conflict' } : { kind: 'not-found' };
   }
 }
+
+class InventoryStorageConflict extends Error {}
 
 function stripId<T extends { _id: string }>(row: T): Omit<T, '_id'> {
   const { _id: _ignored, ...value } = row;
