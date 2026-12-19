@@ -40,7 +40,12 @@ export const inventoryMovementActionSchema = z.object({
 export const inventoryBatchSchema = inventoryLocationSchema.extend({
   itemId: uuid,
   batchNumber: z.string().trim().max(80).optional(),
-  expiryDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/u).nullable().optional(),
+  expiryDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u)
+    .nullable()
+    .optional(),
   quantityOnHand: z.literal(0),
   reorderLevel: z.number().int().min(0).max(100_000),
   unitCostSar: z.number().min(0).max(1_000_000),
@@ -74,10 +79,20 @@ export const createPurchaseOrderSchema = inventoryLocationSchema.extend({
     .max(100),
 });
 
-export const purchaseOrderTransitionSchema = z.object({
-  action: z.enum(['SUBMIT', 'APPROVE', 'REJECT', 'READY_TO_PURCHASE', 'CANCEL']),
+export const purchaseOrderVersionSchema = z.object({
   expectedVersion: z.number().int().positive(),
+});
+
+export const purchaseOrderCancelSchema = purchaseOrderVersionSchema.extend({
   reason: z.string().trim().max(240).optional(),
+});
+
+export const purchaseOrderReviewSchema = purchaseOrderCancelSchema.extend({
+  action: z.enum(['APPROVE', 'REJECT']),
+});
+
+export const purchaseOrderTransitionSchema = purchaseOrderCancelSchema.extend({
+  action: z.enum(['SUBMIT', 'APPROVE', 'REJECT', 'READY_TO_PURCHASE', 'CANCEL']),
 });
 
 export const receivePurchaseOrderSchema = z.object({
@@ -88,7 +103,12 @@ export const receivePurchaseOrderSchema = z.object({
         lineId: uuid,
         quantity: z.number().int().positive().max(100_000),
         batchNumber: z.string().trim().max(80).optional(),
-        expiryDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/u).nullable().optional(),
+        expiryDate: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/u)
+          .nullable()
+          .optional(),
       }),
     )
     .min(1)

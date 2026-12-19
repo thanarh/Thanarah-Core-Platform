@@ -1,4 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { APP_CONSTANTS } from '../common/constants/app.constants';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
@@ -19,7 +30,9 @@ import {
   inventoryLocationSchema,
   inventoryMovementActionSchema,
   inventoryTransferTransitionSchema,
-  purchaseOrderTransitionSchema,
+  purchaseOrderCancelSchema,
+  purchaseOrderReviewSchema,
+  purchaseOrderVersionSchema,
   receivePurchaseOrderSchema,
   supplierSchema,
   supplierStatusSchema,
@@ -36,21 +49,27 @@ export class ClinicInventoryController {
 
   @Get('locations')
   @RequireTenantPermissions('tenant.facilities.read', 'tenant.branches.read')
-  @ApiOperation({ summary: 'List active inventory locations within assigned facility and branch scope' })
+  @ApiOperation({
+    summary: 'List active inventory locations within assigned facility and branch scope',
+  })
   listLocations(@CurrentTenantContext() context: TrustedTenantContext) {
     return this.inventory.listLocations(context);
   }
 
   @Get('inventory/catalog')
   @RequireTenantPermissions('tenant.inventory.catalog.read')
-  @ApiOperation({ summary: 'Read active inventory item names and units without batches or cost details' })
+  @ApiOperation({
+    summary: 'Read active inventory item names and units without batches or cost details',
+  })
   listCatalog(@CurrentTenantContext() context: TrustedTenantContext) {
     return this.inventory.listCatalog(context);
   }
 
   @Get('inventory')
   @RequireTenantPermissions('tenant.inventory.read')
-  @ApiOperation({ summary: 'Read tenant inventory, batches, movements, and stock alerts for a scoped location' })
+  @ApiOperation({
+    summary: 'Read tenant inventory, batches, movements, and stock alerts for a scoped location',
+  })
   listInventory(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(inventoryListQuerySchema)) query: Record<string, unknown>,
@@ -189,9 +208,12 @@ export class ClinicInventoryController {
   submitPurchaseOrder(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(purchaseOrderTransitionSchema)) body: Record<string, unknown>,
+    @Body(new ZodValidationPipe(purchaseOrderVersionSchema)) body: Record<string, unknown>,
   ) {
-    return this.inventory.transitionPurchaseOrder(context, orderId, { ...body, action: 'SUBMIT' } as never);
+    return this.inventory.transitionPurchaseOrder(context, orderId, {
+      ...body,
+      action: 'SUBMIT',
+    } as never);
   }
 
   @Post('purchase-orders/:orderId/review')
@@ -200,7 +222,7 @@ export class ClinicInventoryController {
   reviewPurchaseOrder(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(purchaseOrderTransitionSchema)) body: Record<string, unknown>,
+    @Body(new ZodValidationPipe(purchaseOrderReviewSchema)) body: Record<string, unknown>,
   ) {
     return this.inventory.transitionPurchaseOrder(context, orderId, body as never);
   }
@@ -211,9 +233,12 @@ export class ClinicInventoryController {
   markPurchaseOrderReady(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(purchaseOrderTransitionSchema)) body: Record<string, unknown>,
+    @Body(new ZodValidationPipe(purchaseOrderVersionSchema)) body: Record<string, unknown>,
   ) {
-    return this.inventory.transitionPurchaseOrder(context, orderId, { ...body, action: 'READY_TO_PURCHASE' } as never);
+    return this.inventory.transitionPurchaseOrder(context, orderId, {
+      ...body,
+      action: 'READY_TO_PURCHASE',
+    } as never);
   }
 
   @Post('purchase-orders/:orderId/cancel')
@@ -222,9 +247,12 @@ export class ClinicInventoryController {
   cancelPurchaseOrder(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('orderId') orderId: string,
-    @Body(new ZodValidationPipe(purchaseOrderTransitionSchema)) body: Record<string, unknown>,
+    @Body(new ZodValidationPipe(purchaseOrderCancelSchema)) body: Record<string, unknown>,
   ) {
-    return this.inventory.transitionPurchaseOrder(context, orderId, { ...body, action: 'CANCEL' } as never);
+    return this.inventory.transitionPurchaseOrder(context, orderId, {
+      ...body,
+      action: 'CANCEL',
+    } as never);
   }
 
   @Post('purchase-orders/:orderId/receive')

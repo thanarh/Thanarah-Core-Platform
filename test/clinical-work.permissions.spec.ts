@@ -103,10 +103,14 @@ describe('clinical workflow role permissions', () => {
   });
 
   it('adds restricted pharmacy, laboratory, imaging, and insurance roles', () => {
-    expect(permissionsFor('PHARMACIST')).toEqual([
-      'tenant.prescriptions.read',
-      'tenant.prescriptions.dispense',
-    ]);
+    const pharmacist = permissionsFor('PHARMACIST');
+    expect(pharmacist).toContain('tenant.prescriptions.read');
+    expect(pharmacist).toContain('tenant.prescriptions.dispense');
+    expect(pharmacist).not.toContain('tenant.prescriptions.create');
+    expect(pharmacist).not.toContain('tenant.prescriptions.sign');
+    expect(pharmacist).not.toContain('tenant.labs.orders.read');
+    expect(pharmacist).not.toContain('tenant.imaging.orders.read');
+    expect(pharmacist).not.toContain('tenant.procurement.review');
     expect(permissionsFor('LAB_TECH')).toEqual([
       'tenant.labs.orders.read',
       'tenant.labs.results.read',

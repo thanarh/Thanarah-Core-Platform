@@ -1,12 +1,7 @@
 export type ClinicInventoryItemKind = 'MEDICATION' | 'GENERAL_SUPPLY';
 export type ClinicInventoryAlert = 'LOW_STOCK' | 'OUT_OF_STOCK' | 'EXPIRING_SOON' | 'EXPIRED';
 export type ClinicInventoryMovementKind =
-  | 'RECEIPT'
-  | 'ISSUE'
-  | 'RETURN'
-  | 'ADJUSTMENT'
-  | 'TRANSFER_OUT'
-  | 'TRANSFER_IN';
+  'RECEIPT' | 'ISSUE' | 'RETURN' | 'ADJUSTMENT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
 export type ClinicPurchaseOrderStatus =
   | 'DRAFT'
   | 'SUBMITTED'
@@ -91,7 +86,14 @@ export interface ClinicPurchaseOrderLine {
 
 export interface ClinicPurchaseOrderHistoryEvent {
   id: string;
-  action: 'CREATED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'READY_TO_PURCHASE' | 'RECEIVED' | 'CANCELLED';
+  action:
+    | 'CREATED'
+    | 'SUBMITTED'
+    | 'APPROVED'
+    | 'REJECTED'
+    | 'READY_TO_PURCHASE'
+    | 'RECEIVED'
+    | 'CANCELLED';
   actorUserId: string;
   occurredAt: string;
   reason: string | null;
@@ -122,6 +124,7 @@ export interface ClinicInventoryTransferLine {
   batchNumber: string | null;
   expiryDate: string | null;
   quantity: number;
+  unitCostSar: number;
 }
 
 export interface ClinicInventoryTransferHistoryEvent {

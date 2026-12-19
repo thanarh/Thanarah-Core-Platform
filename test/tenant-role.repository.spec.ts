@@ -233,7 +233,7 @@ describe('TenantRoleRepository', () => {
       .map((name) => readFileSync(`prisma/migrations/${name}/migration.sql`, 'utf8'))
       .join('\n');
 
-    // Website, clinical workflow, and assistant-audience permissions use the active Mongo permission catalog.
+    // Website, clinical workflow, inventory/procurement, and assistant-audience permissions use the active Mongo permission catalog.
     const mongoOnlyPermissions = new Set([
       'tenant.websites.manage',
       'tenant.ai.assistant.account-manager.run',
@@ -241,7 +241,7 @@ describe('TenantRoleRepository', () => {
       'tenant.ai.assistant.clinic.run',
       'tenant.ai.assistant.patient.run',
       ...TENANT_PERMISSION_DEFINITIONS.filter(({ code }) =>
-        /tenant\.(prescriptions|labs|imaging|insurance)\./u.test(code),
+        /tenant\.(prescriptions|labs|imaging|insurance|inventory|suppliers|procurement)\./u.test(code),
       ).map(({ code }) => code),
     ]);
     const legacySqlPermissions = TENANT_PERMISSION_DEFINITIONS.filter(

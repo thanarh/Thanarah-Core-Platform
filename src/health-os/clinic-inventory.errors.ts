@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 
 export class ClinicInventoryInputError extends BadRequestException {
   constructor() {
@@ -20,6 +25,9 @@ export class ClinicInventoryConflictError extends ConflictException {
 
 export class ClinicInventoryScopeForbiddenError extends ForbiddenException {
   constructor() {
-    super({ code: 'CLINIC_INVENTORY_SCOPE_FORBIDDEN', message: 'The requested location is outside your scope' });
+    super({
+      code: 'CLINIC_INVENTORY_SCOPE_FORBIDDEN',
+      message: 'The requested location is outside your scope',
+    });
   }
 }

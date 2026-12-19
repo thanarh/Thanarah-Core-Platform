@@ -66,7 +66,13 @@ export class ClinicInventoryService {
       this.storage.listItems(context, route),
       this.storage.listBatches(context, route, location.facilityId, location.branchId),
       this.storage.listMovements(context, route, location.facilityId, location.branchId, MAX_LIST),
-      this.storage.overview(context, route, location.facilityId, location.branchId, new Date().toISOString()),
+      this.storage.overview(
+        context,
+        route,
+        location.facilityId,
+        location.branchId,
+        new Date().toISOString(),
+      ),
     ]);
     const itemById = new Map(items.map((item) => [item.id, item]));
     const now = Date.now();
@@ -82,11 +88,11 @@ export class ClinicInventoryService {
           const item = batch.item;
           return Boolean(
             item &&
-              (!query.kind || item.kind === query.kind) &&
-              (!query.search ||
-                `${item.name} ${item.sku} ${item.genericName ?? ''}`
-                  .toLowerCase()
-                  .includes(query.search.toLowerCase())),
+            (!query.kind || item.kind === query.kind) &&
+            (!query.search ||
+              `${item.name} ${item.sku} ${item.genericName ?? ''}`
+                .toLowerCase()
+                .includes(query.search.toLowerCase())),
           );
         }),
       catalog: items.filter((item) => item.active),
@@ -131,7 +137,18 @@ export class ClinicInventoryService {
   async listCatalog(context: TrustedTenantContext) {
     const route = await this.storageResolver.resolve(context);
     const items = await this.storage.listItems(context, route);
-    return { items: items.filter((item) => item.active).map(({ id, sku, name, kind, genericName, unitOfMeasure }) => ({ id, sku, name, kind, genericName, unitOfMeasure })) };
+    return {
+      items: items
+        .filter((item) => item.active)
+        .map(({ id, sku, name, kind, genericName, unitOfMeasure }) => ({
+          id,
+          sku,
+          name,
+          kind,
+          genericName,
+          unitOfMeasure,
+        })),
+    };
   }
 
   async listLocations(context: TrustedTenantContext) {
@@ -178,7 +195,10 @@ export class ClinicInventoryService {
     return { items };
   }
 
-  async createItem(context: TrustedTenantContext, input: UpsertInventoryItemInput): Promise<ClinicInventoryItem> {
+  async createItem(
+    context: TrustedTenantContext,
+    input: UpsertInventoryItemInput,
+  ): Promise<ClinicInventoryItem> {
     const route = await this.storageResolver.resolve(context);
     const now = new Date().toISOString();
     const item: ClinicInventoryItem = {
@@ -201,7 +221,11 @@ export class ClinicInventoryService {
     return saved;
   }
 
-  async setItemStatus(context: TrustedTenantContext, itemId: string, input: InventoryItemStatusInput): Promise<ClinicInventoryItem> {
+  async setItemStatus(
+    context: TrustedTenantContext,
+    itemId: string,
+    input: InventoryItemStatusInput,
+  ): Promise<ClinicInventoryItem> {
     const route = await this.storageResolver.resolve(context);
     return this.unwrap(
       await this.storage.updateItem(
@@ -216,7 +240,10 @@ export class ClinicInventoryService {
     );
   }
 
-  async createBatch(context: TrustedTenantContext, input: InventoryBatchInput): Promise<ClinicInventoryBatch> {
+  async createBatch(
+    context: TrustedTenantContext,
+    input: InventoryBatchInput,
+  ): Promise<ClinicInventoryBatch> {
     const location = await this.location(context, input);
     const route = await this.storageResolver.resolve(context);
     const item = (await this.storage.listItems(context, route)).find(
@@ -245,7 +272,11 @@ export class ClinicInventoryService {
     return saved;
   }
 
-  async updateBatch(context: TrustedTenantContext, batchId: string, input: InventoryBatchUpdateInput): Promise<ClinicInventoryBatch> {
+  async updateBatch(
+    context: TrustedTenantContext,
+    batchId: string,
+    input: InventoryBatchUpdateInput,
+  ): Promise<ClinicInventoryBatch> {
     const route = await this.storageResolver.resolve(context);
     const current = await this.storage.findBatch(context, route, batchId);
     if (!current) throw new ClinicInventoryNotFoundError();
@@ -258,7 +289,10 @@ export class ClinicInventoryService {
     return this.unwrap(result);
   }
 
-  async recordMovement(context: TrustedTenantContext, input: InventoryMovementInput): Promise<ClinicInventoryBatch> {
+  async recordMovement(
+    context: TrustedTenantContext,
+    input: InventoryMovementInput,
+  ): Promise<ClinicInventoryBatch> {
     if (
       (input.kind === 'ADJUSTMENT' && !input.adjustmentDirection) ||
       (input.kind !== 'ADJUSTMENT' && input.adjustmentDirection)
@@ -271,11 +305,15 @@ export class ClinicInventoryService {
     await this.location(context, { facilityId: batch.facilityId, branchId: batch.branchId });
     const delta = input.kind === 'ISSUE' ? -input.quantity : input.quantity;
     const actualDelta =
-      input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'DECREASE' ? -input.quantity : delta;
+      input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'DECREASE'
+        ? -input.quantity
+        : delta;
     if (
       batch.expiryDate &&
       isExpired(batch.expiryDate) &&
-      (input.kind === 'ISSUE' || input.kind === 'RETURN' || (input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'INCREASE'))
+      (input.kind === 'ISSUE' ||
+        input.kind === 'RETURN' ||
+        (input.kind === 'ADJUSTMENT' && input.adjustmentDirection === 'INCREASE'))
     ) {
       throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
     }
@@ -310,7 +348,10 @@ export class ClinicInventoryService {
     return this.storage.listSuppliers(context, route);
   }
 
-  async createSupplier(context: TrustedTenantContext, input: SupplierInput): Promise<ClinicSupplier> {
+  async createSupplier(
+    context: TrustedTenantContext,
+    input: SupplierInput,
+  ): Promise<ClinicSupplier> {
     const route = await this.storageResolver.resolve(context);
     const now = new Date().toISOString();
     const supplier: ClinicSupplier = {
@@ -329,7 +370,11 @@ export class ClinicInventoryService {
     return saved;
   }
 
-  async setSupplierStatus(context: TrustedTenantContext, supplierId: string, input: SupplierStatusInput): Promise<ClinicSupplier> {
+  async setSupplierStatus(
+    context: TrustedTenantContext,
+    supplierId: string,
+    input: SupplierStatusInput,
+  ): Promise<ClinicSupplier> {
     const route = await this.storageResolver.resolve(context);
     return this.unwrap(
       await this.storage.updateSupplier(
@@ -344,7 +389,10 @@ export class ClinicInventoryService {
     );
   }
 
-  async createPurchaseOrder(context: TrustedTenantContext, input: CreatePurchaseOrderInput): Promise<ClinicPurchaseOrder> {
+  async createPurchaseOrder(
+    context: TrustedTenantContext,
+    input: CreatePurchaseOrderInput,
+  ): Promise<ClinicPurchaseOrder> {
     const location = await this.location(context, input);
     const route = await this.storageResolver.resolve(context);
     const suppliers = await this.storage.listSuppliers(context, route);
@@ -376,7 +424,9 @@ export class ClinicInventoryService {
       branchId: location.branchId,
       status: 'DRAFT',
       lines,
-      totalCostSar: roundCurrency(lines.reduce((sum, line) => sum + line.orderedQuantity * line.unitCostSar, 0)),
+      totalCostSar: roundCurrency(
+        lines.reduce((sum, line) => sum + line.orderedQuantity * line.unitCostSar, 0),
+      ),
       reviewReason: null,
       history: [event],
       createdBy: context.platformUserId,
@@ -400,7 +450,11 @@ export class ClinicInventoryService {
     );
   }
 
-  async transitionPurchaseOrder(context: TrustedTenantContext, orderId: string, input: PurchaseOrderTransitionInput): Promise<ClinicPurchaseOrder> {
+  async transitionPurchaseOrder(
+    context: TrustedTenantContext,
+    orderId: string,
+    input: PurchaseOrderTransitionInput,
+  ): Promise<ClinicPurchaseOrder> {
     const route = await this.storageResolver.resolve(context);
     const current = await this.storage.findPurchaseOrder(context, route, orderId);
     if (!current) throw new ClinicInventoryNotFoundError();
@@ -411,37 +465,51 @@ export class ClinicInventoryService {
       APPROVE: current.status === 'SUBMITTED' ? 'APPROVED' : current.status,
       REJECT: current.status === 'SUBMITTED' ? 'REJECTED' : current.status,
       READY_TO_PURCHASE: current.status === 'APPROVED' ? 'READY_TO_PURCHASE' : current.status,
-      CANCEL: ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(current.status) ? 'CANCELLED' : current.status,
+      CANCEL: ['DRAFT', 'SUBMITTED', 'APPROVED'].includes(current.status)
+        ? 'CANCELLED'
+        : current.status,
     }[input.action];
     if (nextStatus === current.status) throw new ClinicInventoryConflictError();
     if (input.action === 'REJECT' && !input.reason?.trim()) throw new ClinicInventoryInputError();
     const now = new Date().toISOString();
-    const action = ({
-      SUBMIT: 'SUBMITTED',
-      APPROVE: 'APPROVED',
-      REJECT: 'REJECTED',
-      READY_TO_PURCHASE: 'READY_TO_PURCHASE',
-      CANCEL: 'CANCELLED',
-    } as const)[input.action];
+    const action = (
+      {
+        SUBMIT: 'SUBMITTED',
+        APPROVE: 'APPROVED',
+        REJECT: 'REJECTED',
+        READY_TO_PURCHASE: 'READY_TO_PURCHASE',
+        CANCEL: 'CANCELLED',
+      } as const
+    )[input.action];
     const next: ClinicPurchaseOrder = {
       ...current,
       status: nextStatus,
       reviewReason: input.action === 'REJECT' ? input.reason!.trim() : current.reviewReason,
       updatedAt: now,
       version: current.version + 1,
-      history: [...current.history, this.orderEvent(action, context, now, input.reason?.trim() || null)],
+      history: [
+        ...current.history,
+        this.orderEvent(action, context, now, input.reason?.trim() || null),
+      ],
     };
     return this.unwrap(
       await this.storage.updatePurchaseOrder(context, route, next, current.version),
     );
   }
 
-  async receivePurchaseOrder(context: TrustedTenantContext, orderId: string, input: ReceivePurchaseOrderInput): Promise<ClinicPurchaseOrder> {
+  async receivePurchaseOrder(
+    context: TrustedTenantContext,
+    orderId: string,
+    input: ReceivePurchaseOrderInput,
+  ): Promise<ClinicPurchaseOrder> {
     const route = await this.storageResolver.resolve(context);
     const current = await this.storage.findPurchaseOrder(context, route, orderId);
     if (!current) throw new ClinicInventoryNotFoundError();
     await this.location(context, { facilityId: current.facilityId, branchId: current.branchId });
-    if (current.version !== input.expectedVersion || !['READY_TO_PURCHASE', 'PARTIALLY_RECEIVED'].includes(current.status)) {
+    if (
+      current.version !== input.expectedVersion ||
+      !['READY_TO_PURCHASE', 'PARTIALLY_RECEIVED'].includes(current.status)
+    ) {
       throw new ClinicInventoryConflictError();
     }
     const items = await this.storage.listItems(context, route);
@@ -500,23 +568,46 @@ export class ClinicInventoryService {
       history: [...current.history, this.orderEvent('RECEIVED', context, now, null)],
     };
     return this.unwrap(
-      await this.storage.receivePurchaseOrder(context, route, next, current.version, batches, movements),
+      await this.storage.receivePurchaseOrder(
+        context,
+        route,
+        next,
+        current.version,
+        batches,
+        movements,
+      ),
     );
   }
 
-  async createTransfer(context: TrustedTenantContext, input: CreateInventoryTransferInput): Promise<ClinicInventoryTransfer> {
-    const source = await this.location(context, { facilityId: input.sourceFacilityId, branchId: input.sourceBranchId ?? null });
-    const destination = await this.location(context, { facilityId: input.destinationFacilityId, branchId: input.destinationBranchId ?? null });
+  async createTransfer(
+    context: TrustedTenantContext,
+    input: CreateInventoryTransferInput,
+  ): Promise<ClinicInventoryTransfer> {
+    const source = await this.location(context, {
+      facilityId: input.sourceFacilityId,
+      branchId: input.sourceBranchId ?? null,
+    });
+    const destination = await this.location(context, {
+      facilityId: input.destinationFacilityId,
+      branchId: input.destinationBranchId ?? null,
+    });
     if (source.facilityId === destination.facilityId && source.branchId === destination.branchId) {
       throw new ClinicInventoryInputError();
     }
     const route = await this.storageResolver.resolve(context);
-    const sourceBatches = await this.storage.listBatches(context, route, source.facilityId, source.branchId);
+    const sourceBatches = await this.storage.listBatches(
+      context,
+      route,
+      source.facilityId,
+      source.branchId,
+    );
     const items = await this.storage.listItems(context, route);
     const lines = input.lines.map((line) => {
       const batch = sourceBatches.find((row) => row.id === line.batchId);
-      if (!batch || batch.quantityOnHand < line.quantity) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
-      if (batch.expiryDate && isExpired(batch.expiryDate)) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
+      if (!batch || batch.quantityOnHand < line.quantity)
+        throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
+      if (batch.expiryDate && isExpired(batch.expiryDate))
+        throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
       const item = items.find((row) => row.id === batch.itemId);
       if (!item) throw new ClinicInventoryNotFoundError();
       return {
@@ -526,6 +617,7 @@ export class ClinicInventoryService {
         batchNumber: batch.batchNumber,
         expiryDate: batch.expiryDate,
         quantity: line.quantity,
+        unitCostSar: batch.unitCostSar,
       };
     });
     const now = new Date().toISOString();
@@ -550,12 +642,25 @@ export class ClinicInventoryService {
     return saved;
   }
 
-  async listTransfers(context: TrustedTenantContext, query: InventoryLocationQuery): Promise<ClinicInventoryTransfer[]> {
+  async listTransfers(
+    context: TrustedTenantContext,
+    query: InventoryLocationQuery,
+  ): Promise<ClinicInventoryTransfer[]> {
     const location = await this.location(context, query);
-    return this.storage.listTransfers(context, await this.storageResolver.resolve(context), location.facilityId, location.branchId, MAX_LIST);
+    return this.storage.listTransfers(
+      context,
+      await this.storageResolver.resolve(context),
+      location.facilityId,
+      location.branchId,
+      MAX_LIST,
+    );
   }
 
-  async transitionTransfer(context: TrustedTenantContext, transferId: string, input: InventoryTransferTransitionInput): Promise<ClinicInventoryTransfer> {
+  async transitionTransfer(
+    context: TrustedTenantContext,
+    transferId: string,
+    input: InventoryTransferTransitionInput,
+  ): Promise<ClinicInventoryTransfer> {
     const route = await this.storageResolver.resolve(context);
     const current = await this.storage.findTransfer(context, route, transferId);
     if (!current) throw new ClinicInventoryNotFoundError();
@@ -585,11 +690,18 @@ export class ClinicInventoryService {
     }
     if (input.action === 'DISPATCH') {
       if (current.status !== 'DRAFT') throw new ClinicInventoryConflictError();
-      const batches = await this.storage.listBatches(context, route, current.sourceFacilityId, current.sourceBranchId);
+      const batches = await this.storage.listBatches(
+        context,
+        route,
+        current.sourceFacilityId,
+        current.sourceBranchId,
+      );
       const versions = current.lines.map((line) => {
         const batch = batches.find((row) => row.id === line.batchId);
-        if (!batch || batch.quantityOnHand < line.quantity) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
-        if (batch.expiryDate && isExpired(batch.expiryDate)) throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
+        if (!batch || batch.quantityOnHand < line.quantity)
+          throw new ClinicInventoryConflictError('CLINIC_INVENTORY_INSUFFICIENT_STOCK');
+        if (batch.expiryDate && isExpired(batch.expiryDate))
+          throw new ClinicInventoryConflictError('CLINIC_INVENTORY_BATCH_EXPIRED');
         return { batchId: batch.id, version: batch.version };
       });
       const next: ClinicInventoryTransfer = {
@@ -614,7 +726,16 @@ export class ClinicInventoryService {
         actorUserId: context.platformUserId,
         occurredAt: now,
       }));
-      return this.unwrap(await this.storage.dispatchTransfer(context, route, next, current.version, versions, movements));
+      return this.unwrap(
+        await this.storage.dispatchTransfer(
+          context,
+          route,
+          next,
+          current.version,
+          versions,
+          movements,
+        ),
+      );
     }
     if (current.status !== 'IN_TRANSIT') throw new ClinicInventoryConflictError();
     const batches = current.lines.map((line): ClinicInventoryBatch => ({
@@ -627,7 +748,7 @@ export class ClinicInventoryService {
       expiryDate: line.expiryDate,
       quantityOnHand: line.quantity,
       reorderLevel: 0,
-      unitCostSar: 0,
+      unitCostSar: line.unitCostSar,
       updatedBy: context.platformUserId,
       updatedAt: now,
       version: 1,
@@ -654,7 +775,9 @@ export class ClinicInventoryService {
       version: current.version + 1,
       history: [...current.history, this.transferEvent('RECEIVED', context, now)],
     };
-    return this.unwrap(await this.storage.receiveTransfer(context, route, next, current.version, batches, movements));
+    return this.unwrap(
+      await this.storage.receiveTransfer(context, route, next, current.version, batches, movements),
+    );
   }
 
   private async location(context: TrustedTenantContext, query: InventoryLocationQuery) {
@@ -681,11 +804,16 @@ export class ClinicInventoryService {
     return { facilityId: query.facilityId, branchId };
   }
 
-  private validateBatchForKind(kind: ClinicInventoryItem['kind'], batchNumber?: string | null, expiryDate?: string | null): void {
+  private validateBatchForKind(
+    kind: ClinicInventoryItem['kind'],
+    batchNumber?: string | null,
+    expiryDate?: string | null,
+  ): void {
     if (kind === 'MEDICATION' && (!batchNumber?.trim() || !expiryDate)) {
       throw new ClinicInventoryInputError();
     }
-    if (expiryDate && (!isValidDateOnly(expiryDate) || isExpired(expiryDate))) throw new ClinicInventoryInputError();
+    if (expiryDate && (!isValidDateOnly(expiryDate) || isExpired(expiryDate)))
+      throw new ClinicInventoryInputError();
   }
 
   private alerts(batch: ClinicInventoryBatch, now: number): string[] {

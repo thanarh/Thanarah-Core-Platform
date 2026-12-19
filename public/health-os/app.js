@@ -477,11 +477,12 @@
                 <strong>${esc(row.item?.name || 'صنف غير معروف')}</strong> · ${esc(row.item?.sku || '')} · ${esc(row.quantityOnHand)} ${esc(row.item?.unitOfMeasure || '')}
                 <div>الدفعة: ${esc(row.batchNumber || 'غير محددة')} · الانتهاء: ${esc(row.expiryDate || 'غير محدد')} · تكلفة الوحدة: ${esc(row.unitCostSar)} ر.س</div>
                 ${(row.alerts || []).map((alert) => `<span class="hos-badge ${alert === 'EXPIRED' ? 'CRITICAL' : 'MAJOR'}">${esc(alert)}</span>`).join(' ')}
+                ${can('tenant.inventory.manage') ? `
                 <form class="hos-form hos-inline" data-batch-update="${esc(row.id)}">
                   <input name="reorderLevel" type="number" min="0" max="100000" value="${esc(row.reorderLevel)}" required>
                   <input type="hidden" name="expectedVersion" value="${esc(row.version)}">
                   <button class="hos-btn outline" type="submit">حفظ حد التنبيه</button>
-                </form>
+                </form>` : ''}
               </div>`).join('') : '<p>لا توجد دفعات لهذا الموقع. أضف صنفًا ثم افتح دفعة أو استلم أمر شراء.</p>'}
           </div>
           <h4>آخر الحركات</h4>

@@ -77,19 +77,12 @@ describe('Thanarah Health OS — EHR Vitals, Medication Safety, Lab Intelligence
     expect(copilot.checklistAr.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('flags low-stock and expired pharmacy batches accurately', async () => {
-    const svc = new HealthOsService();
-    const ctx = { tenantId: 't-1', platformUserId: 'u-1', membershipId: 'm-1' } as never;
-    const item = await svc.upsertPharmacyItem(ctx, {
-      sku: 'MED-99',
-      medicationName: 'Amoxicillin 500mg',
-      batchNumber: 'B-OLD',
-      expiryDate: '2025-01-01',
-      quantityOnHand: 5,
-      reorderLevel: 20,
-      unitPriceSar: 32,
-    });
-    expect(item.alerts).toContain('LOW_STOCK');
-    expect(item.alerts).toContain('EXPIRED');
+  it('does not expose legacy unscoped pharmacy or purchase-order methods on HealthOsService', () => {
+    const svc = new HealthOsService() as unknown as Record<string, unknown>;
+    expect(svc.upsertPharmacyItem).toBeUndefined();
+    expect(svc.listPharmacyInventory).toBeUndefined();
+    expect(svc.adjustPharmacyStock).toBeUndefined();
+    expect(svc.createPurchaseOrder).toBeUndefined();
+    expect(svc.listPurchaseOrders).toBeUndefined();
   });
 });
