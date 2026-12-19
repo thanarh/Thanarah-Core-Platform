@@ -1,10 +1,15 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import type {
   ClinicBankTransferSettings,
   ClinicInvoice,
+  ClinicInvoiceLineInput,
   ClinicInvoicePage,
+  ClinicExpense,
+  ClinicExpenseListResult,
+  ClinicExpenseView,
+  ClinicInvoiceManualPayment,
   ClinicInvoiceReviewedPolicy,
   ClinicInvoiceSettings,
   ClinicInvoiceSettingsRevision,
@@ -30,6 +35,12 @@ import {
   updateClinicFinanceSettingsSchema,
   updateClinicPaymentSettingsSchema,
   updateClinicInvoiceSchema,
+  createClinicExpenseSchema,
+  updateClinicExpenseSchema,
+  reviewClinicExpenseSchema,
+  clinicExpenseIdSchema,
+  listClinicExpensesQuerySchema,
+  recordClinicInvoicePaymentSchema,
 } from './clinic-finance.dto';
 import type {
   CreateClinicInvoiceInput,
@@ -38,6 +49,11 @@ import type {
   UpdateClinicFinanceSettingsInput,
   UpdateClinicPaymentSettingsInput,
   UpdateClinicInvoiceInput,
+  CreateClinicExpenseInput,
+  ListClinicExpensesQuery,
+  ReviewClinicExpenseInput,
+  UpdateClinicExpenseInput,
+  RecordClinicInvoicePaymentInput,
 } from './clinic-finance.dto';
 import type { TrustedPatientPortalContext } from './tenant-context.contract';
 import {
@@ -52,6 +68,9 @@ import {
   ClinicInvoicePolicyUnavailableError,
   ClinicInvoiceStateConflictError,
   ClinicInvoiceTransferNotFoundError,
+  ClinicExpenseStateConflictError,
+  ClinicServicePriceConflictError,
+  ClinicServicePriceUnavailableError,
 } from './clinic-finance.errors';
 import { ClinicFinanceRepository } from './clinic-finance.repository';
 import {
@@ -68,6 +87,7 @@ import type { EncounterRepository } from './encounter.repository';
 import type { EncounterAccessScope, EncounterListResult, EncounterRecord } from './encounter.model';
 import { TenantStaffScopeService } from './tenant-staff-scope.service';
 import type { PatientRecord } from './patient.model';
+import { ServiceCatalogService } from './service-catalog.service';
 
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,128}$/u;
 const MAX_INVOICE_HISTORY = 1_000;
@@ -104,6 +124,9 @@ export class ClinicFinanceService {
     @Optional()
     @Inject(TenantStaffScopeService)
     private readonly staffScopes?: TenantStaffScopeService,
+    @Optional()
+    @Inject(ServiceCatalogService)
+    private readonly serviceCatalog?: ServiceCatalogService,
   ) {}
 
   async getSettings(context: Parameters<ClinicFinanceRepository['getSettings']>[0]) {
@@ -315,7 +338,14 @@ export class ClinicFinanceService {
       throw new ClinicInvoiceBranchVisitRequiredError();
     }
     const settings = await this.repository.getSettings(context);
-    validateInvoiceContents(parsed.data, settings, false);
+    const lines = await this.resolveInvoiceLines(
+      context,
+      parsed.data.lines as ClinicInvoiceLineInput[],
+      parsed.data.invoiceDate,
+      settings.currencyCode,
+    );
+    const invoiceInput = { ...parsed.data, lines };
+    validateInvoiceContents(invoiceInput, settings, false);
     const encounter = parsed.data.encounterId
       ? await this.requireCompletedTenantEncounter(context, parsed.data.encounterId)
       : null;
@@ -350,7 +380,7 @@ export class ClinicFinanceService {
       customFieldValues: parsed.data.customFieldValues,
       taxPolicyId: parsed.data.taxPolicyId ?? null,
       currencyCode: settings.currencyCode,
-      lines: parsed.data.lines,
+      lines,
       totals: null,
       reviewedPolicy: null,
       version: 1,
@@ -418,13 +448,28 @@ export class ClinicFinanceService {
     ) {
       throw new ClinicFinanceInputError();
     }
-    validateInvoicePatch(parsed.data, settings);
+    const shouldRefreshLines =
+      parsed.data.lines !== undefined ||
+      (parsed.data.invoiceDate !== undefined && parsed.data.invoiceDate !== current.invoiceDate);
+    const lines = shouldRefreshLines
+      ? await this.resolveInvoiceLines(
+          context,
+          (parsed.data.lines ?? current.lines) as ClinicInvoiceLineInput[],
+          parsed.data.invoiceDate ?? current.invoiceDate,
+          nextCurrency,
+        )
+      : undefined;
+    const patchInput = {
+      ...parsed.data,
+      ...(lines ? { lines } : {}),
+    };
+    validateInvoicePatch(patchInput, settings);
     const updated = await this.repository.updateDraft(
       context,
       id.data,
       parsed.data.expectedVersion,
       {
-        ...parsed.data,
+        ...patchInput,
         patientId,
         encounterId: encounter?.id ?? null,
       },
@@ -450,6 +495,7 @@ export class ClinicFinanceService {
       throw new ClinicInvoiceStateConflictError();
     }
     const settings = await this.repository.getSettings(context);
+    await this.assertServicePriceSnapshots(context, invoice);
     const policy = buildReviewedPolicy(invoice, settings);
     const totals = calculateTotals(invoice, policy);
     const reviewed = await this.repository.reviewInvoice(
@@ -520,6 +566,147 @@ export class ClinicFinanceService {
     );
     if (!issued) throw new ClinicInvoiceStateConflictError();
     return presentInvoice(issued);
+  }
+
+  async recordManualPayment(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    invoiceId: string,
+    input: RecordClinicInvoicePaymentInput,
+    actor: AuthenticatedPlatformUser,
+  ) {
+    this.assertActor(context, actor);
+    const id = clinicInvoiceIdSchema.safeParse(invoiceId);
+    const parsed = recordClinicInvoicePaymentSchema.safeParse(input);
+    if (!id.success || !parsed.success) throw new ClinicFinanceInputError();
+    const accessScope = await this.resolveInvoiceAccessScope(context);
+    const invoice = await this.requireInvoiceInScope(context, id.data, accessScope);
+    if (invoice.status !== 'ISSUED' || !invoice.totals) {
+      throw new ClinicInvoiceStateConflictError();
+    }
+    const amountPaidMinor =
+      invoice.amountPaidMinor ??
+      (invoice.manualPayments ?? []).reduce((sum, payment) => sum + payment.amountMinor, 0);
+    const balanceDueMinor = invoice.totals.totalMinor - amountPaidMinor;
+    if (
+      parsed.data.amountMinor > balanceDueMinor ||
+      (parsed.data.kind === 'SETTLEMENT' && parsed.data.amountMinor !== balanceDueMinor)
+    ) {
+      throw new ClinicFinanceInputError();
+    }
+    const now = new Date();
+    const payment: ClinicInvoiceManualPayment = {
+      id: randomUUID(),
+      kind: parsed.data.kind,
+      amountMinor: parsed.data.amountMinor,
+      receivedOn: parsed.data.receivedOn,
+      source: parsed.data.source,
+      reference: parsed.data.reference ?? null,
+      recordedAt: now,
+      recordedBy: actor.userId,
+    };
+    const updated = await this.repository.recordManualPayment(
+      context,
+      invoice.id,
+      parsed.data.expectedVersion,
+      payment,
+      actor.userId,
+      now,
+    );
+    if (!updated) throw new ClinicInvoiceStateConflictError();
+    return presentInvoice(updated);
+  }
+
+  async createExpense(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    input: CreateClinicExpenseInput,
+    actor: AuthenticatedPlatformUser,
+  ): Promise<ClinicExpenseView> {
+    this.assertActor(context, actor);
+    const parsed = createClinicExpenseSchema.safeParse(input);
+    if (!parsed.success) throw new ClinicFinanceInputError();
+    const settings = await this.repository.getSettings(context);
+    const now = new Date();
+    const expense: ClinicExpense = {
+      id: randomUUID(),
+      tenantId: context.tenantId,
+      status: 'PENDING_REVIEW',
+      expenseDate: parsed.data.expenseDate,
+      category: parsed.data.category,
+      sourceName: parsed.data.sourceName,
+      sourceReference: parsed.data.sourceReference ?? null,
+      description: parsed.data.description,
+      amountMinor: parsed.data.amountMinor,
+      currencyCode: settings.currencyCode,
+      version: 1,
+      createdAt: now,
+      createdBy: actor.userId,
+      updatedAt: now,
+      updatedBy: actor.userId,
+      reviewedAt: null,
+      reviewedBy: null,
+      reviewReason: null,
+      history: [
+        { action: 'SUBMITTED', actorUserId: actor.userId, at: now, reason: null, version: 1 },
+      ],
+    };
+    return presentExpense(await this.repository.createExpense(context, expense));
+  }
+
+  async listExpenses(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    query: ListClinicExpensesQuery,
+  ) {
+    const parsed = listClinicExpensesQuerySchema.safeParse(query);
+    if (!parsed.success) throw new ClinicFinanceInputError();
+    const result: ClinicExpenseListResult = await this.repository.listExpenses(
+      context,
+      parsed.data,
+    );
+    return { ...result, items: result.items.map(presentExpense) };
+  }
+
+  async updateExpense(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    expenseId: string,
+    input: UpdateClinicExpenseInput,
+    actor: AuthenticatedPlatformUser,
+  ): Promise<ClinicExpenseView> {
+    this.assertActor(context, actor);
+    const id = clinicExpenseIdSchema.safeParse(expenseId);
+    const parsed = updateClinicExpenseSchema.safeParse(input);
+    if (!id.success || !parsed.success) throw new ClinicFinanceInputError();
+    const updated = await this.repository.updateExpense(
+      context,
+      id.data,
+      parsed.data,
+      actor.userId,
+      new Date(),
+    );
+    if (!updated) throw new ClinicExpenseStateConflictError();
+    return presentExpense(updated);
+  }
+
+  async reviewExpense(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    expenseId: string,
+    input: ReviewClinicExpenseInput,
+    actor: AuthenticatedPlatformUser,
+  ): Promise<ClinicExpenseView> {
+    this.assertActor(context, actor);
+    const id = clinicExpenseIdSchema.safeParse(expenseId);
+    const parsed = reviewClinicExpenseSchema.safeParse(input);
+    if (!id.success || !parsed.success) throw new ClinicFinanceInputError();
+    const updated = await this.repository.reviewExpense(
+      context,
+      id.data,
+      parsed.data.expectedVersion,
+      parsed.data.decision,
+      actor.userId,
+      parsed.data.reason,
+      new Date(),
+    );
+    if (!updated) throw new ClinicExpenseStateConflictError();
+    return presentExpense(updated);
   }
 
   async submitInvoiceTransfer(
@@ -760,6 +947,66 @@ export class ClinicFinanceService {
       throw new ClinicInvoiceStateConflictError();
     }
     return invoice;
+  }
+
+  private async resolveInvoiceLines(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    lines: ClinicInvoiceLineInput[],
+    invoiceDate: string,
+    currencyCode: string,
+  ): Promise<ClinicInvoiceLineInput[]> {
+    return Promise.all(
+      lines.map(async (line) => {
+        if (!line.serviceId) {
+          if (!line.description.trim() || !Number.isSafeInteger(line.unitPriceMinor)) {
+            throw new ClinicFinanceInputError();
+          }
+          return { ...line, serviceId: null, catalogPriceId: null, catalogPriceVersion: null };
+        }
+        if (!this.serviceCatalog) throw new ClinicServicePriceUnavailableError();
+        const service = await this.serviceCatalog.findById(context, line.serviceId);
+        const price = await this.serviceCatalog.priceForDate(
+          context,
+          service.id,
+          invoiceDate,
+          currencyCode,
+        );
+        return {
+          id: line.id,
+          description: service.name,
+          quantityMilli: line.quantityMilli,
+          unitPriceMinor: price.unitPriceMinor,
+          serviceId: service.id,
+          catalogPriceId: price.id,
+          catalogPriceVersion: price.version,
+        };
+      }),
+    );
+  }
+
+  private async assertServicePriceSnapshots(
+    context: Parameters<ClinicFinanceRepository['getSettings']>[0],
+    invoice: ClinicInvoice,
+  ): Promise<void> {
+    for (const line of invoice.lines) {
+      if (!line.serviceId) continue;
+      if (!this.serviceCatalog || !line.catalogPriceId || !line.catalogPriceVersion) {
+        throw new ClinicServicePriceUnavailableError();
+      }
+      const price = await this.serviceCatalog.priceForDate(
+        context,
+        line.serviceId,
+        invoice.invoiceDate,
+        invoice.currencyCode,
+      );
+      if (
+        price.id !== line.catalogPriceId ||
+        price.version !== line.catalogPriceVersion ||
+        price.unitPriceMinor !== line.unitPriceMinor
+      ) {
+        throw new ClinicServicePriceConflictError();
+      }
+    }
   }
 
   private async resolveInvoiceAccessScope(
@@ -1114,6 +1361,17 @@ function presentPaymentSettings(settings: ClinicInvoiceSettings): ClinicInvoiceP
 }
 
 function presentInvoice(invoice: ClinicInvoice) {
+  const rawManualPayments = invoice.manualPayments ?? [];
+  const manualPayments = rawManualPayments.map(
+    ({ recordedBy: _recordedBy, ...payment }) => payment,
+  );
+  const amountPaidMinor =
+    invoice.amountPaidMinor ??
+    rawManualPayments.reduce((total, payment) => total + payment.amountMinor, 0);
+  const balanceDueMinor =
+    invoice.status === 'ISSUED' && invoice.totals
+      ? Math.max(0, invoice.totals.totalMinor - amountPaidMinor)
+      : null;
   const privateFields = new Set([
     'tenantId',
     'creationKeyHash',
@@ -1123,7 +1381,7 @@ function presentInvoice(invoice: ClinicInvoice) {
     'reviewedBy',
     'issuedBy',
   ]);
-  return Object.fromEntries(
+  const safe = Object.fromEntries(
     Object.entries(invoice).filter(([key]) => !privateFields.has(key)),
   ) as Omit<
     ClinicInvoice,
@@ -1135,6 +1393,29 @@ function presentInvoice(invoice: ClinicInvoice) {
     | 'reviewedBy'
     | 'issuedBy'
   >;
+  return {
+    ...safe,
+    manualPayments,
+    amountPaidMinor,
+    balanceDueMinor,
+  };
+}
+
+function presentExpense(expense: ClinicExpense): ClinicExpenseView {
+  const view = { ...expense };
+  delete (view as Partial<ClinicExpense>).tenantId;
+  delete (view as Partial<ClinicExpense>).createdBy;
+  delete (view as Partial<ClinicExpense>).updatedBy;
+  delete (view as Partial<ClinicExpense>).reviewedBy;
+  return {
+    ...view,
+    history: expense.history.map(({ action, at, reason, version }) => ({
+      action,
+      at,
+      reason,
+      version,
+    })),
+  } as ClinicExpenseView;
 }
 
 function presentPatientInvoice(invoice: ClinicInvoice): PatientClinicInvoiceView {

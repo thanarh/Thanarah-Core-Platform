@@ -53,6 +53,34 @@ describe('clinic finance permissions', () => {
 
   it('protects each controller operation with its narrowest finance permission', () => {
     const controller = TenantClinicFinanceController.prototype;
+    expect(
+      Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.listFinanceServices),
+    ).toEqual(['tenant.finance.read']);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.listServicePrices)).toEqual([
+      'tenant.finance.read',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.setServicePrice)).toEqual([
+      'tenant.finance.read',
+      'tenant.finance.settings.manage',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.listExpenses)).toEqual([
+      'tenant.finance.read',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.createExpense)).toEqual([
+      'tenant.finance.read',
+      'tenant.finance.manage',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.updateExpense)).toEqual([
+      'tenant.finance.read',
+      'tenant.finance.manage',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.reviewExpense)).toEqual([
+      'tenant.finance.read',
+      'tenant.finance.review',
+    ]);
+    expect(
+      Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.recordManualPayment),
+    ).toEqual(['tenant.finance.read', 'tenant.finance.manage']);
     expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.getSettings)).toEqual([
       'tenant.finance.read',
     ]);

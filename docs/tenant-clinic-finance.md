@@ -3,11 +3,12 @@
 ## Scope and storage boundary
 
 Clinic invoices are tenant operational records. Their settings, drafts, reviewed
-versions, issued numbers, totals, and invoice-local audit history are stored in
+versions, issued numbers, totals, manual payment allocations, and invoice-local
+audit history are stored in
 the tenant's MongoDB database through the existing tenant-storage resolver.
-Central MySQL/Prisma stores only the finance permission catalog and role grants;
-it does not store clinic invoices. Platform SaaS subscriptions remain a separate
-central workflow and are not clinic invoices.
+The central platform MongoDB stores only shared permission metadata and role
+grants; it does not store clinic invoices. Platform SaaS subscriptions remain a
+separate central workflow and are not clinic invoices.
 
 The API is under `/api/v1/tenants/:tenantId/finance`. Each request requires
 platform authentication, an active tenant membership, trusted tenant context,
@@ -25,8 +26,9 @@ A reviewed invoice may return to draft before issue; the return requires a
 reason and is recorded in invoice history. Drafts use optimistic version
 checks. Review calculates and freezes totals and snapshots the settings used.
 Issuing assigns a configured manual or sequential number and makes financial
-details immutable. There is no delete, void, paid, refund, cancellation, or
-payment-collection transition in this foundation.
+details immutable. There is no delete, void, refund, or cancellation transition.
+Recording a manual payment updates the invoice's paid amount and remaining
+balance, but does not change its `ISSUED` state.
 
 Create requests may include an idempotency key. Only its hash and a request
 fingerprint are persisted, and a repeated key with different content is
@@ -51,6 +53,36 @@ reconciled on retry without assigning the same sequence twice.
 - Amounts are calculated with integer currency-minor units and quantity
   thousandths, using `BigInt` intermediates to avoid floating-point drift.
 
+## Service price history
+
+Active tenant service definitions come from the clinic service catalog. A clinic
+owner records each service price with an effective date; the system does not
+invent default prices or allow the browser to choose a catalog service's price.
+Price revisions are append-only, tenant-scoped, and version checked. A catalog
+invoice line stores the service and price revision used; invoice review checks
+that the snapshot still matches the effective price for that invoice date.
+Unpriced or inactive services cannot be used as catalog-priced invoice lines.
+Manually described invoice lines remain available as a separate option.
+
+## Manual invoice payments
+
+Authorized finance staff can record a deposit, installment, or exact-balance
+settlement against an issued invoice. Every entry belongs to that invoice and
+stores amount, received date, source, optional reference, and an audit event.
+The server checks the expected invoice version and rejects overpayment; the
+remaining balance is computed from the issued total. These entries record
+payments that staff say they received; they do not call a gateway, transfer
+money, verify a bank transaction, or authorize production collection.
+
+## Clinic expenses
+
+Finance staff can submit an expense with date, owner-entered category, source,
+optional reference, description, and amount. A user with the finance-review
+permission can approve or reject it with a reason. Rejected expenses can be corrected and
+resubmitted; all states remain in tenant storage with versioned history. Approval
+is an accounting record only: it does not post a journal entry, pay a supplier,
+or represent Thanarah's internal company expenses.
+
 ## Manual bank-transfer receipts
 
 The clinic finance workspace can collect a receipt for an issued invoice only
@@ -73,15 +105,15 @@ requires operator review rather than deleting audit history.
 
 ## Decisions required before legal or payment readiness
 
-The foundation does not claim legal, tax, accounting, or collection readiness.
-The product owner and qualified reviewers still need to decide:
+The foundation does not claim legal, tax, accounting, or production collection
+readiness. The product owner and qualified reviewers still need to decide:
 
 1. Which jurisdiction-specific legal fields and invoice wording are required.
 2. Which tax treatments, rates, calculation bases, and rounding rules apply.
 3. Whether invoice numbering resets by year, facility, or another approved
    scope, and how duplicate or corrected numbers should be handled.
-4. Whether invoices should also link to appointments or clinical services.
-5. Whether voids, credit notes, refunds, or payment allocation are required.
+4. Whether voids, credit notes, refunds, or gateway-verified payment allocation
+   are required.
 
 New invoices may be linked to an active patient record while still a draft.
 The patient portal at `/patient-portal/` requires a signed-in Thanarah account,

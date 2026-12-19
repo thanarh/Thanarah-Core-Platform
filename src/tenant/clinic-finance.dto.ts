@@ -84,12 +84,30 @@ export const updateClinicFinanceSettingsSchema = z.object({
   numberingPolicy: numberingPolicySchema.nullable(),
 });
 
-const lineSchema = z.object({
-  id: z.string().uuid(),
-  description: z.string().trim().min(1).max(256),
-  quantityMilli: z.number().int().min(1).max(1_000_000),
-  unitPriceMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
-});
+const lineSchema = z
+  .object({
+    id: z.string().uuid(),
+    description: z.string().trim().max(256).default(''),
+    quantityMilli: z.number().int().min(1).max(1_000_000),
+    unitPriceMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    serviceId: z.string().uuid().nullable().optional(),
+  })
+  .superRefine((line, ctx) => {
+    if (line.serviceId) {
+      if (line.unitPriceMinor !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['unitPriceMinor'],
+          message: 'Catalog prices are server-controlled',
+        });
+      }
+    } else if (!line.description || line.unitPriceMinor === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Manual invoice lines require a description and price',
+      });
+    }
+  });
 
 const customValuesSchema = z.record(z.string(), z.union([z.string().max(1000), z.boolean()]));
 
@@ -157,6 +175,66 @@ export const listClinicInvoiceEncountersQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
+export const clinicServicePriceSchema = z
+  .object({
+    expectedVersion: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    effectiveFrom: dateOnlySchema,
+    unitPriceMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict();
+
+export const clinicServicePricesQuerySchema = z
+  .object({
+    serviceId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(100),
+    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  })
+  .strict();
+
+const expenseFieldsSchema = z
+  .object({
+    expenseDate: dateOnlySchema,
+    category: z.string().trim().min(1).max(80),
+    sourceName: z.string().trim().min(1).max(191),
+    sourceReference: z.string().trim().max(120).nullable().optional(),
+    description: z.string().trim().min(1).max(500),
+    amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict();
+
+export const createClinicExpenseSchema = expenseFieldsSchema;
+export const updateClinicExpenseSchema = expenseFieldsSchema
+  .extend({
+    expectedVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict();
+export const reviewClinicExpenseSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    decision: z.enum(['APPROVED', 'REJECTED']),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
+export const clinicExpenseIdSchema = z.string().uuid();
+export const listClinicExpensesQuerySchema = z
+  .object({
+    status: z.enum(['PENDING_REVIEW', 'APPROVED', 'REJECTED']).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  })
+  .strict();
+
+export const recordClinicInvoicePaymentSchema = z
+  .object({
+    expectedVersion: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    kind: z.enum(['DEPOSIT', 'INSTALLMENT', 'SETTLEMENT']),
+    amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    receivedOn: dateOnlySchema,
+    source: z.string().trim().min(1).max(120),
+    reference: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
+
 export type UpdateClinicFinanceSettingsInput = z.infer<typeof updateClinicFinanceSettingsSchema>;
 export type UpdateClinicPaymentSettingsInput = z.infer<typeof updateClinicPaymentSettingsSchema>;
 export type CreateClinicInvoiceInput = z.infer<typeof createClinicInvoiceSchema>;
@@ -165,3 +243,10 @@ export type ListClinicInvoicesQuery = z.infer<typeof listClinicInvoicesQuerySche
 export type ListClinicInvoiceEncountersQuery = z.infer<
   typeof listClinicInvoiceEncountersQuerySchema
 >;
+export type ClinicServicePriceInput = z.infer<typeof clinicServicePriceSchema>;
+export type ClinicServicePricesQuery = z.infer<typeof clinicServicePricesQuerySchema>;
+export type CreateClinicExpenseInput = z.infer<typeof createClinicExpenseSchema>;
+export type UpdateClinicExpenseInput = z.infer<typeof updateClinicExpenseSchema>;
+export type ReviewClinicExpenseInput = z.infer<typeof reviewClinicExpenseSchema>;
+export type ListClinicExpensesQuery = z.infer<typeof listClinicExpensesQuerySchema>;
+export type RecordClinicInvoicePaymentInput = z.infer<typeof recordClinicInvoicePaymentSchema>;

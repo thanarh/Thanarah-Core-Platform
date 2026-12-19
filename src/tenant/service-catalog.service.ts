@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { PlatformAuditEventType, TenantCatalogStatus } from '../common/domain-enums';
 import { z } from 'zod';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
@@ -26,6 +27,15 @@ import {
   ServiceNameConflictError,
   ServiceNotFoundError,
 } from './service-catalog.errors';
+import { clinicServicePriceSchema, clinicServicePricesQuerySchema } from './clinic-finance.dto';
+import type { ClinicServicePrice, ClinicServicePriceView } from './clinic-finance.model';
+import { ClinicFinanceRepository } from './clinic-finance.repository';
+import {
+  ClinicFinanceInputError,
+  ClinicServicePriceConflictError,
+  ClinicServicePriceUnavailableError,
+} from './clinic-finance.errors';
+import { isSupportedCurrencyCode } from './clinic-finance.calculation';
 import {
   SERVICE_CATALOG_PERSISTENCE,
   type ServiceCatalogMutationResult,
@@ -44,7 +54,148 @@ export class ServiceCatalogService {
     @Inject(SERVICE_CATALOG_PERSISTENCE)
     private readonly services: ServiceCatalogPersistencePort,
     private readonly audit: PlatformAuditService,
+    @Optional()
+    @Inject(ClinicFinanceRepository)
+    private readonly finance?: ClinicFinanceRepository,
   ) {}
+
+  async listPrices(
+    context: TrustedTenantContext,
+    query: { serviceId?: string; limit: number; offset: number },
+  ): Promise<{
+    items: ClinicServicePriceView[];
+    total: number;
+    limit: number;
+    offset: number;
+    hasNext: boolean;
+  }> {
+    this.tenantId(context);
+    if (!this.finance) throw new ClinicFinanceInputError();
+    const parsed = clinicServicePricesQuerySchema.safeParse(query);
+    if (!parsed.success) throw new ServiceInputValidationError();
+    const result = await this.finance.listServicePrices(context, parsed.data);
+    return {
+      ...result,
+      items: result.items.map((price) => {
+        const view = { ...price };
+        delete (view as Partial<ClinicServicePrice>).tenantId;
+        delete (view as Partial<ClinicServicePrice>).changedBy;
+        return view;
+      }),
+      hasNext: parsed.data.offset + result.items.length < result.total,
+    };
+  }
+
+  async listForFinance(context: TrustedTenantContext) {
+    const services = await this.list(context, {
+      status: TenantCatalogStatus.ACTIVE,
+      limit: 100,
+      offset: 0,
+    });
+    if (!this.finance) throw new ClinicFinanceInputError();
+    const items = await Promise.all(
+      services.items.map(async (service) => {
+        const pricePage = await this.finance!.listServicePrices(context, {
+          serviceId: service.id,
+          limit: 1,
+          offset: 0,
+        });
+        const latestPrice = pricePage.items[0];
+        return {
+          id: service.id,
+          name: service.name,
+          code: service.code,
+          latestPrice: latestPrice
+            ? {
+                id: latestPrice.id,
+                version: latestPrice.version,
+                effectiveFrom: latestPrice.effectiveFrom,
+                unitPriceMinor: latestPrice.unitPriceMinor,
+                currencyCode: latestPrice.currencyCode,
+              }
+            : null,
+        };
+      }),
+    );
+    return { items, total: services.total, limit: services.limit, offset: services.offset };
+  }
+
+  async setPrice(
+    context: TrustedTenantContext,
+    serviceId: string,
+    input: unknown,
+    actor: AuthenticatedPlatformUser,
+  ): Promise<ClinicServicePriceView> {
+    this.tenantId(context);
+    this.assertActor(context, actor);
+    if (!this.finance) throw new ClinicFinanceInputError();
+    const service = await this.findById(context, serviceId);
+    if (service.status !== TenantCatalogStatus.ACTIVE) throw new ServiceLifecycleConflictError();
+    const parsed = clinicServicePriceSchema.safeParse(input);
+    if (!parsed.success) throw new ServiceInputValidationError();
+    const settings = await this.finance.getSettings(context);
+    if (!isSupportedCurrencyCode(settings.currencyCode)) throw new ClinicFinanceInputError();
+    const now = new Date();
+    const price: ClinicServicePrice = {
+      id: randomUUID(),
+      tenantId: context.tenantId,
+      serviceId: service.id,
+      version: parsed.data.expectedVersion + 1,
+      effectiveFrom: parsed.data.effectiveFrom,
+      unitPriceMinor: parsed.data.unitPriceMinor,
+      currencyCode: settings.currencyCode,
+      changedAt: now,
+      changedBy: actor.userId,
+    };
+    const saved = await this.finance.appendServicePrice(
+      context,
+      price,
+      parsed.data.expectedVersion,
+    );
+    if (!saved) throw new ClinicServicePriceConflictError();
+    const view = { ...saved };
+    delete (view as Partial<ClinicServicePrice>).tenantId;
+    delete (view as Partial<ClinicServicePrice>).changedBy;
+    return view;
+  }
+
+  async priceForDate(
+    context: TrustedTenantContext,
+    serviceId: string,
+    effectiveOn: string,
+    currencyCode: string,
+  ): Promise<ClinicServicePrice> {
+    this.tenantId(context);
+    if (!this.finance) throw new ClinicServicePriceUnavailableError();
+    const service = await this.findById(context, serviceId);
+    if (service.status !== TenantCatalogStatus.ACTIVE) {
+      throw new ClinicServicePriceUnavailableError();
+    }
+    let offset = 0;
+    let selected: ClinicServicePrice | null = null;
+    while (offset < 10_000) {
+      const page = await this.finance.listServicePrices(context, {
+        serviceId: service.id,
+        limit: 100,
+        offset,
+      });
+      for (const price of page.items) {
+        if (
+          price.effectiveFrom <= effectiveOn &&
+          price.currencyCode === currencyCode &&
+          (!selected ||
+            price.effectiveFrom > selected.effectiveFrom ||
+            (price.effectiveFrom === selected.effectiveFrom && price.version > selected.version))
+        ) {
+          selected = price;
+        }
+      }
+      offset += page.items.length;
+      if (page.items.length === 0 || offset >= page.total) break;
+    }
+    if (selected) return selected;
+    throw new ClinicServicePriceUnavailableError();
+  }
 
   async create(
     context: TrustedTenantContext,

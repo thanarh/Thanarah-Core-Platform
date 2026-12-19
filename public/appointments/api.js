@@ -918,6 +918,36 @@
       return request(withQuery(tenantPath(tenantId, '/finance/invoices'), options));
     },
 
+    listClinicServicePrices(tenantId, options = {}) {
+      return request(withQuery(tenantPath(tenantId, '/finance/service-prices'), options));
+    },
+    listClinicFinanceServices(tenantId) {
+      return request(tenantPath(tenantId, '/finance/service-catalog'));
+    },
+    setClinicServicePrice(tenantId, serviceId, input) {
+      return request(
+        tenantPath(tenantId, `/finance/service-prices/${encodeURIComponent(serviceId)}`),
+        { method: 'PUT', body: input },
+      );
+    },
+    listClinicExpenses(tenantId, options = {}) {
+      return request(withQuery(tenantPath(tenantId, '/finance/expenses'), options));
+    },
+    createClinicExpense(tenantId, input) {
+      return request(tenantPath(tenantId, '/finance/expenses'), { method: 'POST', body: input });
+    },
+    updateClinicExpense(tenantId, expenseId, input) {
+      return request(
+        tenantPath(tenantId, `/finance/expenses/${encodeURIComponent(expenseId)}`),
+        { method: 'PATCH', body: input },
+      );
+    },
+    reviewClinicExpense(tenantId, expenseId, input) {
+      return request(
+        tenantPath(tenantId, `/finance/expenses/${encodeURIComponent(expenseId)}/review`),
+        { method: 'POST', body: input },
+      );
+    },
     getClinicInvoice(tenantId, invoiceId) {
       return request(
         tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`),
@@ -926,6 +956,12 @@
     listClinicInvoiceTransfers(tenantId, invoiceId) {
       return request(
         tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}/transfers`),
+      );
+    },
+    recordClinicInvoiceManualPayment(tenantId, invoiceId, input) {
+      return request(
+        tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}/manual-payments`),
+        { method: 'POST', body: input },
       );
     },
     submitClinicInvoiceTransfer(tenantId, invoiceId, file) {

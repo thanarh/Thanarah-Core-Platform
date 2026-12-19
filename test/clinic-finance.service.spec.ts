@@ -3,6 +3,9 @@ import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
 import {
   ClinicFinanceInputError,
   ClinicFinanceSettingsConflictError,
+  ClinicExpenseStateConflictError,
+  ClinicServicePriceConflictError,
+  ClinicServicePriceUnavailableError,
   ClinicInvoiceBranchVisitRequiredError,
   ClinicInvoiceIdempotencyConflictError,
   ClinicInvoiceNotFoundError,
@@ -50,12 +53,18 @@ function trustedContext(
   } as never);
 }
 
-function serviceFixture() {
+function serviceFixture(serviceCatalog?: unknown) {
   const storage = new InMemoryClinicFinanceStorage();
   const resolver = new TenantStorageResolverService(new DevelopmentTenantDatabaseRegistry());
   const repository = new ClinicFinanceRepository(storage, resolver);
   const staffScopes = { resolveMembershipScope: vi.fn().mockResolvedValue(null) };
-  return new ClinicFinanceService(repository, undefined, undefined, staffScopes as never);
+  return new ClinicFinanceService(
+    repository,
+    undefined,
+    undefined,
+    staffScopes as never,
+    serviceCatalog as never,
+  );
 }
 
 function invoiceInput(description = 'Clinic visit') {
@@ -771,5 +780,310 @@ describe('ClinicFinanceService', () => {
     await expect(service.listInvoices(context, { limit: 50, offset: 0 })).rejects.toBeInstanceOf(
       TenantStorageUnavailableError,
     );
+  });
+
+  it('resolves catalog-priced invoice lines on the server and rejects stale price snapshots', async () => {
+    const catalogPrice = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      serviceId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      version: 1,
+      effectiveFrom: '2026-11-01',
+      unitPriceMinor: 12_500,
+      currencyCode: 'SAR',
+    };
+    const catalog = {
+      findById: vi.fn().mockResolvedValue({
+        id: catalogPrice.serviceId,
+        name: 'Consultation',
+      }),
+      priceForDate: vi.fn().mockResolvedValue(catalogPrice),
+    };
+    const service = serviceFixture(catalog);
+    const context = trustedContext(tenantId);
+    await service.updateSettings(context, settingsInput(), actor);
+    const invoice = await service.createInvoice(
+      context,
+      {
+        ...invoiceInput(),
+        lines: [
+          {
+            id: '99999999-9999-4999-8999-999999999999',
+            serviceId: catalogPrice.serviceId,
+            quantityMilli: 1_000,
+          },
+        ],
+      },
+      actor,
+    );
+
+    expect(invoice.lines[0]).toMatchObject({
+      description: 'Consultation',
+      unitPriceMinor: 12_500,
+      serviceId: catalogPrice.serviceId,
+      catalogPriceId: catalogPrice.id,
+      catalogPriceVersion: 1,
+    });
+    await service.reviewInvoice(context, invoice.id, { expectedVersion: invoice.version }, actor);
+
+    const staleDraft = await service.createInvoice(
+      context,
+      {
+        ...invoiceInput(),
+        lines: [
+          {
+            id: '88888888-8888-4888-8888-888888888888',
+            serviceId: catalogPrice.serviceId,
+            quantityMilli: 1_000,
+          },
+        ],
+      },
+      actor,
+    );
+    catalog.priceForDate.mockResolvedValue({
+      ...catalogPrice,
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      version: 2,
+      unitPriceMinor: 13_000,
+    });
+    await expect(
+      service.reviewInvoice(context, staleDraft.id, { expectedVersion: staleDraft.version }, actor),
+    ).rejects.toBeInstanceOf(ClinicServicePriceConflictError);
+
+    const unavailable = serviceFixture({
+      findById: vi.fn().mockResolvedValue({ id: catalogPrice.serviceId, name: 'Consultation' }),
+      priceForDate: vi.fn().mockRejectedValue(new ClinicServicePriceUnavailableError()),
+    });
+    await unavailable.updateSettings(context, settingsInput(), actor);
+    await expect(
+      unavailable.createInvoice(
+        context,
+        {
+          ...invoiceInput(),
+          lines: [
+            {
+              id: '77777777-7777-4777-8777-777777777777',
+              serviceId: catalogPrice.serviceId,
+              quantityMilli: 1_000,
+            },
+          ],
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicServicePriceUnavailableError);
+  });
+
+  it('stores append-only service price versions within each tenant', async () => {
+    const storage = new InMemoryClinicFinanceStorage();
+    const resolver = new TenantStorageResolverService(new DevelopmentTenantDatabaseRegistry());
+    const repository = new ClinicFinanceRepository(storage, resolver);
+    const context = trustedContext(tenantId);
+    const otherContext = trustedContext(otherTenantId, '66666666-6666-4666-8666-666666666666');
+    const serviceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const first = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      tenantId,
+      serviceId,
+      version: 1,
+      effectiveFrom: '2026-11-01',
+      unitPriceMinor: 12_500,
+      currencyCode: 'SAR',
+      changedAt: new Date('2026-11-01T00:00:00.000Z'),
+      changedBy: userId,
+    };
+    await expect(repository.appendServicePrice(context, first, 0)).resolves.toEqual(first);
+    await expect(repository.appendServicePrice(context, { ...first, version: 2 }, 0)).resolves.toBe(
+      null,
+    );
+    const second = {
+      ...first,
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      version: 2,
+      effectiveFrom: '2026-12-01',
+      unitPriceMinor: 13_000,
+    };
+    await expect(repository.appendServicePrice(context, second, 1)).resolves.toEqual(second);
+    await expect(
+      repository.listServicePrices(context, { serviceId, limit: 100, offset: 0 }),
+    ).resolves.toMatchObject({ total: 2, items: [{ version: 2 }, { version: 1 }] });
+    await expect(
+      repository.listServicePrices(otherContext, { serviceId, limit: 100, offset: 0 }),
+    ).resolves.toMatchObject({ total: 0, items: [] });
+  });
+
+  it('records invoice deposits and installments with tenant isolation and balance checks', async () => {
+    const service = serviceFixture();
+    const context = trustedContext(tenantId);
+    const otherContext = trustedContext(otherTenantId, '66666666-6666-4666-8666-666666666666');
+    await service.updateSettings(context, settingsInput(), actor);
+    const draft = await service.createInvoice(context, invoiceInput(), actor);
+    const reviewed = await service.reviewInvoice(
+      context,
+      draft.id,
+      { expectedVersion: draft.version },
+      actor,
+    );
+    const issued = await service.issueInvoice(
+      context,
+      draft.id,
+      { expectedVersion: reviewed.version },
+      actor,
+    );
+    const deposit = await service.recordManualPayment(
+      context,
+      issued.id,
+      {
+        expectedVersion: issued.version,
+        kind: 'DEPOSIT',
+        amountMinor: 2_500,
+        receivedOn: '2026-11-10',
+        source: 'استلام يدوي',
+        reference: 'CASH-01',
+      },
+      actor,
+    );
+    expect(deposit).toMatchObject({
+      status: 'ISSUED',
+      amountPaidMinor: 2_500,
+      balanceDueMinor: 10_000,
+      manualPayments: [{ kind: 'DEPOSIT', amountMinor: 2_500, reference: 'CASH-01' }],
+    });
+    expect(deposit.history.at(-1)?.action).toBe('PAYMENT_RECORDED');
+    expect(deposit.manualPayments[0]).not.toHaveProperty('recordedBy');
+    await expect(
+      service.recordManualPayment(
+        context,
+        issued.id,
+        {
+          expectedVersion: issued.version,
+          kind: 'DEPOSIT',
+          amountMinor: 100,
+          receivedOn: '2026-11-12',
+          source: 'استلام يدوي',
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicInvoiceStateConflictError);
+    await expect(
+      service.recordManualPayment(
+        context,
+        issued.id,
+        {
+          expectedVersion: deposit.version,
+          kind: 'INSTALLMENT',
+          amountMinor: 10_001,
+          receivedOn: '2026-11-11',
+          source: 'استلام يدوي',
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicFinanceInputError);
+    const installment = await service.recordManualPayment(
+      context,
+      issued.id,
+      {
+        expectedVersion: deposit.version,
+        kind: 'INSTALLMENT',
+        amountMinor: 10_000,
+        receivedOn: '2026-11-11',
+        source: 'استلام يدوي',
+      },
+      actor,
+    );
+    expect(installment).toMatchObject({ amountPaidMinor: 12_500, balanceDueMinor: 0 });
+    await expect(service.getInvoice(otherContext, issued.id)).rejects.toBeInstanceOf(
+      ClinicInvoiceNotFoundError,
+    );
+    expect(installment).not.toHaveProperty('tenantId');
+  });
+
+  it('tracks clinic expenses through rejection, correction, approval, and tenant-scoped reads', async () => {
+    const service = serviceFixture();
+    const context = trustedContext(tenantId);
+    const otherContext = trustedContext(otherTenantId, '66666666-6666-4666-8666-666666666666');
+    await service.updateSettings(context, settingsInput(), actor);
+    const expense = await service.createExpense(
+      context,
+      {
+        expenseDate: '2026-11-12',
+        category: 'مستلزمات',
+        sourceName: 'مورد تجريبي',
+        sourceReference: 'PO-01',
+        description: 'مواد مكتبية اصطناعية',
+        amountMinor: 4_250,
+      },
+      actor,
+    );
+    expect(expense).toMatchObject({
+      status: 'PENDING_REVIEW',
+      amountMinor: 4_250,
+      currencyCode: 'SAR',
+      history: [{ action: 'SUBMITTED', version: 1 }],
+    });
+    expect(expense).not.toHaveProperty('tenantId');
+    expect(expense).not.toHaveProperty('createdBy');
+    await expect(
+      service.listExpenses(otherContext, { limit: 50, offset: 0 }),
+    ).resolves.toMatchObject({
+      items: [],
+      total: 0,
+    });
+
+    const rejected = await service.reviewExpense(
+      context,
+      expense.id,
+      { expectedVersion: expense.version, decision: 'REJECTED', reason: 'أرفق المرجع' },
+      actor,
+    );
+    await expect(
+      service.updateExpense(
+        context,
+        expense.id,
+        {
+          expectedVersion: expense.version,
+          expenseDate: '2026-11-12',
+          category: 'مستلزمات',
+          sourceName: 'مورد تجريبي',
+          sourceReference: 'PO-01',
+          description: 'مواد مكتبية اصطناعية',
+          amountMinor: 4_250,
+        },
+        actor,
+      ),
+    ).rejects.toBeInstanceOf(ClinicExpenseStateConflictError);
+    const resubmitted = await service.updateExpense(
+      context,
+      expense.id,
+      {
+        expectedVersion: rejected.version,
+        expenseDate: '2026-11-12',
+        category: 'مستلزمات',
+        sourceName: 'مورد تجريبي',
+        sourceReference: 'PO-02',
+        description: 'مواد مكتبية اصطناعية مع مرجع',
+        amountMinor: 4_250,
+      },
+      actor,
+    );
+    const approved = await service.reviewExpense(
+      context,
+      expense.id,
+      {
+        expectedVersion: resubmitted.version,
+        decision: 'APPROVED',
+        reason: 'تمت مطابقة المستند',
+      },
+      actor,
+    );
+    expect(approved).toMatchObject({
+      status: 'APPROVED',
+      version: 4,
+      history: [
+        { action: 'SUBMITTED' },
+        { action: 'REJECTED', reason: 'أرفق المرجع' },
+        { action: 'RESUBMITTED' },
+        { action: 'APPROVED', reason: 'تمت مطابقة المستند' },
+      ],
+    });
+    expect(JSON.stringify(approved)).not.toContain(userId);
   });
 });

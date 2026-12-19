@@ -75,6 +75,9 @@ export interface ClinicInvoiceLineInput {
   description: string;
   quantityMilli: number;
   unitPriceMinor: number;
+  serviceId?: string | null;
+  catalogPriceId?: string | null;
+  catalogPriceVersion?: number | null;
 }
 
 export interface ClinicInvoiceTotals {
@@ -94,11 +97,22 @@ export interface ClinicInvoiceReviewedPolicy {
 
 export interface ClinicInvoiceAuditEvent {
   id: string;
-  action: 'CREATED' | 'UPDATED' | 'REVIEWED' | 'RETURNED_TO_DRAFT' | 'ISSUED';
+  action: 'CREATED' | 'UPDATED' | 'REVIEWED' | 'RETURNED_TO_DRAFT' | 'ISSUED' | 'PAYMENT_RECORDED';
   actorUserId: string;
   at: Date;
   version: number;
   summary: string;
+}
+
+export interface ClinicInvoiceManualPayment {
+  id: string;
+  kind: 'DEPOSIT' | 'INSTALLMENT' | 'SETTLEMENT';
+  amountMinor: number;
+  receivedOn: string;
+  source: string;
+  reference: string | null;
+  recordedAt: Date;
+  recordedBy: string;
 }
 
 export interface ClinicInvoice {
@@ -129,6 +143,8 @@ export interface ClinicInvoice {
   creationKeyHash: string | null;
   creationFingerprint: string | null;
   history: ClinicInvoiceAuditEvent[];
+  manualPayments?: ClinicInvoiceManualPayment[];
+  amountPaidMinor?: number;
 }
 
 export type ClinicInvoiceTransferStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
@@ -183,7 +199,73 @@ export type ClinicInvoiceView = Omit<
   | 'updatedBy'
   | 'reviewedBy'
   | 'issuedBy'
->;
+  | 'manualPayments'
+> & {
+  manualPayments: Array<Omit<ClinicInvoiceManualPayment, 'recordedBy'>>;
+  amountPaidMinor: number;
+  balanceDueMinor: number | null;
+};
+
+export interface ClinicServicePrice {
+  id: string;
+  tenantId: string;
+  serviceId: string;
+  version: number;
+  effectiveFrom: string;
+  unitPriceMinor: number;
+  currencyCode: string;
+  changedAt: Date;
+  changedBy: string;
+}
+
+export type ClinicServicePriceView = Omit<ClinicServicePrice, 'tenantId' | 'changedBy'>;
+
+export type ClinicExpenseStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export interface ClinicExpenseHistoryEvent {
+  action: 'SUBMITTED' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED';
+  actorUserId: string;
+  at: Date;
+  reason: string | null;
+  version: number;
+}
+
+export interface ClinicExpense {
+  id: string;
+  tenantId: string;
+  status: ClinicExpenseStatus;
+  expenseDate: string;
+  category: string;
+  sourceName: string;
+  sourceReference: string | null;
+  description: string;
+  amountMinor: number;
+  currencyCode: string;
+  version: number;
+  createdAt: Date;
+  createdBy: string;
+  updatedAt: Date;
+  updatedBy: string;
+  reviewedAt: Date | null;
+  reviewedBy: string | null;
+  reviewReason: string | null;
+  history: ClinicExpenseHistoryEvent[];
+}
+
+export type ClinicExpenseView = Omit<
+  ClinicExpense,
+  'tenantId' | 'createdBy' | 'updatedBy' | 'reviewedBy' | 'history'
+> & {
+  history: Array<Omit<ClinicExpenseHistoryEvent, 'actorUserId'>>;
+};
+
+export interface ClinicExpenseListResult {
+  items: ClinicExpense[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasNext: boolean;
+}
 
 export interface PatientInvoiceTransferStatusView {
   status: ClinicInvoiceTransferStatus;

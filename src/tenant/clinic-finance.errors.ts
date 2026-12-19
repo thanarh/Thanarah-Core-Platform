@@ -108,6 +108,39 @@ export class ClinicInvoiceTransferNotFoundError extends NotFoundException {
   }
 }
 
+export class ClinicExpenseNotFoundError extends NotFoundException {
+  constructor() {
+    super({ code: 'CLINIC_EXPENSE_NOT_FOUND', message: 'Expense was not found in this tenant' });
+  }
+}
+
+export class ClinicServicePriceConflictError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_SERVICE_PRICE_CONFLICT',
+      message: 'The service price changed; reload the price history before saving',
+    });
+  }
+}
+
+export class ClinicServicePriceUnavailableError extends UnprocessableEntityException {
+  constructor() {
+    super({
+      code: 'CLINIC_SERVICE_PRICE_UNAVAILABLE',
+      message: 'No clinic-approved price exists for this service and invoice date',
+    });
+  }
+}
+
+export class ClinicExpenseStateConflictError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_EXPENSE_STATE_CONFLICT',
+      message: 'Expense version or review state prevents this action',
+    });
+  }
+}
+
 export class ClinicFinanceAuditCapacityError extends ConflictException {
   constructor() {
     super({

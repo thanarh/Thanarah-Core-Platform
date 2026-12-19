@@ -45,6 +45,14 @@ import { RequireTenantPermissions } from './tenant-require-permissions.decorator
 import {
   clinicInvoiceIdSchema,
   createClinicInvoiceSchema,
+  createClinicExpenseSchema,
+  updateClinicExpenseSchema,
+  reviewClinicExpenseSchema,
+  clinicExpenseIdSchema,
+  listClinicExpensesQuerySchema,
+  recordClinicInvoicePaymentSchema,
+  clinicServicePriceSchema,
+  clinicServicePricesQuerySchema,
   listClinicInvoicesQuerySchema,
   returnClinicInvoiceToDraftSchema,
   updateClinicFinanceSettingsSchema,
@@ -62,16 +70,111 @@ import type {
   ListClinicInvoicesQuery,
   UpdateClinicFinanceSettingsInput,
   UpdateClinicInvoiceInput,
+  CreateClinicExpenseInput,
+  UpdateClinicExpenseInput,
+  ReviewClinicExpenseInput,
+  ListClinicExpensesQuery,
+  ClinicServicePricesQuery,
+  ClinicServicePriceInput,
+  RecordClinicInvoicePaymentInput,
 } from './clinic-finance.dto';
 import { ClinicFinanceService } from './clinic-finance.service';
 import { ClinicFinanceInputError } from './clinic-finance.errors';
+import { ServiceCatalogService } from './service-catalog.service';
 
 @ApiTags('Tenant Clinic Finance')
 @ApiBearerAuth()
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId/finance`)
 export class TenantClinicFinanceController {
-  constructor(private readonly finance: ClinicFinanceService) {}
+  constructor(
+    private readonly finance: ClinicFinanceService,
+    private readonly services: ServiceCatalogService,
+  ) {}
+
+  @Get('service-catalog')
+  @RequireTenantPermissions('tenant.finance.read')
+  @ApiOperation({ summary: 'List active services and their latest clinic price records' })
+  @ApiOkResponse({ description: 'Billing-safe service details and price snapshots returned' })
+  listFinanceServices(@CurrentTenantContext() context: TrustedTenantContext) {
+    return this.services.listForFinance(context);
+  }
+
+  @Get('service-prices')
+  @RequireTenantPermissions('tenant.finance.read')
+  @ApiOperation({ summary: 'List clinic-approved service price history' })
+  @ApiOkResponse({ description: 'Tenant-scoped price records returned without actor identifiers' })
+  listServicePrices(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(clinicServicePricesQuerySchema))
+    query: ClinicServicePricesQuery,
+  ) {
+    return this.services.listPrices(context, query);
+  }
+
+  @Put('service-prices/:serviceId')
+  @RequireTenantPermissions('tenant.finance.read', 'tenant.finance.settings.manage')
+  @ApiOperation({ summary: 'Append a dated service price revision' })
+  @ApiParam({ name: 'serviceId', format: 'uuid' })
+  @ApiOkResponse({ description: 'Price appended; prior history remains unchanged' })
+  @ApiBadRequestResponse({ description: 'Price input is invalid or no service is active' })
+  @ApiConflictResponse({ description: 'Expected price version is stale' })
+  setServicePrice(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('serviceId', new ZodValidationPipe(clinicInvoiceIdSchema)) serviceId: string,
+    @Body(new ZodValidationPipe(clinicServicePriceSchema)) body: ClinicServicePriceInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.services.setPrice(context, serviceId, body, actor);
+  }
+
+  @Get('expenses')
+  @RequireTenantPermissions('tenant.finance.read')
+  @ApiOperation({ summary: 'List clinic expenses and review state' })
+  listExpenses(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(listClinicExpensesQuerySchema)) query: ListClinicExpensesQuery,
+  ) {
+    return this.finance.listExpenses(context, query);
+  }
+
+  @Post('expenses')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireTenantPermissions('tenant.finance.read', 'tenant.finance.manage')
+  @ApiOperation({ summary: 'Submit a clinic expense for review' })
+  @ApiCreatedResponse({ description: 'Expense recorded and submitted for review' })
+  createExpense(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(createClinicExpenseSchema)) body: CreateClinicExpenseInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.finance.createExpense(context, body, actor);
+  }
+
+  @Patch('expenses/:expenseId')
+  @RequireTenantPermissions('tenant.finance.read', 'tenant.finance.manage')
+  @ApiOperation({ summary: 'Correct a rejected expense and resubmit it' })
+  updateExpense(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('expenseId', new ZodValidationPipe(clinicExpenseIdSchema)) expenseId: string,
+    @Body(new ZodValidationPipe(updateClinicExpenseSchema)) body: UpdateClinicExpenseInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.finance.updateExpense(context, expenseId, body, actor);
+  }
+
+  @Post('expenses/:expenseId/review')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.finance.read', 'tenant.finance.review')
+  @ApiOperation({ summary: 'Approve or reject a clinic expense with a reason' })
+  reviewExpense(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('expenseId', new ZodValidationPipe(clinicExpenseIdSchema)) expenseId: string,
+    @Body(new ZodValidationPipe(reviewClinicExpenseSchema)) body: ReviewClinicExpenseInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.finance.reviewExpense(context, expenseId, body, actor);
+  }
 
   @Get('settings')
   @RequireTenantPermissions('tenant.finance.read')
@@ -221,6 +324,27 @@ export class TenantClinicFinanceController {
     @Param('invoiceId', new ZodValidationPipe(clinicInvoiceIdSchema)) invoiceId: string,
   ) {
     return this.finance.getInvoice(context, invoiceId);
+  }
+
+  @Post('invoices/:invoiceId/manual-payments')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireTenantPermissions('tenant.finance.read', 'tenant.finance.manage')
+  @ApiOperation({
+    summary: 'Record a manually collected deposit or installment against an issued invoice',
+    description:
+      'This records an existing receipt only; it does not initiate a payment or transfer.',
+  })
+  @ApiCreatedResponse({ description: 'Manual payment recorded and invoice balance recalculated' })
+  @ApiBadRequestResponse({ description: 'Payment exceeds the invoice balance or input is invalid' })
+  @ApiConflictResponse({ description: 'Invoice state or version changed' })
+  recordManualPayment(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('invoiceId', new ZodValidationPipe(clinicInvoiceIdSchema)) invoiceId: string,
+    @Body(new ZodValidationPipe(recordClinicInvoicePaymentSchema))
+    body: RecordClinicInvoicePaymentInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    return this.finance.recordManualPayment(context, invoiceId, body, actor);
   }
 
   @Patch('invoices/:invoiceId')

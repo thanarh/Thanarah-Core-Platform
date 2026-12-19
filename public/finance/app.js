@@ -41,6 +41,10 @@
     encounterRequestId: 0,
     invoice: null, detailLoading: false, detailError: null, detailId: null,
     editor: null, transition: null, busy: false, workspaceEpoch: 0, listRequestId: 0,
+    financeServices: [], servicePrices: [], servicePricesTotal: 0, servicePricesOffset: 0,
+    servicePricesHasNext: false, serviceCatalogLoading: false, serviceCatalogError: null,
+    expenses: [], expensesTotal: 0, expensesOffset: 0, expensesHasNext: false,
+    expensesLoading: false, expensesError: null, expenseBusy: false, manualPaymentBusy: false,
   };
   const esc = (value) => String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -173,6 +177,11 @@
     state.detailError = null; state.detailLoading = false; state.editor = null;
     state.transition = null; state.busy = false; state.settingsForm = null;
     state.search = ''; state.statusFilter = ''; modalRoot.innerHTML = '';
+    state.financeServices = []; state.servicePrices = []; state.servicePricesTotal = 0;
+    state.servicePricesOffset = 0; state.servicePricesHasNext = false; state.serviceCatalogLoading = false;
+    state.serviceCatalogError = null; state.expenses = []; state.expensesTotal = 0;
+    state.expensesOffset = 0; state.expensesHasNext = false; state.expensesLoading = false;
+    state.expensesError = null; state.expenseBusy = false; state.manualPaymentBusy = false;
   }
   async function bootstrap() {
     if (!api) return screenCard('تعذّر تحميل الخدمة', 'أعد تحميل الصفحة للتحقق من الاتصال بالخدمة.', false, 'retry');
@@ -221,6 +230,7 @@
       await Promise.all([
         loadSettings(),
         loadInvoices(),
+        loadFinanceCatalog(),
         allowed(PERMISSIONS.paymentRead) ? loadPaymentSettings() : Promise.resolve(),
       ]);
     } else if (allowed(PERMISSIONS.paymentRead)) {
@@ -317,6 +327,64 @@
       }
     }
   }
+  async function loadFinanceCatalog() {
+    if (!canRead() || !state.workspace || state.serviceCatalogLoading) return;
+    const workspace = state.workspace;
+    const epoch = state.workspaceEpoch;
+    state.serviceCatalogLoading = true;
+    state.serviceCatalogError = null;
+    render();
+    try {
+      const [services, prices] = await Promise.all([
+        api.listClinicFinanceServices(workspace.tenantId),
+        api.listClinicServicePrices(workspace.tenantId, { limit: 100, offset: state.servicePricesOffset }),
+      ]);
+      if (epoch !== state.workspaceEpoch || workspace !== state.workspace) return;
+      state.financeServices = itemsOf(services);
+      state.servicePrices = itemsOf(prices);
+      state.servicePricesTotal = Number(prices?.total) || state.servicePrices.length;
+      state.servicePricesOffset = Number(prices?.offset) || 0;
+      state.servicePricesHasNext = !!prices?.hasNext;
+    } catch (error) {
+      if (epoch !== state.workspaceEpoch || workspace !== state.workspace) return;
+      if (error.status === 401) return expireSession();
+      state.serviceCatalogError = error;
+    } finally {
+      if (epoch === state.workspaceEpoch && workspace === state.workspace) {
+        state.serviceCatalogLoading = false;
+        render();
+        if (state.editor) renderModal();
+      }
+    }
+  }
+  async function loadExpenses() {
+    if (!canRead() || !state.workspace || state.expensesLoading) return;
+    const workspace = state.workspace;
+    const epoch = state.workspaceEpoch;
+    state.expensesLoading = true;
+    state.expensesError = null;
+    render();
+    try {
+      const result = await api.listClinicExpenses(workspace.tenantId, {
+        limit: PAGE_SIZE,
+        offset: state.expensesOffset,
+      });
+      if (epoch !== state.workspaceEpoch || workspace !== state.workspace) return;
+      state.expenses = itemsOf(result);
+      state.expensesTotal = Number(result?.total) || state.expenses.length;
+      state.expensesOffset = Number(result?.offset) || 0;
+      state.expensesHasNext = !!result?.hasNext;
+    } catch (error) {
+      if (epoch !== state.workspaceEpoch || workspace !== state.workspace) return;
+      if (error.status === 401) return expireSession();
+      state.expensesError = error;
+    } finally {
+      if (epoch === state.workspaceEpoch && workspace === state.workspace) {
+        state.expensesLoading = false;
+        render();
+      }
+    }
+  }
   async function openInvoice(id) {
     if (!canRead() || !state.workspace) return;
     state.detailId = id; state.invoice = null; state.detailError = null; state.detailLoading = true;
@@ -354,6 +422,10 @@
     if (view === 'settings' && allowed(PERMISSIONS.paymentRead) && !state.paymentSettings) {
       await loadPaymentSettings();
     }
+    if (view === 'expenses') await loadExpenses();
+    if (view === 'prices' && !state.financeServices.length && !state.serviceCatalogLoading) {
+      await loadFinanceCatalog();
+    }
   }
   function render() {
     if (state.screen === 'signin') return renderSignIn();
@@ -369,6 +441,8 @@
     app.innerHTML = shellMarkup();
     if (state.view === 'invoices') renderInvoices();
     else if (state.view === 'settings') renderSettings();
+    else if (state.view === 'prices') renderServicePrices();
+    else if (state.view === 'expenses') renderExpenses();
     else renderSubscriptionPortal();
     if (state.view === 'settings') enhanceSettingsView();
     renderModal();
@@ -387,9 +461,11 @@
     const name = esc(state.workspace.displayName || state.workspace.slug || 'مساحة العمل');
     const links = [];
     if (canRead()) links.push(`<button class="nav-item ${state.view === 'invoices' ? 'active' : ''}" data-action="view-invoices" type="button" ${state.view === 'invoices' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('invoice')}</span><span>الفواتير</span></button>`);
+    if (canRead()) links.push(`<button class="nav-item ${state.view === 'prices' ? 'active' : ''}" data-action="view-prices" type="button" ${state.view === 'prices' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('invoice')}</span><span>أسعار الخدمات</span></button>`);
+    if (canRead()) links.push(`<button class="nav-item ${state.view === 'expenses' ? 'active' : ''}" data-action="view-expenses" type="button" ${state.view === 'expenses' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('invoice')}</span><span>المصروفات</span></button>`);
     if (allowed(PERMISSIONS.settings) || allowed(PERMISSIONS.paymentSettings) || allowed(PERMISSIONS.paymentRead)) links.push(`<button class="nav-item ${state.view === 'settings' ? 'active' : ''}" data-action="view-settings" type="button" ${state.view === 'settings' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('settings')}</span><span>الإعدادات</span></button>`);
     if (allowed(PERMISSIONS.subscriptionRead)) links.push(`<button class="nav-item ${state.view === 'subscription' ? 'active' : ''}" data-action="view-subscription" type="button" ${state.view === 'subscription' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('invoice')}</span><span>اشتراك ثنارة</span></button>`);
-    const title = state.view === 'settings' ? 'إعدادات الفوترة' : state.view === 'subscription' ? 'اشتراك ثنارة' : 'فواتير العيادة';
+    const title = state.view === 'settings' ? 'إعدادات الفوترة' : state.view === 'prices' ? 'أسعار الخدمات' : state.view === 'expenses' ? 'مصروفات العيادة' : state.view === 'subscription' ? 'اشتراك ثنارة' : 'فواتير العيادة';
     return `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/" aria-label="ثنارة — لوحة العيادة"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="side-kicker">الإدارة المالية للعيادة</div><nav class="side-nav">${links.join('')}</nav><div class="side-bottom"><div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${name}</span></div><div class="side-actions"><button type="button" data-action="switch-workspace">تبديل المساحة</button><button type="button" data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs"><span>التشغيل والخدمات</span><span aria-hidden="true"> / </span><strong>${title}</strong></div><div class="top-actions"><span class="user-chip">${name}</span></div></header><div class="page-content"><div id="page-view"></div></div></section></div>`;
   }
   function icon(name) {
@@ -406,6 +482,45 @@
     const createDisabled = state.settingsLoading || !state.settings;
     const createButton = `<button class="btn btn-primary" type="button" data-action="new-invoice" ${createDisabled ? 'disabled title="انتظر تحميل إعدادات الفوترة"' : ''}><span aria-hidden="true">＋</span> فاتورة جديدة</button>`;
     host.innerHTML = `<div class="page-heading"><div><span class="eyebrow">فواتير تشغيلية مستقلة</span><h1>فواتير العيادة</h1><p>أنشئ المسودات، راجعها، ثم أصدرها عند اكتمال الإعداد.</p></div><div class="heading-actions">${canCreate ? createButton : ''}</div></div><form class="filters-panel" data-form="filters"><label class="field search-field"><span>بحث</span><input class="control" name="search" type="search" maxlength="100" placeholder="ابحث باسم المستلم أو رقم الفاتورة" value="${esc(state.search)}"></label><label class="field"><span>الحالة</span><select class="control" name="status"><option value="">كل الحالات</option>${['DRAFT','REVIEWED','ISSUED'].map((status) => `<option value="${status}" ${state.statusFilter === status ? 'selected' : ''}>${statusLabel(status)}</option>`).join('')}</select></label><button class="btn btn-secondary filter-submit" type="submit">تطبيق المرشحات</button></form><div class="list-status"><span>${state.listLoading ? 'جارٍ تحديث قائمة الفواتير…' : `عدد النتائج: ${new Intl.NumberFormat('ar').format(state.total)}`}</span><span>تعرض هذه المساحة فواتير العيادة فقط، وليست اشتراكات ثنارة.</span></div><section class="records">${state.listLoading && !state.invoices.length ? loadingMarkup() : state.listError ? errorMarkup('invoices') : !state.invoices.length ? emptyInvoices(canCreate, createDisabled) : invoiceTable()}${state.invoices.length && !state.listError ? pagination() : ''}</section>`;
+  }
+  function renderServicePrices() {
+    const host = document.getElementById('page-view');
+    if (!host) return;
+    const canSet = allowed(PERMISSIONS.settings);
+    const currency = state.settings?.currencyCode || 'SAR';
+    const services = state.financeServices;
+    const serviceCards = services.map((service) => {
+      const price = service.latestPrice;
+      const history = state.servicePrices
+        .filter((entry) => entry.serviceId === service.id)
+        .map((entry) => `<div class="history-entry"><strong>الإصدار ${esc(entry.version)} · ${formatMinor(entry.unitPriceMinor, entry.currencyCode)}</strong><span>ساري من ${esc(formatDate(entry.effectiveFrom))} · ${esc(formatStamp(entry.changedAt))}</span></div>`)
+        .join('');
+      return `<article class="settings-item"><div class="settings-item-row"><div><h3>${esc(service.name)}</h3><p>${service.code ? `رمز الخدمة: <bdi dir="ltr">${esc(service.code)}</bdi> · ` : ''}${price ? `آخر سجل سعر: ${formatMinor(price.unitPriceMinor, price.currencyCode)} ابتداءً من ${esc(formatDate(price.effectiveFrom))}` : 'لا يوجد سعر مسجل لهذه الخدمة بعد.'}</p></div></div>${canSet ? `<form class="form-grid" data-form="service-price" data-service-id="${esc(service.id)}"><input type="hidden" name="expectedVersion" value="${esc(price?.version || 0)}"><label class="field"><span>السعر الجديد (${esc(currency)}) *</span><input class="control mono" name="unitPrice" inputmode="decimal" required value="" placeholder="أدخل السعر المعتمد" dir="ltr"></label><label class="field"><span>تاريخ السريان *</span><input class="control" name="effectiveFrom" type="date" required value="${today()}"></label><div class="field"><span>حفظ</span><button class="btn btn-secondary" type="submit" ${state.serviceCatalogLoading ? 'disabled' : ''}>إضافة إصدار سعر</button></div></form>` : ''}${history ? `<div class="history-list">${history}</div>` : '<p class="form-note">لا يوجد سجل أسعار لهذه الخدمة.</p>'}</article>`;
+    }).join('');
+    host.innerHTML = `<div class="page-heading"><div><span class="eyebrow">أسعار يحددها مالك العيادة</span><h1>أسعار الخدمات</h1><p>لا توجد أسعار افتراضية. كل تغيير يضيف إصدارًا بتاريخ سريان، وتُحفظ نسخة السعر المستخدمة داخل مسودة الفاتورة.</p></div><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="retry-prices" ${state.serviceCatalogLoading ? 'disabled' : ''}>تحديث</button></div></div>${state.serviceCatalogLoading ? loadingMarkup() : state.serviceCatalogError ? `<div class="error-state" role="alert"><h2>تعذّر تحميل سجل الأسعار</h2><p>${esc(message(state.serviceCatalogError))}</p><button class="btn btn-secondary" type="button" data-action="retry-prices">إعادة المحاولة</button></div>` : services.length ? `<section class="settings-section"><div class="settings-body">${serviceCards}${state.servicePricesTotal > 100 || state.servicePricesOffset > 0 ? `<div class="pagination"><span>سجل الأسعار ${new Intl.NumberFormat('ar').format(state.servicePricesTotal ? state.servicePricesOffset + 1 : 0)}–${new Intl.NumberFormat('ar').format(state.servicePricesOffset + state.servicePrices.length)} من ${new Intl.NumberFormat('ar').format(state.servicePricesTotal)}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="previous-prices" ${state.servicePricesOffset === 0 || state.serviceCatalogLoading ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="next-prices" ${!state.servicePricesHasNext || state.serviceCatalogLoading ? 'disabled' : ''}>التالي</button></div></div>` : ''}</div></section>` : '<div class="permission-note">لا توجد خدمات نشطة في كتالوج العيادة. أضف الخدمات أولًا من مساحة الخدمات، ثم حدد أسعارها هنا.'}${!canSet ? `<div class="permission-note">العرض فقط. يتطلب إضافة الأسعار صلاحية <bdi dir="ltr">${PERMISSIONS.settings}</bdi>.</div>` : ''}`;
+  }
+  function expenseStatusLabel(status) {
+    return ({ PENDING_REVIEW: 'بانتظار المراجعة', APPROVED: 'تمت المراجعة', REJECTED: 'مرفوض' })[status] || 'غير محدد';
+  }
+  function renderExpenses() {
+    const host = document.getElementById('page-view');
+    if (!host) return;
+    const currency = state.settings?.currencyCode || 'SAR';
+    const canCreate = allowed(PERMISSIONS.manage);
+    const rows = state.expenses.map((expense) => {
+      const history = (expense.history || []).map((event) => `<div class="history-entry"><strong>${({ SUBMITTED: 'أُرسل للمراجعة', RESUBMITTED: 'أُعيد للمراجعة', APPROVED: 'تمت الموافقة', REJECTED: 'رُفض' })[event.action] || esc(event.action)} · الإصدار ${esc(event.version)}</strong><span>${esc(formatStamp(event.at))}${event.reason ? `<br>${esc(event.reason)}` : ''}</span></div>`).join('');
+      const review = expense.status === 'PENDING_REVIEW' && allowed(PERMISSIONS.review)
+        ? `<form class="settings-item" data-form="expense-review" data-id="${esc(expense.id)}"><input type="hidden" name="expectedVersion" value="${esc(expense.version)}"><label class="field"><span>سبب قرار المراجعة *</span><textarea class="control" name="reason" minlength="3" maxlength="500" required></textarea></label><div class="detail-actions"><button class="btn btn-primary" name="decision" value="APPROVED" type="submit" ${state.expenseBusy ? 'disabled' : ''}>موافقة</button><button class="btn btn-secondary" name="decision" value="REJECTED" type="submit" ${state.expenseBusy ? 'disabled' : ''}>رفض</button></div></form>`
+        : '';
+      const edit = expense.status === 'REJECTED' && canCreate
+        ? `<form class="settings-item form-grid" data-form="expense-edit" data-id="${esc(expense.id)}"><input type="hidden" name="expectedVersion" value="${esc(expense.version)}">${expenseFieldsMarkup(expense, currency)}<div class="field"><span>إعادة الإرسال</span><button class="btn btn-secondary" type="submit" ${state.expenseBusy ? 'disabled' : ''}>تعديل وإعادة للمراجعة</button></div></form>`
+        : '';
+      return `<article class="settings-item"><div class="settings-item-row"><div><h3>${esc(expense.category)} · ${expenseStatusLabel(expense.status)}</h3><p>${esc(formatDate(expense.expenseDate))} · المصدر: ${esc(expense.sourceName)}${expense.sourceReference ? ` · مرجع: ${esc(expense.sourceReference)}` : ''}</p><p>${esc(expense.description)}</p></div><strong>${moneyText(expense.amountMinor, expense.currencyCode || currency)}</strong></div>${expense.reviewReason ? `<p class="form-note">ملاحظة المراجعة: ${esc(expense.reviewReason)}</p>` : ''}${history ? `<div class="history-list">${history}</div>` : ''}${review}${edit}</article>`;
+    }).join('');
+    host.innerHTML = `<div class="page-heading"><div><span class="eyebrow">سجل مصروفات العيادة</span><h1>المصروفات</h1><p>سجّل المصروفات الفعلية للمراجعة. الموافقة تحفظ سجلًا فقط ولا تنفذ تحويلًا أو سدادًا.</p></div><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="retry-expenses" ${state.expensesLoading ? 'disabled' : ''}>تحديث</button></div></div>${state.expensesLoading && !state.expenses.length ? loadingMarkup() : state.expensesError ? `<div class="error-state" role="alert"><h2>تعذّر تحميل المصروفات</h2><p>${esc(message(state.expensesError))}</p><button class="btn btn-secondary" type="button" data-action="retry-expenses">إعادة المحاولة</button></div>` : ''}${canCreate ? `<form class="settings-section" data-form="expense-create"><div class="settings-head"><h2>تسجيل مصروف للمراجعة</h2></div><div class="settings-body form-grid">${expenseFieldsMarkup(null, currency)}<div class="span-all"><button class="btn btn-primary" type="submit" ${state.expenseBusy ? 'disabled' : ''}>إرسال للمراجعة</button></div></div></form>` : ''}<section class="settings-section"><div class="settings-head"><h2>سجل المصروفات</h2><span class="form-note">${new Intl.NumberFormat('ar').format(state.expensesTotal)} سجلًا</span></div><div class="settings-body">${rows || (state.expensesLoading ? loadingMarkup() : '<div class="permission-note">لا توجد مصروفات مسجلة.</div>')}${state.expenses.length ? `<div class="pagination"><span>عرض ${new Intl.NumberFormat('ar').format(state.expensesOffset + 1)}–${new Intl.NumberFormat('ar').format(state.expensesOffset + state.expenses.length)} من ${new Intl.NumberFormat('ar').format(state.expensesTotal)}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="previous-expenses" ${state.expensesOffset === 0 || state.expensesLoading ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="next-expenses" ${!state.expensesHasNext || state.expensesLoading ? 'disabled' : ''}>التالي</button></div></div>` : ''}</div></section>${!canCreate && !allowed(PERMISSIONS.review) ? '<div class="permission-note">العرض فقط. يتطلب تسجيل المصروفات صلاحية الإدارة أو قرارات المراجعة صلاحية المراجع.</div>' : ''}`;
+  }
+  function expenseFieldsMarkup(expense, currency) {
+    return `<label class="field"><span>التاريخ *</span><input class="control" name="expenseDate" type="date" required value="${esc(expense?.expenseDate || today())}"></label><label class="field"><span>التصنيف *</span><input class="control" name="category" maxlength="80" required value="${esc(expense?.category || '')}" placeholder="أدخل تصنيف العيادة"></label><label class="field"><span>المصدر أو المورد *</span><input class="control" name="sourceName" maxlength="191" required value="${esc(expense?.sourceName || '')}"></label><label class="field"><span>مرجع المصدر</span><input class="control" name="sourceReference" maxlength="120" value="${esc(expense?.sourceReference || '')}"></label><label class="field"><span>المبلغ (${esc(currency)}) *</span><input class="control mono" name="amount" inputmode="decimal" required value="${expense ? esc(amountInput(expense.amountMinor, currency)) : ''}" dir="ltr"></label><label class="field span-all"><span>الوصف *</span><input class="control" name="description" maxlength="500" required value="${esc(expense?.description || '')}"></label>`;
   }
   function subscriptionStatusLabel(status) {
     return ({
@@ -523,6 +638,7 @@
       taxPolicyId: invoice?.taxPolicyId || state.settings?.taxPolicies?.find((p) => p.isDefault || p.active)?.id || state.settings?.taxPolicies?.[0]?.id || '', customFieldValues: { ...(invoice?.customFieldValues || {}) },
       lines: (invoice?.lines || [{ id: uuid(), description: '', quantityMilli: 0, unitPriceMinor: null }]).map((line) => ({
         id: line.id || uuid(), description: line.description || '',
+        serviceId: line.serviceId || '',
         quantity: line.quantityMilli ? quantityInput(line.quantityMilli) : '',
         unitPrice: currencyChanged ? '' : amountInput(line.unitPriceMinor, invoiceCurrency),
       })),
@@ -620,6 +736,7 @@
       const detailBody = modalRoot.querySelector('.dialog-body');
       if (detailBody && state.invoice) {
         detailBody.insertAdjacentHTML('afterbegin', patientPortalLinkMarkup(state.invoice));
+        detailBody.insertAdjacentHTML('beforeend', invoiceManualPaymentsMarkup(state.invoice));
       }
       const auditHeading = [...modalRoot.querySelectorAll('.detail-section h3')]
         .find((heading) => heading.textContent === 'سجل التدقيق');
@@ -654,7 +771,18 @@
       if (field.type === 'BOOLEAN') return `<label class="field"><span>${esc(field.label)}${field.required ? ' *' : ''}</span><select class="control" data-custom-key="${esc(field.key)}"><option value="">اختر</option><option value="true" ${value === true ? 'selected' : ''}>نعم</option><option value="false" ${value === false ? 'selected' : ''}>لا</option></select></label>`;
       return `<label class="field"><span>${esc(field.label)}${field.required ? ' *' : ''}</span><input class="control" id="${id}" data-custom-key="${esc(field.key)}" type="${field.type === 'DATE' ? 'date' : 'text'}" maxlength="1000" value="${esc(value ?? '')}" ${field.required ? 'required' : ''}></label>`;
     }).join('');
-    return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header class="dialog-header"><div><h2 id="editor-title">${e.id ? 'تعديل مسودة الفاتورة' : 'مسودة فاتورة جديدة'}</h2><p>المسودة قابلة للتعديل ولا تعني إصدار الفاتورة أو تحصيل مبلغ.</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><form data-form="invoice-editor">${e.currencyChanged ? '<div class="notice">تغيرت العملة المضبوطة منذ إنشاء المسودة. أعد إدخال أسعار جميع البنود بعملة الإعداد الحالية قبل الحفظ.</div>' : ''}<div class="form-grid"><label class="field"><span>اسم المستلم *</span><input class="control" name="recipientName" maxlength="191" required value="${esc(e.recipientName)}"></label><label class="field"><span>تاريخ الفاتورة *</span><input class="control" name="invoiceDate" type="date" required value="${esc(e.invoiceDate)}"></label>${manual ? `<label class="field"><span>رقم الفاتورة اليدوي *</span><input class="control" name="manualInvoiceNumber" maxlength="64" required value="${esc(e.manualInvoiceNumber)}"></label>` : ''}<label class="field"><span>سياسة الضريبة</span><select class="control" name="taxPolicyId"><option value="">غير محددة</option>${(settings.taxPolicies || []).map((policy) => `<option value="${esc(policy.id)}" ${e.taxPolicyId === policy.id ? 'selected' : ''}>${esc(policy.name)}${policy.type === 'NO_TAX' ? ' · بلا ضريبة' : ''}</option>`).join('')}</select></label>${fields ? `<div class="span-all form-grid">${fields}</div>` : ''}<div class="span-all line-editor"><div class="line-editor-head"><h3>بنود الفاتورة</h3><button class="btn btn-secondary btn-small" type="button" data-action="add-line">إضافة بند</button></div>${e.lines.map((line, index) => `<div class="line-row" data-line-index="${index}"><label class="field description-field"><span>وصف البند *</span><input class="control" data-line="description" maxlength="256" required value="${esc(line.description)}"></label><label class="field"><span>الكمية *</span><input class="control mono" data-line="quantity" inputmode="decimal" required value="${esc(line.quantity)}" aria-label="كمية البند ${index + 1}"></label><label class="field"><span>سعر الوحدة (${esc(currency)}) *</span><input class="control mono" data-line="unitPrice" inputmode="decimal" required value="${esc(line.unitPrice)}" aria-label="سعر الوحدة للبند ${index + 1}"></label><button class="line-remove" type="button" data-action="remove-line" data-index="${index}" aria-label="حذف البند ${index + 1}" ${e.lines.length === 1 ? 'disabled' : ''}>حذف</button></div>`).join('')}<div class="line-preview"><span>العملة · ${esc(currency)}. يظهر الإجمالي المعتمد بعد المراجعة وفق سياسة المنشأة.</span><strong>بعد المراجعة</strong></div></div></div>${e.error ? `<div class="inline-message" role="alert" style="margin-top:15px">${esc(message(e.error))}${e.error.status === 409 && e.id ? '<button class="btn btn-secondary btn-small" type="button" data-action="refresh-editor">تحميل النسخة الحالية من الخادم</button>' : ''}</div>` : ''}<div class="dialog-footer"><span class="form-note">تُرسل الكميات بالألف والأسعار بوحدات العملة الصغرى.</span><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="close-modal">إلغاء</button><button class="btn btn-primary" type="submit" ${e.saving ? 'disabled' : ''}>${e.saving ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button></div></div></form></div></section></div>`;
+     return `<div class="overlay" data-action="overlay-close"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title"><header class="dialog-header"><div><h2 id="editor-title">${e.id ? 'تعديل مسودة الفاتورة' : 'مسودة فاتورة جديدة'}</h2><p>المسودة قابلة للتعديل ولا تعني إصدار الفاتورة أو تحصيل مبلغ.</p></div><button class="icon-button" type="button" data-action="close-modal" aria-label="إغلاق">×</button></header><div class="dialog-body"><form data-form="invoice-editor">${e.currencyChanged ? '<div class="notice">تغيرت العملة المضبوطة منذ إنشاء المسودة. أعد إدخال أسعار جميع البنود بعملة الإعداد الحالية قبل الحفظ.</div>' : ''}<div class="form-grid"><label class="field"><span>اسم المستلم *</span><input class="control" name="recipientName" maxlength="191" required value="${esc(e.recipientName)}"></label><label class="field"><span>تاريخ الفاتورة *</span><input class="control" name="invoiceDate" type="date" required value="${esc(e.invoiceDate)}"></label>${manual ? `<label class="field"><span>رقم الفاتورة اليدوي *</span><input class="control" name="manualInvoiceNumber" maxlength="64" required value="${esc(e.manualInvoiceNumber)}"></label>` : ''}<label class="field"><span>سياسة الضريبة</span><select class="control" name="taxPolicyId"><option value="">غير محددة</option>${(settings.taxPolicies || []).map((policy) => `<option value="${esc(policy.id)}" ${e.taxPolicyId === policy.id ? 'selected' : ''}>${esc(policy.name)}${policy.type === 'NO_TAX' ? ' · بلا ضريبة' : ''}</option>`).join('')}</select></label>${fields ? `<div class="span-all form-grid">${fields}</div>` : ''}<div class="span-all line-editor"><div class="line-editor-head"><h3>بنود الفاتورة</h3><button class="btn btn-secondary btn-small" type="button" data-action="add-line">إضافة بند</button></div>${e.lines.map((line, index) => {
+       const priceOptions = state.financeServices.map((service) => {
+         const price = service.latestPrice;
+         const sameCurrency = price?.currencyCode === currency;
+         const label = `${service.name}${price ? ` · ${formatMinor(price.unitPriceMinor, price.currencyCode)}` : ' · لم يُحدد سعر'}`;
+         return `<option value="${esc(service.id)}" ${line.serviceId === service.id ? 'selected' : ''} ${!price || !sameCurrency ? 'disabled' : ''}>${esc(label)}</option>`;
+       }).join('');
+        const unavailableService = line.serviceId && !state.financeServices.some((service) => service.id === line.serviceId)
+          ? `<option value="${esc(line.serviceId)}" selected disabled>الخدمة غير متاحة حاليًا</option>`
+          : '';
+        return `<div class="line-row" data-line-index="${index}"><label class="field"><span>خدمة من الكتالوج</span><select class="control" data-line="serviceId"><option value="">بند يدوي</option>${unavailableService}${priceOptions}</select></label><label class="field description-field"><span>وصف البند *</span><input class="control" data-line="description" maxlength="256" required value="${esc(line.description)}" ${line.serviceId ? 'readonly' : ''}></label><label class="field"><span>الكمية *</span><input class="control mono" data-line="quantity" inputmode="decimal" required value="${esc(line.quantity)}" aria-label="كمية البند ${index + 1}"></label><label class="field"><span>سعر الوحدة (${esc(currency)}) *</span><input class="control mono" data-line="unitPrice" inputmode="decimal" required value="${esc(line.unitPrice)}" aria-label="سعر الوحدة للبند ${index + 1}" ${line.serviceId ? 'readonly' : ''}></label><button class="line-remove" type="button" data-action="remove-line" data-index="${index}" aria-label="حذف البند ${index + 1}" ${e.lines.length === 1 ? 'disabled' : ''}>حذف</button></div>`;
+     }).join('')}<div class="line-preview"><span>العملة · ${esc(currency)}. سعر الخدمة النهائي يحدده الخادم حسب تاريخ الفاتورة وسجل الأسعار.</span><strong>بعد المراجعة</strong></div></div></div>${e.error ? `<div class="inline-message" role="alert" style="margin-top:15px">${esc(message(e.error))}${e.error.status === 409 && e.id ? '<button class="btn btn-secondary btn-small" type="button" data-action="refresh-editor">تحميل النسخة الحالية من الخادم</button>' : ''}</div>` : ''}<div class="dialog-footer"><span class="form-note">تُرسل الكميات بالألف والأسعار بوحدات العملة الصغرى.</span><div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="close-modal">إلغاء</button><button class="btn btn-primary" type="submit" ${e.saving ? 'disabled' : ''}>${e.saving ? 'جارٍ الحفظ…' : 'حفظ المسودة'}</button></div></div></form></div></section></div>`;
   }
   function detailMarkup() {
     if (state.detailLoading) return `<div class="overlay"><section class="dialog dialog-narrow" role="dialog" aria-modal="true"><header class="dialog-header"><div><h2>تفاصيل الفاتورة</h2><p>جارٍ تحميل بيانات الفاتورة وسجلها.</p></div><button class="icon-button" data-action="close-modal" type="button" aria-label="إغلاق">×</button></header>${loadingMarkup()}</section></div>`;
@@ -701,6 +829,22 @@
     url.searchParams.set('tenantId', state.workspace.tenantId);
     return `<section class="detail-section"><h3>رابط بوابة المريض</h3><p class="form-note">هذا الرابط يفتح الفواتير بعد تسجيل الدخول ومطابقة بريد الحساب مع سجل المريض ثم التحقق برمز يصل إلى الجوال المسجل.</p><div class="detail-actions"><button class="btn btn-secondary" type="button" data-action="copy-patient-portal-link" data-link="${esc(url.toString())}">نسخ رابط بوابة المريض</button></div></section>`;
   }
+  function invoiceManualPaymentsMarkup(invoice) {
+    if (!invoice || invoice.status !== 'ISSUED' || !invoice.totals) return '';
+    const payments = Array.isArray(invoice.manualPayments) ? invoice.manualPayments : [];
+    const paid = Number(invoice.amountPaidMinor) || 0;
+    const balance = Math.max(0, Number(invoice.balanceDueMinor ?? invoice.totals.totalMinor - paid));
+    const currency = invoice.currencyCode || 'SAR';
+    const ledger = payments.length
+      ? `<div class="history-list">${payments.map((payment) => `<div class="history-entry"><strong>${({ DEPOSIT: 'عربون', INSTALLMENT: 'قسط', SETTLEMENT: 'تسوية' })[payment.kind] || 'دفعة'} · ${moneyText(payment.amountMinor, currency)}</strong><span>${esc(formatDate(payment.receivedOn))} · ${esc(payment.source)}${payment.reference ? ` · مرجع ${esc(payment.reference)}` : ''}</span></div>`).join('')}</div>`
+      : '<p class="form-note">لا توجد دفعات يدوية مسجلة.</p>';
+    const form = allowed(PERMISSIONS.manage) && balance > 0
+      ? `<form class="settings-section" data-form="manual-payment" data-id="${esc(invoice.id)}"><input type="hidden" name="expectedVersion" value="${esc(invoice.version)}"><div class="form-grid"><label class="field"><span>نوع الدفعة</span><select class="control" name="kind"><option value="DEPOSIT">عربون</option><option value="INSTALLMENT">قسط</option><option value="SETTLEMENT">تسوية الرصيد كاملًا</option></select></label><label class="field"><span>المبلغ (${esc(currency)}) *</span><input class="control mono" name="amount" inputmode="decimal" required value="" dir="ltr"></label><label class="field"><span>تاريخ الاستلام *</span><input class="control" name="receivedOn" type="date" required value="${today()}"></label><label class="field"><span>مصدر الاستلام *</span><input class="control" name="source" maxlength="120" required value=""></label><label class="field"><span>المرجع</span><input class="control" name="reference" maxlength="120" value=""></label></div><p class="form-note">يسجل هذا النموذج مبلغًا استلمته العيادة يدويًا فقط؛ لا يرسل طلب دفع ولا ينفذ تحويلًا.</p><button class="btn btn-primary" type="submit" ${state.manualPaymentBusy ? 'disabled' : ''}>${state.manualPaymentBusy ? 'جارٍ الحفظ…' : 'تسجيل الدفعة'}</button></form>`
+      : balance === 0
+        ? '<div class="notice">تم تسوية رصيد هذه الفاتورة بالكامل.</div>'
+        : '';
+    return `<section class="detail-section"><h3>الدفعات اليدوية ورصيد الفاتورة</h3><div class="detail-grid"><div class="detail-item"><small>المسجل كمدفوع يدويًا</small><strong>${moneyText(paid, currency)}</strong></div><div class="detail-item"><small>الرصيد المتبقي</small><strong>${moneyText(balance, currency)}</strong></div></div>${ledger}${form}</section>`;
+  }
   function futurePaymentMethodsMarkup() {
     return `<section class="upcoming-payment-methods" aria-label="وسائل دفع قادمة"><h3>وسائل دفع أخرى</h3><div class="upcoming-payment-methods-list"><button class="btn btn-secondary btn-small" data-payment-method="card" type="button" disabled>بطاقة <span>قريبًا</span></button><button class="btn btn-secondary btn-small" data-payment-method="apple-pay" type="button" disabled>Apple Pay <span>قريبًا</span></button></div><p class="form-note">هذه الوسائل غير مفعّلة ولا ترسل أي طلب دفع.</p></section>`;
   }
@@ -744,6 +888,7 @@
     e.customFieldValues = values;
     e.lines = [...form.querySelectorAll('.line-row')].map((row, index) => ({
       id: e.lines[index]?.id || uuid(),
+      serviceId: row.querySelector('[data-line="serviceId"]')?.value || '',
       description: row.querySelector('[data-line="description"]')?.value.trim() || '',
       quantity: row.querySelector('[data-line="quantity"]')?.value.trim() || '',
       unitPrice: row.querySelector('[data-line="unitPrice"]')?.value.trim() || '',
@@ -753,12 +898,18 @@
     readEditorFields(form);
     const e = state.editor;
     const settings = state.settings || {};
-    const lines = e.lines.map((line) => ({
-      id: line.id,
-      description: line.description,
-      quantityMilli: decimalFromScaled(line.quantity, 3, 1_000_000),
-      unitPriceMinor: decimalFromScaled(line.unitPrice, currencyDigits(e.currencyCode || settings.currencyCode || 'SAR'), Number.MAX_SAFE_INTEGER),
-    }));
+    const lines = e.lines.map((line) => line.serviceId
+      ? {
+          id: line.id,
+          serviceId: line.serviceId,
+          quantityMilli: decimalFromScaled(line.quantity, 3, 1_000_000),
+        }
+      : {
+          id: line.id,
+          description: line.description,
+          quantityMilli: decimalFromScaled(line.quantity, 3, 1_000_000),
+          unitPriceMinor: decimalFromScaled(line.unitPrice, currencyDigits(e.currencyCode || settings.currencyCode || 'SAR'), Number.MAX_SAFE_INTEGER),
+        });
     const payload = {
       ...(e.id ? { currencyCode: e.currencyCode } : {}),
       patientId: e.patientId || null,
@@ -786,7 +937,7 @@
       const payload = invoicePayload(form);
       validateCustomFields(payload.customFieldValues);
       if (!payload.recipientName || !payload.invoiceDate) throw new Error('أكمل اسم المستلم وتاريخ الفاتورة.');
-      if (payload.lines.some((line) => !line.description || line.quantityMilli < 1)) throw new Error('تحقق من وصف كل بند والكمية.');
+      if (payload.lines.some((line) => (!line.serviceId && !line.description) || line.quantityMilli < 1)) throw new Error('تحقق من الخدمة أو وصف كل بند والكمية.');
       if (state.settings?.numberingPolicy?.mode === 'MANUAL' && !payload.manualInvoiceNumber) throw new Error('أدخل رقم الفاتورة وفق سياسة الترقيم اليدوي.');
       if (e.id) {
         await api.updateClinicInvoice(state.workspace.tenantId, e.id, { expectedVersion: e.version, ...payload });
@@ -1017,6 +1168,140 @@
       if (state.transition) { state.transition.busy = false; state.transition.error = error; renderModal(); }
     }
   }
+  async function saveServicePrice(form) {
+    if (!allowed(PERMISSIONS.settings) || !state.workspace) return;
+    const data = new FormData(form);
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const currency = state.settings?.currencyCode || 'SAR';
+      const unitPriceMinor = decimalFromScaled(
+        String(data.get('unitPrice') || ''),
+        currencyDigits(currency),
+        Number.MAX_SAFE_INTEGER,
+      );
+      await api.setClinicServicePrice(state.workspace.tenantId, form.dataset.serviceId, {
+        expectedVersion: Number(data.get('expectedVersion')),
+        effectiveFrom: String(data.get('effectiveFrom') || ''),
+        unitPriceMinor,
+      });
+      toast('تم حفظ إصدار السعر.');
+      await loadFinanceCatalog();
+    } catch (error) {
+      if (error.status === 401) return expireSession();
+      toast(message(error), true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  function expensePayload(form) {
+    const data = new FormData(form);
+    const currency = state.settings?.currencyCode || 'SAR';
+    const amountMinor = decimalFromScaled(
+      String(data.get('amount') || ''),
+      currencyDigits(currency),
+      Number.MAX_SAFE_INTEGER,
+    );
+    if (amountMinor < 1) throw new Error('أدخل مبلغًا أكبر من صفر.');
+    return {
+      expenseDate: String(data.get('expenseDate') || ''),
+      category: String(data.get('category') || '').trim(),
+      sourceName: String(data.get('sourceName') || '').trim(),
+      sourceReference: String(data.get('sourceReference') || '').trim() || null,
+      description: String(data.get('description') || '').trim(),
+      amountMinor,
+    };
+  }
+  async function saveExpense(form, isEdit = false) {
+    if (!allowed(PERMISSIONS.manage) || !state.workspace) return;
+    state.expenseBusy = true;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const payload = expensePayload(form);
+      if (isEdit) {
+        await api.updateClinicExpense(state.workspace.tenantId, form.dataset.id, {
+          ...payload,
+          expectedVersion: Number(new FormData(form).get('expectedVersion')),
+        });
+        toast('تم تحديث المصروف وإعادته للمراجعة.');
+      } else {
+        await api.createClinicExpense(state.workspace.tenantId, payload);
+        toast('تم إرسال المصروف للمراجعة.');
+        state.expensesOffset = 0;
+      }
+      await loadExpenses();
+    } catch (error) {
+      if (error.status === 401) return expireSession();
+      toast(message(error), true);
+    } finally {
+      state.expenseBusy = false;
+      if (button) button.disabled = false;
+      if (state.view === 'expenses') render();
+    }
+  }
+  async function submitExpenseReview(form, decision) {
+    if (!allowed(PERMISSIONS.review) || !state.workspace || !['APPROVED', 'REJECTED'].includes(decision)) return;
+    state.expenseBusy = true;
+    const button = form.querySelector(`button[value="${decision}"]`);
+    if (button) button.disabled = true;
+    try {
+      const data = new FormData(form);
+      await api.reviewClinicExpense(state.workspace.tenantId, form.dataset.id, {
+        expectedVersion: Number(data.get('expectedVersion')),
+        decision,
+        reason: String(data.get('reason') || '').trim(),
+      });
+      toast(decision === 'APPROVED' ? 'تمت الموافقة على المصروف.' : 'تم رفض المصروف.');
+      await loadExpenses();
+    } catch (error) {
+      if (error.status === 401) return expireSession();
+      toast(message(error), true);
+    } finally {
+      state.expenseBusy = false;
+      if (button) button.disabled = false;
+      if (state.view === 'expenses') render();
+    }
+  }
+  async function saveManualPayment(form) {
+    if (!allowed(PERMISSIONS.manage) || !state.workspace || !state.invoice) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    state.manualPaymentBusy = true;
+    try {
+      const data = new FormData(form);
+      const currency = state.invoice.currencyCode || 'SAR';
+      const amountMinor = decimalFromScaled(
+        String(data.get('amount') || ''),
+        currencyDigits(currency),
+        Number.MAX_SAFE_INTEGER,
+      );
+      if (amountMinor < 1) throw new Error('أدخل مبلغًا أكبر من صفر.');
+      const updated = await api.recordClinicInvoiceManualPayment(
+        state.workspace.tenantId,
+        state.invoice.id,
+        {
+          expectedVersion: Number(data.get('expectedVersion')),
+          kind: String(data.get('kind') || 'INSTALLMENT'),
+          amountMinor,
+          receivedOn: String(data.get('receivedOn') || ''),
+          source: String(data.get('source') || '').trim(),
+          reference: String(data.get('reference') || '').trim() || null,
+        },
+      );
+      state.invoice = updated;
+      toast('تم تسجيل الدفعة اليدوية.');
+      await loadInvoices();
+      renderModal();
+    } catch (error) {
+      if (error.status === 401) return expireSession();
+      toast(message(error), true);
+    } finally {
+      state.manualPaymentBusy = false;
+      if (state.detailId && state.invoice) renderModal();
+      else if (button) button.disabled = false;
+    }
+  }
   async function onSubmit(event) {
     const form = event.target;
     const type = form?.dataset?.form;
@@ -1046,10 +1331,28 @@
       await submitSubscriptionTransfer(form);
     } else if (type === 'invoice-transfer-review') {
       await reviewInvoiceTransfer(form, event.submitter?.value);
+    } else if (type === 'service-price') {
+      await saveServicePrice(form);
+    } else if (type === 'expense-create') {
+      await saveExpense(form);
+    } else if (type === 'expense-edit') {
+      await saveExpense(form, true);
+    } else if (type === 'expense-review') {
+      await submitExpenseReview(form, event.submitter?.value);
+    } else if (type === 'manual-payment') {
+      await saveManualPayment(form);
     }
   }
   function onChange(event) {
     const target = event.target;
+    if (target.name === 'kind' && target.value === 'SETTLEMENT' && state.invoice) {
+      const form = target.closest('form');
+      const amount = form?.querySelector('[name="amount"]');
+      if (amount) amount.value = amountInput(
+        state.invoice.balanceDueMinor,
+        state.invoice.currencyCode || state.settings?.currencyCode || 'SAR',
+      );
+    }
     if (target.name === 'encounterId' && state.editor) {
       state.editor.encounterId = String(target.value || '');
       const encounter = state.encounterOptions.find(
@@ -1096,6 +1399,21 @@
     if (target.dataset.customKey && state.editor) {
       state.editor.customFieldValues[target.dataset.customKey] = target.type === 'checkbox' ? target.checked : target.value;
     }
+    if (target.dataset.line === 'serviceId' && state.editor) {
+      const form = target.closest('form');
+      const row = target.closest('.line-row');
+      if (form && row) readEditorFields(form);
+      const line = state.editor.lines[Number(row?.dataset.lineIndex)];
+      if (line) {
+        const service = state.financeServices.find((item) => item.id === target.value);
+        line.serviceId = service?.id || '';
+        line.description = service?.name || '';
+        line.unitPrice = service?.latestPrice?.currencyCode === (state.editor.currencyCode || state.settings?.currencyCode)
+          ? amountInput(service.latestPrice.unitPriceMinor, state.editor.currencyCode || state.settings?.currencyCode || 'SAR')
+          : '';
+        renderModal();
+      }
+    }
   }
   async function logout() {
     try { await api.logout(); } catch (_) { /* local session cleanup still follows */ }
@@ -1123,6 +1441,8 @@
       await loadSubscriptionPortal(); return;
     }
     if (action === 'retry-settings') { state.settingsForm = null; state.settingsError = null; await loadSettings(); return; }
+    if (action === 'retry-prices') { state.serviceCatalogError = null; state.serviceCatalogLoading = false; await loadFinanceCatalog(); return; }
+    if (action === 'retry-expenses') { state.expensesError = null; state.expensesLoading = false; await loadExpenses(); return; }
     if (action === 'retry-payment-settings') { await loadPaymentSettings(); return; }
     if (action === 'retry-detail') { if (state.detailId) await openInvoice(state.detailId); return; }
     if (action === 'copy-patient-portal-link') {
@@ -1186,6 +1506,8 @@
       return;
     }
     if (action === 'view-invoices' && canRead()) { await changeView('invoices'); return; }
+    if (action === 'view-prices' && canRead()) { await changeView('prices'); return; }
+    if (action === 'view-expenses' && canRead()) { await changeView('expenses'); return; }
     if (action === 'view-settings' && (allowed(PERMISSIONS.settings) || allowed(PERMISSIONS.paymentSettings) || allowed(PERMISSIONS.paymentRead))) { await changeView('settings'); return; }
     if (action === 'view-subscription' && allowed(PERMISSIONS.subscriptionRead)) {
       await changeView('subscription'); return;
@@ -1198,12 +1520,16 @@
     if (action === 'issue-invoice') { openTransition('issue'); return; }
     if (action === 'previous') { state.offset = Math.max(0, state.offset - PAGE_SIZE); await loadInvoices(); return; }
     if (action === 'next' && state.hasNext) { state.offset += PAGE_SIZE; await loadInvoices(); return; }
+    if (action === 'previous-expenses') { state.expensesOffset = Math.max(0, state.expensesOffset - PAGE_SIZE); await loadExpenses(); return; }
+    if (action === 'next-expenses' && state.expensesHasNext) { state.expensesOffset += PAGE_SIZE; await loadExpenses(); return; }
+    if (action === 'previous-prices') { state.servicePricesOffset = Math.max(0, state.servicePricesOffset - 100); await loadFinanceCatalog(); return; }
+    if (action === 'next-prices' && state.servicePricesHasNext) { state.servicePricesOffset += 100; await loadFinanceCatalog(); return; }
     if (action === 'edit-settings' && allowed(PERMISSIONS.settings)) { state.settingsForm = true; state.settingsError = null; render(); return; }
     if (action === 'cancel-settings') { state.settingsForm = null; state.settingsError = null; render(); return; }
     if (action === 'add-line' && state.editor) {
       if (state.editor.lines.length >= 50) { toast('الحد الأقصى هو 50 بندًا للفاتورة.', true); return; }
       readEditorFields(button.closest('form'));
-      state.editor.lines.push({ id: uuid(), description: '', quantity: '', unitPrice: '' });
+      state.editor.lines.push({ id: uuid(), serviceId: '', description: '', quantity: '', unitPrice: '' });
       renderModal(); return;
     }
     if (action === 'remove-line' && state.editor && state.editor.lines.length > 1) { readEditorFields(button.closest('form')); state.editor.lines.splice(Number(button.dataset.index), 1); renderModal(); return; }

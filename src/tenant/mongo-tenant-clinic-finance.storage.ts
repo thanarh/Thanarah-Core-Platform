@@ -11,13 +11,24 @@ import type {
   ClinicInvoice,
   ClinicInvoiceAuditEvent,
   ClinicInvoiceListResult,
+  ClinicInvoiceManualPayment,
   ClinicInvoiceReviewedPolicy,
   ClinicInvoiceSettings,
   ClinicInvoiceTotals,
   ClinicInvoiceTransfer,
   ClinicInvoiceTransferStatus,
+  ClinicServicePrice,
+  ClinicExpense,
+  ClinicExpenseListResult,
+  ClinicExpenseStatus,
 } from './clinic-finance.model';
-import type { ListClinicInvoicesQuery, UpdateClinicInvoiceInput } from './clinic-finance.dto';
+import type {
+  ClinicServicePricesQuery,
+  ListClinicExpensesQuery,
+  ListClinicInvoicesQuery,
+  UpdateClinicExpenseInput,
+  UpdateClinicInvoiceInput,
+} from './clinic-finance.dto';
 import {
   ClinicFinanceAuditCapacityError,
   ClinicInvoiceIdempotencyConflictError,
@@ -58,6 +69,8 @@ import { DEFAULT_CLINIC_INVOICE_SETTINGS } from './clinic-finance.model';
 const SETTINGS_COLLECTION_NAME = 'clinic_finance_settings';
 const INVOICE_COLLECTION_NAME = 'clinic_invoices';
 const TRANSFER_COLLECTION_NAME = 'clinic_invoice_transfers';
+const SERVICE_PRICE_COLLECTION_NAME = 'clinic_service_prices';
+const EXPENSE_COLLECTION_NAME = 'clinic_expenses';
 const ENCOUNTER_COLLECTION_NAME = 'encounters';
 
 function invoiceEncounterAccessMatch(
@@ -137,9 +150,35 @@ const TRANSFER_INDEXES: ReadonlyArray<{
     partialFilterExpression: { idempotencyKeyHash: { $type: 'string' } },
   },
 ];
+const SERVICE_PRICE_INDEXES: ReadonlyArray<{
+  name: string;
+  key: IndexSpecification;
+  unique?: boolean;
+}> = [
+  {
+    name: 'clinic_service_price_version_unique',
+    key: { _tenantId: 1, serviceId: 1, version: 1 },
+    unique: true,
+  },
+  {
+    name: 'clinic_service_price_history_idx',
+    key: { _tenantId: 1, serviceId: 1, effectiveFrom: -1, version: -1 },
+  },
+];
+const EXPENSE_INDEXES: ReadonlyArray<{
+  name: string;
+  key: IndexSpecification;
+}> = [
+  {
+    name: 'clinic_expense_status_date_idx',
+    key: { _tenantId: 1, status: 1, expenseDate: -1, _id: -1 },
+  },
+];
 const MAX_AUDIT_EVENTS = 1_000;
 const MAX_SETTINGS_REVISIONS = 1_000;
 const MAX_TRANSFER_HISTORY = 100;
+const MAX_SERVICE_PRICE_HISTORY = 1_000;
+const MAX_EXPENSE_HISTORY = 1_000;
 
 interface PendingIssue {
   invoiceId: string;
@@ -162,6 +201,16 @@ interface ClinicInvoiceDocument extends Document, Omit<ClinicInvoice, 'id' | 'te
 
 interface ClinicInvoiceTransferDocument
   extends Document, Omit<ClinicInvoiceTransfer, 'id' | 'tenantId'> {
+  _id: string;
+  _tenantId: string;
+}
+
+interface ClinicServicePriceDocument extends Document, Omit<ClinicServicePrice, 'id' | 'tenantId'> {
+  _id: string;
+  _tenantId: string;
+}
+
+interface ClinicExpenseDocument extends Document, Omit<ClinicExpense, 'id' | 'tenantId'> {
   _id: string;
   _tenantId: string;
 }
@@ -881,6 +930,289 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     }
   }
 
+  async recordManualPayment(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    invoiceId: string,
+    expectedVersion: number,
+    payment: ClinicInvoiceManualPayment,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicInvoice | null> {
+    const collection = await this.getInvoiceCollection(context, route);
+    await this.assertInvoiceIndexes(collection);
+    const nextVersion = expectedVersion + 1;
+    const paymentEvent = createClinicInvoiceAuditEvent(
+      'PAYMENT_RECORDED',
+      actorUserId,
+      at,
+      nextVersion,
+      'Manual payment recorded',
+    );
+    try {
+      const result = await collection.updateOne(
+        {
+          _id: invoiceId,
+          _tenantId: context.tenantId,
+          status: 'ISSUED',
+          version: expectedVersion,
+          $expr: {
+            $and: [
+              {
+                $lte: [
+                  { $add: [{ $ifNull: ['$amountPaidMinor', 0] }, payment.amountMinor] },
+                  '$totals.totalMinor',
+                ],
+              },
+              { $lt: [{ $size: { $ifNull: ['$history', []] } }, MAX_AUDIT_EVENTS] },
+              { $lt: [{ $size: { $ifNull: ['$manualPayments', []] } }, MAX_AUDIT_EVENTS] },
+            ],
+          },
+        },
+        {
+          $inc: { amountPaidMinor: payment.amountMinor, version: 1 },
+          $set: { updatedAt: new Date(at), updatedBy: actorUserId },
+          $push: { manualPayments: payment, history: paymentEvent },
+        } as Document,
+      );
+      if (result.matchedCount !== 1) return null;
+      const updated = await collection.findOne({ _id: invoiceId, _tenantId: context.tenantId });
+      return updated ? toInvoice(updated) : null;
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async listServicePrices(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ClinicServicePricesQuery,
+  ): Promise<{ items: ClinicServicePrice[]; total: number; limit: number; offset: number }> {
+    const collection = await this.getServicePriceCollection(context, route);
+    await this.assertServicePriceIndexes(collection);
+    const filter = {
+      _tenantId: context.tenantId,
+      ...(query.serviceId ? { serviceId: query.serviceId } : {}),
+    };
+    try {
+      const [documents, total] = await Promise.all([
+        collection
+          .find(filter)
+          .sort({ version: -1, effectiveFrom: -1, _id: -1 })
+          .skip(query.offset)
+          .limit(query.limit)
+          .toArray(),
+        collection.countDocuments(filter),
+      ]);
+      return {
+        items: documents.map(toServicePrice),
+        total,
+        limit: query.limit,
+        offset: query.offset,
+      };
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async appendServicePrice(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    price: ClinicServicePrice,
+    expectedVersion: number,
+  ): Promise<ClinicServicePrice | null> {
+    const collection = await this.getServicePriceCollection(context, route);
+    await this.assertServicePriceIndexes(collection);
+    try {
+      const latest = await collection
+        .find({ _tenantId: context.tenantId, serviceId: price.serviceId })
+        .sort({ version: -1 })
+        .limit(1)
+        .next();
+      if ((latest?.version ?? 0) !== expectedVersion || price.version !== expectedVersion + 1) {
+        return null;
+      }
+      if (expectedVersion >= MAX_SERVICE_PRICE_HISTORY) {
+        throw new ClinicFinanceAuditCapacityError();
+      }
+      const document: ClinicServicePriceDocument = {
+        ...price,
+        _id: price.id,
+        _tenantId: context.tenantId,
+      };
+      delete (document as Document).id;
+      delete (document as Document).tenantId;
+      await collection.insertOne(document);
+      return toServicePrice(document);
+    } catch (error) {
+      if (isDuplicateKeyError(error)) return null;
+      if (error instanceof ClinicFinanceAuditCapacityError) throw error;
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async createExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expense: ClinicExpense,
+  ): Promise<ClinicExpense> {
+    const collection = await this.getExpenseCollection(context, route);
+    await this.assertExpenseIndexes(collection);
+    const document: ClinicExpenseDocument = {
+      ...expense,
+      _id: expense.id,
+      _tenantId: context.tenantId,
+    };
+    delete (document as Document).id;
+    delete (document as Document).tenantId;
+    try {
+      await collection.insertOne(document);
+      return toExpense(document);
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async listExpenses(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ListClinicExpensesQuery,
+  ): Promise<ClinicExpenseListResult> {
+    const collection = await this.getExpenseCollection(context, route);
+    await this.assertExpenseIndexes(collection);
+    const filter = {
+      _tenantId: context.tenantId,
+      ...(query.status ? { status: query.status } : {}),
+    };
+    try {
+      const [documents, total] = await Promise.all([
+        collection
+          .find(filter)
+          .sort({ expenseDate: -1, createdAt: -1, _id: -1 })
+          .skip(query.offset)
+          .limit(query.limit)
+          .toArray(),
+        collection.countDocuments(filter),
+      ]);
+      const items = documents.map(toExpense);
+      return {
+        items,
+        total,
+        limit: query.limit,
+        offset: query.offset,
+        hasNext: query.offset + items.length < total,
+      };
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async updateExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    patch: UpdateClinicExpenseInput,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    const collection = await this.getExpenseCollection(context, route);
+    await this.assertExpenseIndexes(collection);
+    const nextVersion = patch.expectedVersion + 1;
+    try {
+      const result = await collection.updateOne(
+        {
+          _id: expenseId,
+          _tenantId: context.tenantId,
+          status: 'REJECTED',
+          version: patch.expectedVersion,
+          $expr: { $lt: [{ $size: { $ifNull: ['$history', []] } }, MAX_EXPENSE_HISTORY] },
+        },
+        {
+          $set: {
+            expenseDate: patch.expenseDate,
+            category: patch.category,
+            sourceName: patch.sourceName,
+            sourceReference: patch.sourceReference ?? null,
+            description: patch.description,
+            amountMinor: patch.amountMinor,
+            status: 'PENDING_REVIEW',
+            updatedAt: new Date(at),
+            updatedBy: actorUserId,
+            reviewedAt: null,
+            reviewedBy: null,
+            reviewReason: null,
+            version: nextVersion,
+          },
+          $push: {
+            history: {
+              action: 'RESUBMITTED',
+              actorUserId,
+              at: new Date(at),
+              reason: null,
+              version: nextVersion,
+            },
+          },
+        } as Document,
+      );
+      if (result.matchedCount !== 1) return null;
+      const updated = await collection.findOne({ _id: expenseId, _tenantId: context.tenantId });
+      return updated ? toExpense(updated) : null;
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async reviewExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    expectedVersion: number,
+    decision: Exclude<ClinicExpenseStatus, 'PENDING_REVIEW'>,
+    actorUserId: string,
+    reason: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    const collection = await this.getExpenseCollection(context, route);
+    await this.assertExpenseIndexes(collection);
+    const nextVersion = expectedVersion + 1;
+    try {
+      const result = await collection.updateOne(
+        {
+          _id: expenseId,
+          _tenantId: context.tenantId,
+          status: 'PENDING_REVIEW',
+          version: expectedVersion,
+          $expr: { $lt: [{ $size: { $ifNull: ['$history', []] } }, MAX_EXPENSE_HISTORY] },
+        },
+        {
+          $set: {
+            status: decision,
+            updatedAt: new Date(at),
+            updatedBy: actorUserId,
+            reviewedAt: new Date(at),
+            reviewedBy: actorUserId,
+            reviewReason: reason,
+            version: nextVersion,
+          },
+          $push: {
+            history: {
+              action: decision,
+              actorUserId,
+              at: new Date(at),
+              reason,
+              version: nextVersion,
+            },
+          },
+        } as Document,
+      );
+      if (result.matchedCount !== 1) return null;
+      const updated = await collection.findOne({ _id: expenseId, _tenantId: context.tenantId });
+      return updated ? toExpense(updated) : null;
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
   async ensureIndexesForTarget(target: TenantStorageTargetRecord): Promise<void> {
     try {
       const database = await this.clients.getDatabase(target);
@@ -888,6 +1220,10 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
       const invoices = database.collection<ClinicInvoiceDocument>(INVOICE_COLLECTION_NAME);
       const transfers =
         database.collection<ClinicInvoiceTransferDocument>(TRANSFER_COLLECTION_NAME);
+      const servicePrices = database.collection<ClinicServicePriceDocument>(
+        SERVICE_PRICE_COLLECTION_NAME,
+      );
+      const expenses = database.collection<ClinicExpenseDocument>(EXPENSE_COLLECTION_NAME);
       await settings.createIndex(SETTINGS_UNIQUE_INDEX.key, {
         name: SETTINGS_UNIQUE_INDEX.name,
         unique: true,
@@ -910,7 +1246,18 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
             : {}),
         });
       }
-      if (!(await this.hasRequiredIndexes(settings, invoices, transfers))) {
+      for (const definition of SERVICE_PRICE_INDEXES) {
+        await servicePrices.createIndex(definition.key, {
+          name: definition.name,
+          ...(definition.unique ? { unique: true } : {}),
+        });
+      }
+      for (const definition of EXPENSE_INDEXES) {
+        await expenses.createIndex(definition.key, { name: definition.name });
+      }
+      if (
+        !(await this.hasRequiredIndexes(settings, invoices, transfers, servicePrices, expenses))
+      ) {
         throw new TenantStorageUnavailableError();
       }
     } catch {
@@ -948,6 +1295,22 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
   ): Promise<Collection<ClinicInvoiceTransferDocument>> {
     const database = await this.getDatabase(context, route);
     return database.collection<ClinicInvoiceTransferDocument>(TRANSFER_COLLECTION_NAME);
+  }
+
+  private async getServicePriceCollection(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+  ): Promise<Collection<ClinicServicePriceDocument>> {
+    const database = await this.getDatabase(context, route);
+    return database.collection<ClinicServicePriceDocument>(SERVICE_PRICE_COLLECTION_NAME);
+  }
+
+  private async getExpenseCollection(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+  ): Promise<Collection<ClinicExpenseDocument>> {
+    const database = await this.getDatabase(context, route);
+    return database.collection<ClinicExpenseDocument>(EXPENSE_COLLECTION_NAME);
   }
 
   private async getDatabase(
@@ -1040,10 +1403,44 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     }
   }
 
+  private async assertServicePriceIndexes(
+    collection: Collection<ClinicServicePriceDocument>,
+  ): Promise<void> {
+    try {
+      const indexes = await collection.indexes();
+      if (
+        !SERVICE_PRICE_INDEXES.every((definition) =>
+          indexes.some((index) => matchesIndex(index, definition)),
+        )
+      ) {
+        throw new TenantStorageUnavailableError();
+      }
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  private async assertExpenseIndexes(collection: Collection<ClinicExpenseDocument>): Promise<void> {
+    try {
+      const indexes = await collection.indexes();
+      if (
+        !EXPENSE_INDEXES.every((definition) =>
+          indexes.some((index) => matchesIndex(index, definition)),
+        )
+      ) {
+        throw new TenantStorageUnavailableError();
+      }
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
   private async hasRequiredIndexes(
     settings: Collection<ClinicInvoiceSettingsDocument>,
     invoices: Collection<ClinicInvoiceDocument>,
     transfers: Collection<ClinicInvoiceTransferDocument>,
+    servicePrices: Collection<ClinicServicePriceDocument>,
+    expenses: Collection<ClinicExpenseDocument>,
   ): Promise<boolean> {
     const settingsReady = await this.hasIndex(
       settings,
@@ -1053,6 +1450,8 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     );
     const invoiceIndexes = await invoices.indexes();
     const transferIndexes = await transfers.indexes();
+    const priceIndexes = await servicePrices.indexes();
+    const expenseIndexes = await expenses.indexes();
     return (
       settingsReady &&
       INVOICE_INDEXES.every((definition) =>
@@ -1060,6 +1459,12 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
       ) &&
       TRANSFER_INDEXES.every((definition) =>
         transferIndexes.some((index) => matchesIndex(index, definition)),
+      ) &&
+      SERVICE_PRICE_INDEXES.every((definition) =>
+        priceIndexes.some((index) => matchesIndex(index, definition)),
+      ) &&
+      EXPENSE_INDEXES.every((definition) =>
+        expenseIndexes.some((index) => matchesIndex(index, definition)),
       )
     );
   }
@@ -1275,6 +1680,44 @@ function toTransfer(document: ClinicInvoiceTransferDocument): ClinicInvoiceTrans
   };
 }
 
+function toServicePrice(document: ClinicServicePriceDocument): ClinicServicePrice {
+  return {
+    id: document._id,
+    tenantId: document._tenantId,
+    serviceId: document.serviceId,
+    version: document.version,
+    effectiveFrom: document.effectiveFrom,
+    unitPriceMinor: document.unitPriceMinor,
+    currencyCode: document.currencyCode,
+    changedAt: new Date(document.changedAt),
+    changedBy: document.changedBy,
+  };
+}
+
+function toExpense(document: ClinicExpenseDocument): ClinicExpense {
+  return {
+    id: document._id,
+    tenantId: document._tenantId,
+    status: document.status,
+    expenseDate: document.expenseDate,
+    category: document.category,
+    sourceName: document.sourceName,
+    sourceReference: document.sourceReference ?? null,
+    description: document.description,
+    amountMinor: document.amountMinor,
+    currencyCode: document.currencyCode,
+    version: document.version,
+    createdAt: new Date(document.createdAt),
+    createdBy: document.createdBy,
+    updatedAt: new Date(document.updatedAt),
+    updatedBy: document.updatedBy,
+    reviewedAt: document.reviewedAt ? new Date(document.reviewedAt) : null,
+    reviewedBy: document.reviewedBy ?? null,
+    reviewReason: document.reviewReason ?? null,
+    history: structuredClone(document.history ?? []),
+  };
+}
+
 function toInvoice(document: ClinicInvoiceDocument): ClinicInvoice {
   return {
     id: document._id,
@@ -1304,6 +1747,8 @@ function toInvoice(document: ClinicInvoiceDocument): ClinicInvoice {
     creationKeyHash: document.creationKeyHash ?? null,
     creationFingerprint: document.creationFingerprint ?? null,
     history: structuredClone(document.history ?? []),
+    manualPayments: structuredClone(document.manualPayments ?? []),
+    amountPaidMinor: document.amountPaidMinor ?? 0,
   };
 }
 

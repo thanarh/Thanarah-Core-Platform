@@ -4,17 +4,25 @@ import type {
   ClinicInvoice,
   ClinicInvoiceAuditEvent,
   ClinicInvoiceListResult,
+  ClinicInvoiceManualPayment,
   ClinicInvoiceReviewedPolicy,
   ClinicInvoiceSettings,
   ClinicInvoiceSettingsRevision,
   ClinicInvoiceTotals,
   ClinicInvoiceTransfer,
   ClinicInvoiceTransferStatus,
+  ClinicServicePrice,
+  ClinicExpense,
+  ClinicExpenseListResult,
+  ClinicExpenseStatus,
 } from './clinic-finance.model';
 import type { TrustedPatientPortalContext } from './tenant-context.contract';
 import type {
   ListClinicInvoicesQuery,
   UpdateClinicFinanceSettingsInput,
+  UpdateClinicExpenseInput,
+  ListClinicExpensesQuery,
+  ClinicServicePricesQuery,
   UpdateClinicInvoiceInput,
 } from './clinic-finance.dto';
 import {
@@ -155,6 +163,54 @@ export interface ClinicFinanceStorage {
     reason: string,
     at: Date,
   ): Promise<ClinicInvoiceTransfer | null>;
+  recordManualPayment(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    invoiceId: string,
+    expectedVersion: number,
+    payment: ClinicInvoiceManualPayment,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicInvoice | null>;
+  listServicePrices(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ClinicServicePricesQuery,
+  ): Promise<{ items: ClinicServicePrice[]; total: number; limit: number; offset: number }>;
+  appendServicePrice(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    price: ClinicServicePrice,
+    expectedVersion: number,
+  ): Promise<ClinicServicePrice | null>;
+  createExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expense: ClinicExpense,
+  ): Promise<ClinicExpense>;
+  listExpenses(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ListClinicExpensesQuery,
+  ): Promise<ClinicExpenseListResult>;
+  updateExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    patch: UpdateClinicExpenseInput,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicExpense | null>;
+  reviewExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    expectedVersion: number,
+    decision: Exclude<ClinicExpenseStatus, 'PENDING_REVIEW'>,
+    actorUserId: string,
+    reason: string,
+    at: Date,
+  ): Promise<ClinicExpense | null>;
 }
 
 @Injectable()
@@ -162,6 +218,8 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
   private readonly settingsByTenant = new Map<string, ClinicInvoiceSettings>();
   private readonly invoicesByTenant = new Map<string, Map<string, ClinicInvoice>>();
   private readonly transfersByTenant = new Map<string, Map<string, ClinicInvoiceTransfer>>();
+  private readonly pricesByTenant = new Map<string, ClinicServicePrice[]>();
+  private readonly expensesByTenant = new Map<string, Map<string, ClinicExpense>>();
 
   async getSettings(
     context: TrustedTenantContext,
@@ -359,7 +417,7 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       ...(patch.manualInvoiceNumber === undefined
         ? {}
         : { manualInvoiceNumber: patch.manualInvoiceNumber }),
-      ...(patch.lines === undefined ? {} : { lines: clone(patch.lines) }),
+      ...(patch.lines === undefined ? {} : { lines: clone(patch.lines) as ClinicInvoice['lines'] }),
       version,
       updatedAt: new Date(at),
       updatedBy: actorUserId,
@@ -590,6 +648,209 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
     return cloneTransfer(updated);
   }
 
+  async recordManualPayment(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    invoiceId: string,
+    expectedVersion: number,
+    payment: ClinicInvoiceManualPayment,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicInvoice | null> {
+    this.assertScope(context, route);
+    const invoices = this.partition(context);
+    const current = invoices.get(invoiceId);
+    const paid = current?.amountPaidMinor ?? 0;
+    if (
+      !current ||
+      current.status !== 'ISSUED' ||
+      current.version !== expectedVersion ||
+      !current.totals ||
+      current.history.length >= 1_000 ||
+      (current.manualPayments?.length ?? 0) >= 1_000 ||
+      paid + payment.amountMinor > current.totals.totalMinor
+    ) {
+      return null;
+    }
+    const version = current.version + 1;
+    const updated: ClinicInvoice = {
+      ...current,
+      manualPayments: [...(current.manualPayments ?? []), clone(payment)],
+      amountPaidMinor: paid + payment.amountMinor,
+      version,
+      updatedAt: new Date(at),
+      updatedBy: actorUserId,
+      history: [
+        ...current.history,
+        auditEvent('PAYMENT_RECORDED', actorUserId, at, version, 'Manual payment recorded'),
+      ],
+    };
+    invoices.set(invoiceId, updated);
+    return clone(updated);
+  }
+
+  async listServicePrices(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ClinicServicePricesQuery,
+  ): Promise<{ items: ClinicServicePrice[]; total: number; limit: number; offset: number }> {
+    this.assertScope(context, route);
+    const filtered = (this.pricesByTenant.get(keyFor(context)) ?? [])
+      .filter((price) => !query.serviceId || price.serviceId === query.serviceId)
+      .sort(
+        (left, right) =>
+          right.version - left.version || right.effectiveFrom.localeCompare(left.effectiveFrom),
+      );
+    return {
+      items: filtered.slice(query.offset, query.offset + query.limit).map(clone),
+      total: filtered.length,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
+
+  async appendServicePrice(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    price: ClinicServicePrice,
+    expectedVersion: number,
+  ): Promise<ClinicServicePrice | null> {
+    this.assertScope(context, route);
+    const key = keyFor(context);
+    const prices = this.pricesByTenant.get(key) ?? [];
+    const latest = prices
+      .filter((item) => item.serviceId === price.serviceId)
+      .reduce((version, item) => Math.max(version, item.version), 0);
+    if (latest !== expectedVersion || price.version !== expectedVersion + 1) return null;
+    prices.push(clone(price));
+    this.pricesByTenant.set(key, prices);
+    return clone(price);
+  }
+
+  async createExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expense: ClinicExpense,
+  ): Promise<ClinicExpense> {
+    this.assertScope(context, route);
+    const expenses = this.expensePartition(context);
+    expenses.set(expense.id, clone(expense));
+    return clone(expense);
+  }
+
+  async listExpenses(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    query: ListClinicExpensesQuery,
+  ): Promise<ClinicExpenseListResult> {
+    this.assertScope(context, route);
+    const filtered = [...this.expensePartition(context).values()]
+      .filter((expense) => !query.status || expense.status === query.status)
+      .sort(
+        (left, right) =>
+          right.expenseDate.localeCompare(left.expenseDate) ||
+          right.createdAt.getTime() - left.createdAt.getTime(),
+      );
+    const items = filtered.slice(query.offset, query.offset + query.limit).map(clone);
+    return {
+      items,
+      total: filtered.length,
+      limit: query.limit,
+      offset: query.offset,
+      hasNext: query.offset + items.length < filtered.length,
+    };
+  }
+
+  async updateExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    patch: UpdateClinicExpenseInput,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    this.assertScope(context, route);
+    const expenses = this.expensePartition(context);
+    const current = expenses.get(expenseId);
+    if (
+      !current ||
+      current.status !== 'REJECTED' ||
+      current.version !== patch.expectedVersion ||
+      current.history.length >= 1_000
+    ) {
+      return null;
+    }
+    const version = current.version + 1;
+    const updated: ClinicExpense = {
+      ...current,
+      expenseDate: patch.expenseDate,
+      category: patch.category,
+      sourceName: patch.sourceName,
+      sourceReference: patch.sourceReference ?? null,
+      description: patch.description,
+      amountMinor: patch.amountMinor,
+      status: 'PENDING_REVIEW',
+      version,
+      updatedAt: new Date(at),
+      updatedBy: actorUserId,
+      reviewedAt: null,
+      reviewedBy: null,
+      reviewReason: null,
+      history: [
+        ...current.history,
+        { action: 'RESUBMITTED', actorUserId, at: new Date(at), reason: null, version },
+      ],
+    };
+    expenses.set(expenseId, updated);
+    return clone(updated);
+  }
+
+  async reviewExpense(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    expenseId: string,
+    expectedVersion: number,
+    decision: Exclude<ClinicExpenseStatus, 'PENDING_REVIEW'>,
+    actorUserId: string,
+    reason: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    this.assertScope(context, route);
+    const expenses = this.expensePartition(context);
+    const current = expenses.get(expenseId);
+    if (
+      !current ||
+      current.status !== 'PENDING_REVIEW' ||
+      current.version !== expectedVersion ||
+      current.history.length >= 1_000
+    ) {
+      return null;
+    }
+    const version = current.version + 1;
+    const updated: ClinicExpense = {
+      ...current,
+      status: decision,
+      version,
+      updatedAt: new Date(at),
+      updatedBy: actorUserId,
+      reviewedAt: new Date(at),
+      reviewedBy: actorUserId,
+      reviewReason: reason,
+      history: [
+        ...current.history,
+        {
+          action: decision,
+          actorUserId,
+          at: new Date(at),
+          reason,
+          version,
+        },
+      ],
+    };
+    expenses.set(expenseId, updated);
+    return clone(updated);
+  }
+
   private reserveSequence(context: TrustedTenantContext, settingsVersion: number): number {
     const current = this.settingsByTenant.get(keyFor(context));
     if (
@@ -635,6 +896,16 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       this.transfersByTenant.set(key, transfers);
     }
     return transfers;
+  }
+
+  private expensePartition(context: TrustedTenantContext): Map<string, ClinicExpense> {
+    const key = keyFor(context);
+    let expenses = this.expensesByTenant.get(key);
+    if (!expenses) {
+      expenses = new Map();
+      this.expensesByTenant.set(key, expenses);
+    }
+    return expenses;
   }
 
   private assertScope(context: TrustedTenantStorageContext, route: TenantStorageRoute): void {
@@ -725,6 +996,39 @@ export class UnconfiguredClinicFinanceStorage implements ClinicFinanceStorage {
   }
 
   async reviewTransfer(): Promise<ClinicInvoiceTransfer | null> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async recordManualPayment(): Promise<ClinicInvoice | null> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async listServicePrices(): Promise<{
+    items: ClinicServicePrice[];
+    total: number;
+    limit: number;
+    offset: number;
+  }> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async appendServicePrice(): Promise<ClinicServicePrice | null> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async createExpense(): Promise<ClinicExpense> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async listExpenses(): Promise<ClinicExpenseListResult> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async updateExpense(): Promise<ClinicExpense | null> {
+    throw new TenantStorageUnavailableError();
+  }
+
+  async reviewExpense(): Promise<ClinicExpense | null> {
     throw new TenantStorageUnavailableError();
   }
 }

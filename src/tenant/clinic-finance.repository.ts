@@ -15,13 +15,24 @@ import {
 import type {
   ClinicInvoice,
   ClinicInvoiceListResult,
+  ClinicInvoiceManualPayment,
   ClinicInvoiceReviewedPolicy,
   ClinicInvoiceSettings,
   ClinicInvoiceTotals,
   ClinicInvoiceTransfer,
   ClinicInvoiceTransferStatus,
+  ClinicServicePrice,
+  ClinicExpense,
+  ClinicExpenseListResult,
+  ClinicExpenseStatus,
 } from './clinic-finance.model';
-import type { ListClinicInvoicesQuery, UpdateClinicInvoiceInput } from './clinic-finance.dto';
+import type {
+  ClinicServicePricesQuery,
+  ListClinicExpensesQuery,
+  ListClinicInvoicesQuery,
+  UpdateClinicExpenseInput,
+  UpdateClinicInvoiceInput,
+} from './clinic-finance.dto';
 import {
   CLINIC_FINANCE_STORAGE,
   type ClinicFinanceSettingsSaveInput,
@@ -213,6 +224,92 @@ export class ClinicFinanceRepository {
         transferId,
         expectedVersion,
         status,
+        actorUserId,
+        reason,
+        at,
+      ),
+    );
+  }
+
+  recordManualPayment(
+    context: TrustedTenantContext,
+    invoiceId: string,
+    expectedVersion: number,
+    payment: ClinicInvoiceManualPayment,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicInvoice | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.recordManualPayment(
+        context,
+        route,
+        invoiceId,
+        expectedVersion,
+        payment,
+        actorUserId,
+        at,
+      ),
+    );
+  }
+
+  listServicePrices(
+    context: TrustedTenantContext,
+    query: ClinicServicePricesQuery,
+  ): Promise<{ items: ClinicServicePrice[]; total: number; limit: number; offset: number }> {
+    return this.withRoute(context, (route) =>
+      this.storage.listServicePrices(context, route, query),
+    );
+  }
+
+  appendServicePrice(
+    context: TrustedTenantContext,
+    price: ClinicServicePrice,
+    expectedVersion: number,
+  ): Promise<ClinicServicePrice | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.appendServicePrice(context, route, price, expectedVersion),
+    );
+  }
+
+  createExpense(context: TrustedTenantContext, expense: ClinicExpense): Promise<ClinicExpense> {
+    return this.withRoute(context, (route) => this.storage.createExpense(context, route, expense));
+  }
+
+  listExpenses(
+    context: TrustedTenantContext,
+    query: ListClinicExpensesQuery,
+  ): Promise<ClinicExpenseListResult> {
+    return this.withRoute(context, (route) => this.storage.listExpenses(context, route, query));
+  }
+
+  updateExpense(
+    context: TrustedTenantContext,
+    expenseId: string,
+    patch: UpdateClinicExpenseInput,
+    actorUserId: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.updateExpense(context, route, expenseId, patch, actorUserId, at),
+    );
+  }
+
+  reviewExpense(
+    context: TrustedTenantContext,
+    expenseId: string,
+    expectedVersion: number,
+    decision: Exclude<ClinicExpenseStatus, 'PENDING_REVIEW'>,
+    actorUserId: string,
+    reason: string,
+    at: Date,
+  ): Promise<ClinicExpense | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.reviewExpense(
+        context,
+        route,
+        expenseId,
+        expectedVersion,
+        decision,
         actorUserId,
         reason,
         at,
