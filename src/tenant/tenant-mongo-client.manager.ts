@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
-import type { Db, MongoClientOptions } from 'mongodb';
+import type { ClientSession, Db, MongoClientOptions } from 'mongodb';
 import { ConfigService } from '../config/config.service';
 import { isValidTenantMongoDatabaseName } from './tenant-mongo.constants';
 import {
@@ -15,6 +15,7 @@ export const MAX_TENANT_MONGO_CLIENTS = 4;
 export interface TenantMongoClient {
   connect(): Promise<unknown>;
   db(databaseName: string): Db;
+  startSession?(): ClientSession;
   close(force?: boolean): Promise<void>;
 }
 
@@ -66,6 +67,29 @@ export class TenantMongoClientManager implements OnApplicationShutdown {
       return client.db(databaseName);
     } catch {
       throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async withTransaction<T>(
+    target: TenantStorageTargetRecord,
+    operation: (database: Db, session: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    const database = await this.getDatabase(target);
+    const shared = this.config.tenantStorageLayout === 'shared';
+    const uri = (shared ? this.config.platformMongoUri : this.config.tenantStorageMongoUri).trim();
+    if (!uri) throw new TenantStorageNotConfiguredError();
+    const client = await this.getClient(target.connectionReference, uri);
+    const session = client.startSession?.();
+    if (!session) throw new TenantStorageUnavailableError();
+    try {
+      let result: T;
+      await session.withTransaction(async () => {
+        result = await operation(database, session);
+        return result;
+      });
+      return result!;
+    } finally {
+      await session.endSession();
     }
   }
 

@@ -14,6 +14,7 @@ import { MongoTenantPatientStorage } from './mongo-tenant-patient.storage';
 import { MongoTenantAppointmentStorage } from './mongo-tenant-appointment.storage';
 import { MongoTenantEncounterStorage } from './mongo-tenant-encounter.storage';
 import { MongoTenantClinicFinanceStorage } from './mongo-tenant-clinic-finance.storage';
+import { MongoTenantClinicInventoryStorage } from './mongo-tenant-clinic-inventory.storage';
 import { MongoTenantClinicalWorkflowStorage } from './mongo-tenant-clinical-workflow.storage';
 import { PATIENT_REPOSITORY, TenantStoragePatientRepository } from './patient.repository';
 import { TenantAppointmentRepository } from './appointment.repository';
@@ -55,6 +56,12 @@ import {
   UnconfiguredClinicFinanceStorage,
 } from './tenant-clinic-finance.storage';
 import type { ClinicFinanceStorage } from './tenant-clinic-finance.storage';
+import {
+  CLINIC_INVENTORY_STORAGE,
+  InMemoryClinicInventoryStorage,
+  UnconfiguredClinicInventoryStorage,
+} from './clinic-inventory.storage';
+import type { ClinicInventoryStorage } from './clinic-inventory.storage';
 import {
   CLINICAL_WORK_REPOSITORY,
   CLINICAL_WORK_STORAGE,
@@ -132,6 +139,7 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     MongoTenantAppointmentStorage,
     MongoTenantEncounterStorage,
     MongoTenantClinicFinanceStorage,
+    MongoTenantClinicInventoryStorage,
     MongoTenantClinicalWorkflowStorage,
     TenantStorageConfigurationNotice,
     InMemoryTenantPatientStorage,
@@ -142,6 +150,8 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     UnconfiguredTenantEncounterStorage,
     InMemoryClinicFinanceStorage,
     UnconfiguredClinicFinanceStorage,
+    InMemoryClinicInventoryStorage,
+    UnconfiguredClinicInventoryStorage,
     InMemoryClinicalWorkStorage,
     UnconfiguredClinicalWorkStorage,
     {
@@ -242,6 +252,29 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
       },
     },
     {
+      provide: CLINIC_INVENTORY_STORAGE,
+      inject: [
+        ConfigService,
+        MongoTenantClinicInventoryStorage,
+        InMemoryClinicInventoryStorage,
+        UnconfiguredClinicInventoryStorage,
+      ],
+      useFactory: (
+        config: ConfigService,
+        persistent: MongoTenantClinicInventoryStorage,
+        memory: InMemoryClinicInventoryStorage,
+        unconfigured: UnconfiguredClinicInventoryStorage,
+      ): ClinicInventoryStorage => {
+        const provider = effectiveTenantStorageProvider(
+          config.tenantStorageProvider,
+          config.isDevelopment,
+        );
+        if (provider === 'mongodb') return persistent;
+        if (provider === 'memory') return memory;
+        return unconfigured;
+      },
+    },
+    {
       provide: CLINICAL_WORK_STORAGE,
       inject: [
         ConfigService,
@@ -296,7 +329,9 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     MongoTenantEncounterStorage,
     MongoTenantClinicalWorkflowStorage,
     CLINIC_FINANCE_STORAGE,
+    CLINIC_INVENTORY_STORAGE,
     MongoTenantClinicFinanceStorage,
+    MongoTenantClinicInventoryStorage,
   ],
 })
 export class TenantStorageModule {}

@@ -77,6 +77,8 @@ import { TenantClinicalWorkflowController } from './tenant-clinical-workflow.con
 import { ClinicalWorkflowService } from './clinical-workflow.service';
 import { AiPlatformModule } from '../ai-platform/ai-platform.module';
 import { ClinicLaunchService } from '../health-os/clinic-launch.service';
+import { ClinicInventoryController } from '../health-os/clinic-inventory.controller';
+import { ClinicInventoryService } from './clinic-inventory.service';
 
 @Module({
   imports: [
@@ -125,6 +127,7 @@ import { ClinicLaunchService } from '../health-os/clinic-launch.service';
     ClinicWebsiteController,
     PublicClinicWebsiteController,
     ClinicMigrationController,
+    ClinicInventoryController,
   ],
   providers: [
     TenantAuthorizationGuard,
@@ -158,6 +161,7 @@ import { ClinicLaunchService } from '../health-os/clinic-launch.service';
     ClinicWebsiteService,
     ClinicMigrationService,
     ClinicLaunchService,
+    ClinicInventoryService,
   ],
   exports: [
     TenantEntitlementModule,

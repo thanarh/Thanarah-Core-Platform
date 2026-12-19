@@ -4,18 +4,15 @@ import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { ConfigService } from '../config/config.service';
 import type {
-  AdjustPharmacyStockInput,
   AnalyzeLabValuesInput,
   CreateAllergyInput,
   CreateInsuranceClaimInput,
-  CreatePurchaseOrderInput,
   CreateTriageInput,
   CreateVitalsInput,
   MedicationSafetyCheckInput,
   UpdateBedStatusInput,
   UpdateInsuranceClaimStatusInput,
   UpsertBedInput,
-  UpsertPharmacyItemInput,
 } from './health-os.dto';
 
 export interface PatientAllergyRecord {
@@ -87,22 +84,6 @@ export interface LabIntelligenceFinding {
   status: 'NORMAL' | 'HIGH' | 'LOW' | 'CRITICAL' | 'UNPARSED';
   noteAr: string;
   noteEn: string;
-}
-
-export interface PharmacyInventoryItem {
-  id: string;
-  tenantId: string;
-  sku: string;
-  medicationName: string;
-  genericName: string | null;
-  batchNumber: string;
-  expiryDate: string;
-  quantityOnHand: number;
-  reorderLevel: number;
-  unitPriceSar: number;
-  alerts: Array<'LOW_STOCK' | 'OUT_OF_STOCK' | 'EXPIRING_SOON' | 'EXPIRED'>;
-  updatedBy: string;
-  updatedAt: string;
 }
 
 export interface TimelineEntry {
@@ -419,25 +400,6 @@ export function analyzeLabResultItems(
     disclaimerAr: 'تحليل مساعد للفرز السريع ولا يُعد تشخيصاً طبياً دون اعتماد الطبيب المختص.',
     disclaimerEn: 'Automated triage aid only; does not constitute a medical diagnosis without clinician sign-off.',
   };
-}
-
-function computePharmacyAlerts(
-  quantityOnHand: number,
-  reorderLevel: number,
-  expiryDate: string,
-): Array<'LOW_STOCK' | 'OUT_OF_STOCK' | 'EXPIRING_SOON' | 'EXPIRED'> {
-  const alerts: Array<'LOW_STOCK' | 'OUT_OF_STOCK' | 'EXPIRING_SOON' | 'EXPIRED'> = [];
-  if (quantityOnHand <= 0) alerts.push('OUT_OF_STOCK');
-  else if (quantityOnHand <= reorderLevel) alerts.push('LOW_STOCK');
-
-  const exp = new Date(`${expiryDate}T00:00:00Z`).getTime();
-  const now = Date.now();
-  if (Number.isFinite(exp)) {
-    const daysLeft = (exp - now) / (1000 * 60 * 60 * 24);
-    if (daysLeft <= 0) alerts.push('EXPIRED');
-    else if (daysLeft <= 90) alerts.push('EXPIRING_SOON');
-  }
-  return alerts;
 }
 
 @Injectable()
@@ -757,109 +719,6 @@ export class HealthOsService {
     };
   }
 
-  async listPharmacyInventory(context: TrustedTenantContext): Promise<PharmacyInventoryItem[]> {
-    if (!this.mongo) return [];
-    const db = await this.mongo.getDatabase();
-    const docs = await db
-      .collection<PharmacyInventoryItem & { _id: string }>('tenant_pharmacy_inventory')
-      .find({ tenantId: context.tenantId })
-      .sort({ medicationName: 1 })
-      .toArray();
-    return docs.map(({ _id: _ignored, ...rest }: PharmacyInventoryItem & { _id: string }) => ({
-      ...rest,
-      alerts: computePharmacyAlerts(rest.quantityOnHand, rest.reorderLevel, rest.expiryDate),
-    }));
-  }
-
-  async upsertPharmacyItem(
-    context: TrustedTenantContext,
-    input: UpsertPharmacyItemInput,
-  ): Promise<PharmacyInventoryItem> {
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    const alerts = computePharmacyAlerts(input.quantityOnHand, input.reorderLevel, input.expiryDate);
-
-    if (this.mongo) {
-      const db = await this.mongo.getDatabase();
-      const col = db.collection<PharmacyInventoryItem & { _id: string }>('tenant_pharmacy_inventory');
-      const existing = await col.findOne({
-        tenantId: context.tenantId,
-        sku: input.sku,
-        batchNumber: input.batchNumber,
-      });
-      if (existing) {
-        const updated: PharmacyInventoryItem = {
-          ...existing,
-          medicationName: input.medicationName,
-          genericName: input.genericName ?? null,
-          expiryDate: input.expiryDate,
-          quantityOnHand: input.quantityOnHand,
-          reorderLevel: input.reorderLevel,
-          unitPriceSar: input.unitPriceSar,
-          alerts,
-          updatedBy: context.platformUserId,
-          updatedAt: now,
-        };
-        await col.updateOne({ _id: existing._id }, { $set: updated });
-        return updated;
-      }
-      const created: PharmacyInventoryItem = {
-        id,
-        tenantId: context.tenantId,
-        sku: input.sku,
-        medicationName: input.medicationName,
-        genericName: input.genericName ?? null,
-        batchNumber: input.batchNumber,
-        expiryDate: input.expiryDate,
-        quantityOnHand: input.quantityOnHand,
-        reorderLevel: input.reorderLevel,
-        unitPriceSar: input.unitPriceSar,
-        alerts,
-        updatedBy: context.platformUserId,
-        updatedAt: now,
-      };
-      await col.insertOne({ _id: id, ...created });
-      return created;
-    }
-
-    return {
-      id,
-      tenantId: context.tenantId,
-      sku: input.sku,
-      medicationName: input.medicationName,
-      genericName: input.genericName ?? null,
-      batchNumber: input.batchNumber,
-      expiryDate: input.expiryDate,
-      quantityOnHand: input.quantityOnHand,
-      reorderLevel: input.reorderLevel,
-      unitPriceSar: input.unitPriceSar,
-      alerts,
-      updatedBy: context.platformUserId,
-      updatedAt: now,
-    };
-  }
-
-  async adjustPharmacyStock(
-    context: TrustedTenantContext,
-    itemId: string,
-    input: AdjustPharmacyStockInput,
-  ): Promise<PharmacyInventoryItem> {
-    if (!this.mongo) throw new NotFoundException('Pharmacy item not found');
-    const db = await this.mongo.getDatabase();
-    const col = db.collection<PharmacyInventoryItem & { _id: string }>('tenant_pharmacy_inventory');
-    const existing = await col.findOne({ _id: itemId, tenantId: context.tenantId });
-    if (!existing) throw new NotFoundException('Pharmacy item not found');
-    const nextQty = Math.max(0, existing.quantityOnHand + input.delta);
-    const alerts = computePharmacyAlerts(nextQty, existing.reorderLevel, existing.expiryDate);
-    const now = new Date().toISOString();
-    await col.updateOne(
-      { _id: itemId, tenantId: context.tenantId },
-      { $set: { quantityOnHand: nextQty, alerts, updatedBy: context.platformUserId, updatedAt: now } },
-    );
-    const { _id: _ignored, ...rest } = existing;
-    return { ...rest, quantityOnHand: nextQty, alerts, updatedBy: context.platformUserId, updatedAt: now };
-  }
-
   async generateCopilotSummary(context: TrustedTenantContext, patientId: string): Promise<{
     patientId: string;
     mode: 'LIVE_OPENAI' | 'LOCAL_STRUCTURED';
@@ -1118,39 +977,6 @@ export class HealthOsService {
     };
   }
 
-  async listPurchaseOrders(context: TrustedTenantContext) {
-    if (!this.mongo) return [];
-    const db = await this.mongo.getDatabase();
-    const docs = await db
-      .collection<Record<string, unknown>>('tenant_rcm_purchase_orders')
-      .find({ tenantId: context.tenantId })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .toArray();
-    return docs.map(({ _id: _ignored, ...rest }) => rest);
-  }
-
-  async createPurchaseOrder(context: TrustedTenantContext, input: CreatePurchaseOrderInput) {
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    const record = {
-      id,
-      tenantId: context.tenantId,
-      supplierName: input.supplierName,
-      itemSummary: input.itemSummary,
-      quantity: input.quantity,
-      totalCostSar: input.totalCostSar,
-      status: 'ORDERED',
-      createdBy: context.platformUserId,
-      createdAt: now,
-    };
-    if (this.mongo) {
-      const db = await this.mongo.getDatabase();
-      await db.collection('tenant_rcm_purchase_orders').insertOne({ _id: id as never, ...record });
-    }
-    return record;
-  }
-
   // ==================== INTEROPERABILITY: FHIR R4 BUNDLE ====================
 
   async exportFhirPatientBundle(context: TrustedTenantContext, patientId: string) {
@@ -1236,14 +1062,12 @@ export class HealthOsService {
       patientsCount,
       activeTriageCount,
       beds,
-      pharmacy,
       claims,
       voiceCallsCount,
     ] = await Promise.all([
       db.collection('patients').countDocuments({ _tenantId: context.tenantId }),
       db.collection('tenant_hms_triage').countDocuments({ tenantId: context.tenantId, status: 'WAITING' }),
       this.listBeds(context),
-      this.listPharmacyInventory(context),
       this.listInsuranceClaims(context),
       db.collection('tenant_voice_call_logs').countDocuments({ tenantId: context.tenantId }),
     ]);
@@ -1251,7 +1075,6 @@ export class HealthOsService {
     const bedsTotal = beds.length;
     const bedsOccupied = beds.filter((b) => b.status === 'OCCUPIED').length;
     const bedOccupancyRatePct = bedsTotal ? Math.round((bedsOccupied / bedsTotal) * 100) : 0;
-    const pharmacyAlertCount = pharmacy.filter((p) => (p.alerts || []).length > 0).length;
     const claimsTotal = claims.length;
     const claimsApprovedCount = claims.filter((c) => c.status === 'APPROVED').length;
     const claimsApprovalRatePct = claimsTotal ? Math.round((claimsApprovedCount / claimsTotal) * 100) : 0;
@@ -1263,8 +1086,8 @@ export class HealthOsService {
       bedsTotal,
       bedsOccupied,
       bedOccupancyRatePct,
-      pharmacyItemsCount: pharmacy.length,
-      pharmacyAlertCount,
+      pharmacyItemsCount: 0,
+      pharmacyAlertCount: 0,
       claimsTotal,
       claimsApprovedCount,
       claimsApprovalRatePct,

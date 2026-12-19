@@ -18,12 +18,10 @@ import { RequireTenantPermissions } from '../tenant/tenant-require-permissions.d
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import {
-  adjustPharmacyStockSchema,
   analyzeLabValuesSchema,
   bindCustomDomainSchema,
   createAllergySchema,
   createInsuranceClaimSchema,
-  createPurchaseOrderSchema,
   createTriageSchema,
   createVitalsSchema,
   medicationSafetyCheckSchema,
@@ -31,13 +29,10 @@ import {
   updateBedStatusSchema,
   updateInsuranceClaimStatusSchema,
   upsertBedSchema,
-  upsertPharmacyItemSchema,
-  type AdjustPharmacyStockInput,
   type AnalyzeLabValuesInput,
   type BindCustomDomainInput,
   type CreateAllergyInput,
   type CreateInsuranceClaimInput,
-  type CreatePurchaseOrderInput,
   type CreateTriageInput,
   type CreateVitalsInput,
   type MedicationSafetyCheckInput,
@@ -45,7 +40,6 @@ import {
   type UpdateBedStatusInput,
   type UpdateInsuranceClaimStatusInput,
   type UpsertBedInput,
-  type UpsertPharmacyItemInput,
 } from './health-os.dto';
 import { analyzeLabResultItems, HealthOsService } from './health-os.service';
 import { ClinicLaunchService } from './clinic-launch.service';
@@ -113,36 +107,6 @@ export class HealthOsController {
     @Body(new ZodValidationPipe(analyzeLabValuesSchema)) body: AnalyzeLabValuesInput,
   ) {
     return analyzeLabResultItems(body.results);
-  }
-
-  @Get('pharmacy/inventory')
-  @RequireTenantPermissions('tenant.patients.read')
-  @ApiOperation({ summary: 'List clinic pharmacy inventory with batch, expiry, and low-stock alerts' })
-  listPharmacyInventory(@CurrentTenantContext() context: TrustedTenantContext) {
-    return this.healthOs.listPharmacyInventory(context);
-  }
-
-  @Post('pharmacy/inventory')
-  @HttpCode(HttpStatus.OK)
-  @RequireTenantPermissions('tenant.patients.manage')
-  @ApiOperation({ summary: 'Add or update a clinic pharmacy stock batch' })
-  upsertPharmacyItem(
-    @CurrentTenantContext() context: TrustedTenantContext,
-    @Body(new ZodValidationPipe(upsertPharmacyItemSchema)) body: UpsertPharmacyItemInput,
-  ) {
-    return this.healthOs.upsertPharmacyItem(context, body);
-  }
-
-  @Post('pharmacy/inventory/:itemId/adjust')
-  @HttpCode(HttpStatus.OK)
-  @RequireTenantPermissions('tenant.patients.manage')
-  @ApiOperation({ summary: 'Adjust pharmacy stock quantity (dispense or restock)' })
-  adjustPharmacyStock(
-    @CurrentTenantContext() context: TrustedTenantContext,
-    @Param('itemId') itemId: string,
-    @Body(new ZodValidationPipe(adjustPharmacyStockSchema)) body: AdjustPharmacyStockInput,
-  ) {
-    return this.healthOs.adjustPharmacyStock(context, itemId, body);
   }
 
   @Post('patients/:patientId/copilot-summary')
@@ -236,24 +200,6 @@ export class HealthOsController {
     @Body(new ZodValidationPipe(updateInsuranceClaimStatusSchema)) body: UpdateInsuranceClaimStatusInput,
   ) {
     return this.healthOs.updateInsuranceClaimStatus(context, claimId, body);
-  }
-
-  @Get('rcm/purchase-orders')
-  @RequireTenantPermissions('tenant.patients.read')
-  @ApiOperation({ summary: 'List pharmacy/clinic supplier purchase orders' })
-  listPurchaseOrders(@CurrentTenantContext() context: TrustedTenantContext) {
-    return this.healthOs.listPurchaseOrders(context);
-  }
-
-  @Post('rcm/purchase-orders')
-  @HttpCode(HttpStatus.CREATED)
-  @RequireTenantPermissions('tenant.patients.manage')
-  @ApiOperation({ summary: 'Create a supplier purchase order' })
-  createPurchaseOrder(
-    @CurrentTenantContext() context: TrustedTenantContext,
-    @Body(new ZodValidationPipe(createPurchaseOrderSchema)) body: CreatePurchaseOrderInput,
-  ) {
-    return this.healthOs.createPurchaseOrder(context, body);
   }
 
   // ==================== INTEROPERABILITY & ANALYTICS ====================

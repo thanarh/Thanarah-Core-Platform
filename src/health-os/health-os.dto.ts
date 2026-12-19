@@ -35,26 +35,6 @@ export const medicationSafetyCheckSchema = z.object({
 
 export type MedicationSafetyCheckInput = z.infer<typeof medicationSafetyCheckSchema>;
 
-export const upsertPharmacyItemSchema = z.object({
-  sku: z.string().trim().min(2).max(64),
-  medicationName: z.string().trim().min(2).max(180),
-  genericName: z.string().trim().max(180).optional(),
-  batchNumber: z.string().trim().min(1).max(80),
-  expiryDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/u, 'Use YYYY-MM-DD format'),
-  quantityOnHand: z.number().int().min(0).max(1_000_000),
-  reorderLevel: z.number().int().min(0).max(100_000).default(20),
-  unitPriceSar: z.number().min(0).max(1_000_000).default(0),
-});
-
-export type UpsertPharmacyItemInput = z.infer<typeof upsertPharmacyItemSchema>;
-
-export const adjustPharmacyStockSchema = z.object({
-  delta: z.number().int().min(-100_000).max(100_000),
-  reason: z.string().trim().min(2).max(240),
-});
-
-export type AdjustPharmacyStockInput = z.infer<typeof adjustPharmacyStockSchema>;
-
 export const analyzeLabValuesSchema = z.object({
   results: z
     .array(
@@ -115,15 +95,6 @@ export const updateInsuranceClaimStatusSchema = z.object({
 });
 
 export type UpdateInsuranceClaimStatusInput = z.infer<typeof updateInsuranceClaimStatusSchema>;
-
-export const createPurchaseOrderSchema = z.object({
-  supplierName: z.string().trim().min(2).max(160),
-  itemSummary: z.string().trim().min(2).max(300),
-  quantity: z.number().int().positive().max(1_000_000),
-  totalCostSar: z.number().min(0).max(10_000_000),
-});
-
-export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 
 export const provisionStandaloneClinicSchema = z.object({
   clinicNameAr: z.string().trim().min(2).max(160).optional(),
