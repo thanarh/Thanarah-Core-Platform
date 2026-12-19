@@ -558,3 +558,81 @@ textarea.control { resize: vertical; min-height: 120px; line-height: 1.8; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.reception-filter-panel,
+.reception-resource-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+  align-items: end;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.reception-filter-panel .filter-actions,
+.reception-resource-form .filter-actions { margin: 0; }
+.reception-section { margin-top: 30px; }
+.reception-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+.reception-section-head h2 { margin: 5px 0 0; font-size: 21px; }
+.reception-count { color: var(--ink-soft); font-size: 12px; }
+.reception-empty { margin-top: 0; }
+.reception-error { margin-top: 17px; }
+.reception-queue { display: grid; gap: 10px; }
+.reception-card {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(180px, .8fr) minmax(190px, 1fr);
+  align-items: center;
+  gap: 17px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.reception-card-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.reception-arrival-time { color: var(--ink-faint); font-size: 11px; }
+.reception-card-main h3 { margin: 10px 0 4px; font-size: 16px; }
+.reception-card-main p { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
+.reception-card-resource { display: grid; gap: 6px; }
+.reception-card-resource label { color: var(--ink-faint); font-size: 11px; }
+.reception-resource-select { min-width: 0; padding-block: 8px; }
+.reception-resource-label { color: var(--ink-soft); font-size: 13px; }
+.reception-card-actions { display: flex; justify-content: flex-start; gap: 7px; flex-wrap: wrap; }
+.reception-resource-admin { padding-bottom: 26px; }
+.reception-resource-admin > .form-note { margin-bottom: 14px; }
+.reception-resource-list { display: grid; gap: 8px; margin-top: 14px; }
+.reception-resource-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.reception-resource-item > span { display: grid; gap: 3px; }
+.reception-resource-item strong { font-size: 13px; }
+.reception-resource-item small { color: var(--ink-faint); font-size: 11px; }
+.reception-table { min-width: 720px; }
+@media (max-width: 900px) {
+  .reception-filter-panel,
+  .reception-resource-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reception-card { grid-template-columns: minmax(0, 1fr) minmax(160px, .8fr); }
+  .reception-card-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .reception-filter-panel,
+  .reception-resource-form { grid-template-columns: 1fr; padding: 13px; }
+  .reception-card { grid-template-columns: 1fr; gap: 12px; padding: 14px; }
+  .reception-card-actions { grid-column: auto; }
+  .reception-section-head { align-items: start; flex-direction: column; }
+}

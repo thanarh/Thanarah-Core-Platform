@@ -49,6 +49,13 @@ import {
   rescheduleAppointmentSchema,
   updateAppointmentSchema,
 } from './appointment.dto';
+import {
+  createOperationalResourceSchema,
+  listOperationalResourcesSchema,
+  listReceptionQueueSchema,
+  updateAppointmentReceptionSchema,
+  updateOperationalResourceSchema,
+} from './clinic-reception.dto';
 import type {
   CreateAppointmentInput,
   AppointmentEffectiveTimeZonesQuery,
@@ -56,6 +63,13 @@ import type {
   RescheduleAppointmentInput,
   UpdateAppointmentInput,
 } from './appointment.dto';
+import type {
+  CreateOperationalResourceInput,
+  ListOperationalResourcesQuery,
+  ListReceptionQueueQuery,
+  UpdateAppointmentReceptionInput,
+  UpdateOperationalResourceInput,
+} from './clinic-reception.dto';
 import { AppointmentService } from './appointment.service';
 import { AppointmentInputValidationError } from './appointment.errors';
 import {
@@ -64,7 +78,12 @@ import {
   AppointmentListResponseDto,
   AppointmentResponseDto,
   CreateAppointmentRequestDto,
+  CreateOperationalResourceRequestDto,
+  ClinicOperationalResourceListResponseDto,
+  ClinicOperationalResourceResponseDto,
   RescheduleAppointmentRequestDto,
+  UpdateAppointmentReceptionRequestDto,
+  UpdateOperationalResourceRequestDto,
   UpdateAppointmentRequestDto,
 } from './appointment.openapi';
 
@@ -74,6 +93,141 @@ import {
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId`)
 export class TenantAppointmentController {
   constructor(@Inject(AppointmentService) private readonly appointments: AppointmentService) {}
+
+  @Get('appointments/reception/queue')
+  @RequireTenantPermissions('tenant.appointments.read')
+  @ApiOperation({
+    summary: 'List checked-in appointments in the authorized clinic queue',
+    description:
+      'Requires a facility and facility-local date range. Results are limited by the authenticated staff location scope.',
+  })
+  @ApiQuery({ name: 'facilityId', required: true, type: String, format: 'uuid' })
+  @ApiQuery({ name: 'branchId', required: false, type: String, format: 'uuid' })
+  @ApiQuery({ name: 'fromDate', required: true, type: String, format: 'date' })
+  @ApiQuery({ name: 'toDate', required: false, type: String, format: 'date' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, minimum: 1, maximum: 100 })
+  @ApiQuery({ name: 'offset', required: false, type: Number, minimum: 0, maximum: 100_000 })
+  @ApiOkResponse({ type: AppointmentListResponseDto })
+  @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
+  @ApiForbiddenResponse({ type: AppointmentErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: AppointmentErrorResponseDto })
+  listReceptionQueue(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(listReceptionQueueSchema)) query: ListReceptionQueueQuery,
+  ): ReturnType<AppointmentService['listReceptionQueue']> {
+    return this.appointments.listReceptionQueue(context, query);
+  }
+
+  @Post('appointments/:appointmentId/check-in')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.appointments.update')
+  @ApiOperation({ summary: 'Check in a scheduled appointment to the clinic queue' })
+  @ApiParam({ name: 'appointmentId', type: String, format: 'uuid' })
+  @ApiOkResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
+  @ApiNotFoundResponse({ type: AppointmentErrorResponseDto })
+  @ApiConflictResponse({ type: AppointmentErrorResponseDto })
+  checkIn(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('appointmentId', new ZodValidationPipe(appointmentIdSchema)) appointmentId: string,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<AppointmentService['checkIn']> {
+    return this.appointments.checkIn(context, appointmentId, actor, this.requestContext(request));
+  }
+
+  @Patch('appointments/:appointmentId/reception')
+  @RequireTenantPermissions('tenant.appointments.update')
+  @ApiOperation({
+    summary: 'Update the clinic queue status or assign a room, chair, or equipment',
+  })
+  @ApiParam({ name: 'appointmentId', type: String, format: 'uuid' })
+  @ApiBody({ type: UpdateAppointmentReceptionRequestDto })
+  @ApiOkResponse({ type: AppointmentResponseDto })
+  @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
+  @ApiNotFoundResponse({ type: AppointmentErrorResponseDto })
+  @ApiConflictResponse({ type: AppointmentErrorResponseDto })
+  updateReception(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('appointmentId', new ZodValidationPipe(appointmentIdSchema)) appointmentId: string,
+    @Body(new ZodValidationPipe(updateAppointmentReceptionSchema))
+    body: UpdateAppointmentReceptionInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<AppointmentService['updateReception']> {
+    return this.appointments.updateReception(
+      context,
+      appointmentId,
+      body,
+      actor,
+      this.requestContext(request),
+    );
+  }
+
+  @Get('operational-resources')
+  @RequireTenantPermissions('tenant.appointments.read')
+  @ApiOperation({ summary: 'List rooms, chairs, and equipment in staff location scope' })
+  @ApiQuery({ name: 'facilityId', required: true, type: String, format: 'uuid' })
+  @ApiQuery({ name: 'branchId', required: false, type: String, format: 'uuid' })
+  @ApiOkResponse({ type: ClinicOperationalResourceListResponseDto })
+  listOperationalResources(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(listOperationalResourcesSchema))
+    query: ListOperationalResourcesQuery,
+  ): ReturnType<AppointmentService['listOperationalResources']> {
+    return this.appointments.listOperationalResources(context, query);
+  }
+
+  @Post('operational-resources')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireTenantPermissions('tenant.appointments.policy.manage')
+  @ApiOperation({ summary: 'Create a clinic room, chair, or equipment resource' })
+  @ApiBody({ type: CreateOperationalResourceRequestDto })
+  @ApiCreatedResponse({ type: ClinicOperationalResourceResponseDto })
+  @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
+  @ApiForbiddenResponse({ type: AppointmentErrorResponseDto })
+  @ApiConflictResponse({ type: AppointmentErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: AppointmentErrorResponseDto })
+  createOperationalResource(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(createOperationalResourceSchema))
+    body: CreateOperationalResourceInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<AppointmentService['createOperationalResource']> {
+    return this.appointments.createOperationalResource(
+      context,
+      body,
+      actor,
+      this.requestContext(request),
+    );
+  }
+
+  @Patch('operational-resources/:resourceId')
+  @RequireTenantPermissions('tenant.appointments.policy.manage')
+  @ApiOperation({ summary: 'Rename or deactivate a clinic operational resource' })
+  @ApiParam({ name: 'resourceId', type: String, format: 'uuid' })
+  @ApiBody({ type: UpdateOperationalResourceRequestDto })
+  @ApiOkResponse({ type: ClinicOperationalResourceResponseDto })
+  @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
+  @ApiNotFoundResponse({ type: AppointmentErrorResponseDto })
+  @ApiConflictResponse({ type: AppointmentErrorResponseDto })
+  updateOperationalResource(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('resourceId', new ZodValidationPipe(appointmentIdSchema)) resourceId: string,
+    @Body(new ZodValidationPipe(updateOperationalResourceSchema))
+    body: UpdateOperationalResourceInput,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<AppointmentService['updateOperationalResource']> {
+    return this.appointments.updateOperationalResource(
+      context,
+      resourceId,
+      body,
+      actor,
+      this.requestContext(request),
+    );
+  }
 
   @Post('appointments')
   @HttpCode(HttpStatus.CREATED)

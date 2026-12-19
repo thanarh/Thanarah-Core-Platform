@@ -8,6 +8,11 @@ import type {
   AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
+import type {
+  ClinicOperationalResource,
+  OperationalResourceListFilter,
+  ReceptionQueueFilter,
+} from './clinic-reception.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
 import type {
   AppointmentSchedulingLock,
@@ -30,6 +35,63 @@ export class UnconfiguredTenantAppointmentStorage implements AppointmentStorage 
     _route: TenantStorageRoute,
     _filter: AppointmentListFilter,
   ): Promise<AppointmentListResult> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async listReceptionQueue(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _filter: ReceptionQueueFilter,
+  ): Promise<AppointmentListResult> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async listOperationalResources(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _filter: OperationalResourceListFilter,
+  ): Promise<ClinicOperationalResource[]> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async findOperationalResource(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _id: string,
+  ): Promise<ClinicOperationalResource | null> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async createOperationalResource(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _resource: ClinicOperationalResource,
+  ): Promise<ClinicOperationalResource> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async updateOperationalResource(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _id: string,
+    _expectedVersion: number,
+    _patch: Partial<
+      Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>
+    >,
+  ): Promise<ClinicOperationalResource | null> {
+    throw new TenantStorageNotConfiguredError();
+  }
+
+  async hasOperationalResourceOverlap(
+    _context: TrustedTenantContext,
+    _route: TenantStorageRoute,
+    _input: {
+      resourceId: string;
+      startsAt?: Date;
+      endsAt?: Date;
+      excludeAppointmentId?: string;
+    },
+  ): Promise<boolean> {
     throw new TenantStorageNotConfiguredError();
   }
 

@@ -114,6 +114,20 @@
     detailRequestId: 0,
     overviewAgendaRequestId: 0,
     filterBranchRequestId: 0,
+    receptionFacilityId: '',
+    receptionBranchId: '',
+    receptionDate: '',
+    receptionQueueOffset: 0,
+    receptionQueueHasNext: false,
+    receptionAppointmentsOffset: 0,
+    receptionAppointmentsHasNext: false,
+    receptionBranches: [],
+    receptionAppointments: [],
+    receptionQueue: [],
+    receptionResources: [],
+    receptionError: null,
+    receptionLoading: false,
+    receptionRequestId: 0,
     createBranchRequestId: 0,
     createServiceAvailableIds: [],
     createServiceScope: null,
@@ -293,6 +307,20 @@
       facilityId: '',
     };
     state.branches = [];
+    state.receptionFacilityId = '';
+    state.receptionBranchId = '';
+    state.receptionDate = '';
+    state.receptionBranches = [];
+    state.receptionAppointments = [];
+    state.receptionQueue = [];
+    state.receptionResources = [];
+    state.receptionError = null;
+    state.receptionLoading = false;
+    state.receptionRequestId += 1;
+    state.receptionQueueOffset = 0;
+    state.receptionQueueHasNext = false;
+    state.receptionAppointmentsOffset = 0;
+    state.receptionAppointmentsHasNext = false;
     state.services = [];
     state.subscriptionPortal = null;
     state.subscriptionError = null;
@@ -394,6 +422,7 @@
     if (epoch !== state.workspaceEpoch || !hasWorkspace()) return;
     if (state.view === 'appointments') await loadAppointments();
     else if (state.view === 'policy') await loadPolicyFacilities();
+    else if (state.view === 'reception') await loadReception();
     else if (state.view === 'overview') await loadOverviewAgenda();
   }
 
@@ -652,6 +681,129 @@
     render();
   }
 
+  async function loadReceptionBranches() {
+    if (
+      !state.receptionFacilityId ||
+      !permission(PERMISSIONS.branchesRead) ||
+      !permission(PERMISSIONS.facilitiesRead)
+    ) {
+      state.receptionBranches = [];
+      return;
+    }
+    const epoch = state.workspaceEpoch;
+    try {
+      state.receptionBranches = await readOptions(
+        'listBranches',
+        state.workspace.tenantId,
+        state.receptionFacilityId,
+        { limit: 100, offset: 0 },
+      );
+      if (epoch !== state.workspaceEpoch) return;
+      if (
+        state.receptionBranchId &&
+        !state.receptionBranches.some((branch) => String(branch.id) === state.receptionBranchId)
+      ) {
+        state.receptionBranchId = '';
+      }
+    } catch (error) {
+      if (epoch !== state.workspaceEpoch) return;
+      state.receptionBranches = [];
+      if (error.status === 401) expireSession();
+      else state.resourceErrors.receptionBranches = error;
+    }
+  }
+
+  async function loadReception() {
+    if (!permission(PERMISSIONS.appointmentsRead) || !hasWorkspace()) return;
+    if (!state.receptionFacilityId) {
+      state.receptionError = { message: 'لا توجد منشأة متاحة ضمن نطاق حسابك.' };
+      state.receptionAppointments = [];
+      state.receptionQueue = [];
+      state.receptionResources = [];
+      state.receptionLoading = false;
+      render();
+      return;
+    }
+    const epoch = state.workspaceEpoch;
+    const requestId = ++state.receptionRequestId;
+    state.receptionLoading = true;
+    state.receptionError = null;
+    render();
+    try {
+      const zone = await ensureFacilityTimeZone(state.receptionFacilityId, false);
+      if (epoch !== state.workspaceEpoch || requestId !== state.receptionRequestId) return;
+      if (!zone || zone.status !== 'ACTIVE_POLICY' || !zone.timeZone) {
+        throw new Error('لا توجد سياسة توقيت نشطة للمنشأة. فعّل سياسة الجدولة قبل عرض الاستقبال.');
+      }
+      if (!state.receptionDate) state.receptionDate = localDateForTimezone(zone.timeZone);
+      const date = state.receptionDate;
+      const branchId = state.receptionBranchId || undefined;
+      const [appointmentsResponse, queueResponse, resourcesResponse] = await Promise.all([
+        api.listAppointments(state.workspace.tenantId, {
+          facilityId: state.receptionFacilityId,
+          ...(branchId ? { branchId } : {}),
+          fromDate: date,
+          toDate: date,
+          status: 'SCHEDULED',
+          limit: 100,
+          offset: state.receptionAppointmentsOffset || 0,
+        }),
+        api.listReceptionQueue(state.workspace.tenantId, {
+          facilityId: state.receptionFacilityId,
+          ...(branchId ? { branchId } : {}),
+          fromDate: date,
+          toDate: date,
+          limit: 100,
+          offset: state.receptionQueueOffset || 0,
+        }),
+        api.listOperationalResources(state.workspace.tenantId, {
+          facilityId: state.receptionFacilityId,
+          ...(branchId ? { branchId } : {}),
+        }),
+      ]);
+      if (epoch !== state.workspaceEpoch || requestId !== state.receptionRequestId) return;
+      state.receptionAppointments = itemList(appointmentsResponse);
+      state.receptionAppointmentsHasNext = !!appointmentsResponse.hasNext;
+      state.receptionQueue = itemList(queueResponse);
+      state.receptionQueueHasNext = !!queueResponse.hasNext;
+      state.receptionResources = itemList(resourcesResponse);
+      state.timeZones = {
+        ...state.timeZones,
+        [String(state.receptionFacilityId)]: zone,
+      };
+      state.receptionLoading = false;
+    } catch (error) {
+      if (epoch !== state.workspaceEpoch || requestId !== state.receptionRequestId) return;
+      state.receptionLoading = false;
+      state.receptionError = error;
+      state.receptionAppointments = [];
+      state.receptionQueue = [];
+      state.receptionResources = [];
+      if (error.status === 401) {
+        expireSession();
+        return;
+      }
+    }
+    render();
+  }
+
+  function localDateForTimezone(timeZone) {
+    const parts = new Map(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        calendar: 'iso8601',
+        numberingSystem: 'latn',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      })
+        .formatToParts(new Date())
+        .filter((part) => part.type !== 'literal')
+        .map((part) => [part.type, part.value]),
+    );
+    return `${parts.get('year')}-${parts.get('month')}-${parts.get('day')}`;
+  }
+
   async function loadPolicyFacilities() {
     if (!permission(PERMISSIONS.policyManage)) return;
     if (!permission(PERMISSIONS.facilitiesRead)) {
@@ -738,6 +890,21 @@
       state.view = 'appointments';
       render();
       await loadAppointments();
+    } else if (view === 'reception' && permission(PERMISSIONS.appointmentsRead)) {
+      state.view = 'reception';
+      if (
+        !state.receptionFacilityId ||
+        !state.facilities.some((facility) => String(facility.id) === state.receptionFacilityId)
+      ) {
+        state.receptionFacilityId = state.facilities.length
+          ? String(state.facilities[0].id)
+          : '';
+        state.receptionBranchId = '';
+        state.receptionDate = '';
+      }
+      render();
+      await loadReceptionBranches();
+      await loadReception();
     } else if (view === 'policy' && permission(PERMISSIONS.policyManage)) {
       state.view = 'policy';
       render();
@@ -782,6 +949,7 @@
     app.innerHTML = shellMarkup();
     if (state.view === 'overview') renderOverview();
     else if (state.view === 'appointments') renderAppointments();
+    else if (state.view === 'reception') renderReception();
     else renderPolicy();
   }
 
@@ -853,6 +1021,7 @@
   function shellMarkup() {
     const showOverview = OVERVIEW_PERMISSIONS.some(permission);
     const showAppointments = permission(PERMISSIONS.appointmentsRead);
+    const showReception = showAppointments;
     const showPolicy = permission(PERMISSIONS.policyManage);
     return `
       <div class="app-frame">
@@ -867,6 +1036,7 @@
               <span class="side-nav-group-title">الرئيسية</span>
               ${showOverview ? `<button class="nav-item ${state.view === 'overview' ? 'active' : ''}" type="button" data-action="view-overview" data-workspace-path="/appointments" ${state.view === 'overview' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('policy')}</span><span>لوحة العيادة</span></button>` : ''}
               ${showAppointments ? `<button class="nav-item ${state.view === 'appointments' ? 'active' : ''}" type="button" data-action="view-appointments" data-workspace-path="/appointments" ${state.view === 'appointments' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('calendar')}</span><span>المواعيد</span></button>` : ''}
+              ${showReception ? `<button class="nav-item ${state.view === 'reception' ? 'active' : ''}" type="button" data-action="view-reception" data-workspace-path="/appointments" ${state.view === 'reception' ? 'aria-current="page"' : ''}><span class="nav-icon">${icon('calendar')}</span><span>الاستقبال</span></button>` : ''}
             </section>` : ''}
             ${showPolicy ? `<section class="side-nav-local-group" aria-label="إعداد الجدولة">
               <span class="side-nav-group-title">إعداد الجدولة</span>
@@ -880,7 +1050,7 @@
         </aside>
         <section class="main-area">
           <header class="topbar">
-            <div class="breadcrumbs"><span>العمليات</span><span aria-hidden="true"> / </span><strong>${state.view === 'overview' ? 'لوحة العيادة' : state.view === 'policy' ? 'سياسة الجدولة' : 'المواعيد'}</strong></div>
+            <div class="breadcrumbs"><span>العمليات</span><span aria-hidden="true"> / </span><strong>${state.view === 'overview' ? 'لوحة العيادة' : state.view === 'policy' ? 'سياسة الجدولة' : state.view === 'reception' ? 'الاستقبال' : 'المواعيد'}</strong></div>
             <div class="top-actions"><span class="zone-label">الأوقات حسب سياسة كل منشأة عند توفرها، وإلا توقيت الجهاز${browserZone ? ` · ${escapeHtml(browserZone)}` : ''}</span><span class="user-chip">${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span><div class="mobile-session-actions"><button type="button" data-action="switch-workspace">تبديل</button><button type="button" data-action="logout">خروج</button></div></div>
           </header>
           <div class="page-content" id="page-content"></div>
@@ -1204,6 +1374,173 @@
         <div class="list-status"><span>${countLabel}</span><span>${escapeHtml(state.filters.facilityId ? timeZoneLabel(state.filters.facilityId) : 'توقيت كل منشأة حسب سياستها')}</span></div>
         <div class="records">${recordsMarkup()}</div>
       </section>`;
+  }
+
+  function renderReception() {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    const facilityOptions = state.facilities
+      .map(
+        (facility) =>
+          `<option value="${escapeHtml(facility.id)}" ${String(facility.id) === state.receptionFacilityId ? 'selected' : ''}>${escapeHtml(humanName(facility))}</option>`,
+      )
+      .join('');
+    const branchField =
+      permission(PERMISSIONS.branchesRead) && permission(PERMISSIONS.facilitiesRead)
+        ? `<div class="field"><label for="reception-branch">الفرع</label><select id="reception-branch" name="branchId" class="control" ${!state.receptionFacilityId ? 'disabled' : ''}><option value="">كل فروع المنشأة</option>${state.receptionBranches
+            .map(
+              (branch) =>
+                `<option value="${escapeHtml(branch.id)}" ${String(branch.id) === state.receptionBranchId ? 'selected' : ''}>${escapeHtml(humanName(branch))}</option>`,
+            )
+            .join('')}</select></div>`
+        : '';
+    const resourceAdmin = permission(PERMISSIONS.policyManage)
+      ? renderReceptionResourceAdmin()
+      : '';
+    content.innerHTML = `
+      <div class="page-heading">
+        <div><span class="eyebrow">وصول المريض إلى العيادة</span><h1>الاستقبال</h1><p>سجّل الوصول، تابع الانتظار، وخصص موارد العيادة ضمن نطاقك.</p></div>
+        <div class="heading-actions"><button class="btn btn-secondary" type="button" data-action="retry-reception" ${state.receptionLoading ? 'disabled' : ''}>تحديث القائمة</button></div>
+      </div>
+      <form id="reception-filter-form" class="reception-filter-panel">
+        <div class="field"><label for="reception-facility">المنشأة</label><select id="reception-facility" name="facilityId" class="control" required ${!state.facilities.length ? 'disabled' : ''}><option value="">اختر المنشأة</option>${facilityOptions}</select></div>
+        ${branchField}
+        <div class="field"><label for="reception-date">تاريخ اليوم</label><input id="reception-date" name="date" class="control" type="date" required value="${escapeHtml(state.receptionDate)}"></div>
+        <div class="filter-actions"><button class="btn btn-primary btn-small" type="submit" ${!state.receptionFacilityId ? 'disabled' : ''}>عرض اليوم</button></div>
+      </form>
+      <p class="form-note" id="reception-timezone-note">${escapeHtml(state.receptionFacilityId ? timeZoneLabel(state.receptionFacilityId) : 'اختر منشأة لعرض الاستقبال حسب توقيتها المعتمد.')}</p>
+      ${state.receptionError ? `<div class="error-state reception-error" role="alert"><h2>تعذّر تحميل الاستقبال</h2><p>${escapeHtml(apiMessage(state.receptionError))}</p><button class="btn btn-secondary btn-small" type="button" data-action="retry-reception">إعادة المحاولة</button></div>` : ''}
+      <section class="reception-section" aria-labelledby="reception-arrivals-title">
+        <div class="reception-section-head"><div><span class="eyebrow">الخطوة الأولى</span><h2 id="reception-arrivals-title">مواعيد بانتظار الوصول</h2></div><span class="reception-count">${formatNumber(state.receptionAppointments.filter((item) => !item.reception).length)} موعد</span></div>
+        ${renderReceptionCandidates()}
+      </section>
+      <section class="reception-section" aria-labelledby="reception-queue-title">
+        <div class="reception-section-head"><div><span class="eyebrow">حركة اليوم</span><h2 id="reception-queue-title">قائمة الانتظار</h2></div><span class="reception-count">${formatNumber(state.receptionQueue.length)} في هذه الصفحة</span></div>
+        ${renderReceptionQueue()}
+      </section>
+      ${resourceAdmin}`;
+  }
+
+  function renderReceptionCandidates() {
+    if (state.receptionLoading && !state.receptionAppointments.length) {
+      return `<div aria-label="تحميل مواعيد الاستقبال" aria-busy="true">${'<div class="skeleton-row"></div>'.repeat(3)}</div>`;
+    }
+    const candidates = state.receptionAppointments.filter((item) => !item.reception);
+    if (!candidates.length) {
+      return '<div class="empty-state reception-empty"><h3>لا توجد مواعيد بانتظار تسجيل الوصول</h3><p>ستظهر هنا المواعيد المجدولة لهذا التاريخ والمنشأة.</p></div>';
+    }
+    return `<div class="table-wrap"><table class="appointments-table reception-table">
+      <thead><tr><th scope="col">المريض</th><th scope="col">الوقت</th><th scope="col">الممارس</th><th scope="col">الحالة</th><th scope="col"><span class="sr-only">إجراء</span></th></tr></thead>
+      <tbody>${candidates
+        .map(
+          (appointment) => `<tr>
+            <td><span class="patient-name">${escapeHtml(patientLabel(appointment))}</span></td>
+            <td><span class="time-primary">${escapeHtml(formatCompactTime(appointment.startsAt, appointment.facilityId))}</span><span class="time-secondary">${escapeHtml(formatCompactTime(appointment.startsAt, appointment.facilityId))} – ${escapeHtml(formatCompactTime(appointment.endsAt, appointment.facilityId))}</span></td>
+            <td>${escapeHtml(authorizedLabel(state.doctors, appointment.doctorId, PERMISSIONS.doctorsRead, 'بيانات الممارس غير متاحة'))}</td>
+            <td><span class="status-pill" data-status="SCHEDULED">موعد مجدول</span></td>
+            <td>${permission(PERMISSIONS.update) ? `<button class="btn btn-primary btn-small" type="button" data-action="reception-check-in" data-id="${escapeHtml(appointment.id)}">تسجيل الوصول</button>` : '<span class="form-note">لا تتوفر صلاحية تحديث المواعيد</span>'}</td>
+          </tr>`,
+        )
+        .join('')}</tbody>
+    </table></div>
+    ${state.receptionAppointmentsHasNext || state.receptionAppointmentsOffset > 0 ? `<div class="pagination"><span>${formatNumber(state.receptionAppointmentsOffset + 1)}–${formatNumber(state.receptionAppointmentsOffset + state.receptionAppointments.length)}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="reception-candidates-prev" ${state.receptionAppointmentsOffset <= 0 ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="reception-candidates-next" ${!state.receptionAppointmentsHasNext ? 'disabled' : ''}>التالي</button></div></div>` : ''}`;
+  }
+
+  function renderReceptionQueue() {
+    if (state.receptionLoading && !state.receptionQueue.length) {
+      return `<div aria-label="تحميل قائمة الانتظار" aria-busy="true">${'<div class="skeleton-row"></div>'.repeat(3)}</div>`;
+    }
+    if (!state.receptionQueue.length) {
+      return '<div class="empty-state reception-empty"><h3>قائمة الانتظار فارغة</h3><p>سجّل وصول موعد لبدء متابعة حالة المريض وتخصيص مورد.</p></div>';
+    }
+    const rows = state.receptionQueue.map((appointment) => {
+      const reception = appointment.reception;
+      const currentResource = byId(state.receptionResources, reception && reception.resourceId);
+      const resourceChoices = state.receptionResources
+        .filter((resource) => resource.status === 'ACTIVE')
+        .map(
+          (resource) =>
+            `<option value="${escapeHtml(resource.id)}" ${resource.id === reception.resourceId ? 'selected' : ''}>${escapeHtml(resource.name)} · ${escapeHtml(resourceTypeLabel(resource.type))}</option>`,
+        )
+        .join('');
+      const resourceSelect =
+        permission(PERMISSIONS.update) &&
+        reception &&
+        !['COMPLETED', 'LEFT'].includes(reception.status)
+          ? `<select class="control reception-resource-select" aria-label="تخصيص مورد للمريض" data-reception-resource data-id="${escapeHtml(appointment.id)}"><option value="">بدون تخصيص</option>${resourceChoices}${reception.resourceId && !currentResource ? `<option value="${escapeHtml(reception.resourceId)}" selected>مورد غير متاح</option>` : ''}</select>`
+          : `<span class="reception-resource-label">${escapeHtml(currentResource ? currentResource.name : reception.resourceId ? 'مورد غير متاح' : 'غير مخصص')}</span>`;
+      return `<article class="reception-card">
+        <div class="reception-card-main">
+          <div class="reception-card-top"><span class="status-pill reception-status" data-status="${escapeHtml(reception.status)}">${escapeHtml(receptionStatusLabel(reception.status))}</span><span class="reception-arrival-time">وصل ${escapeHtml(formatTime(reception.checkedInAt, appointment.facilityId))}</span></div>
+          <h3>${escapeHtml(patientLabel(appointment))}</h3>
+          <p>${escapeHtml(formatCompactTime(appointment.startsAt, appointment.facilityId))} – ${escapeHtml(formatCompactTime(appointment.endsAt, appointment.facilityId))} · ${escapeHtml(authorizedLabel(state.doctors, appointment.doctorId, PERMISSIONS.doctorsRead, 'الممارس غير متاح'))}</p>
+        </div>
+        <div class="reception-card-resource"><label>الغرفة أو المورد</label>${resourceSelect}</div>
+        <div class="reception-card-actions">${renderReceptionActions(appointment)}</div>
+      </article>`;
+    });
+    return `<div class="reception-queue">${rows.join('')}</div>
+      <p class="form-note">إنهاء الاستقبال لا يغلق الزيارة الطبية أو السجل السريري.</p>
+      ${state.receptionQueueHasNext || state.receptionQueueOffset > 0 ? `<div class="pagination"><span>${formatNumber(state.receptionQueueOffset + 1)}–${formatNumber(state.receptionQueueOffset + state.receptionQueue.length)}</span><div class="pagination-controls"><button class="btn btn-secondary btn-small" type="button" data-action="reception-queue-prev" ${state.receptionQueueOffset <= 0 ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" type="button" data-action="reception-queue-next" ${!state.receptionQueueHasNext ? 'disabled' : ''}>التالي</button></div></div>` : ''}`;
+  }
+
+  function renderReceptionActions(appointment) {
+    if (!permission(PERMISSIONS.update)) return '<span class="form-note">للقراءة فقط</span>';
+    const status = appointment.reception && appointment.reception.status;
+    const actions = {
+      WAITING: [['CALLED', 'نداء المريض'], ['LEFT', 'تسجيل المغادرة']],
+      CALLED: [['WAITING', 'إعادة للانتظار'], ['IN_ROOM', 'دخول الغرفة'], ['LEFT', 'تسجيل المغادرة']],
+      IN_ROOM: [['COMPLETED', 'إنهاء الاستقبال'], ['LEFT', 'تسجيل المغادرة']],
+      COMPLETED: [],
+      LEFT: [],
+    }[status] || [];
+    return actions
+      .map(
+        ([nextStatus, label]) =>
+          `<button class="btn ${nextStatus === 'LEFT' ? 'btn-quiet' : 'btn-secondary'} btn-small" type="button" data-action="reception-status" data-id="${escapeHtml(appointment.id)}" data-status="${nextStatus}">${label}</button>`,
+      )
+      .join('');
+  }
+
+  function renderReceptionResourceAdmin() {
+    const resources = state.receptionResources.length
+      ? `<div class="reception-resource-list">${state.receptionResources
+          .map(
+            (resource) => `<div class="reception-resource-item">
+              <span><strong>${escapeHtml(resource.name)}</strong><small>${escapeHtml(resourceTypeLabel(resource.type))} · ${resource.status === 'ACTIVE' ? 'متاح' : 'متوقف'}</small></span>
+              <button class="btn btn-quiet btn-small" type="button" data-action="toggle-reception-resource" data-id="${escapeHtml(resource.id)}" data-version="${resource.version}" data-status="${resource.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'}">${resource.status === 'ACTIVE' ? 'إيقاف' : 'تفعيل'}</button>
+            </div>`,
+          )
+          .join('')}</div>`
+      : '<p class="form-note">لم تُعرّف موارد لهذه المنشأة بعد.</p>';
+    const branchOptions = state.receptionBranches
+      .map((branch) => `<option value="${escapeHtml(branch.id)}">${escapeHtml(humanName(branch))}</option>`)
+      .join('');
+    return `<section class="reception-section reception-resource-admin" aria-labelledby="reception-resource-title">
+      <div class="reception-section-head"><div><span class="eyebrow">إعداد الموقع</span><h2 id="reception-resource-title">موارد الاستقبال</h2></div></div>
+      <p class="form-note">أضف الغرف والكراسي والأجهزة مرة واحدة. إيقاف مورد مستخدم حاليًا غير مسموح حتى يتحرر.</p>
+      <form id="reception-resource-form" class="reception-resource-form">
+        <div class="field"><label for="reception-resource-name">اسم المورد</label><input id="reception-resource-name" name="name" class="control" maxlength="80" required placeholder="مثال: غرفة 1"></div>
+        <div class="field"><label for="reception-resource-type">النوع</label><select id="reception-resource-type" name="type" class="control"><option value="ROOM">غرفة</option><option value="CHAIR">كرسي</option><option value="EQUIPMENT">جهاز</option></select></div>
+        <div class="field"><label for="reception-resource-branch">الفرع</label><select id="reception-resource-branch" name="branchId" class="control"><option value="">على مستوى المنشأة</option>${branchOptions}</select></div>
+        <div class="filter-actions"><button class="btn btn-secondary btn-small" type="submit" ${!state.receptionFacilityId ? 'disabled' : ''}>إضافة مورد</button></div>
+      </form>
+      ${resources}
+    </section>`;
+  }
+
+  function receptionStatusLabel(status) {
+    return ({
+      WAITING: 'بانتظار الخدمة',
+      CALLED: 'تم النداء',
+      IN_ROOM: 'داخل الغرفة',
+      COMPLETED: 'انتهى الاستقبال',
+      LEFT: 'غادر',
+    })[status] || 'حالة غير معروفة';
+  }
+
+  function resourceTypeLabel(type) {
+    return ({ ROOM: 'غرفة', CHAIR: 'كرسي', EQUIPMENT: 'جهاز' })[type] || 'مورد';
   }
 
   function filterMarkup() {
@@ -2061,6 +2398,32 @@
     }
   }
 
+  async function submitReceptionResource(form) {
+    if (!permission(PERMISSIONS.policyManage) || !state.receptionFacilityId) return;
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
+    const data = new FormData(form);
+    try {
+      await api.createOperationalResource(state.workspace.tenantId, {
+        facilityId: state.receptionFacilityId,
+        branchId: String(data.get('branchId') || '') || null,
+        name: String(data.get('name') || '').trim(),
+        type: String(data.get('type') || 'ROOM'),
+      });
+      toast('تمت إضافة المورد.');
+      form.reset();
+      await loadReception();
+    } catch (error) {
+      if (error.status === 401) {
+        expireSession();
+        return;
+      }
+      toast(apiMessage(error), true);
+    } finally {
+      if (submit && submit.isConnected) submit.disabled = false;
+    }
+  }
+
   const handleSubmit = async (event) => {
     const form = event.target;
     if (form.id === 'signin-form') {
@@ -2114,6 +2477,18 @@
       };
       state.offset = 0;
       await loadAppointments();
+    } else if (form.id === 'reception-filter-form') {
+      event.preventDefault();
+      const data = new FormData(form);
+      state.receptionFacilityId = String(data.get('facilityId') || '');
+      state.receptionBranchId = String(data.get('branchId') || '');
+      state.receptionDate = String(data.get('date') || '');
+      state.receptionQueueOffset = 0;
+      state.receptionAppointmentsOffset = 0;
+      await loadReception();
+    } else if (form.id === 'reception-resource-form') {
+      event.preventDefault();
+      await submitReceptionResource(form);
     } else if (form.id === 'appointment-form') {
       event.preventDefault();
       await submitAppointment(form);
@@ -2142,7 +2517,59 @@
     else if (action === 'retry-workspaces') await loadWorkspaces();
     else if (action === 'view-overview') await changeView('overview');
     else if (action === 'view-appointments') await changeView('appointments');
+    else if (action === 'view-reception') await changeView('reception');
     else if (action === 'view-policy') await changeView('policy');
+    else if (action === 'retry-reception') await loadReception();
+    else if (action === 'reception-check-in') {
+      try {
+        await api.checkInAppointment(state.workspace.tenantId, button.dataset.id);
+        toast('تم تسجيل وصول الموعد.');
+        await loadReception();
+      } catch (error) {
+        if (error.status === 401) expireSession();
+        else toast(apiMessage(error), true);
+      }
+    } else if (action === 'reception-status') {
+      try {
+        await api.updateAppointmentReception(state.workspace.tenantId, button.dataset.id, {
+          status: button.dataset.status,
+        });
+        toast('تم تحديث حالة الاستقبال.');
+        await loadReception();
+      } catch (error) {
+        if (error.status === 401) expireSession();
+        else toast(apiMessage(error), true);
+      }
+    } else if (action === 'toggle-reception-resource') {
+      if (!permission(PERMISSIONS.policyManage)) return;
+      try {
+        await api.updateOperationalResource(state.workspace.tenantId, button.dataset.id, {
+          expectedVersion: Number(button.dataset.version),
+          status: button.dataset.status,
+        });
+        toast('تم تحديث حالة المورد.');
+        await loadReception();
+      } catch (error) {
+        if (error.status === 401) expireSession();
+        else toast(apiMessage(error), true);
+      }
+    } else if (action === 'reception-candidates-prev') {
+      state.receptionAppointmentsOffset = Math.max(0, state.receptionAppointmentsOffset - 100);
+      await loadReception();
+    } else if (action === 'reception-candidates-next') {
+      if (state.receptionAppointmentsHasNext) {
+        state.receptionAppointmentsOffset += 100;
+        await loadReception();
+      }
+    } else if (action === 'reception-queue-prev') {
+      state.receptionQueueOffset = Math.max(0, state.receptionQueueOffset - 100);
+      await loadReception();
+    } else if (action === 'reception-queue-next') {
+      if (state.receptionQueueHasNext) {
+        state.receptionQueueOffset += 100;
+        await loadReception();
+      }
+    }
     else if (action === 'retry-appointments') await loadAppointments();
     else if (action === 'retry-overview-agenda') await loadOverviewAgenda(true);
     else if (action === 'view-today-appointments') {
@@ -2277,6 +2704,52 @@
 
   const handleChange = async (event) => {
     const target = event.target;
+    if (target.id === 'reception-facility') {
+      state.receptionFacilityId = String(target.value || '');
+      state.receptionBranchId = '';
+      state.receptionDate = '';
+      state.receptionQueueOffset = 0;
+      state.receptionAppointmentsOffset = 0;
+      state.receptionAppointments = [];
+      state.receptionQueue = [];
+      state.receptionResources = [];
+      state.receptionError = null;
+      render();
+      await loadReceptionBranches();
+      render();
+      return;
+    }
+    if (target.id === 'reception-branch') {
+      state.receptionBranchId = String(target.value || '');
+      state.receptionAppointments = [];
+      state.receptionQueue = [];
+      state.receptionResources = [];
+      state.receptionError = null;
+      render();
+      return;
+    }
+    if (target.id === 'reception-date') {
+      state.receptionDate = String(target.value || '');
+      state.receptionAppointments = [];
+      state.receptionQueue = [];
+      state.receptionResources = [];
+      state.receptionError = null;
+      render();
+      return;
+    }
+    if (target.hasAttribute && target.hasAttribute('data-reception-resource')) {
+      try {
+        await api.updateAppointmentReception(state.workspace.tenantId, target.dataset.id, {
+          resourceId: String(target.value || '') || null,
+        });
+        toast('تم تحديث تخصيص المورد.');
+        await loadReception();
+      } catch (error) {
+        if (error.status === 401) expireSession();
+        else toast(apiMessage(error), true);
+      }
+      return;
+    }
     const createForm = target.closest && target.closest('#appointment-form');
     if (createForm && target.name === 'startsAt' && target.value) {
       const endInput = createForm.querySelector('[name="endsAt"]');

@@ -9,6 +9,11 @@ import type {
   AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
+import type {
+  ClinicOperationalResource,
+  OperationalResourceListFilter,
+  ReceptionQueueFilter,
+} from './clinic-reception.model';
 
 export interface AppointmentStorage {
   create(
@@ -21,6 +26,43 @@ export interface AppointmentStorage {
     route: TenantStorageRoute,
     filter: AppointmentListFilter,
   ): Promise<AppointmentListResult>;
+  listReceptionQueue(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    filter: ReceptionQueueFilter,
+  ): Promise<AppointmentListResult>;
+  listOperationalResources(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    filter: OperationalResourceListFilter,
+  ): Promise<ClinicOperationalResource[]>;
+  findOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    id: string,
+  ): Promise<ClinicOperationalResource | null>;
+  createOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    resource: ClinicOperationalResource,
+  ): Promise<ClinicOperationalResource>;
+  updateOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    id: string,
+    expectedVersion: number,
+    patch: Partial<Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>>,
+  ): Promise<ClinicOperationalResource | null>;
+  hasOperationalResourceOverlap(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    input: {
+      resourceId: string;
+      startsAt?: Date;
+      endsAt?: Date;
+      excludeAppointmentId?: string;
+    },
+  ): Promise<boolean>;
   findById(
     context: TrustedTenantContext,
     route: TenantStorageRoute,
@@ -57,7 +99,7 @@ export interface AppointmentStorage {
 }
 
 export interface AppointmentSchedulingLock {
-  resourceType: 'DOCTOR' | 'FACILITY' | 'IDEMPOTENCY';
+  resourceType: 'DOCTOR' | 'FACILITY' | 'IDEMPOTENCY' | 'OPERATIONAL_RESOURCE';
   resourceId: string;
 }
 
@@ -93,6 +135,7 @@ export type AppointmentMutationPatch = Partial<
     | 'updatedBy'
     | 'cancelledAt'
     | 'cancelledBy'
+    | 'reception'
   >
 >;
 

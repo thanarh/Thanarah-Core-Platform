@@ -136,6 +136,9 @@
     ENCOUNTER_VERSION_CONFLICT: 'تغيّر اللقاء منذ تحميله. حدّث البيانات قبل الحفظ.',
     APPOINTMENT_POLICY_VIOLATION: 'الموعد لا يطابق سياسة الجدولة الحالية.',
     APPOINTMENT_STATE_CONFLICT: 'تغيّرت حالة الموعد. حدّث الصفحة قبل المتابعة.',
+    CLINIC_OPERATIONAL_RESOURCE_NOT_FOUND: 'المورد غير متاح ضمن نطاق المنشأة أو الفرع.',
+    CLINIC_OPERATIONAL_RESOURCE_CONFLICT: 'المورد مرتبط بموعد نشط أو متداخل؛ حرّره قبل تغيير حالته.',
+    CLINIC_OPERATIONAL_RESOURCE_NAME_CONFLICT: 'يوجد مورد بهذا الاسم في الموقع نفسه.',
     AUTH_INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
     TENANT_STORAGE_NOT_CONFIGURED: 'تخزين العيادات غير مضبوط في هذه البيئة.',
     TENANT_STORAGE_UNAVAILABLE: 'تخزين العيادة غير متاح مؤقتًا؛ لم يتغير توجيه البيانات.',
@@ -1051,6 +1054,19 @@
       return request(withQuery(tenantPath(tenantId, '/appointments'), listOptions(options)));
     },
 
+    listReceptionQueue(tenantId, options = {}) {
+      return request(
+        withQuery(
+          tenantPath(tenantId, '/appointments/reception/queue'),
+          { limit: 100, offset: 0, ...options },
+        ),
+      );
+    },
+
+    listOperationalResources(tenantId, options = {}) {
+      return request(withQuery(tenantPath(tenantId, '/operational-resources'), options));
+    },
+
     getAppointmentTimeZones(tenantId, facilityIds) {
       return request(
         withQuery(tenantPath(tenantId, '/appointments/effective-time-zones'), {
@@ -1363,6 +1379,34 @@
         method: 'PATCH',
         body: input,
       });
+    },
+
+    checkInAppointment(tenantId, appointmentId) {
+      return request(
+        tenantPath(tenantId, `/appointments/${encodeURIComponent(appointmentId)}/check-in`),
+        { method: 'POST' },
+      );
+    },
+
+    updateAppointmentReception(tenantId, appointmentId, input) {
+      return request(
+        tenantPath(tenantId, `/appointments/${encodeURIComponent(appointmentId)}/reception`),
+        { method: 'PATCH', body: input },
+      );
+    },
+
+    createOperationalResource(tenantId, input) {
+      return request(tenantPath(tenantId, '/operational-resources'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    updateOperationalResource(tenantId, resourceId, input) {
+      return request(
+        tenantPath(tenantId, `/operational-resources/${encodeURIComponent(resourceId)}`),
+        { method: 'PATCH', body: input },
+      );
     },
 
     rescheduleAppointment(tenantId, appointmentId, input) {

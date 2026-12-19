@@ -1,3 +1,5 @@
+import type { AppointmentReception } from './clinic-reception.model';
+
 export const AppointmentStatus = {
   SCHEDULED: 'SCHEDULED',
   CANCELLED: 'CANCELLED',
@@ -24,6 +26,8 @@ export interface AppointmentRecord {
   cancelledBy: string | null;
   /** Internal optimistic-concurrency version; it is not returned by the API. */
   version: number;
+  /** Reception is separate from the clinical encounter and absent on older records. */
+  reception?: AppointmentReception | null;
 }
 
 export interface AppointmentBusyInterval {
@@ -34,8 +38,10 @@ export interface AppointmentBusyInterval {
 
 export type AppointmentResponse = Omit<
   AppointmentRecord,
-  'createdBy' | 'updatedBy' | 'cancelledBy' | 'version'
->;
+  'createdBy' | 'updatedBy' | 'cancelledBy' | 'version' | 'reception'
+> & {
+  reception: Pick<AppointmentReception, 'status' | 'checkedInAt' | 'resourceId' | 'updatedAt'> | null;
+};
 
 export interface AppointmentAccessScope {
   unrestricted: boolean;

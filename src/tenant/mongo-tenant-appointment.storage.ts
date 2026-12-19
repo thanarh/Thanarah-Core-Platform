@@ -7,6 +7,14 @@ import type {
   AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
+import type {
+  ClinicOperationalResource,
+  ClinicOperationalResourceStatus,
+  ClinicOperationalResourceType,
+  OperationalResourceListFilter,
+  ReceptionQueueFilter,
+} from './clinic-reception.model';
+import { AppointmentReceptionStatus as ReceptionStatus } from './clinic-reception.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
 import type {
   AppointmentSchedulingLock,
@@ -27,7 +35,10 @@ import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
 } from './tenant-storage.errors';
-import { AppointmentScheduleLockConflictError } from './appointment.errors';
+import {
+  AppointmentScheduleLockConflictError,
+  OperationalResourceNameConflictError,
+} from './appointment.errors';
 import { TenantMongoClientManager } from './tenant-mongo-client.manager';
 import { TENANT_STORAGE_TARGET_RESOLVER } from './tenant-storage.registry.contract';
 import type {
@@ -38,6 +49,7 @@ import type {
 const APPOINTMENT_COLLECTION_NAME = 'appointments';
 const PATIENT_COLLECTION_NAME = 'patients';
 const SCHEDULE_LOCK_COLLECTION_NAME = 'appointment_schedule_locks';
+const CLINIC_RESOURCE_COLLECTION_NAME = 'clinic_operational_resources';
 
 const REQUIRED_APPOINTMENT_INDEXES: ReadonlyArray<{
   name: string;
@@ -78,9 +90,62 @@ const REQUIRED_SCHEDULE_LOCK_INDEX = {
   key: { _tenantId: 1, resourceType: 1, resourceId: 1 },
 } satisfies { name: string; key: IndexSpecification };
 
+const REQUIRED_RECEPTION_INDEXES: ReadonlyArray<{
+  name: string;
+  key: IndexSpecification;
+}> = [
+  {
+    name: 'tenant_appointment_reception_queue_idx',
+    key: { _tenantId: 1, facilityId: 1, branchId: 1, 'reception.checkedInAt': 1, _id: 1 },
+  },
+  {
+    name: 'tenant_appointment_resource_overlap_idx',
+    key: {
+      _tenantId: 1,
+      'reception.resourceId': 1,
+      'reception.status': 1,
+      startsAt: 1,
+      endsAt: 1,
+    },
+  },
+];
+
+const REQUIRED_CLINIC_RESOURCE_INDEXES: ReadonlyArray<{
+  name: string;
+  key: IndexSpecification;
+  unique: boolean;
+}> = [
+  {
+    name: 'tenant_clinic_resource_location_status_idx',
+    key: { _tenantId: 1, facilityId: 1, branchId: 1, status: 1, name: 1 },
+    unique: false,
+  },
+  {
+    name: 'tenant_clinic_resource_name_unique',
+    key: { _tenantId: 1, facilityId: 1, branchId: 1, nameKey: 1 },
+    unique: true,
+  },
+];
+
 interface AppointmentMongoDocument extends Document, Omit<AppointmentRecord, 'id'> {
   _id: string;
   _tenantId: string;
+}
+
+interface ClinicOperationalResourceMongoDocument extends Document {
+  _id: string;
+  _tenantId: string;
+  facilityId: string;
+  branchId: string | null;
+  name: string;
+  nameKey: string;
+  type: ClinicOperationalResourceType;
+  status: ClinicOperationalResourceStatus;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: string;
+  updatedBy: string;
 }
 
 interface ScheduleLockMongoDocument extends Document {
@@ -240,6 +305,150 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
         total,
         hasNext: filter.offset + items.length < total,
       };
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async listReceptionQueue(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    filter: ReceptionQueueFilter,
+  ): Promise<AppointmentListResult> {
+    const collection = await this.getCollection(context, route);
+    await this.assertRequiredIndexes(collection);
+    await this.assertRequiredReceptionIndexes(collection);
+    const query = buildReceptionQueueFilter(context.tenantId, filter);
+    try {
+      const [documents, total] = await Promise.all([
+        collection
+          .find(query)
+          .sort({ 'reception.checkedInAt': 1, _id: 1 })
+          .skip(filter.offset)
+          .limit(filter.limit)
+          .toArray(),
+        collection.countDocuments(query),
+      ]);
+      const items = documents.map(toAppointmentRecord);
+      return {
+        items,
+        limit: filter.limit,
+        offset: filter.offset,
+        total,
+        hasNext: filter.offset + items.length < total,
+      };
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async listOperationalResources(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    filter: OperationalResourceListFilter,
+  ): Promise<ClinicOperationalResource[]> {
+    const collection = await this.getResourceCollection(context, route);
+    await this.assertRequiredResourceIndexes(collection);
+    const query = buildOperationalResourceFilter(context.tenantId, filter);
+    try {
+      const documents = await collection.find(query).sort({ name: 1, _id: 1 }).limit(200).toArray();
+      return documents.map(toOperationalResource);
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async findOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    id: string,
+  ): Promise<ClinicOperationalResource | null> {
+    const collection = await this.getResourceCollection(context, route);
+    await this.assertRequiredResourceIndexes(collection);
+    try {
+      const document = await collection.findOne({ _tenantId: context.tenantId, _id: id });
+      return document ? toOperationalResource(document) : null;
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async createOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    resource: ClinicOperationalResource,
+  ): Promise<ClinicOperationalResource> {
+    const collection = await this.getResourceCollection(context, route);
+    await this.assertRequiredResourceIndexes(collection);
+    const document = toOperationalResourceDocument(context.tenantId, resource);
+    try {
+      await collection.insertOne(document);
+      return toOperationalResource(document);
+    } catch (error) {
+      if (isDuplicateKeyError(error)) throw new OperationalResourceNameConflictError();
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async updateOperationalResource(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    id: string,
+    expectedVersion: number,
+    patch: Partial<
+      Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>
+    >,
+  ): Promise<ClinicOperationalResource | null> {
+    const collection = await this.getResourceCollection(context, route);
+    await this.assertRequiredResourceIndexes(collection);
+    const update = {
+      ...patch,
+      ...(patch.name === undefined ? {} : { nameKey: normalizeResourceName(patch.name) }),
+    };
+    try {
+      const result = await collection.updateOne(
+        { _tenantId: context.tenantId, _id: id, version: expectedVersion },
+        { $set: { ...update, version: expectedVersion + 1 } },
+      );
+      if (result.matchedCount !== 1) return null;
+      const document = await collection.findOne({ _tenantId: context.tenantId, _id: id });
+      return document ? toOperationalResource(document) : null;
+    } catch (error) {
+      if (isDuplicateKeyError(error)) throw new OperationalResourceNameConflictError();
+      throw new TenantStorageUnavailableError();
+    }
+  }
+
+  async hasOperationalResourceOverlap(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+    input: {
+      resourceId: string;
+      startsAt?: Date;
+      endsAt?: Date;
+      excludeAppointmentId?: string;
+    },
+  ): Promise<boolean> {
+    const collection = await this.getCollection(context, route);
+    await this.assertRequiredIndexes(collection);
+    await this.assertRequiredReceptionIndexes(collection);
+    try {
+      const existing = await collection.findOne(
+        {
+          _tenantId: context.tenantId,
+          status: 'SCHEDULED',
+          'reception.resourceId': input.resourceId,
+          'reception.status': {
+            $in: [ReceptionStatus.WAITING, ReceptionStatus.CALLED, ReceptionStatus.IN_ROOM],
+          },
+          ...(input.startsAt && input.endsAt
+            ? { startsAt: { $lt: input.endsAt }, endsAt: { $gt: input.startsAt } }
+            : {}),
+          ...(input.excludeAppointmentId ? { _id: { $ne: input.excludeAppointmentId } } : {}),
+        },
+        { projection: { _id: 1 } },
+      );
+      return existing !== null;
     } catch {
       throw new TenantStorageUnavailableError();
     }
@@ -484,8 +693,12 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
       for (const index of REQUIRED_APPOINTMENT_INDEXES) {
         await collection.createIndex(index.key, { name: index.name });
       }
+      for (const index of REQUIRED_RECEPTION_INDEXES) {
+        await collection.createIndex(index.key, { name: index.name });
+      }
       const indexes = await collection.indexes();
       if (!hasRequiredIndexes(indexes)) throw new TenantStorageUnavailableError();
+      if (!hasRequiredReceptionIndexes(indexes)) throw new TenantStorageUnavailableError();
       const lockCollection = database.collection<ScheduleLockMongoDocument>(
         SCHEDULE_LOCK_COLLECTION_NAME,
       );
@@ -496,6 +709,17 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
       if (!(await this.hasRequiredScheduleLockIndex(lockCollection))) {
         throw new TenantStorageUnavailableError();
       }
+      const resourceCollection = database.collection<ClinicOperationalResourceMongoDocument>(
+        CLINIC_RESOURCE_COLLECTION_NAME,
+      );
+      for (const index of REQUIRED_CLINIC_RESOURCE_INDEXES) {
+        await resourceCollection.createIndex(index.key, {
+          name: index.name,
+          unique: index.unique,
+        });
+      }
+      const resourceIndexes = await resourceCollection.indexes();
+      if (!hasRequiredResourceIndexes(resourceIndexes)) throw new TenantStorageUnavailableError();
     } catch {
       throw new TenantStorageUnavailableError();
     }
@@ -511,6 +735,30 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
       throw new TenantStorageUnavailableError();
     }
     if (!hasRequiredIndexes(indexes)) throw new TenantStorageUnavailableError();
+  }
+
+  private async assertRequiredReceptionIndexes(
+    collection: Collection<AppointmentMongoDocument>,
+  ): Promise<void> {
+    let indexes: IndexDescription[];
+    try {
+      indexes = await collection.indexes();
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+    if (!hasRequiredReceptionIndexes(indexes)) throw new TenantStorageUnavailableError();
+  }
+
+  private async assertRequiredResourceIndexes(
+    collection: Collection<ClinicOperationalResourceMongoDocument>,
+  ): Promise<void> {
+    let indexes: IndexDescription[];
+    try {
+      indexes = await collection.indexes();
+    } catch {
+      throw new TenantStorageUnavailableError();
+    }
+    if (!hasRequiredResourceIndexes(indexes)) throw new TenantStorageUnavailableError();
   }
 
   private async assertRequiredScheduleLockIndex(
@@ -571,6 +819,16 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
   ): Promise<Collection<AppointmentMongoDocument>> {
     const database = await this.getDatabase(context, route);
     return database.collection<AppointmentMongoDocument>(APPOINTMENT_COLLECTION_NAME);
+  }
+
+  private async getResourceCollection(
+    context: TrustedTenantContext,
+    route: TenantStorageRoute,
+  ): Promise<Collection<ClinicOperationalResourceMongoDocument>> {
+    const database = await this.getDatabase(context, route);
+    return database.collection<ClinicOperationalResourceMongoDocument>(
+      CLINIC_RESOURCE_COLLECTION_NAME,
+    );
   }
 
   private async getDatabase(
@@ -680,6 +938,80 @@ function hasRequiredIndexes(indexes: IndexDescription[]): boolean {
   );
 }
 
+function hasRequiredReceptionIndexes(indexes: IndexDescription[]): boolean {
+  return REQUIRED_RECEPTION_INDEXES.every((required) =>
+    indexes.some(
+      (existing) =>
+        existing.name === required.name &&
+        existing.unique !== true &&
+        existing.partialFilterExpression === undefined &&
+        sameIndexKey(existing.key, required.key),
+    ),
+  );
+}
+
+function hasRequiredResourceIndexes(indexes: IndexDescription[]): boolean {
+  return REQUIRED_CLINIC_RESOURCE_INDEXES.every((required) =>
+    indexes.some(
+      (existing) =>
+        existing.name === required.name &&
+        existing.unique === required.unique &&
+        existing.partialFilterExpression === undefined &&
+        sameIndexKey(existing.key, required.key),
+    ),
+  );
+}
+
+function buildReceptionQueueFilter(
+  tenantId: string,
+  filter: ReceptionQueueFilter,
+): Filter<AppointmentMongoDocument> {
+  const clauses: Filter<AppointmentMongoDocument>[] = [
+    { _tenantId: tenantId },
+    { facilityId: filter.facilityId },
+    { status: 'SCHEDULED' },
+    {
+      'reception.status': {
+        $in: Object.values(ReceptionStatus),
+      },
+    },
+    { startsAt: { $lt: filter.to } },
+    { endsAt: { $gt: filter.from } },
+  ];
+  if (filter.branchId) clauses.push({ branchId: filter.branchId });
+  if (!filter.accessScope.unrestricted && !filter.accessScope.facilityIds.includes(filter.facilityId)) {
+    const allowedBranches = filter.accessScope.branchIds;
+    clauses.push(
+      allowedBranches.length > 0 ? { branchId: { $in: [...allowedBranches] } } : { _id: { $exists: false } },
+    );
+  }
+  return { $and: clauses };
+}
+
+function buildOperationalResourceFilter(
+  tenantId: string,
+  filter: OperationalResourceListFilter,
+): Filter<ClinicOperationalResourceMongoDocument> {
+  const clauses: Filter<ClinicOperationalResourceMongoDocument>[] = [
+    { _tenantId: tenantId },
+    { facilityId: filter.facilityId },
+  ];
+  if (filter.branchId) {
+    clauses.push({ $or: [{ branchId: null }, { branchId: filter.branchId }] });
+  }
+  if (!filter.accessScope.unrestricted && !filter.accessScope.facilityIds.includes(filter.facilityId)) {
+    const allowedBranches = filter.accessScope.branchIds.filter(
+      (branchId) => !filter.branchId || branchId === filter.branchId,
+    );
+    clauses.push(
+      allowedBranches.length > 0
+        ? { branchId: { $in: [...allowedBranches] } }
+        : { _id: { $exists: false } },
+    );
+  }
+  return { $and: clauses };
+}
+
 function sameIndexKey(left: IndexSpecification, right: IndexSpecification): boolean {
   const leftEntries = Object.entries(left);
   const rightEntries = Object.entries(right);
@@ -697,7 +1029,7 @@ function normalizeLocks(locks: AppointmentSchedulingLock[]): AppointmentScheduli
   for (const lock of locks) {
     if (
       !lock ||
-      !['DOCTOR', 'FACILITY', 'IDEMPOTENCY'].includes(lock.resourceType) ||
+      !['DOCTOR', 'FACILITY', 'IDEMPOTENCY', 'OPERATIONAL_RESOURCE'].includes(lock.resourceType) ||
       typeof lock.resourceId !== 'string' ||
       lock.resourceId.length === 0
     ) {
@@ -741,6 +1073,13 @@ function toMongoDocument(tenantId: string, record: AppointmentRecord): Appointme
     cancelledAt: record.cancelledAt ? new Date(record.cancelledAt) : null,
     cancelledBy: record.cancelledBy,
     version: record.version,
+    reception: record.reception
+      ? {
+          ...record.reception,
+          checkedInAt: new Date(record.reception.checkedInAt),
+          updatedAt: new Date(record.reception.updatedAt),
+        }
+      : null,
   };
 }
 
@@ -763,5 +1102,55 @@ function toAppointmentRecord(document: AppointmentMongoDocument): AppointmentRec
     cancelledAt: document.cancelledAt ? new Date(document.cancelledAt) : null,
     cancelledBy: document.cancelledBy,
     version: document.version,
+    reception: document.reception
+      ? {
+          ...document.reception,
+          checkedInAt: new Date(document.reception.checkedInAt),
+          updatedAt: new Date(document.reception.updatedAt),
+        }
+      : null,
+  };
+}
+
+function normalizeResourceName(value: string): string {
+  return value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
+}
+
+function toOperationalResourceDocument(
+  tenantId: string,
+  resource: ClinicOperationalResource,
+): ClinicOperationalResourceMongoDocument {
+  return {
+    _id: resource.id,
+    _tenantId: tenantId,
+    facilityId: resource.facilityId,
+    branchId: resource.branchId,
+    name: resource.name,
+    nameKey: normalizeResourceName(resource.name),
+    type: resource.type,
+    status: resource.status,
+    version: resource.version,
+    createdAt: new Date(resource.createdAt),
+    updatedAt: new Date(resource.updatedAt),
+    createdBy: resource.createdBy,
+    updatedBy: resource.updatedBy,
+  };
+}
+
+function toOperationalResource(
+  document: ClinicOperationalResourceMongoDocument,
+): ClinicOperationalResource {
+  return {
+    id: document._id,
+    facilityId: document.facilityId,
+    branchId: document.branchId,
+    name: document.name,
+    type: document.type,
+    status: document.status,
+    version: document.version,
+    createdAt: new Date(document.createdAt),
+    updatedAt: new Date(document.updatedAt),
+    createdBy: document.createdBy,
+    updatedBy: document.updatedBy,
   };
 }

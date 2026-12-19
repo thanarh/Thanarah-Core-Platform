@@ -96,3 +96,30 @@ export class AppointmentStateConflictError extends ConflictException {
     });
   }
 }
+
+export class OperationalResourceNotFoundError extends NotFoundException {
+  constructor() {
+    super({
+      code: 'CLINIC_OPERATIONAL_RESOURCE_NOT_FOUND',
+      message: 'The operational resource is unavailable in this clinic scope',
+    });
+  }
+}
+
+export class OperationalResourceConflictError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_OPERATIONAL_RESOURCE_CONFLICT',
+      message: 'The resource is already assigned to an overlapping appointment',
+    });
+  }
+}
+
+export class OperationalResourceNameConflictError extends ConflictException {
+  constructor() {
+    super({
+      code: 'CLINIC_OPERATIONAL_RESOURCE_NAME_CONFLICT',
+      message: 'A resource with this name already exists at this location',
+    });
+  }
+}

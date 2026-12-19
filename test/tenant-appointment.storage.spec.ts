@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AppointmentRecord } from '../src/tenant/appointment.model';
 import { InMemoryTenantAppointmentStorage } from '../src/tenant/in-memory-tenant-appointment.storage';
 import { AppointmentScheduleConflictError } from '../src/tenant/appointment.errors';
+import { OperationalResourceNameConflictError } from '../src/tenant/appointment.errors';
+import { AppointmentReceptionStatus } from '../src/tenant/clinic-reception.model';
 import { UnconfiguredTenantAppointmentStorage } from '../src/tenant/unconfigured-tenant-appointment.storage';
 import {
   createTrustedPublicClinicWebsiteContext,
@@ -139,6 +141,110 @@ describe('tenant appointment storage adapters', () => {
         doctorId,
         startsAt: appointment.startsAt,
         endsAt: appointment.endsAt,
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it('keeps reception queue and operational resources tenant and branch scoped', async () => {
+    const storage = new InMemoryTenantAppointmentStorage();
+    const appointment = record();
+    const otherBranchAppointment = record({
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      branchId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      startsAt: new Date('2026-10-15T10:00:00.000Z'),
+      endsAt: new Date('2026-10-15T10:30:00.000Z'),
+    });
+    const reception = {
+      status: AppointmentReceptionStatus.WAITING,
+      checkedInAt: new Date('2026-10-15T08:55:00.000Z'),
+      checkedInBy: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      resourceId: null,
+      updatedAt: new Date('2026-10-15T08:55:00.000Z'),
+      updatedBy: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    };
+    await storage.create(context(tenantA), route, appointment);
+    await storage.create(context(tenantA), route, otherBranchAppointment);
+    await storage.update(context(tenantA), route, appointment.id, 1, { reception });
+    await storage.update(context(tenantA), route, otherBranchAppointment.id, 1, { reception });
+
+    const queue = await storage.listReceptionQueue(context(tenantA), route, {
+      facilityId,
+      branchId,
+      from: new Date('2026-10-15T00:00:00.000Z'),
+      to: new Date('2026-10-16T00:00:00.000Z'),
+      limit: 100,
+      offset: 0,
+      accessScope: { unrestricted: false, facilityIds: [], branchIds: [branchId] },
+    });
+    expect(queue.items.map((item) => item.id)).toEqual([appointment.id]);
+    await expect(
+      storage.listReceptionQueue(context(tenantB), route, {
+        facilityId,
+        from: new Date('2026-10-15T00:00:00.000Z'),
+        to: new Date('2026-10-16T00:00:00.000Z'),
+        limit: 100,
+        offset: 0,
+        accessScope: { unrestricted: true, facilityIds: [], branchIds: [] },
+      }),
+    ).resolves.toMatchObject({ items: [], total: 0 });
+  });
+
+  it('serializes operational resources by tenant scope and detects active interval conflicts', async () => {
+    const storage = new InMemoryTenantAppointmentStorage();
+    const resource = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      facilityId,
+      branchId,
+      name: 'Room A',
+      type: 'ROOM' as const,
+      status: 'ACTIVE' as const,
+      version: 1,
+      createdAt: new Date('2026-10-14T08:00:00.000Z'),
+      updatedAt: new Date('2026-10-14T08:00:00.000Z'),
+      createdBy: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      updatedBy: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    };
+    const appointment = record();
+    const reception = {
+      status: AppointmentReceptionStatus.WAITING,
+      checkedInAt: new Date('2026-10-15T08:55:00.000Z'),
+      checkedInBy: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      resourceId: resource.id,
+      updatedAt: new Date('2026-10-15T08:55:00.000Z'),
+      updatedBy: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    };
+    await storage.createOperationalResource(context(tenantA), route, resource);
+    await expect(
+      storage.createOperationalResource(context(tenantA), route, {
+        ...resource,
+        id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        name: '  room   a ',
+      }),
+    ).rejects.toBeInstanceOf(OperationalResourceNameConflictError);
+    await storage.create(context(tenantA), route, appointment);
+    await storage.update(context(tenantA), route, appointment.id, 1, { reception });
+
+    await expect(
+      storage.hasOperationalResourceOverlap(context(tenantA), route, {
+        resourceId: resource.id,
+        startsAt: new Date('2026-10-15T09:15:00.000Z'),
+        endsAt: new Date('2026-10-15T09:45:00.000Z'),
+      }),
+    ).resolves.toBe(true);
+    await expect(
+      storage.hasOperationalResourceOverlap(context(tenantB), route, {
+        resourceId: resource.id,
+        startsAt: appointment.startsAt,
+        endsAt: appointment.endsAt,
+      }),
+    ).resolves.toBe(false);
+
+    await storage.update(context(tenantA), route, appointment.id, 2, {
+      reception: { ...reception, status: AppointmentReceptionStatus.COMPLETED, resourceId: null },
+    });
+    await expect(
+      storage.hasOperationalResourceOverlap(context(tenantA), route, {
+        resourceId: resource.id,
       }),
     ).resolves.toBe(false);
   });

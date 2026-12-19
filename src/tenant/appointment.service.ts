@@ -23,6 +23,8 @@ import {
   AppointmentScheduleConflictError,
   AppointmentScopeForbiddenError,
   AppointmentStateConflictError,
+  OperationalResourceConflictError,
+  OperationalResourceNotFoundError,
 } from './appointment.errors';
 import {
   appointmentIdSchema,
@@ -54,6 +56,29 @@ import type {
 import { FacilitySchedulingPolicyService } from './appointment-scheduling-policy.service';
 import { localDateRangeToUtc } from './appointment-timezone';
 import { AppointmentTimeZoneUnavailableError } from './appointment.errors';
+import {
+  AppointmentReceptionStatus,
+  ClinicOperationalResourceStatus,
+} from './clinic-reception.model';
+import type {
+  AppointmentReception,
+  ClinicOperationalResource,
+  ClinicOperationalResourceResponse,
+} from './clinic-reception.model';
+import {
+  createOperationalResourceSchema,
+  listOperationalResourcesSchema,
+  listReceptionQueueSchema,
+  updateAppointmentReceptionSchema,
+  updateOperationalResourceSchema,
+} from './clinic-reception.dto';
+import type {
+  CreateOperationalResourceInput,
+  ListOperationalResourcesQuery,
+  ListReceptionQueueQuery,
+  UpdateAppointmentReceptionInput,
+  UpdateOperationalResourceInput,
+} from './clinic-reception.dto';
 
 export interface AppointmentAuditContext {
   requestId?: string;
@@ -229,6 +254,345 @@ export class AppointmentService {
     return { ...result, items: result.items.map((record) => this.present(record)) };
   }
 
+  async listReceptionQueue(
+    context: TrustedTenantContext,
+    query: ListReceptionQueueQuery,
+  ): Promise<Omit<AppointmentListResult, 'items'> & { items: AppointmentResponse[] }> {
+    const parsed = listReceptionQueueSchema.safeParse(query);
+    if (!parsed.success) throw new AppointmentInputValidationError();
+    const accessScope = await this.accessScope(context);
+    await this.assertCanAccessLocation(
+      context,
+      parsed.data.facilityId,
+      parsed.data.branchId ?? null,
+    );
+    const timeZone = await this.schedulingPolicies.effectiveTimeZone(
+      context,
+      parsed.data.facilityId,
+    );
+    if (!timeZone) throw new AppointmentTimeZoneUnavailableError();
+    let range: { from: Date; to: Date };
+    try {
+      const converted = localDateRangeToUtc(
+        parsed.data.fromDate,
+        parsed.data.toDate ?? parsed.data.fromDate,
+        timeZone,
+      );
+      if (!converted.from || !converted.to) throw new RangeError('A date range is required');
+      range = { from: converted.from, to: converted.to };
+    } catch {
+      throw new AppointmentInputValidationError();
+    }
+    const result = await this.appointments.listReceptionQueue(context, {
+      facilityId: parsed.data.facilityId,
+      ...(parsed.data.branchId ? { branchId: parsed.data.branchId } : {}),
+      ...range,
+      limit: parsed.data.limit,
+      offset: parsed.data.offset,
+      accessScope,
+    });
+    return { ...result, items: result.items.map((record) => this.present(record)) };
+  }
+
+  async listOperationalResources(
+    context: TrustedTenantContext,
+    query: ListOperationalResourcesQuery,
+  ): Promise<{ items: ClinicOperationalResourceResponse[] }> {
+    const parsed = listOperationalResourcesSchema.safeParse(query);
+    if (!parsed.success) throw new AppointmentInputValidationError();
+    const accessScope = await this.accessScope(context);
+    await this.assertCanAccessLocation(
+      context,
+      parsed.data.facilityId,
+      parsed.data.branchId ?? null,
+    );
+    const items = await this.appointments.listOperationalResources(context, {
+      facilityId: parsed.data.facilityId,
+      ...(parsed.data.branchId ? { branchId: parsed.data.branchId } : {}),
+      accessScope,
+    });
+    return { items: items.map((resource) => this.presentOperationalResource(resource)) };
+  }
+
+  async checkIn(
+    context: TrustedTenantContext,
+    appointmentId: string,
+    actor: AuthenticatedPlatformUser,
+    requestContext: AppointmentAuditContext = {},
+  ): Promise<AppointmentResponse> {
+    this.assertActor(context, actor);
+    const current = await this.findAuthorized(context, appointmentId);
+    if (current.status !== 'SCHEDULED') throw new AppointmentStateConflictError();
+    if (current.reception) return this.present(current);
+
+    const result = await this.appointments.withSchedulingLocks(
+      context,
+      appointmentLocks(current),
+      async (storage) => {
+        const latest = await this.readLockedAppointment(storage, current.id);
+        if (latest.status !== 'SCHEDULED') throw new AppointmentStateConflictError();
+        if (latest.reception) return { appointment: latest, changed: false };
+        const now = new Date();
+        const reception: AppointmentReception = {
+          status: AppointmentReceptionStatus.WAITING,
+          checkedInAt: now,
+          checkedInBy: actor.userId,
+          resourceId: null,
+          updatedAt: now,
+          updatedBy: actor.userId,
+        };
+        const updated = await storage.update(latest.id, latest.version, {
+          reception,
+          updatedAt: now,
+          updatedBy: actor.userId,
+        });
+        if (!updated) throw new AppointmentStateConflictError();
+        return { appointment: updated, changed: true };
+      },
+    );
+
+    if (result.changed) {
+      await this.audit.recordAudit({
+        eventType: PlatformAuditEventType.APPOINTMENT_UPDATED,
+        actorUserId: actor.userId,
+        subjectTenantId: context.tenantId,
+        sessionId: actor.sessionId,
+        ...requestContext,
+        metadata: { appointmentId: current.id, action: 'checked_in' },
+      });
+    }
+    return this.present(result.appointment);
+  }
+
+  async updateReception(
+    context: TrustedTenantContext,
+    appointmentId: string,
+    input: UpdateAppointmentReceptionInput,
+    actor: AuthenticatedPlatformUser,
+    requestContext: AppointmentAuditContext = {},
+  ): Promise<AppointmentResponse> {
+    this.assertActor(context, actor);
+    const current = await this.findAuthorized(context, appointmentId);
+    const parsed = updateAppointmentReceptionSchema.safeParse(input);
+    if (!parsed.success) throw new AppointmentInputValidationError();
+    if (current.status !== 'SCHEDULED' || !current.reception) {
+      throw new AppointmentStateConflictError();
+    }
+
+    const locks = [
+      ...appointmentLocks(current),
+      ...(current.reception.resourceId
+        ? [
+            {
+              resourceType: 'OPERATIONAL_RESOURCE' as const,
+              resourceId: current.reception.resourceId,
+            },
+          ]
+        : []),
+      ...(parsed.data.resourceId
+        ? [
+            {
+              resourceType: 'OPERATIONAL_RESOURCE' as const,
+              resourceId: parsed.data.resourceId,
+            },
+          ]
+        : []),
+    ];
+    const result = await this.appointments.withSchedulingLocks(context, locks, async (storage) => {
+      const latest = await this.readLockedAppointment(storage, current.id);
+      if (latest.status !== 'SCHEDULED' || !latest.reception) {
+        throw new AppointmentStateConflictError();
+      }
+      const oldReception = latest.reception;
+      const nextStatus = parsed.data.status ?? oldReception.status;
+      if (!canTransitionReceptionStatus(oldReception.status, nextStatus)) {
+        throw new AppointmentStateConflictError();
+      }
+
+      let nextResourceId =
+        parsed.data.resourceId === undefined ? oldReception.resourceId : parsed.data.resourceId;
+      if (
+        nextStatus === AppointmentReceptionStatus.COMPLETED ||
+        nextStatus === AppointmentReceptionStatus.LEFT
+      ) {
+        if (parsed.data.resourceId && parsed.data.resourceId !== oldReception.resourceId) {
+          throw new AppointmentStateConflictError();
+        }
+        nextResourceId = null;
+      }
+
+      if (nextResourceId) {
+        const resource = await this.appointments.findOperationalResource(context, nextResourceId);
+        if (!resource || resource.status !== ClinicOperationalResourceStatus.ACTIVE) {
+          throw new OperationalResourceNotFoundError();
+        }
+        this.assertResourceFitsAppointment(resource, latest);
+        await this.assertCanAccessLocation(context, resource.facilityId, resource.branchId);
+        if (nextResourceId !== oldReception.resourceId) {
+          if (
+            await this.appointments.hasOperationalResourceOverlap(context, {
+              resourceId: nextResourceId,
+              startsAt: latest.startsAt,
+              endsAt: latest.endsAt,
+              excludeAppointmentId: latest.id,
+            })
+          ) {
+            throw new OperationalResourceConflictError();
+          }
+        }
+      }
+
+      if (oldReception.status === nextStatus && oldReception.resourceId === nextResourceId) {
+        return { appointment: latest, changed: false };
+      }
+      const now = new Date();
+      const reception: AppointmentReception = {
+        ...oldReception,
+        status: nextStatus,
+        resourceId: nextResourceId,
+        updatedAt: now,
+        updatedBy: actor.userId,
+      };
+      const updated = await storage.update(latest.id, latest.version, {
+        reception,
+        updatedAt: now,
+        updatedBy: actor.userId,
+      });
+      if (!updated) throw new AppointmentStateConflictError();
+      return { appointment: updated, changed: true };
+    });
+
+    if (result.changed) {
+      await this.audit.recordAudit({
+        eventType: PlatformAuditEventType.APPOINTMENT_UPDATED,
+        actorUserId: actor.userId,
+        subjectTenantId: context.tenantId,
+        sessionId: actor.sessionId,
+        ...requestContext,
+        metadata: {
+          appointmentId: current.id,
+          action: 'reception_updated',
+          status: result.appointment.reception?.status ?? '',
+          ...(result.appointment.reception?.resourceId
+            ? { resourceId: result.appointment.reception.resourceId }
+            : {}),
+        },
+      });
+    }
+    return this.present(result.appointment);
+  }
+
+  async createOperationalResource(
+    context: TrustedTenantContext,
+    input: CreateOperationalResourceInput,
+    actor: AuthenticatedPlatformUser,
+    requestContext: AppointmentAuditContext = {},
+  ): Promise<ClinicOperationalResourceResponse> {
+    this.assertActor(context, actor);
+    const parsed = createOperationalResourceSchema.safeParse(input);
+    if (!parsed.success) throw new AppointmentInputValidationError();
+    const branchId = parsed.data.branchId ?? null;
+    await this.assertCanAccessLocation(context, parsed.data.facilityId, branchId);
+    await this.validateOperationalResourceLocation(context, parsed.data.facilityId, branchId);
+    const now = new Date();
+    const resource: ClinicOperationalResource = {
+      id: randomUUID(),
+      facilityId: parsed.data.facilityId,
+      branchId,
+      name: parsed.data.name,
+      type: parsed.data.type,
+      status: ClinicOperationalResourceStatus.ACTIVE,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: actor.userId,
+      updatedBy: actor.userId,
+    };
+    const created = await this.appointments.createOperationalResource(context, resource);
+    await this.audit.recordAudit({
+      eventType: PlatformAuditEventType.APPOINTMENT_UPDATED,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      ...requestContext,
+      metadata: {
+        action: 'operational_resource_created',
+        resourceId: created.id,
+        facilityId: created.facilityId,
+        ...(created.branchId ? { branchId: created.branchId } : {}),
+      },
+    });
+    return this.presentOperationalResource(created);
+  }
+
+  async updateOperationalResource(
+    context: TrustedTenantContext,
+    resourceId: string,
+    input: UpdateOperationalResourceInput,
+    actor: AuthenticatedPlatformUser,
+    requestContext: AppointmentAuditContext = {},
+  ): Promise<ClinicOperationalResourceResponse> {
+    this.assertActor(context, actor);
+    const parsed = updateOperationalResourceSchema.safeParse(input);
+    if (!parsed.success) throw new AppointmentInputValidationError();
+    const current = await this.appointments.findOperationalResource(context, resourceId);
+    if (!current) throw new OperationalResourceNotFoundError();
+    await this.assertCanAccessLocation(context, current.facilityId, current.branchId);
+
+    const updated = await this.appointments.withSchedulingLocks(
+      context,
+      [{ resourceType: 'OPERATIONAL_RESOURCE', resourceId: current.id }],
+      async () => {
+        const latest = await this.appointments.findOperationalResource(context, current.id);
+        if (!latest || latest.version !== parsed.data.expectedVersion) {
+          throw new AppointmentStateConflictError();
+        }
+        if (
+          latest.status === ClinicOperationalResourceStatus.ACTIVE &&
+          parsed.data.status === ClinicOperationalResourceStatus.INACTIVE &&
+          (await this.appointments.hasOperationalResourceOverlap(context, {
+            resourceId: latest.id,
+          }))
+        ) {
+          throw new OperationalResourceConflictError();
+        }
+        const patch = {
+          ...(parsed.data.name === undefined ? {} : { name: parsed.data.name }),
+          ...(parsed.data.status === undefined ? {} : { status: parsed.data.status }),
+          updatedAt: new Date(),
+          updatedBy: actor.userId,
+        };
+        if (
+          (patch.name === undefined || patch.name === latest.name) &&
+          (patch.status === undefined || patch.status === latest.status)
+        ) {
+          return latest;
+        }
+        const saved = await this.appointments.updateOperationalResource(
+          context,
+          latest.id,
+          latest.version,
+          patch,
+        );
+        if (!saved) throw new AppointmentStateConflictError();
+        return saved;
+      },
+    );
+    await this.audit.recordAudit({
+      eventType: PlatformAuditEventType.APPOINTMENT_UPDATED,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      ...requestContext,
+      metadata: {
+        action: 'operational_resource_updated',
+        resourceId: updated.id,
+        changedFields: Object.keys(parsed.data).filter((key) => key !== 'expectedVersion'),
+      },
+    });
+    return this.presentOperationalResource(updated);
+  }
+
   async effectiveTimeZones(
     context: TrustedTenantContext,
     facilityIds: string[],
@@ -282,7 +646,9 @@ export class AppointmentService {
     const current = await this.findAuthorized(context, appointmentId);
     const parsed = updateAppointmentSchema.safeParse(input);
     if (!parsed.success) throw new AppointmentInputValidationError();
-    if (current.status !== 'SCHEDULED') throw new AppointmentStateConflictError();
+    if (current.status !== 'SCHEDULED' || current.reception) {
+      throw new AppointmentStateConflictError();
+    }
 
     const patientId = parsed.data.patientId ?? current.patientId;
     const serviceId =
@@ -355,7 +721,9 @@ export class AppointmentService {
     const current = await this.findAuthorized(context, appointmentId);
     const parsed = rescheduleAppointmentSchema.safeParse(input);
     if (!parsed.success) throw new AppointmentInputValidationError();
-    if (current.status !== 'SCHEDULED') throw new AppointmentStateConflictError();
+    if (current.status !== 'SCHEDULED' || current.reception) {
+      throw new AppointmentStateConflictError();
+    }
 
     const next = {
       doctorId: parsed.data.doctorId ?? current.doctorId,
@@ -462,6 +830,7 @@ export class AppointmentService {
     this.assertActor(context, actor);
     const current = await this.findAuthorized(context, appointmentId);
     if (current.status === 'CANCELLED') return this.present(current);
+    if (current.reception) throw new AppointmentStateConflictError();
     const cancellation = await this.appointments.withSchedulingLocks(
       context,
       appointmentLocks(current),
@@ -690,6 +1059,37 @@ export class AppointmentService {
     );
   }
 
+  private async validateOperationalResourceLocation(
+    context: TrustedTenantContext,
+    facilityId: string,
+    branchId: string | null,
+  ): Promise<void> {
+    const facility = await this.facilities.findById(context, facilityId);
+    if (!facility || facility.status !== 'ACTIVE') throw new AppointmentReferenceInvalidError();
+    if (branchId) {
+      const branch = await this.branches.findById(context, facilityId, branchId);
+      if (
+        !branch ||
+        branch.status !== 'ACTIVE' ||
+        branch.facilityId.toLowerCase() !== facilityId.toLowerCase()
+      ) {
+        throw new AppointmentReferenceInvalidError();
+      }
+    }
+  }
+
+  private assertResourceFitsAppointment(
+    resource: ClinicOperationalResource,
+    appointment: AppointmentRecord,
+  ): void {
+    if (
+      resource.facilityId !== appointment.facilityId ||
+      (resource.branchId !== null && resource.branchId !== appointment.branchId)
+    ) {
+      throw new OperationalResourceNotFoundError();
+    }
+  }
+
   private assertActor(context: TrustedTenantContext, actor: AuthenticatedPlatformUser): void {
     if (
       !isWellFormedTrustedTenantContext(context) ||
@@ -715,7 +1115,22 @@ export class AppointmentService {
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       cancelledAt: record.cancelledAt,
+      reception: record.reception
+        ? {
+            status: record.reception.status,
+            checkedInAt: record.reception.checkedInAt,
+            resourceId: record.reception.resourceId,
+            updatedAt: record.reception.updatedAt,
+          }
+        : null,
     };
+  }
+
+  private presentOperationalResource(
+    resource: ClinicOperationalResource,
+  ): ClinicOperationalResourceResponse {
+    const { createdBy: _createdBy, updatedBy: _updatedBy, ...response } = resource;
+    return response;
   }
 }
 
@@ -724,6 +1139,32 @@ function appointmentLocks(record: AppointmentRecord): AppointmentSchedulingLock[
     { resourceType: 'DOCTOR', resourceId: record.doctorId },
     { resourceType: 'FACILITY', resourceId: record.facilityId },
   ];
+}
+
+function canTransitionReceptionStatus(
+  current: AppointmentReception['status'],
+  next: AppointmentReception['status'],
+): boolean {
+  if (current === next) return true;
+  switch (current) {
+    case AppointmentReceptionStatus.WAITING:
+      return (
+        next === AppointmentReceptionStatus.CALLED || next === AppointmentReceptionStatus.LEFT
+      );
+    case AppointmentReceptionStatus.CALLED:
+      return (
+        next === AppointmentReceptionStatus.WAITING ||
+        next === AppointmentReceptionStatus.IN_ROOM ||
+        next === AppointmentReceptionStatus.LEFT
+      );
+    case AppointmentReceptionStatus.IN_ROOM:
+      return (
+        next === AppointmentReceptionStatus.COMPLETED || next === AppointmentReceptionStatus.LEFT
+      );
+    case AppointmentReceptionStatus.COMPLETED:
+    case AppointmentReceptionStatus.LEFT:
+      return false;
+  }
 }
 
 function matchesIdempotentCreate(

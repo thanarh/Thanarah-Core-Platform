@@ -36,6 +36,26 @@ interface ThanarahApi {
     tenantId: string,
     options: Record<string, string | number | undefined>,
   ): Promise<unknown>;
+  listReceptionQueue(
+    tenantId: string,
+    options: Record<string, string | number | undefined>,
+  ): Promise<unknown>;
+  listOperationalResources(
+    tenantId: string,
+    options: Record<string, string | number | undefined>,
+  ): Promise<unknown>;
+  checkInAppointment(tenantId: string, appointmentId: string): Promise<unknown>;
+  updateAppointmentReception(
+    tenantId: string,
+    appointmentId: string,
+    input: Record<string, unknown>,
+  ): Promise<unknown>;
+  createOperationalResource(tenantId: string, input: Record<string, unknown>): Promise<unknown>;
+  updateOperationalResource(
+    tenantId: string,
+    resourceId: string,
+    input: Record<string, unknown>,
+  ): Promise<unknown>;
   getAppointmentTimeZones(tenantId: string, facilityIds: string[]): Promise<{ items: unknown[] }>;
   createAppointment(
     tenantId: string,
@@ -414,6 +434,75 @@ describe('Thanarah browser API client', () => {
     expect(JSON.parse(String(createOptions.body))).toEqual({
       patientId: 'patient-id',
       startsAt: '2026-10-15T09:00:00.000Z',
+    });
+  });
+
+  it('uses tenant-scoped reception and resource routes with explicit mutation payloads', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValue(jsonResponse({ items: [] }));
+    await api.login('staff@example.test', 'not-a-real-password');
+
+    await api.listReceptionQueue('tenant-id', {
+      facilityId: 'facility-id',
+      branchId: 'branch-id',
+      fromDate: '2026-10-15',
+      toDate: '2026-10-15',
+    });
+    await api.listOperationalResources('tenant-id', {
+      facilityId: 'facility-id',
+      branchId: 'branch-id',
+    });
+    await api.checkInAppointment('tenant-id', 'appointment-id');
+    await api.updateAppointmentReception('tenant-id', 'appointment-id', {
+      status: 'IN_ROOM',
+      resourceId: 'resource-id',
+    });
+    await api.createOperationalResource('tenant-id', {
+      facilityId: 'facility-id',
+      branchId: null,
+      name: 'Room A',
+      type: 'ROOM',
+    });
+    await api.updateOperationalResource('tenant-id', 'resource-id', {
+      expectedVersion: 2,
+      status: 'INACTIVE',
+    });
+
+    const calls = fetchMock.mock.calls.slice(1) as Array<[string, RequestInit]>;
+    expect(calls.map(([url]) => new URL(url, 'http://same-origin').pathname)).toEqual([
+      '/api/v1/tenants/tenant-id/appointments/reception/queue',
+      '/api/v1/tenants/tenant-id/operational-resources',
+      '/api/v1/tenants/tenant-id/appointments/appointment-id/check-in',
+      '/api/v1/tenants/tenant-id/appointments/appointment-id/reception',
+      '/api/v1/tenants/tenant-id/operational-resources',
+      '/api/v1/tenants/tenant-id/operational-resources/resource-id',
+    ]);
+    expect(Object.fromEntries(new URL(calls[0]![0], 'http://same-origin').searchParams)).toEqual({
+      limit: '100',
+      offset: '0',
+      facilityId: 'facility-id',
+      branchId: 'branch-id',
+      fromDate: '2026-10-15',
+      toDate: '2026-10-15',
+    });
+    expect(calls.map(([, options]) => options.method || 'GET')).toEqual([
+      'GET',
+      'GET',
+      'POST',
+      'PATCH',
+      'POST',
+      'PATCH',
+    ]);
+    expect(JSON.parse(String(calls[3]![1].body))).toEqual({
+      status: 'IN_ROOM',
+      resourceId: 'resource-id',
+    });
+    expect(JSON.parse(String(calls[4]![1].body))).toEqual({
+      facilityId: 'facility-id',
+      branchId: null,
+      name: 'Room A',
+      type: 'ROOM',
     });
   });
 

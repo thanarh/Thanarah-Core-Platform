@@ -15,6 +15,11 @@ import type {
   AppointmentBusyInterval,
   AppointmentRecord,
 } from './appointment.model';
+import type {
+  ClinicOperationalResource,
+  OperationalResourceListFilter,
+  ReceptionQueueFilter,
+} from './clinic-reception.model';
 import type { AppointmentMutationPatch, AppointmentStorage } from './tenant-appointment.storage';
 import { APPOINTMENT_STORAGE } from './tenant-appointment.storage';
 import type {
@@ -68,6 +73,69 @@ export class TenantAppointmentRepository {
     filter: AppointmentListFilter,
   ): Promise<AppointmentListResult> {
     return this.withRoute(context, (route) => this.storage.list(context, route, filter));
+  }
+
+  async listReceptionQueue(
+    context: TrustedTenantContext,
+    filter: ReceptionQueueFilter,
+  ): Promise<AppointmentListResult> {
+    return this.withRoute(context, (route) =>
+      this.storage.listReceptionQueue(context, route, filter),
+    );
+  }
+
+  async listOperationalResources(
+    context: TrustedTenantContext,
+    filter: OperationalResourceListFilter,
+  ): Promise<ClinicOperationalResource[]> {
+    return this.withRoute(context, (route) =>
+      this.storage.listOperationalResources(context, route, filter),
+    );
+  }
+
+  async findOperationalResource(
+    context: TrustedTenantContext,
+    id: string,
+  ): Promise<ClinicOperationalResource | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.findOperationalResource(context, route, id),
+    );
+  }
+
+  async createOperationalResource(
+    context: TrustedTenantContext,
+    resource: ClinicOperationalResource,
+  ): Promise<ClinicOperationalResource> {
+    return this.withRoute(context, (route) =>
+      this.storage.createOperationalResource(context, route, resource),
+    );
+  }
+
+  async updateOperationalResource(
+    context: TrustedTenantContext,
+    id: string,
+    expectedVersion: number,
+    patch: Partial<
+      Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>
+    >,
+  ): Promise<ClinicOperationalResource | null> {
+    return this.withRoute(context, (route) =>
+      this.storage.updateOperationalResource(context, route, id, expectedVersion, patch),
+    );
+  }
+
+  async hasOperationalResourceOverlap(
+    context: TrustedTenantContext,
+    input: {
+      resourceId: string;
+      startsAt?: Date;
+      endsAt?: Date;
+      excludeAppointmentId?: string;
+    },
+  ): Promise<boolean> {
+    return this.withRoute(context, (route) =>
+      this.storage.hasOperationalResourceOverlap(context, route, input),
+    );
   }
 
   async findById(context: TrustedTenantContext, id: string): Promise<AppointmentRecord | null> {

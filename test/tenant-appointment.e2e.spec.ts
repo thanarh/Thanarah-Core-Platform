@@ -82,6 +82,12 @@ describe('Tenant appointment HTTP authorization and routing', () => {
   const appointments = {
     create: vi.fn(),
     list: vi.fn(),
+    listReceptionQueue: vi.fn(),
+    listOperationalResources: vi.fn(),
+    checkIn: vi.fn(),
+    updateReception: vi.fn(),
+    createOperationalResource: vi.fn(),
+    updateOperationalResource: vi.fn(),
     effectiveTimeZones: vi.fn(),
     findById: vi.fn(),
     update: vi.fn(),
@@ -147,6 +153,38 @@ describe('Tenant appointment HTTP authorization and routing', () => {
       total: 1,
       hasNext: false,
     }));
+    appointments.listReceptionQueue.mockImplementation(async (_context, query) => ({
+      items: [],
+      limit: query.limit,
+      offset: query.offset,
+      total: 0,
+      hasNext: false,
+    }));
+    appointments.listOperationalResources.mockResolvedValue({ items: [] });
+    appointments.checkIn.mockResolvedValue(appointmentResponse);
+    appointments.updateReception.mockResolvedValue(appointmentResponse);
+    appointments.createOperationalResource.mockResolvedValue({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      facilityId: appointmentResponse.facilityId,
+      branchId: null,
+      name: 'Room A',
+      type: 'ROOM',
+      status: 'ACTIVE',
+      version: 1,
+      createdAt: appointmentResponse.createdAt,
+      updatedAt: appointmentResponse.updatedAt,
+    });
+    appointments.updateOperationalResource.mockResolvedValue({
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      facilityId: appointmentResponse.facilityId,
+      branchId: null,
+      name: 'Room A',
+      type: 'ROOM',
+      status: 'INACTIVE',
+      version: 2,
+      createdAt: appointmentResponse.createdAt,
+      updatedAt: appointmentResponse.updatedAt,
+    });
     appointments.effectiveTimeZones.mockResolvedValue({
       items: [
         {
@@ -220,6 +258,47 @@ describe('Tenant appointment HTTP authorization and routing', () => {
     expect(response.statusCode).toBe(401);
     expect(validator.validateMembership).not.toHaveBeenCalled();
     expect(appointments.list).not.toHaveBeenCalled();
+  });
+
+  it('enforces queue, check-in, and resource permissions on the new reception routes', async () => {
+    const queue = await app.inject({
+      method: 'GET',
+      url: `${root}/appointments/reception/queue?facilityId=${appointmentResponse.facilityId}&fromDate=2026-10-15`,
+      headers,
+    });
+    expect(queue.statusCode).toBe(200);
+    expect(appointments.listReceptionQueue).toHaveBeenCalled();
+
+    const checkIn = await app.inject({
+      method: 'POST',
+      url: `${root}/appointments/${appointmentId}/check-in`,
+      headers,
+    });
+    expect(checkIn.statusCode).toBe(200);
+
+    allowedPermissions.delete('tenant.appointments.update');
+    const forbiddenCheckIn = await app.inject({
+      method: 'POST',
+      url: `${root}/appointments/${appointmentId}/check-in`,
+      headers,
+    });
+    expect(forbiddenCheckIn.statusCode).toBe(403);
+    expect(appointments.checkIn).toHaveBeenCalledTimes(1);
+
+    allowedPermissions.add('tenant.appointments.update');
+    allowedPermissions.delete('tenant.appointments.policy.manage');
+    const forbiddenResourceCreate = await app.inject({
+      method: 'POST',
+      url: `${root}/operational-resources`,
+      headers,
+      payload: {
+        facilityId: appointmentResponse.facilityId,
+        name: 'Room A',
+        type: 'ROOM',
+      },
+    });
+    expect(forbiddenResourceCreate.statusCode).toBe(403);
+    expect(appointments.createOperationalResource).not.toHaveBeenCalled();
   });
 
   it('requires separate permissions for reading, creating, updating, rescheduling, and cancelling', async () => {

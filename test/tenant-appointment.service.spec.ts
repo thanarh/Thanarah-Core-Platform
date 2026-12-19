@@ -11,6 +11,8 @@ import {
 } from '../src/tenant/appointment.errors';
 import type { AppointmentRecord } from '../src/tenant/appointment.model';
 import { AppointmentService } from '../src/tenant/appointment.service';
+import type { ClinicOperationalResource } from '../src/tenant/clinic-reception.model';
+import { AppointmentReceptionStatus } from '../src/tenant/clinic-reception.model';
 import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
 
 const tenantId = '11111111-1111-4111-8111-111111111111';
@@ -42,7 +44,18 @@ type AppointmentServiceHarness = {
   service: AppointmentService;
   record: AppointmentRecord;
   appointments: Record<
-    'create' | 'list' | 'findById' | 'hasProviderOverlap' | 'update' | 'withSchedulingLocks',
+    | 'create'
+    | 'list'
+    | 'listReceptionQueue'
+    | 'listOperationalResources'
+    | 'findOperationalResource'
+    | 'createOperationalResource'
+    | 'updateOperationalResource'
+    | 'hasOperationalResourceOverlap'
+    | 'findById'
+    | 'hasProviderOverlap'
+    | 'update'
+    | 'withSchedulingLocks',
     MockFunction
   >;
   lockedStorage: {
@@ -122,6 +135,19 @@ function createInput(overrides: Record<string, unknown> = {}): Record<string, un
 function makeService(): AppointmentServiceHarness {
   const record = appointment();
   let currentRecord = record;
+  let resource: ClinicOperationalResource = {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    facilityId,
+    branchId,
+    name: 'Room A',
+    type: 'ROOM',
+    status: 'ACTIVE',
+    version: 1,
+    createdAt: start,
+    updatedAt: start,
+    createdBy: platformUserId,
+    updatedBy: platformUserId,
+  };
   const appointments: AppointmentServiceHarness['appointments'] = {
     create: vi.fn().mockImplementation(async (_context, newRecord) => {
       currentRecord = newRecord;
@@ -134,6 +160,22 @@ function makeService(): AppointmentServiceHarness {
       total: 1,
       hasNext: false,
     }),
+    listReceptionQueue: vi.fn().mockResolvedValue({
+      items: [record],
+      limit: 100,
+      offset: 0,
+      total: 1,
+      hasNext: false,
+    }),
+    listOperationalResources: vi.fn().mockResolvedValue([]),
+    findOperationalResource: vi.fn().mockResolvedValue(null),
+    createOperationalResource: vi.fn().mockImplementation(async (_context, resource) => resource),
+    updateOperationalResource: vi.fn().mockImplementation(async (_context, id, version, patch) => {
+      if (id !== resource.id || version !== resource.version) return null;
+      resource = { ...resource, ...patch, version: resource.version + 1 };
+      return resource;
+    }),
+    hasOperationalResourceOverlap: vi.fn().mockResolvedValue(false),
     findById: vi.fn().mockImplementation(async () => currentRecord),
     hasProviderOverlap: vi.fn().mockResolvedValue(false),
     update: vi.fn().mockImplementation(async (_context, id, version, patch) => {
@@ -632,6 +674,131 @@ describe('AppointmentService', () => {
       harness.service.effectiveTimeZones(context, [otherFacilityId]),
     ).rejects.toBeInstanceOf(AppointmentScopeForbiddenError);
     expect(harness.schedulingPolicies.effectiveTimeZones).not.toHaveBeenCalled();
+  });
+
+  it('lists the reception queue using facility-local dates and branch scope', async () => {
+    const harness = makeService();
+    harness.staffScopes.resolveMembershipScope.mockResolvedValue({
+      facilities: [],
+      branches: [{ id: branchId, name: 'Assigned branch', facilityId, facilityName: 'Facility' }],
+    });
+
+    await harness.service.listReceptionQueue(context, {
+      facilityId,
+      branchId,
+      fromDate: '2026-11-01',
+      limit: 100,
+      offset: 0,
+    } as never);
+
+    expect(harness.appointments.listReceptionQueue).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({
+        facilityId,
+        branchId,
+        from: new Date('2026-11-01T04:00:00.000Z'),
+        to: new Date('2026-11-02T05:00:00.000Z'),
+        accessScope: { unrestricted: false, facilityIds: [], branchIds: [branchId] },
+      }),
+    );
+  });
+
+  it('checks in a scheduled appointment once and audits without patient details', async () => {
+    const harness = makeService();
+
+    const first = await harness.service.checkIn(context, appointmentId, actor);
+    const retry = await harness.service.checkIn(context, appointmentId, actor);
+
+    expect(first.reception?.status).toBe(AppointmentReceptionStatus.WAITING);
+    expect(retry.reception?.checkedInAt).toEqual(first.reception?.checkedInAt);
+    expect(first.reception).not.toHaveProperty('checkedInBy');
+    expect(harness.lockedStorage.update).toHaveBeenCalledTimes(1);
+    expect(harness.audit.recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'APPOINTMENT_UPDATED',
+        metadata: { appointmentId, action: 'checked_in' },
+      }),
+    );
+    expect(JSON.stringify(harness.audit.recordAudit.mock.calls)).not.toContain(patientId);
+  });
+
+  it('updates queue status and resource assignment under appointment and resource locks', async () => {
+    const harness = makeService();
+    const resource = {
+      id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      facilityId,
+      branchId,
+      name: 'Room A',
+      type: 'ROOM',
+      status: 'ACTIVE',
+      version: 1,
+      createdAt: start,
+      updatedAt: start,
+      createdBy: platformUserId,
+      updatedBy: platformUserId,
+    };
+    harness.appointments.findOperationalResource.mockResolvedValue(resource);
+    await harness.service.checkIn(context, appointmentId, actor);
+
+    const called = await harness.service.updateReception(
+      context,
+      appointmentId,
+      { status: AppointmentReceptionStatus.CALLED, resourceId: resource.id } as never,
+      actor,
+    );
+
+    expect(called.reception).toMatchObject({
+      status: AppointmentReceptionStatus.CALLED,
+      resourceId: resource.id,
+    });
+    expect(harness.appointments.hasOperationalResourceOverlap).toHaveBeenCalledWith(
+      context,
+      expect.objectContaining({ resourceId: resource.id, excludeAppointmentId: appointmentId }),
+    );
+    expect(harness.appointments.withSchedulingLocks).toHaveBeenLastCalledWith(
+      context,
+      expect.arrayContaining([
+        { resourceType: 'OPERATIONAL_RESOURCE', resourceId: resource.id },
+      ]),
+      expect.any(Function),
+    );
+  });
+
+  it('rejects overlapping resource assignment and protects checked-in appointments from rescheduling', async () => {
+    const harness = makeService();
+    const resourceId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    harness.appointments.findOperationalResource.mockResolvedValue({
+      id: resourceId,
+      facilityId,
+      branchId,
+      name: 'Room A',
+      type: 'ROOM',
+      status: 'ACTIVE',
+      version: 1,
+      createdAt: start,
+      updatedAt: start,
+      createdBy: platformUserId,
+      updatedBy: platformUserId,
+    });
+    harness.appointments.hasOperationalResourceOverlap.mockResolvedValue(true);
+    await harness.service.checkIn(context, appointmentId, actor);
+
+    await expect(
+      harness.service.updateReception(
+        context,
+        appointmentId,
+        { resourceId } as never,
+        actor,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'CLINIC_OPERATIONAL_RESOURCE_CONFLICT' },
+    });
+    await expect(
+      harness.service.reschedule(context, appointmentId, {
+        startsAt: new Date('2026-10-15T10:00:00.000Z'),
+        endsAt: new Date('2026-10-15T10:30:00.000Z'),
+      } as never, actor),
+    ).rejects.toBeInstanceOf(AppointmentStateConflictError);
   });
 
   it('uses the optional idempotency key to return the same appointment on safe retries', async () => {

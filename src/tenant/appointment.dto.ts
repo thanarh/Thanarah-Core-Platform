@@ -77,7 +77,7 @@ const appointmentSearchSchema = z
   .transform((value) => value || undefined)
   .optional();
 
-const appointmentLocalDateSchema = z
+export const appointmentLocalDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/u)
   .refine((value) => {
