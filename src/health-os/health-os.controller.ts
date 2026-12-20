@@ -6,6 +6,8 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -16,7 +18,12 @@ import { TenantAuthorizationGuard } from '../tenant/tenant-authorization.guard';
 import { CurrentTenantContext } from '../tenant/tenant-current-context.decorator';
 import { RequireTenantPermissions } from '../tenant/tenant-require-permissions.decorator';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
+import type { AuthenticatedPlatformUser } from '../auth/auth.types';
+import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
+import type { FastifyReply } from 'fastify';
+import { PlatformAuditService } from '../platform-security/platform-audit.service';
+import { patientIdSchema } from '../tenant/patient.dto';
 import {
   analyzeLabValuesSchema,
   bindCustomDomainSchema,
@@ -41,6 +48,12 @@ import {
   type UpdateInsuranceClaimStatusInput,
   type UpsertBedInput,
 } from './health-os.dto';
+import {
+  healthOsReportQuerySchema,
+  healthOsSearchQuerySchema,
+  type HealthOsReportQuery,
+  type HealthOsSearchQuery,
+} from './health-os-reporting.dto';
 import { analyzeLabResultItems, HealthOsService } from './health-os.service';
 import { ClinicLaunchService } from './clinic-launch.service';
 
@@ -52,6 +65,7 @@ export class HealthOsController {
   constructor(
     private readonly healthOs: HealthOsService,
     private readonly clinicLaunch: ClinicLaunchService,
+    private readonly audit: PlatformAuditService,
   ) {}
 
   @Get('patients/:patientId/timeline')
@@ -59,9 +73,20 @@ export class HealthOsController {
   @ApiOperation({ summary: 'Get Patient 360 & Living Medical Timeline (EHR)' })
   getPatientTimeline(
     @CurrentTenantContext() context: TrustedTenantContext,
-    @Param('patientId') patientId: string,
+    @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
-    return this.healthOs.getPatientTimeline(context, patientId);
+    return this.healthOs.getPatientTimeline(context, patientId).then(async (result) => {
+      await this.audit.recordClinicSensitiveAction({
+        action: 'VIEW',
+        resourceType: 'PATIENT',
+        resourceId: patientId,
+        actorUserId: actor.userId,
+        subjectTenantId: context.tenantId,
+        sessionId: actor.sessionId,
+      });
+      return result;
+    });
   }
 
   @Post('allergies')
@@ -209,16 +234,80 @@ export class HealthOsController {
   @ApiOperation({ summary: 'Export standards-compliant HL7 FHIR R4 Bundle for a patient' })
   exportFhirPatientBundle(
     @CurrentTenantContext() context: TrustedTenantContext,
-    @Param('patientId') patientId: string,
+    @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
-    return this.healthOs.exportFhirPatientBundle(context, patientId);
+    return this.healthOs.exportFhirPatientBundle(context, patientId).then(async (bundle) => {
+      await this.audit.recordClinicSensitiveAction({
+        action: 'EXPORT',
+        resourceType: 'PATIENT',
+        resourceId: patientId,
+        actorUserId: actor.userId,
+        subjectTenantId: context.tenantId,
+        sessionId: actor.sessionId,
+        resultCount: bundle.total,
+      });
+      return bundle;
+    });
   }
 
   @Get('analytics/overview')
-  @RequireTenantPermissions('tenant.patients.read')
-  @ApiOperation({ summary: 'Population Health & Executive Clinical Operations KPIs' })
-  getAnalyticsOverview(@CurrentTenantContext() context: TrustedTenantContext) {
-    return this.healthOs.getAnalyticsOverview(context);
+  @RequireTenantPermissions('tenant.reports.read')
+  @ApiOperation({ summary: 'Read permission-filtered facility operations for a local date range' })
+  getAnalyticsOverview(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(healthOsReportQuerySchema)) query: HealthOsReportQuery,
+  ) {
+    return this.healthOs.getAnalyticsOverview(context, query);
+  }
+
+  @Get('analytics/search')
+  @RequireTenantPermissions('tenant.reports.read')
+  @ApiOperation({ summary: 'Search only records allowed by the caller’s domain permissions' })
+  searchClinicRecords(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(healthOsSearchQuerySchema)) query: HealthOsSearchQuery,
+  ) {
+    return this.healthOs.searchClinicRecords(context, query);
+  }
+
+  @Get('analytics/export')
+  @RequireTenantPermissions('tenant.reports.export')
+  @ApiOperation({ summary: 'Export permission-filtered operational metrics as CSV' })
+  async exportAnalyticsReport(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Query(new ZodValidationPipe(healthOsReportQuerySchema)) query: HealthOsReportQuery,
+    @Res() reply: FastifyReply,
+  ) {
+    const csv = await this.healthOs.exportAnalyticsReport(context, query);
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="clinic-report-${query.fromDate}-${query.toDate}.csv"`)
+      .header('cache-control', 'no-store')
+      .send(csv);
+  }
+
+  @Post('analytics/print')
+  @RequireTenantPermissions('tenant.reports.read')
+  @ApiOperation({ summary: 'Record a print request for the authorized operational report' })
+  async recordReportPrint(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Body(new ZodValidationPipe(healthOsReportQuerySchema)) query: HealthOsReportQuery,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    await this.healthOs.getAnalyticsOverview(context, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'PRINT',
+      resourceType: 'REPORT',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      facilityId: query.facilityId,
+      branchId: query.branchId ?? null,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+    });
+    return { recorded: true };
   }
 
   // ==================== STANDALONE CLINIC LAUNCH & CUSTOM DOMAIN ====================

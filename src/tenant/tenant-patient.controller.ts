@@ -39,6 +39,7 @@ import { CurrentTenantContext } from './tenant-current-context.decorator';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import { TenantContextGuard } from './tenant-context.guard';
 import { RequireTenantPermissions } from './tenant-require-permissions.decorator';
+import { PlatformAuditService } from '../platform-security/platform-audit.service';
 import {
   createPatientSchema,
   listPatientsQuerySchema,
@@ -65,7 +66,10 @@ import { PatientService, type PatientAuditContext } from './patient.service';
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId`)
 export class TenantPatientController {
-  constructor(@Inject(PatientService) private readonly patients: PatientService) {}
+  constructor(
+    @Inject(PatientService) private readonly patients: PatientService,
+    @Inject(PlatformAuditService) private readonly audit: PlatformAuditService,
+  ) {}
 
   @Post('patients')
   @HttpCode(HttpStatus.CREATED)
@@ -142,11 +146,21 @@ export class TenantPatientController {
   @ApiBadRequestResponse({ description: 'Patient list filters are invalid' })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
   @ApiForbiddenResponse({ description: 'tenant.patients.read is required' })
-  list(
+  async list(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(listPatientsQuerySchema)) query: ListPatientsQuery,
-  ): ReturnType<PatientService['list']> {
-    return this.patients.list(context, query);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.patients.list(context, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'PATIENT',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      resultCount: result.items.length,
+    });
+    return result;
   }
 
   @Get('patients/by-number/:patientNumber')
@@ -166,11 +180,21 @@ export class TenantPatientController {
   @ApiNotFoundResponse({ description: 'Patient was not found in the trusted tenant' })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
   @ApiForbiddenResponse({ description: 'tenant.patients.read is required' })
-  findByPatientNumber(
+  async findByPatientNumber(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('patientNumber', new ZodValidationPipe(patientNumberSchema)) patientNumber: string,
-  ): ReturnType<PatientService['findByPatientNumber']> {
-    return this.patients.findByPatientNumber(context, patientNumber);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const patient = await this.patients.findByPatientNumber(context, patientNumber);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'VIEW',
+      resourceType: 'PATIENT',
+      resourceId: patient.id,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+    });
+    return patient;
   }
 
   @Get('patients/:patientId')
@@ -182,11 +206,21 @@ export class TenantPatientController {
   @ApiNotFoundResponse({ description: 'Patient was not found in the trusted tenant' })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
   @ApiForbiddenResponse({ description: 'tenant.patients.read is required' })
-  findById(
+  async findById(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
-  ): ReturnType<PatientService['findById']> {
-    return this.patients.findById(context, patientId);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const patient = await this.patients.findById(context, patientId);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'VIEW',
+      resourceType: 'PATIENT',
+      resourceId: patientId,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+    });
+    return patient;
   }
 
   @Patch('patients/:patientId')

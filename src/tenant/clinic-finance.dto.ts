@@ -161,12 +161,38 @@ export const returnClinicInvoiceToDraftSchema = z.object({
   reason: z.string().trim().min(1).max(500),
 });
 
-export const listClinicInvoicesQuerySchema = z.object({
-  status: z.enum(['DRAFT', 'REVIEWED', 'ISSUED']).optional(),
-  search: z.string().trim().min(1).max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).max(100_000).default(0),
-});
+export const listClinicInvoicesQuerySchema = z
+  .object({
+    status: z.enum(['DRAFT', 'REVIEWED', 'ISSUED']).optional(),
+    search: z.string().trim().min(1).max(100).optional(),
+    issuedFrom: z.coerce.date().optional(),
+    issuedTo: z.coerce.date().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  })
+  .superRefine((query, context) => {
+    if (Boolean(query.issuedFrom) !== Boolean(query.issuedTo)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Both issue-date boundaries are required',
+        path: ['issuedTo'],
+      });
+    }
+    if (query.issuedFrom && query.issuedTo && query.issuedFrom >= query.issuedTo) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'issuedFrom must be earlier than issuedTo',
+        path: ['issuedTo'],
+      });
+    }
+    if ((query.issuedFrom || query.issuedTo) && query.status !== 'ISSUED') {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Issue-date filters require ISSUED status',
+        path: ['status'],
+      });
+    }
+  });
 
 export const listClinicInvoiceEncountersQuerySchema = z.object({
   encounterId: z.string().uuid().optional(),

@@ -180,6 +180,10 @@ import { TreatmentPlanService } from './treatment-plan.service';
     TrustedTenantContextFactoryService,
     ClinicWebsiteService,
     ClinicLaunchService,
+    PatientService,
+    AppointmentService,
+    ClinicFinanceService,
+    ClinicInventoryService,
   ],
 })
 export class TenantModule {}

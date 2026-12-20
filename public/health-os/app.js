@@ -29,6 +29,11 @@
     claims: [],
     purchaseOrders: [],
     analytics: null,
+    analyticsFilters: null,
+    analyticsLocationKey: '',
+    analyticsBusy: false,
+    analyticsSearchResults: null,
+    analyticsSearchBusy: false,
     fhirBundle: null,
     launchStatus: null,
     provisionedKit: null,
@@ -86,6 +91,11 @@
     state.claims = [];
     state.purchaseOrders = [];
     state.analytics = null;
+    state.analyticsFilters = null;
+    state.analyticsLocationKey = '';
+    state.analyticsBusy = false;
+    state.analyticsSearchResults = null;
+    state.analyticsSearchBusy = false;
     state.fhirBundle = null;
     state.launchStatus = null;
     state.provisionedKit = null;
@@ -170,12 +180,11 @@
 
   async function loadInitialData(requestId) {
     const tenantId = state.tenantId;
-    const [pRes, trRes, bedRes, clRes, anRes, lnRes, locationRes] = await Promise.allSettled([
-      api.listPatients(tenantId, { limit: 30 }),
-      api.listHealthOsTriage(tenantId),
-      api.listHealthOsBeds(tenantId),
-      api.listHealthOsClaims(tenantId),
-      api.getHealthOsAnalytics(tenantId),
+    const [pRes, trRes, bedRes, clRes, lnRes, locationRes] = await Promise.allSettled([
+      can('tenant.patients.read') ? api.listPatients(tenantId, { limit: 30 }) : Promise.resolve(null),
+      can('tenant.patients.read') ? api.listHealthOsTriage(tenantId) : Promise.resolve(null),
+      can('tenant.patients.read') ? api.listHealthOsBeds(tenantId) : Promise.resolve(null),
+      can('tenant.patients.read') ? api.listHealthOsClaims(tenantId) : Promise.resolve(null),
       api.getClinicLaunchStatus(tenantId),
       api.listClinicInventoryLocations(tenantId),
     ]);
@@ -192,10 +201,12 @@
     state.triageQueue = trRes.status === 'fulfilled' && Array.isArray(trRes.value) ? trRes.value : [];
     state.beds = bedRes.status === 'fulfilled' && Array.isArray(bedRes.value) ? bedRes.value : [];
     state.claims = clRes.status === 'fulfilled' && Array.isArray(clRes.value) ? clRes.value : [];
-    state.analytics = anRes.status === 'fulfilled' ? anRes.value : null;
     state.launchStatus = lnRes.status === 'fulfilled' ? lnRes.value : null;
     if (!state.selectedLocationKey && state.inventoryLocations[0]) {
       state.selectedLocationKey = locationKey(state.inventoryLocations[0]);
+    }
+    if (!state.analyticsLocationKey && state.inventoryLocations[0]) {
+      state.analyticsLocationKey = locationKey(state.inventoryLocations[0]);
     }
     await loadClinicOperations(requestId);
     if (!state.selectedPatientId && state.patients[0]) {
@@ -714,22 +725,72 @@
   }
 
   function renderAnalyticsTab() {
-    const an = state.analytics || {};
+    const an = state.analytics;
+    const selectedKey = state.analyticsLocationKey || (state.inventoryLocations[0] ? locationKey(state.inventoryLocations[0]) : '');
+    const reportDate = (key) => esc(state.analyticsFilters?.[key] || '');
+    const searchResults = state.analyticsSearchResults?.results;
+    const allResults = searchResults
+      ? Object.values(searchResults).flat()
+      : [];
     return `
       <div class="hos-grid">
-        <section class="hos-card">
-          <h3>مؤشرات الأداء السريري والتشغيلي (Population Health &amp; KPIs)</h3>
-          <div class="hos-list">
-            <div class="hos-row"><strong>إجمالي المرضى المسجلين:</strong> ${esc(an.patientsCount ?? 0)}</div>
-            <div class="hos-row"><strong>حالات انتظار الطوارئ النشطة:</strong> ${esc(an.activeTriageCount ?? 0)}</div>
-            <div class="hos-row"><strong>إشغال الأسرّة:</strong> ${esc(an.bedsOccupied ?? 0)} / ${esc(an.bedsTotal ?? 0)} (${esc(an.bedOccupancyRatePct ?? 0)}%)</div>
-            <div class="hos-row"><strong>ملخص المخزون:</strong> ${state.inventoryData?.overview ? `إجمالي ${esc(state.inventoryData.overview.totalUnits)} وحدة · دفعات منخفضة ${esc(state.inventoryData.overview.lowStockBatchCount)} · منتهية ${esc(state.inventoryData.overview.expiredBatchCount)}` : 'افتح تبويب المخزون لعرض بيانات الموقع المحدد.'}</div>
-            <div class="hos-row"><strong>نسبة قبول مطالبات التأمين:</strong> ${esc(an.claimsApprovalRatePct ?? 0)}% (${esc(an.claimsApprovedCount ?? 0)} / ${esc(an.claimsTotal ?? 0)})</div>
-            <div class="hos-row"><strong>مكالمات الاستقبال الصوتي المسجلة:</strong> ${esc(an.voiceCallsCount ?? 0)}</div>
-          </div>
+        <section class="hos-card hos-report-print-area">
+          <h3>${english() ? 'Clinic operational report' : 'تقرير تشغيل العيادة'}</h3>
+          <p>${english()
+            ? 'Appointment and invoice dates use the selected facility’s active scheduling time zone. Inventory is a current snapshot, not historical stock.'
+            : 'تُفسّر تواريخ المواعيد والفواتير وفق المنطقة الزمنية النشطة للمنشأة. المخزون لقطة حالية وليس رصيدًا تاريخيًا.'}</p>
+          <form id="hos-analytics-form" class="hos-form hos-print-hidden">
+            <label>${english() ? 'Facility and branch' : 'المنشأة والفرع'}
+              <select name="locationKey" required>
+                <option value="">${english() ? 'Choose a location' : 'اختر الموقع'}</option>
+                ${state.inventoryLocations.map((location) => `
+                  <option value="${esc(locationKey(location))}" ${locationKey(location) === selectedKey ? 'selected' : ''}>
+                    ${esc(location.facilityName || location.facilityId)}${location.branchName ? ` · ${esc(location.branchName)}` : ''}
+                  </option>`).join('')}
+              </select>
+            </label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <label>${english() ? 'From date' : 'من تاريخ'}<input type="date" name="fromDate" value="${reportDate('fromDate')}" required></label>
+              <label>${english() ? 'To date' : 'إلى تاريخ'}<input type="date" name="toDate" value="${reportDate('toDate')}" required></label>
+            </div>
+            <div class="hos-context-actions hos-print-hidden">
+              <button class="hos-btn" type="submit" ${state.analyticsBusy ? 'disabled' : ''}>${state.analyticsBusy ? (english() ? 'Loading…' : 'جارٍ التحميل…') : (english() ? 'Run report' : 'عرض التقرير')}</button>
+              ${can('tenant.reports.export') ? `<button class="hos-btn outline" type="button" id="hos-analytics-export" ${!an || state.analyticsBusy ? 'disabled' : ''}>${english() ? 'Export CSV' : 'تصدير CSV'}</button>` : ''}
+              <button class="hos-btn outline" type="button" id="hos-analytics-print" ${!an || state.analyticsBusy ? 'disabled' : ''}>${english() ? 'Print report' : 'طباعة التقرير'}</button>
+            </div>
+          </form>
+          ${state.analyticsBusy ? `<p role="status">${english() ? 'Preparing permission-filtered metrics…' : 'جارٍ إعداد المؤشرات المسموح بها…'}</p>` : ''}
+          ${an ? `
+            <div class="hos-list">
+              <div class="hos-row"><strong>${english() ? 'Period' : 'الفترة'}:</strong> ${esc(an.filters.fromDate)} – ${esc(an.filters.toDate)} · ${esc(an.filters.timeZone)}</div>
+              ${an.appointments ? `
+                <div class="hos-row"><strong>${english() ? 'Appointments' : 'المواعيد'}:</strong> ${esc(an.appointments.total)} · ${english() ? 'scheduled' : 'مجدول'} ${esc(an.appointments.scheduled)} · ${english() ? 'cancelled' : 'ملغى'} ${esc(an.appointments.cancelled)}<small>${esc(an.definitions.appointments[english() ? 'en' : 'ar'])}</small></div>
+                <div class="hos-row"><strong>${english() ? 'Waiting now' : 'بانتظار الخدمة الآن'}:</strong> ${esc(an.waiting.currentCount)} · ${english() ? 'average minutes' : 'متوسط الدقائق'} ${esc(an.waiting.averageMinutes ?? '—')}<small>${esc(an.definitions.waiting[english() ? 'en' : 'ar'])}</small></div>` : ''}
+              ${an.billing ? `
+                <div class="hos-row"><strong>${english() ? 'Issued invoices' : 'الفواتير الصادرة'}:</strong> ${esc(an.billing.invoiceCount)}<small>${esc(an.definitions.billing[english() ? 'en' : 'ar'])}</small></div>
+                ${an.billing.currencies.map((amount) => `<div class="hos-row">${esc(amount.currencyCode)} · ${english() ? 'minor units' : 'وحدات العملة الصغرى'}<br>${english() ? 'Billed' : 'المفوتر'} ${esc(amount.billedMinor)} · ${english() ? 'paid' : 'المدفوع'} ${esc(amount.paidMinor)} · ${english() ? 'balance' : 'المتبقي'} ${esc(amount.balanceDueMinor)}</div>`).join('')}` : ''}
+              ${an.inventory ? `
+                <div class="hos-row"><strong>${english() ? 'Inventory snapshot' : 'لقطة المخزون'}:</strong> ${english() ? 'as of' : 'حتى'} ${esc(an.inventory.asOf)}<br>${english() ? 'Units' : 'الوحدات'} ${esc(an.inventory.totalUnits)} · ${english() ? 'low-stock batches' : 'دفعات منخفضة'} ${esc(an.inventory.lowStockBatchCount)} · ${english() ? 'expired' : 'منتهية'} ${esc(an.inventory.expiredBatchCount)} · ${english() ? 'expiring soon' : 'قريبة الانتهاء'} ${esc(an.inventory.expiringSoonBatchCount)}<small>${esc(an.definitions.inventory[english() ? 'en' : 'ar'])}</small></div>` : ''}
+            </div>
+            <p class="hos-muted">${english() ? 'Generated' : 'وقت الإعداد'}: ${esc(an.generatedAt)}</p>
+          ` : `<p>${english() ? 'Choose a location and date range to see the metrics available to your role.' : 'اختر موقعًا وفترة لعرض المؤشرات المسموح بها لصلاحيتك.'}</p>`}
         </section>
 
         <section class="hos-card">
+          <h3>${english() ? 'Search clinic records' : 'البحث في سجلات العيادة'}</h3>
+          <p>${english() ? 'Results appear only for record types your current role can read. Search text is not stored in the audit log.' : 'تظهر النتائج لأنواع السجلات التي تسمح صلاحيتك بقراءتها فقط. لا يُحفظ نص البحث في سجل التدقيق.'}</p>
+          <form id="hos-analytics-search-form" class="hos-form">
+            <label>${english() ? 'Search term' : 'عبارة البحث'}
+              <input type="search" name="query" minlength="2" maxlength="100" required autocomplete="off" placeholder="${english() ? 'Name, number, invoice, or item' : 'اسم أو رقم أو فاتورة أو صنف'}">
+            </label>
+            <button class="hos-btn outline" type="submit" ${state.analyticsSearchBusy ? 'disabled' : ''}>${state.analyticsSearchBusy ? (english() ? 'Searching…' : 'جارٍ البحث…') : (english() ? 'Search' : 'بحث')}</button>
+          </form>
+          ${state.analyticsSearchResults ? `<div class="hos-list" role="status">
+            ${allResults.length ? allResults.map((entry) => `<div class="hos-row"><strong>${esc(entry.recordType)}</strong> · ${esc(entry.label)}<br><small>${esc(entry.reference)} · ${esc(entry.status)}</small></div>`).join('') : `<p>${english() ? 'No matching records in your permitted scope.' : 'لا توجد سجلات مطابقة ضمن نطاق صلاحيتك.'}</p>`}
+          </div>` : ''}
+        </section>
+
+        ${can('tenant.patients.read') ? `<section class="hos-card hos-print-hidden">
           <h3>التكامل المعياري (HL7 FHIR R4 Bundle Export)</h3>
           <p style="font-size:13px;color:#556">تصدير ملف المريض النشط والحساسيات والقياسات الحيوية بصيغة HL7 FHIR R4 القياسية للربط مع المنصات الصحية.</p>
           <button class="hos-btn" type="button" id="hos-fhir-btn" ${state.busy ? 'disabled' : ''}>تصدير حزمة FHIR R4 للمريض النشط</button>
@@ -738,7 +799,7 @@
               ? `<pre dir="ltr" style="margin-top:10px;max-height:260px;overflow:auto;background:#101a14;color:#d6f5e3;padding:12px;border-radius:10px;font-size:11.5px">${esc(JSON.stringify(state.fhirBundle, null, 2))}</pre>`
               : ''
           }
-        </section>
+        </section>` : ''}
       </div>
     `;
   }
@@ -881,7 +942,7 @@
         <button class="hos-tab ${state.tab === 'lab' ? 'active' : ''}" type="button" data-tab="lab">ذكاء المختبر</button>
         <button class="hos-tab ${state.tab === 'hms' ? 'active' : ''}" type="button" data-tab="hms">الطوارئ والأسرّة (HMS)</button>
         <button class="hos-tab ${state.tab === 'rcm' ? 'active' : ''}" type="button" data-tab="rcm">التأمين والمشتريات (RCM)</button>
-        <button class="hos-tab ${state.tab === 'analytics' ? 'active' : ''}" type="button" data-tab="analytics">التحليلات وFHIR</button>
+        ${can('tenant.reports.read') ? `<button class="hos-tab ${state.tab === 'analytics' ? 'active' : ''}" type="button" data-tab="analytics">${english() ? 'Reports and FHIR' : 'التقارير وFHIR'}</button>` : ''}
         <button class="hos-tab ${state.tab === 'launch' ? 'active' : ''}" type="button" data-tab="launch">رابط العيادة والنطاق المستقل</button>
       </div>
       ${
@@ -923,6 +984,112 @@
         render();
       };
     });
+
+    const analyticsForm = document.getElementById('hos-analytics-form');
+    const readAnalyticsFilters = () => {
+      if (!analyticsForm || !analyticsForm.reportValidity()) return null;
+      const formData = new FormData(analyticsForm);
+      const location = state.inventoryLocations.find(
+        (entry) => locationKey(entry) === String(formData.get('locationKey') || ''),
+      );
+      if (!location) return null;
+      state.analyticsLocationKey = locationKey(location);
+      return {
+        facilityId: location.facilityId,
+        ...(location.branchId ? { branchId: location.branchId } : {}),
+        fromDate: String(formData.get('fromDate') || ''),
+        toDate: String(formData.get('toDate') || ''),
+      };
+    };
+    if (analyticsForm) {
+      analyticsForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const filters = readAnalyticsFilters();
+        if (!filters) return;
+        state.analyticsFilters = filters;
+        state.analytics = null;
+        state.analyticsSearchResults = null;
+        state.analyticsBusy = true;
+        state.error = '';
+        render();
+        try {
+          state.analytics = await api.getHealthOsAnalytics(state.tenantId, filters);
+        } catch (err) {
+          state.error = err.message || (english() ? 'Could not prepare the report.' : 'تعذر إعداد التقرير.');
+        } finally {
+          state.analyticsBusy = false;
+          render();
+        }
+      };
+    }
+
+    const analyticsSearchForm = document.getElementById('hos-analytics-search-form');
+    if (analyticsSearchForm) {
+      analyticsSearchForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const filters = readAnalyticsFilters();
+        if (!filters) return;
+        const query = String(new FormData(analyticsSearchForm).get('query') || '').trim();
+        state.analyticsFilters = filters;
+        state.analyticsSearchBusy = true;
+        state.analyticsSearchResults = null;
+        state.error = '';
+        render();
+        try {
+          state.analyticsSearchResults = await api.searchHealthOsRecords(state.tenantId, {
+            ...filters,
+            query,
+          });
+        } catch (err) {
+          state.error = err.message || (english() ? 'Search failed.' : 'تعذر البحث.');
+        } finally {
+          state.analyticsSearchBusy = false;
+          render();
+        }
+      };
+    }
+
+    const exportAnalyticsButton = document.getElementById('hos-analytics-export');
+    if (exportAnalyticsButton) {
+      exportAnalyticsButton.onclick = async () => {
+        if (!state.analyticsFilters || !state.analytics) return;
+        state.analyticsBusy = true;
+        state.error = '';
+        render();
+        try {
+          const { fromDate, toDate } = state.analyticsFilters;
+          await api.exportHealthOsAnalytics(
+            state.tenantId,
+            state.analyticsFilters,
+            `clinic-report-${fromDate}-${toDate}.csv`,
+          );
+          state.message = english() ? 'The report was exported.' : 'تم تصدير التقرير.';
+        } catch (err) {
+          state.error = err.message || (english() ? 'Export failed.' : 'تعذر تصدير التقرير.');
+        } finally {
+          state.analyticsBusy = false;
+          render();
+        }
+      };
+    }
+
+    const printAnalyticsButton = document.getElementById('hos-analytics-print');
+    if (printAnalyticsButton) {
+      printAnalyticsButton.onclick = async () => {
+        if (!state.analyticsFilters || !state.analytics) return;
+        state.analyticsBusy = true;
+        state.error = '';
+        try {
+          await api.recordHealthOsPrint(state.tenantId, state.analyticsFilters);
+          window.print();
+        } catch (err) {
+          state.error = err.message || (english() ? 'Print request was not recorded.' : 'تعذر تسجيل طلب الطباعة.');
+        } finally {
+          state.analyticsBusy = false;
+          render();
+        }
+      };
+    }
 
     const vitalsForm = document.getElementById('hos-vitals-form');
     if (vitalsForm) {

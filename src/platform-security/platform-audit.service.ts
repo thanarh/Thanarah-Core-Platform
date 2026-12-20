@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import {
   PlatformAuditEventType,
   PlatformSecurityEventStatus,
@@ -38,6 +38,20 @@ const SECURITY_EVENT_RESOLUTION_PERMISSIONS: readonly PlatformPermissionCode[] =
   'security_events.update',
   'security_events.resolve',
 ];
+const CLINIC_SENSITIVE_AUDIT_EVENTS = {
+  VIEW: PlatformAuditEventType.CLINIC_RECORD_ACCESSED,
+  SEARCH: PlatformAuditEventType.CLINIC_RECORDS_SEARCHED,
+  EXPORT: PlatformAuditEventType.CLINIC_REPORT_EXPORTED,
+  PRINT: PlatformAuditEventType.CLINIC_REPORT_PRINT_REQUESTED,
+} as const;
+const CLINIC_SENSITIVE_RESOURCE_TYPES = new Set([
+  'PATIENT',
+  'ENCOUNTER',
+  'APPOINTMENT',
+  'INVOICE',
+  'REPORT',
+  'INVENTORY',
+]);
 
 @Injectable()
 export class PlatformAuditService {
@@ -76,6 +90,51 @@ export class PlatformAuditService {
       } catch {
         return false;
       }
+    }
+  }
+
+  async recordClinicSensitiveAction(input: {
+    action: keyof typeof CLINIC_SENSITIVE_AUDIT_EVENTS;
+    resourceType: string;
+    resourceId?: string;
+    actorUserId: string;
+    subjectTenantId: string;
+    sessionId?: string | null;
+    facilityId?: string;
+    branchId?: string | null;
+    fromDate?: string;
+    toDate?: string;
+    resultCount?: number;
+  }): Promise<void> {
+    if (!CLINIC_SENSITIVE_RESOURCE_TYPES.has(input.resourceType)) {
+      throw new ServiceUnavailableException('Sensitive action audit is unavailable.');
+    }
+    const metadata: Record<string, string | number | boolean | null> = {
+      action: input.action,
+      resourceType: input.resourceType,
+    };
+    if (isUuid(input.resourceId)) metadata.resourceId = input.resourceId;
+    if (isUuid(input.facilityId)) metadata.facilityId = input.facilityId;
+    if (input.branchId === null) metadata.branchId = null;
+    else if (isUuid(input.branchId)) metadata.branchId = input.branchId;
+    if (input.fromDate && /^\d{4}-\d{2}-\d{2}$/u.test(input.fromDate)) {
+      metadata.fromDate = input.fromDate;
+    }
+    if (input.toDate && /^\d{4}-\d{2}-\d{2}$/u.test(input.toDate)) {
+      metadata.toDate = input.toDate;
+    }
+    if (Number.isSafeInteger(input.resultCount) && (input.resultCount ?? -1) >= 0) {
+      metadata.resultCount = input.resultCount!;
+    }
+    const recorded = await this.recordAudit({
+      eventType: CLINIC_SENSITIVE_AUDIT_EVENTS[input.action],
+      actorUserId: input.actorUserId,
+      subjectTenantId: input.subjectTenantId,
+      sessionId: input.sessionId,
+      metadata,
+    });
+    if (!recorded) {
+      throw new ServiceUnavailableException('Sensitive action audit is unavailable.');
     }
   }
 

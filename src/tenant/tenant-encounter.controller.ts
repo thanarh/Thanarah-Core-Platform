@@ -31,6 +31,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
+import { PlatformAuditService } from '../platform-security/platform-audit.service';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
@@ -94,6 +95,8 @@ export class TenantEncounterController {
   constructor(
     @Inject(EncounterService)
     private readonly encounters: EncounterService,
+    @Inject(PlatformAuditService)
+    private readonly audit: PlatformAuditService,
   ) {}
 
   @Post('encounters/from-appointment')
@@ -227,11 +230,21 @@ export class TenantEncounterController {
   @ApiBadRequestResponse({ type: EncounterErrorResponseDto })
   @ApiForbiddenResponse({ type: EncounterErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: EncounterErrorResponseDto })
-  list(
+  async list(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(listEncountersQuerySchema)) query: ListEncountersQuery,
-  ): ReturnType<EncounterService['list']> {
-    return this.encounters.list(context, query);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.encounters.list(context, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'ENCOUNTER',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      resultCount: result.items.length,
+    });
+    return result;
   }
 
   @Get('patients/:patientId/encounters')
@@ -244,12 +257,23 @@ export class TenantEncounterController {
   @ApiBadRequestResponse({ type: EncounterErrorResponseDto })
   @ApiForbiddenResponse({ type: EncounterErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: EncounterErrorResponseDto })
-  patientHistory(
+  async patientHistory(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('patientId', new ZodValidationPipe(encounterIdSchema)) patientId: string,
     @Query(new ZodValidationPipe(listEncountersQuerySchema)) query: ListEncountersQuery,
-  ): ReturnType<EncounterService['patientHistory']> {
-    return this.encounters.patientHistory(context, patientId, query);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.encounters.patientHistory(context, patientId, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'VIEW',
+      resourceType: 'PATIENT',
+      resourceId: patientId,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      resultCount: result.items.length,
+    });
+    return result;
   }
 
   @Get('encounters/:encounterId')
@@ -260,11 +284,21 @@ export class TenantEncounterController {
   @ApiBadRequestResponse({ type: EncounterErrorResponseDto })
   @ApiForbiddenResponse({ type: EncounterErrorResponseDto })
   @ApiNotFoundResponse({ type: EncounterErrorResponseDto })
-  findById(
+  async findById(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('encounterId', new ZodValidationPipe(encounterIdSchema)) encounterId: string,
-  ): ReturnType<EncounterService['findById']> {
-    return this.encounters.findById(context, encounterId);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const encounter = await this.encounters.findById(context, encounterId);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'VIEW',
+      resourceType: 'ENCOUNTER',
+      resourceId: encounterId,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+    });
+    return encounter;
   }
 
   @Put('encounters/:encounterId/diagnoses')

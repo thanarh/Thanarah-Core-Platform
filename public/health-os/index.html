@@ -52,6 +52,8 @@
     .hos-btn.outline { background: #fff; color: #14533b; }
     .hos-list { display: grid; gap: 8px; margin-top: 10px; }
     .hos-row { padding: 10px 12px; border: 1px solid #e3e8e4; border-radius: 10px; background: #fafbf9; font-size: 13px; }
+    .hos-row small { display: block; margin-top: 5px; color: #66756b; line-height: 1.6; }
+    .hos-muted { color: #66756b; font-size: 12px; }
     .hos-note { padding: 10px 12px; border-radius: 10px; background: #f2f7f4; border: 1px solid #cfe0d6; font-size: 12.5px; color: #234133; margin-top: 10px; }
     #health-os-app :is(a, button, input, select, textarea):focus-visible { outline: 3px solid #547b61; outline-offset: 3px; }
     @media (prefers-reduced-motion: reduce) { .hos-workspace-option { transition: none; } }
@@ -62,6 +64,16 @@
       .hos-grid { grid-template-columns: minmax(0, 1fr); }
       .hos-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; }
       .hos-tab { flex: 0 0 auto; }
+    }
+    @media print {
+      body * { visibility: hidden !important; }
+      #health-os-app .hos-report-print-area,
+      #health-os-app .hos-report-print-area * { visibility: visible !important; }
+      #health-os-app .hos-print-hidden { display: none !important; }
+      #health-os-app .hos-report-print-area {
+        position: absolute; inset: 0 auto auto 0; width: 100%;
+        border: 0; box-shadow: none; background: #fff; color: #111;
+      }
     }
   </style>
 </head>

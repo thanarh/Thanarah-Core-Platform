@@ -328,6 +328,16 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       .filter((invoice) => !query.status || invoice.status === query.status)
       .filter(
         (invoice) =>
+          !query.issuedFrom ||
+          !query.issuedTo ||
+          Boolean(
+            invoice.issuedAt &&
+              invoice.issuedAt >= query.issuedFrom &&
+              invoice.issuedAt < query.issuedTo,
+          ),
+      )
+      .filter(
+        (invoice) =>
           !search ||
           [invoice.invoiceNumber, invoice.manualInvoiceNumber, invoice.recipientName].some(
             (value) => value?.toLocaleLowerCase().includes(search),

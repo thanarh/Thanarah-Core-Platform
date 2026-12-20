@@ -1,8 +1,28 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { ConfigService } from '../config/config.service';
+import { AppointmentService } from '../tenant/appointment.service';
+import { ClinicFinanceService } from '../tenant/clinic-finance.service';
+import { ClinicInventoryService } from '../tenant/clinic-inventory.service';
+import { PatientService } from '../tenant/patient.service';
+import { TenantAuthorizationService } from '../tenant/tenant-authorization.service';
+import { TenantPermissionDeniedError } from '../tenant/tenant-authorization.errors';
+import { localDateRangeToUtc } from '../tenant/appointment-timezone';
+import { PlatformAuditService } from '../platform-security/platform-audit.service';
+import type {
+  HealthOsReportQuery,
+  HealthOsSearchQuery,
+} from './health-os-reporting.dto';
 import type {
   AnalyzeLabValuesInput,
   CreateAllergyInput,
@@ -409,6 +429,14 @@ export class HealthOsService {
   constructor(
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
     @Optional() @Inject(ConfigService) private readonly config?: ConfigService,
+    @Optional() @Inject(AppointmentService) private readonly appointments?: AppointmentService,
+    @Optional() @Inject(ClinicFinanceService) private readonly finance?: ClinicFinanceService,
+    @Optional() @Inject(ClinicInventoryService)
+    private readonly inventory?: ClinicInventoryService,
+    @Optional() @Inject(PatientService) private readonly patients?: PatientService,
+    @Optional() @Inject(TenantAuthorizationService)
+    private readonly tenantAuthorization?: TenantAuthorizationService,
+    @Optional() @Inject(PlatformAuditService) private readonly audit?: PlatformAuditService,
   ) {}
 
   async listAllergies(context: TrustedTenantContext, patientId: string): Promise<PatientAllergyRecord[]> {
@@ -1037,58 +1065,374 @@ export class HealthOsService {
     };
   }
 
-  // ==================== POPULATION HEALTH & ANALYTICS ====================
+  // ==================== PERMISSION-SCOPED OPERATIONAL REPORTS ====================
 
-  async getAnalyticsOverview(context: TrustedTenantContext) {
-    if (!this.mongo) {
-      return {
-        tenantId: context.tenantId,
-        patientsCount: 0,
-        activeTriageCount: 0,
-        bedsTotal: 0,
-        bedsOccupied: 0,
-        bedOccupancyRatePct: 0,
-        claimsTotal: 0,
-        claimsApprovedCount: 0,
-        claimsApprovalRatePct: 0,
-        voiceCallsCount: 0,
-        generatedAt: new Date().toISOString(),
-      };
+  async getAnalyticsOverview(context: TrustedTenantContext, query: HealthOsReportQuery) {
+    const permissions = await this.reportPermissions(context, 'tenant.reports.read');
+    if (!this.appointments || !this.finance || !this.inventory) {
+      throw new ServiceUnavailableException('Clinic reporting is unavailable.');
     }
-    const db = await this.mongo.getDatabase();
-    const [
-      patientsCount,
-      activeTriageCount,
-      beds,
-      claims,
-      voiceCallsCount,
-    ] = await Promise.all([
-      db.collection('patients').countDocuments({ _tenantId: context.tenantId }),
-      db.collection('tenant_hms_triage').countDocuments({ tenantId: context.tenantId, status: 'WAITING' }),
-      this.listBeds(context),
-      this.listInsuranceClaims(context),
-      db.collection('tenant_voice_call_logs').countDocuments({ tenantId: context.tenantId }),
-    ]);
+    const timeZones = await this.appointments.effectiveTimeZones(context, [query.facilityId]);
+    const timeZone = timeZones.items.find((item) => item.facilityId === query.facilityId)?.timeZone;
+    if (!timeZone) {
+      throw new UnprocessableEntityException(
+        'An active scheduling policy is required to interpret this facility’s report dates.',
+      );
+    }
+    let range: ReturnType<typeof localDateRangeToUtc>;
+    try {
+      range = localDateRangeToUtc(query.fromDate, query.toDate, timeZone);
+    } catch {
+      throw new UnprocessableEntityException('The facility-local report date range is invalid.');
+    }
+    if (!range.from || !range.to) {
+      throw new UnprocessableEntityException('Both report date boundaries are required.');
+    }
 
-    const bedsTotal = beds.length;
-    const bedsOccupied = beds.filter((b) => b.status === 'OCCUPIED').length;
-    const bedOccupancyRatePct = bedsTotal ? Math.round((bedsOccupied / bedsTotal) * 100) : 0;
-    const claimsTotal = claims.length;
-    const claimsApprovedCount = claims.filter((c) => c.status === 'APPROVED').length;
-    const claimsApprovalRatePct = claimsTotal ? Math.round((claimsApprovedCount / claimsTotal) * 100) : 0;
+    const location = {
+      facilityId: query.facilityId,
+      ...(query.branchId ? { branchId: query.branchId } : {}),
+    };
+    const canReadAppointments = permissions.has('tenant.appointments.read');
+    const canReadFinance = permissions.has('tenant.finance.read');
+    const canReadInventory = permissions.has('tenant.inventory.read');
+    const [appointmentRows, receptionRows, invoices, inventory] = await Promise.all([
+      canReadAppointments
+        ? this.collectReportRows((offset, limit) =>
+            this.appointments!.list(context, {
+              ...location,
+              fromDate: query.fromDate,
+              toDate: query.toDate,
+              limit,
+              offset,
+            }),
+          )
+        : Promise.resolve(null),
+      canReadAppointments
+        ? this.collectReportRows((offset, limit) =>
+            this.appointments!.listReceptionQueue(context, {
+              ...location,
+              fromDate: query.fromDate,
+              toDate: query.toDate,
+              limit,
+              offset,
+            }),
+          )
+        : Promise.resolve(null),
+      canReadFinance
+        ? this.collectReportRows((offset, limit) =>
+            this.finance!.listInvoices(context, {
+              status: 'ISSUED',
+              issuedFrom: range.from,
+              issuedTo: range.to,
+              limit,
+              offset,
+            }),
+          )
+        : Promise.resolve(null),
+      canReadInventory
+        ? this.inventory.listInventory(context, location)
+        : Promise.resolve(null),
+    ]);
+    const generatedAt = new Date();
+    const waiting = receptionRows?.filter((row) => row.reception?.status === 'WAITING') ?? [];
+    const waitingMinutes = waiting
+      .map((row) => {
+        const checkedInAt = row.reception?.checkedInAt;
+        const time = checkedInAt ? new Date(checkedInAt).getTime() : Number.NaN;
+        return Number.isFinite(time) ? Math.max(0, (generatedAt.getTime() - time) / 60_000) : null;
+      })
+      .filter((value): value is number => value !== null);
+    const billingByCurrency = new Map<
+      string,
+      { issuedCount: number; billedMinor: number; paidMinor: number; balanceDueMinor: number }
+    >();
+    for (const invoice of invoices ?? []) {
+      if (!invoice.totals) continue;
+      const currency = invoice.currencyCode.toUpperCase();
+      const current = billingByCurrency.get(currency) ?? {
+        issuedCount: 0,
+        billedMinor: 0,
+        paidMinor: 0,
+        balanceDueMinor: 0,
+      };
+      current.issuedCount += 1;
+      current.billedMinor += invoice.totals.totalMinor;
+      current.paidMinor += invoice.amountPaidMinor ?? 0;
+      current.balanceDueMinor += invoice.balanceDueMinor ?? 0;
+      billingByCurrency.set(currency, current);
+    }
 
     return {
-      tenantId: context.tenantId,
-      patientsCount,
-      activeTriageCount,
-      bedsTotal,
-      bedsOccupied,
-      bedOccupancyRatePct,
-      claimsTotal,
-      claimsApprovedCount,
-      claimsApprovalRatePct,
-      voiceCallsCount,
-      generatedAt: new Date().toISOString(),
+      filters: {
+        facilityId: query.facilityId,
+        branchId: query.branchId ?? null,
+        fromDate: query.fromDate,
+        toDate: query.toDate,
+        timeZone,
+      },
+      definitions: {
+        appointments: {
+          en: 'Appointment records whose starts fall in the selected facility-local date interval; cancelled records are counted separately.',
+          ar: 'المواعيد التي تبدأ ضمن الفترة المحلية للمنشأة؛ وتُعرض المواعيد الملغاة منفصلة.',
+        },
+        waiting: {
+          en: 'Currently WAITING reception records whose scheduled appointment overlaps the selected date interval; wait minutes are measured at report generation time.',
+          ar: 'حالات الانتظار الحالية التي يتداخل موعدها مع الفترة؛ وتحسب الدقائق عند إعداد التقرير.',
+        },
+        billing: {
+          en: 'Issued invoices with issue instants in the selected interval; totals and manually recorded payments are grouped by saved currency.',
+          ar: 'الفواتير الصادرة خلال الفترة؛ تُجمع الإجماليات والمدفوعات المسجلة يدويًا حسب العملة المحفوظة.',
+        },
+        inventory: {
+          en: 'Current stock snapshot for the selected location; inventory is not a historical period measure.',
+          ar: 'لقطة المخزون الحالية للموقع؛ لا تمثل رصيدًا تاريخيًا للفترة.',
+        },
+      },
+      ...(appointmentRows
+        ? {
+            appointments: {
+              total: appointmentRows.length,
+              scheduled: appointmentRows.filter((row) => row.status === 'SCHEDULED').length,
+              cancelled: appointmentRows.filter((row) => row.status === 'CANCELLED').length,
+            },
+            waiting: {
+              currentCount: waiting.length,
+              averageMinutes:
+                waitingMinutes.length > 0
+                  ? Math.round(
+                      waitingMinutes.reduce((total, value) => total + value, 0) /
+                        waitingMinutes.length,
+                    )
+                  : null,
+            },
+          }
+        : {}),
+      ...(invoices
+        ? {
+            billing: {
+              invoiceCount: invoices.filter((invoice) => Boolean(invoice.totals)).length,
+              currencies: [...billingByCurrency.entries()].map(([currencyCode, totals]) => ({
+                currencyCode,
+                ...totals,
+              })),
+            },
+          }
+        : {}),
+      ...(inventory
+        ? {
+            inventory: {
+              asOf: generatedAt.toISOString(),
+              itemCount: inventory.overview.itemCount,
+              totalUnits: inventory.overview.totalUnits,
+              lowStockBatchCount: inventory.overview.lowStockBatchCount,
+              expiredBatchCount: inventory.overview.expiredBatchCount,
+              expiringSoonBatchCount: inventory.overview.expiringSoonBatchCount,
+            },
+          }
+        : {}),
+      generatedAt: generatedAt.toISOString(),
     };
   }
+
+  async searchClinicRecords(context: TrustedTenantContext, query: HealthOsSearchQuery) {
+    const permissions = await this.reportPermissions(context, 'tenant.reports.read');
+    if (!this.appointments || !this.finance || !this.inventory || !this.patients || !this.audit) {
+      throw new ServiceUnavailableException('Clinic search is unavailable.');
+    }
+    const location = {
+      facilityId: query.facilityId,
+      ...(query.branchId ? { branchId: query.branchId } : {}),
+    };
+    const canReadPatients = permissions.has('tenant.patients.read');
+    const canReadAppointments = permissions.has('tenant.appointments.read');
+    const canReadFinance = permissions.has('tenant.finance.read');
+    const canReadInventory = permissions.has('tenant.inventory.read');
+    const searchAppointments =
+      canReadAppointments && (canReadPatients || isUuid(query.query));
+    const [patients, appointments, invoices, inventory] = await Promise.all([
+      canReadPatients
+        ? this.patients.list(context, { search: query.query, limit: 5, offset: 0 })
+        : Promise.resolve(null),
+      searchAppointments
+        ? this.appointments.list(context, {
+            ...location,
+            fromDate: query.fromDate,
+            toDate: query.toDate,
+            search: query.query,
+            limit: 5,
+            offset: 0,
+          })
+        : Promise.resolve(null),
+      canReadFinance
+        ? this.finance.listInvoices(context, {
+            search: query.query,
+            limit: 5,
+            offset: 0,
+          })
+        : Promise.resolve(null),
+      canReadInventory
+        ? this.inventory.listInventory(context, { ...location, search: query.query })
+        : Promise.resolve(null),
+    ]);
+    const results = {
+      patients: patients?.items.map((patient) => ({
+        recordType: 'PATIENT' as const,
+        id: patient.id,
+        label: `${patient.preferredName || patient.firstName} ${patient.lastName}`,
+        reference: patient.patientNumber,
+        status: patient.status,
+      })) ?? [],
+      appointments: appointments?.items.map((appointment) => ({
+        recordType: 'APPOINTMENT' as const,
+        id: appointment.id,
+        label: new Date(appointment.startsAt).toISOString(),
+        reference: appointment.id,
+        status: appointment.status,
+      })) ?? [],
+      invoices: invoices?.items.map((invoice) => ({
+        recordType: 'INVOICE' as const,
+        id: invoice.id,
+        label: invoice.invoiceNumber ?? invoice.manualInvoiceNumber ?? invoice.id,
+        reference: invoice.currencyCode,
+        status: invoice.status,
+      })) ?? [],
+      inventory: inventory?.items.slice(0, 5).map((entry) => ({
+        recordType: 'INVENTORY' as const,
+        id: entry.id,
+        label: entry.item?.name ?? entry.itemId,
+        reference: entry.item?.sku ?? '',
+        status: entry.alerts.join(',') || 'AVAILABLE',
+      })) ?? [],
+    };
+    const resultCount = Object.values(results).reduce((total, rows) => total + rows.length, 0);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'REPORT',
+      actorUserId: context.platformUserId,
+      subjectTenantId: context.tenantId,
+      facilityId: query.facilityId,
+      branchId: query.branchId ?? null,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      resultCount,
+    });
+    return { results, resultCount, searchedAt: new Date().toISOString() };
+  }
+
+  async exportAnalyticsReport(context: TrustedTenantContext, query: HealthOsReportQuery) {
+    await this.reportPermissions(context, 'tenant.reports.export');
+    const report = await this.getAnalyticsOverview(context, query);
+    const rows: Array<[string, string]> = [
+      ['Report generated at', report.generatedAt],
+      ['Facility ID', report.filters.facilityId],
+      ['Branch ID', report.filters.branchId ?? ''],
+      ['From date', report.filters.fromDate],
+      ['To date', report.filters.toDate],
+      ['Facility time zone', report.filters.timeZone],
+    ];
+    if (report.appointments) {
+      const appointments = report.appointments;
+      rows.push(
+        ['Appointments in range', String(appointments.total)],
+        ['Scheduled appointments', String(appointments.scheduled)],
+        ['Cancelled appointments', String(appointments.cancelled)],
+      );
+    }
+    if (report.waiting) {
+      const waiting = report.waiting;
+      rows.push(
+        ['Currently waiting', String(waiting.currentCount)],
+        ['Average current wait minutes', String(waiting.averageMinutes ?? '')],
+      );
+    }
+    if (report.billing) {
+      for (const totals of report.billing.currencies) {
+        rows.push(
+          [`Issued invoices (${totals.currencyCode})`, String(totals.issuedCount)],
+          [`Billed minor units (${totals.currencyCode})`, String(totals.billedMinor)],
+          [`Paid minor units (${totals.currencyCode})`, String(totals.paidMinor)],
+          [`Balance due minor units (${totals.currencyCode})`, String(totals.balanceDueMinor)],
+        );
+      }
+    }
+    if (report.inventory) {
+      const inventory = report.inventory;
+      rows.push(
+        ['Inventory snapshot at', inventory.asOf],
+        ['Inventory units', String(inventory.totalUnits)],
+        ['Low-stock batches', String(inventory.lowStockBatchCount)],
+        ['Expired batches', String(inventory.expiredBatchCount)],
+        ['Expiring batches', String(inventory.expiringSoonBatchCount)],
+      );
+    }
+    await this.audit!.recordClinicSensitiveAction({
+      action: 'EXPORT',
+      resourceType: 'REPORT',
+      actorUserId: context.platformUserId,
+      subjectTenantId: context.tenantId,
+      facilityId: query.facilityId,
+      branchId: query.branchId ?? null,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      resultCount: rows.length - 6,
+    });
+    return `\uFEFF${[['Metric', 'Value'], ...rows]
+      .map((row) => row.map(csvCell).join(','))
+      .join('\r\n')}\r\n`;
+  }
+
+  private async reportPermissions(
+    context: TrustedTenantContext,
+    requiredPermission: 'tenant.reports.read' | 'tenant.reports.export',
+  ): Promise<Set<string>> {
+    if (!this.tenantAuthorization) {
+      throw new ServiceUnavailableException('Clinic report authorization is unavailable.');
+    }
+    const permissions = new Set(await this.tenantAuthorization.getEffectivePermissionCodes(context));
+    if (!permissions.has(requiredPermission)) throw new TenantPermissionDeniedError();
+    return permissions;
+  }
+
+  private async collectReportRows<T>(
+    loadPage: (
+      offset: number,
+      limit: number,
+    ) => Promise<{ items: T[]; total: number; hasNext: boolean }>,
+  ): Promise<T[]> {
+    const limit = 100;
+    const first = await loadPage(0, limit);
+    if (first.total > 10_000) {
+      throw new UnprocessableEntityException(
+        'The selected report range is too large. Choose a shorter date range.',
+      );
+    }
+    const items = [...first.items];
+    let hasNext = first.hasNext;
+    while (hasNext) {
+      const page = await loadPage(items.length, limit);
+      if (!page.items.length || items.length + page.items.length > 10_000) {
+        throw new UnprocessableEntityException(
+          'The report could not be read completely. Choose a shorter date range and retry.',
+        );
+      }
+      items.push(...page.items);
+      hasNext = page.hasNext;
+    }
+    if (items.length !== first.total) {
+      throw new UnprocessableEntityException(
+        'The report changed while it was being prepared. Retry with a shorter date range.',
+      );
+    }
+    return items;
+  }
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
+}
+
+function csvCell(value: string): string {
+  const safe = /^[\s]*[=+\-@]/u.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/gu, '""')}"`;
 }

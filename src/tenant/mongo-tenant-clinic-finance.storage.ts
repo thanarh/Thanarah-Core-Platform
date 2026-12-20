@@ -109,6 +109,10 @@ const INVOICE_INDEXES: ReadonlyArray<{
     key: { _tenantId: 1, status: 1, createdAt: -1, _id: -1 },
   },
   {
+    name: 'clinic_invoice_issued_at_idx',
+    key: { _tenantId: 1, status: 1, issuedAt: 1, _id: 1 },
+  },
+  {
     name: 'clinic_invoice_number_unique',
     key: { _tenantId: 1, invoiceNumber: 1 },
     unique: true,
@@ -389,6 +393,9 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     const filter: Filter<ClinicInvoiceDocument> = {
       _tenantId: context.tenantId,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.issuedFrom && query.issuedTo
+        ? { issuedAt: { $gte: query.issuedFrom, $lt: query.issuedTo } }
+        : {}),
       ...(search
         ? {
             $or: [
