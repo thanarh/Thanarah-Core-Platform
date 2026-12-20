@@ -174,10 +174,20 @@ describe('ClinicFinanceService', () => {
       staffScopes as never,
     );
 
-    await service.listInvoices(context, { limit: 20, offset: 0 });
+    await service.listInvoices(context, {
+      facilityId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      branchId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      limit: 20,
+      offset: 0,
+    });
     expect(repository.listInvoices).toHaveBeenCalledWith(
       context,
-      { limit: 20, offset: 0 },
+      {
+        facilityId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        branchId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        limit: 20,
+        offset: 0,
+      },
       { facilityIds: [], branchIds: ['cccccccc-cccc-4ccc-8ccc-cccccccccccc'] },
     );
     await expect(service.getInvoice(context, invoiceId)).rejects.toBeInstanceOf(

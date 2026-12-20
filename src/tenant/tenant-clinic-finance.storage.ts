@@ -322,7 +322,9 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
     accessScope?: ClinicInvoiceAccessScope,
   ): Promise<ClinicInvoiceListResult> {
     this.assertScope(context, route);
-    if (accessScope) throw new TenantStorageUnavailableError();
+    if (accessScope || query.facilityId || query.branchId) {
+      throw new TenantStorageUnavailableError();
+    }
     const search = query.search?.toLocaleLowerCase();
     const filtered = [...this.partition(context).values()]
       .filter((invoice) => !query.status || invoice.status === query.status)
@@ -332,8 +334,8 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
           !query.issuedTo ||
           Boolean(
             invoice.issuedAt &&
-              invoice.issuedAt >= query.issuedFrom &&
-              invoice.issuedAt < query.issuedTo,
+            invoice.issuedAt >= query.issuedFrom &&
+            invoice.issuedAt < query.issuedTo,
           ),
       )
       .filter(

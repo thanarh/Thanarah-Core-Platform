@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
 import { AuthenticationError } from '../src/auth/errors/auth.errors';
 import { PlatformAuthGuard } from '../src/auth/guards/platform-auth.guard';
+import { PlatformAuditService } from '../src/platform-security/platform-audit.service';
 import { APP_CONSTANTS } from '../src/common/constants/app.constants';
 import { PatientPossibleDuplicateError } from '../src/tenant/patient.errors';
 import { PatientStatus } from '../src/tenant/patient.model';
@@ -138,7 +139,15 @@ describe('Tenant patient HTTP authorization and routing', () => {
     );
     const module = await Test.createTestingModule({
       controllers: [TenantPatientController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, PatientService],
+      providers: [
+        TenantContextGuard,
+        TenantAuthorizationGuard,
+        PatientService,
+        {
+          provide: PlatformAuditService,
+          useValue: { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) },
+        },
+      ],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

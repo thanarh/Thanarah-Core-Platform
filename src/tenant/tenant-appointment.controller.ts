@@ -31,6 +31,7 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
+import { PlatformAuditService } from '../platform-security/platform-audit.service';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
@@ -92,7 +93,10 @@ import {
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId`)
 export class TenantAppointmentController {
-  constructor(@Inject(AppointmentService) private readonly appointments: AppointmentService) {}
+  constructor(
+    @Inject(AppointmentService) private readonly appointments: AppointmentService,
+    @Inject(PlatformAuditService) private readonly audit: PlatformAuditService,
+  ) {}
 
   @Get('appointments/reception/queue')
   @RequireTenantPermissions('tenant.appointments.read')
@@ -111,11 +115,25 @@ export class TenantAppointmentController {
   @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
   @ApiForbiddenResponse({ type: AppointmentErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: AppointmentErrorResponseDto })
-  listReceptionQueue(
+  async listReceptionQueue(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(listReceptionQueueSchema)) query: ListReceptionQueueQuery,
-  ): ReturnType<AppointmentService['listReceptionQueue']> {
-    return this.appointments.listReceptionQueue(context, query);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.appointments.listReceptionQueue(context, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'APPOINTMENT',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      facilityId: query.facilityId,
+      branchId: query.branchId ?? null,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      resultCount: result.items.length,
+    });
+    return result;
   }
 
   @Post('appointments/:appointmentId/check-in')
@@ -298,11 +316,25 @@ export class TenantAppointmentController {
   @ApiForbiddenResponse({ type: AppointmentErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: AppointmentErrorResponseDto })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
-  list(
+  async list(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(listAppointmentsQuerySchema)) query: ListAppointmentsQuery,
-  ): ReturnType<AppointmentService['list']> {
-    return this.appointments.list(context, query);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.appointments.list(context, query);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'APPOINTMENT',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      facilityId: query.facilityId,
+      branchId: query.branchId ?? null,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      resultCount: result.items.length,
+    });
+    return result;
   }
 
   @Get('appointments/effective-time-zones')
@@ -339,11 +371,21 @@ export class TenantAppointmentController {
   @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
   @ApiNotFoundResponse({ type: AppointmentErrorResponseDto })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
-  findById(
+  async findById(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('appointmentId', new ZodValidationPipe(appointmentIdSchema)) appointmentId: string,
-  ): ReturnType<AppointmentService['findById']> {
-    return this.appointments.findById(context, appointmentId);
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const appointment = await this.appointments.findById(context, appointmentId);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'VIEW',
+      resourceType: 'APPOINTMENT',
+      resourceId: appointmentId,
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+    });
+    return appointment;
   }
 
   @Patch('appointments/:appointmentId')

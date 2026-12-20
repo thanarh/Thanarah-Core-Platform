@@ -235,13 +235,17 @@ describe('TenantRoleRepository', () => {
 
     // Website, clinical workflow, inventory/procurement, and assistant-audience permissions use the active Mongo permission catalog.
     const mongoOnlyPermissions = new Set([
+      'tenant.reports.read',
+      'tenant.reports.export',
       'tenant.websites.manage',
       'tenant.ai.assistant.account-manager.run',
       'tenant.ai.assistant.support.run',
       'tenant.ai.assistant.clinic.run',
       'tenant.ai.assistant.patient.run',
       ...TENANT_PERMISSION_DEFINITIONS.filter(({ code }) =>
-        /tenant\.(prescriptions|labs|imaging|insurance|inventory|suppliers|procurement)\./u.test(code),
+        /tenant\.(prescriptions|labs|imaging|insurance|inventory|suppliers|procurement|treatment-plans)\./u.test(
+          code,
+        ),
       ).map(({ code }) => code),
     ]);
     const legacySqlPermissions = TENANT_PERMISSION_DEFINITIONS.filter(

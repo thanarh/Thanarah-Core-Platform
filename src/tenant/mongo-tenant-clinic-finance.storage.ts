@@ -75,21 +75,34 @@ const ENCOUNTER_COLLECTION_NAME = 'encounters';
 
 function invoiceEncounterAccessMatch(
   tenantId: string,
-  accessScope: ClinicInvoiceAccessScope,
+  accessScope?: ClinicInvoiceAccessScope,
+  facilityId?: string,
+  branchId?: string,
 ): Document {
+  const clauses: Document[] = [{ _tenantId: tenantId.toLowerCase() }];
   const allowedLocations: Document[] = [];
-  if (accessScope.facilityIds.length > 0) {
+  if (accessScope?.facilityIds.length) {
     allowedLocations.push({ facilityId: { $in: [...accessScope.facilityIds] } });
   }
-  if (accessScope.branchIds.length > 0) {
+  if (accessScope?.branchIds.length) {
     allowedLocations.push({ branchId: { $in: [...accessScope.branchIds] } });
   }
+  if (accessScope && !facilityId && !branchId) {
+    return {
+      linkedEncounter: {
+        $elemMatch: {
+          _tenantId: tenantId.toLowerCase(),
+          $or: allowedLocations,
+        },
+      },
+    };
+  }
+  if (accessScope) clauses.push({ $or: allowedLocations });
+  if (facilityId) clauses.push({ facilityId });
+  if (branchId) clauses.push({ branchId });
   return {
     linkedEncounter: {
-      $elemMatch: {
-        _tenantId: tenantId.toLowerCase(),
-        $or: allowedLocations,
-      },
+      $elemMatch: clauses.length === 1 ? clauses[0] : { $and: clauses },
     },
   };
 }
@@ -407,8 +420,12 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         : {}),
     };
     try {
-      if (accessScope) {
-        if (accessScope.facilityIds.length === 0 && accessScope.branchIds.length === 0) {
+      if (accessScope || query.facilityId || query.branchId) {
+        if (
+          accessScope &&
+          accessScope.facilityIds.length === 0 &&
+          accessScope.branchIds.length === 0
+        ) {
           return {
             items: [],
             total: 0,
@@ -428,7 +445,14 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
                 as: 'linkedEncounter',
               },
             },
-            { $match: invoiceEncounterAccessMatch(context.tenantId, accessScope) },
+            {
+              $match: invoiceEncounterAccessMatch(
+                context.tenantId,
+                accessScope,
+                query.facilityId,
+                query.branchId,
+              ),
+            },
             {
               $facet: {
                 items: [

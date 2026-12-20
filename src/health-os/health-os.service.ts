@@ -19,6 +19,7 @@ import { TenantAuthorizationService } from '../tenant/tenant-authorization.servi
 import { TenantPermissionDeniedError } from '../tenant/tenant-authorization.errors';
 import { localDateRangeToUtc } from '../tenant/appointment-timezone';
 import { PlatformAuditService } from '../platform-security/platform-audit.service';
+import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import type {
   HealthOsReportQuery,
   HealthOsSearchQuery,
@@ -470,6 +471,7 @@ export class HealthOsService {
         .collection<PatientAllergyRecord & { _id: string }>('tenant_patient_allergies')
         .insertOne({ _id: record.id, ...record });
     }
+    await this.recordSensitiveEdit(context, 'PATIENT', input.patientId);
     return record;
   }
 
@@ -516,6 +518,7 @@ export class HealthOsService {
         .collection<PatientVitalsRecord & { _id: string }>('tenant_patient_vitals')
         .insertOne({ _id: record.id, ...record });
     }
+    await this.recordSensitiveEdit(context, 'PATIENT', input.patientId);
     return record;
   }
 
@@ -874,6 +877,7 @@ export class HealthOsService {
       const db = await this.mongo.getDatabase();
       await db.collection('tenant_hms_triage').insertOne({ _id: record.id as never, ...record });
     }
+    await this.recordSensitiveEdit(context, 'PATIENT', input.patientId);
     return record;
   }
 
@@ -911,10 +915,13 @@ export class HealthOsService {
           { _id: existing._id },
           { $set: { wardName: input.wardName, roomNumber: input.roomNumber, bedType: input.bedType, updatedAt: now } },
         );
-        return { ...existing, id: String(existing._id), wardName: input.wardName, roomNumber: input.roomNumber, bedType: input.bedType, updatedAt: now };
+        const updated = { ...existing, id: String(existing._id), wardName: input.wardName, roomNumber: input.roomNumber, bedType: input.bedType, updatedAt: now };
+        await this.recordSensitiveEdit(context, 'INVENTORY', updated.id);
+        return updated;
       }
       await col.insertOne({ _id: id as never, ...record });
     }
+    await this.recordSensitiveEdit(context, 'INVENTORY', id);
     return record;
   }
 
@@ -930,6 +937,7 @@ export class HealthOsService {
       { _id: bedId as never, tenantId: context.tenantId },
       { $set: { status: input.status, patientId: nextPatientId, updatedAt: now } },
     );
+    await this.recordSensitiveEdit(context, 'INVENTORY', bedId);
     return { ...existing, id: String(existing._id), status: input.status, patientId: nextPatientId, updatedAt: now };
   }
 
@@ -970,6 +978,7 @@ export class HealthOsService {
       const db = await this.mongo.getDatabase();
       await db.collection('tenant_rcm_claims').insertOne({ _id: id as never, ...record });
     }
+    await this.recordSensitiveEdit(context, 'INSURANCE_CLAIM', id);
     return record;
   }
 
@@ -995,6 +1004,7 @@ export class HealthOsService {
         },
       },
     );
+    await this.recordSensitiveEdit(context, 'INSURANCE_CLAIM', claimId);
     return {
       ...existing,
       id: String(existing._id),
@@ -1122,6 +1132,7 @@ export class HealthOsService {
       canReadFinance
         ? this.collectReportRows((offset, limit) =>
             this.finance!.listInvoices(context, {
+              ...location,
               status: 'ISSUED',
               issuedFrom: range.from,
               issuedTo: range.to,
@@ -1130,9 +1141,7 @@ export class HealthOsService {
             }),
           )
         : Promise.resolve(null),
-      canReadInventory
-        ? this.inventory.listInventory(context, location)
-        : Promise.resolve(null),
+      canReadInventory ? this.inventory.listInventory(context, location) : Promise.resolve(null),
     ]);
     const generatedAt = new Date();
     const waiting = receptionRows?.filter((row) => row.reception?.status === 'WAITING') ?? [];
@@ -1235,7 +1244,11 @@ export class HealthOsService {
     };
   }
 
-  async searchClinicRecords(context: TrustedTenantContext, query: HealthOsSearchQuery) {
+  async searchClinicRecords(
+    context: TrustedTenantContext,
+    query: HealthOsSearchQuery,
+    actor: AuthenticatedPlatformUser,
+  ) {
     const permissions = await this.reportPermissions(context, 'tenant.reports.read');
     if (!this.appointments || !this.finance || !this.inventory || !this.patients || !this.audit) {
       throw new ServiceUnavailableException('Clinic search is unavailable.');
@@ -1248,8 +1261,7 @@ export class HealthOsService {
     const canReadAppointments = permissions.has('tenant.appointments.read');
     const canReadFinance = permissions.has('tenant.finance.read');
     const canReadInventory = permissions.has('tenant.inventory.read');
-    const searchAppointments =
-      canReadAppointments && (canReadPatients || isUuid(query.query));
+    const searchAppointments = canReadAppointments && canReadPatients;
     const [patients, appointments, invoices, inventory] = await Promise.all([
       canReadPatients
         ? this.patients.list(context, { search: query.query, limit: 5, offset: 0 })
@@ -1266,6 +1278,7 @@ export class HealthOsService {
         : Promise.resolve(null),
       canReadFinance
         ? this.finance.listInvoices(context, {
+            ...location,
             search: query.query,
             limit: 5,
             offset: 0,
@@ -1276,41 +1289,46 @@ export class HealthOsService {
         : Promise.resolve(null),
     ]);
     const results = {
-      patients: patients?.items.map((patient) => ({
-        recordType: 'PATIENT' as const,
-        id: patient.id,
-        label: `${patient.preferredName || patient.firstName} ${patient.lastName}`,
-        reference: patient.patientNumber,
-        status: patient.status,
-      })) ?? [],
-      appointments: appointments?.items.map((appointment) => ({
-        recordType: 'APPOINTMENT' as const,
-        id: appointment.id,
-        label: new Date(appointment.startsAt).toISOString(),
-        reference: appointment.id,
-        status: appointment.status,
-      })) ?? [],
-      invoices: invoices?.items.map((invoice) => ({
-        recordType: 'INVOICE' as const,
-        id: invoice.id,
-        label: invoice.invoiceNumber ?? invoice.manualInvoiceNumber ?? invoice.id,
-        reference: invoice.currencyCode,
-        status: invoice.status,
-      })) ?? [],
-      inventory: inventory?.items.slice(0, 5).map((entry) => ({
-        recordType: 'INVENTORY' as const,
-        id: entry.id,
-        label: entry.item?.name ?? entry.itemId,
-        reference: entry.item?.sku ?? '',
-        status: entry.alerts.join(',') || 'AVAILABLE',
-      })) ?? [],
+      patients:
+        patients?.items.map((patient) => ({
+          recordType: 'PATIENT' as const,
+          id: patient.id,
+          label: `${patient.preferredName || patient.firstName} ${patient.lastName}`,
+          reference: patient.patientNumber,
+          status: patient.status,
+        })) ?? [],
+      appointments:
+        appointments?.items.map((appointment) => ({
+          recordType: 'APPOINTMENT' as const,
+          id: appointment.id,
+          label: new Date(appointment.startsAt).toISOString(),
+          reference: appointment.id,
+          status: appointment.status,
+        })) ?? [],
+      invoices:
+        invoices?.items.map((invoice) => ({
+          recordType: 'INVOICE' as const,
+          id: invoice.id,
+          label: invoice.invoiceNumber ?? invoice.manualInvoiceNumber ?? invoice.id,
+          reference: invoice.currencyCode,
+          status: invoice.status,
+        })) ?? [],
+      inventory:
+        inventory?.items.slice(0, 5).map((entry) => ({
+          recordType: 'INVENTORY' as const,
+          id: entry.id,
+          label: entry.item?.name ?? entry.itemId,
+          reference: entry.item?.sku ?? '',
+          status: entry.alerts.join(',') || 'AVAILABLE',
+        })) ?? [],
     };
     const resultCount = Object.values(results).reduce((total, rows) => total + rows.length, 0);
     await this.audit.recordClinicSensitiveAction({
       action: 'SEARCH',
       resourceType: 'REPORT',
-      actorUserId: context.platformUserId,
+      actorUserId: actor.userId,
       subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
       facilityId: query.facilityId,
       branchId: query.branchId ?? null,
       fromDate: query.fromDate,
@@ -1320,8 +1338,15 @@ export class HealthOsService {
     return { results, resultCount, searchedAt: new Date().toISOString() };
   }
 
-  async exportAnalyticsReport(context: TrustedTenantContext, query: HealthOsReportQuery) {
+  async exportAnalyticsReport(
+    context: TrustedTenantContext,
+    query: HealthOsReportQuery,
+    actor: AuthenticatedPlatformUser,
+  ) {
     await this.reportPermissions(context, 'tenant.reports.export');
+    if (!this.audit) {
+      throw new ServiceUnavailableException('Sensitive action audit is unavailable.');
+    }
     const report = await this.getAnalyticsOverview(context, query);
     const rows: Array<[string, string]> = [
       ['Report generated at', report.generatedAt],
@@ -1366,11 +1391,12 @@ export class HealthOsService {
         ['Expiring batches', String(inventory.expiringSoonBatchCount)],
       );
     }
-    await this.audit!.recordClinicSensitiveAction({
+    await this.audit.recordClinicSensitiveAction({
       action: 'EXPORT',
       resourceType: 'REPORT',
-      actorUserId: context.platformUserId,
+      actorUserId: actor.userId,
       subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
       facilityId: query.facilityId,
       branchId: query.branchId ?? null,
       fromDate: query.fromDate,
@@ -1389,9 +1415,29 @@ export class HealthOsService {
     if (!this.tenantAuthorization) {
       throw new ServiceUnavailableException('Clinic report authorization is unavailable.');
     }
-    const permissions = new Set(await this.tenantAuthorization.getEffectivePermissionCodes(context));
+    const permissions = new Set(
+      await this.tenantAuthorization.getEffectivePermissionCodes(context),
+    );
     if (!permissions.has(requiredPermission)) throw new TenantPermissionDeniedError();
     return permissions;
+  }
+
+  private async recordSensitiveEdit(
+    context: TrustedTenantContext,
+    resourceType: 'PATIENT' | 'INVENTORY' | 'INSURANCE_CLAIM',
+    resourceId?: string,
+  ): Promise<void> {
+    if (!this.mongo) return;
+    if (!this.audit) {
+      throw new ServiceUnavailableException('Sensitive action audit is unavailable.');
+    }
+    await this.audit.recordClinicSensitiveAction({
+      action: 'EDIT',
+      resourceType,
+      resourceId,
+      actorUserId: context.platformUserId,
+      subjectTenantId: context.tenantId,
+    });
   }
 
   private async collectReportRows<T>(
@@ -1426,10 +1472,6 @@ export class HealthOsService {
     }
     return items;
   }
-}
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value);
 }
 
 function csvCell(value: string): string {

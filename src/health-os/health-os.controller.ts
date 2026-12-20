@@ -140,9 +140,20 @@ export class HealthOsController {
   @ApiOperation({ summary: 'Generate pre-visit AI Clinical Copilot summary for clinician review' })
   generateCopilotSummary(
     @CurrentTenantContext() context: TrustedTenantContext,
-    @Param('patientId') patientId: string,
+    @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
-    return this.healthOs.generateCopilotSummary(context, patientId);
+    return this.healthOs.generateCopilotSummary(context, patientId).then(async (result) => {
+      await this.audit.recordClinicSensitiveAction({
+        action: 'VIEW',
+        resourceType: 'PATIENT',
+        resourceId: patientId,
+        actorUserId: actor.userId,
+        subjectTenantId: context.tenantId,
+        sessionId: actor.sessionId,
+      });
+      return result;
+    });
   }
 
   // ==================== HMS: TRIAGE & BEDS ====================
@@ -150,8 +161,20 @@ export class HealthOsController {
   @Get('hms/triage')
   @RequireTenantPermissions('tenant.patients.read')
   @ApiOperation({ summary: 'List Emergency Department CTAS triage queue' })
-  listTriageQueue(@CurrentTenantContext() context: TrustedTenantContext) {
-    return this.healthOs.listTriageQueue(context);
+  async listTriageQueue(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.healthOs.listTriageQueue(context);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'PATIENT',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      resultCount: result.length,
+    });
+    return result;
   }
 
   @Post('hms/triage')
@@ -200,8 +223,20 @@ export class HealthOsController {
   @Get('rcm/claims')
   @RequireTenantPermissions('tenant.patients.read')
   @ApiOperation({ summary: 'List medical insurance claims' })
-  listInsuranceClaims(@CurrentTenantContext() context: TrustedTenantContext) {
-    return this.healthOs.listInsuranceClaims(context);
+  async listInsuranceClaims(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+  ) {
+    const result = await this.healthOs.listInsuranceClaims(context);
+    await this.audit.recordClinicSensitiveAction({
+      action: 'SEARCH',
+      resourceType: 'INSURANCE_CLAIM',
+      actorUserId: actor.userId,
+      subjectTenantId: context.tenantId,
+      sessionId: actor.sessionId,
+      resultCount: result.length,
+    });
+    return result;
   }
 
   @Post('rcm/claims')
@@ -267,8 +302,9 @@ export class HealthOsController {
   searchClinicRecords(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(healthOsSearchQuerySchema)) query: HealthOsSearchQuery,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
-    return this.healthOs.searchClinicRecords(context, query);
+    return this.healthOs.searchClinicRecords(context, query, actor);
   }
 
   @Get('analytics/export')
@@ -278,11 +314,15 @@ export class HealthOsController {
     @CurrentTenantContext() context: TrustedTenantContext,
     @Query(new ZodValidationPipe(healthOsReportQuerySchema)) query: HealthOsReportQuery,
     @Res() reply: FastifyReply,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ) {
-    const csv = await this.healthOs.exportAnalyticsReport(context, query);
+    const csv = await this.healthOs.exportAnalyticsReport(context, query, actor);
     return reply
       .header('content-type', 'text/csv; charset=utf-8')
-      .header('content-disposition', `attachment; filename="clinic-report-${query.fromDate}-${query.toDate}.csv"`)
+      .header(
+        'content-disposition',
+        `attachment; filename="clinic-report-${query.fromDate}-${query.toDate}.csv"`,
+      )
       .header('cache-control', 'no-store')
       .send(csv);
   }

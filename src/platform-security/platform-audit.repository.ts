@@ -13,7 +13,10 @@ export class PlatformAuditRepository implements PlatformAuditPersistencePort {
   constructor(private readonly prisma: PrismaService) {}
 
   createAuditLog(data: CreatePlatformAuditRecord): Promise<PlatformAuditRecord> {
-    return this.prisma.platformAuditLog.create({ data });
+    const legacyPrismaData = data as unknown as Parameters<
+      typeof this.prisma.platformAuditLog.create
+    >[0]['data'];
+    return this.prisma.platformAuditLog.create({ data: legacyPrismaData });
   }
 
   findAuditLog(id: string): Promise<PlatformAuditRecord | null> {

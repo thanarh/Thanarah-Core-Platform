@@ -32,6 +32,7 @@
     analyticsFilters: null,
     analyticsLocationKey: '',
     analyticsBusy: false,
+    analyticsDirty: false,
     analyticsSearchResults: null,
     analyticsSearchBusy: false,
     fhirBundle: null,
@@ -94,6 +95,7 @@
     state.analyticsFilters = null;
     state.analyticsLocationKey = '';
     state.analyticsBusy = false;
+    state.analyticsDirty = false;
     state.analyticsSearchResults = null;
     state.analyticsSearchBusy = false;
     state.fhirBundle = null;
@@ -755,8 +757,8 @@
             </div>
             <div class="hos-context-actions hos-print-hidden">
               <button class="hos-btn" type="submit" ${state.analyticsBusy ? 'disabled' : ''}>${state.analyticsBusy ? (english() ? 'Loading…' : 'جارٍ التحميل…') : (english() ? 'Run report' : 'عرض التقرير')}</button>
-              ${can('tenant.reports.export') ? `<button class="hos-btn outline" type="button" id="hos-analytics-export" ${!an || state.analyticsBusy ? 'disabled' : ''}>${english() ? 'Export CSV' : 'تصدير CSV'}</button>` : ''}
-              <button class="hos-btn outline" type="button" id="hos-analytics-print" ${!an || state.analyticsBusy ? 'disabled' : ''}>${english() ? 'Print report' : 'طباعة التقرير'}</button>
+              ${can('tenant.reports.export') ? `<button class="hos-btn outline" type="button" id="hos-analytics-export" ${!an || state.analyticsBusy || state.analyticsDirty ? 'disabled' : ''}>${english() ? 'Export CSV' : 'تصدير CSV'}</button>` : ''}
+              <button class="hos-btn outline" type="button" id="hos-analytics-print" ${!an || state.analyticsBusy || state.analyticsDirty ? 'disabled' : ''}>${english() ? 'Print report' : 'طباعة التقرير'}</button>
             </div>
           </form>
           ${state.analyticsBusy ? `<p role="status">${english() ? 'Preparing permission-filtered metrics…' : 'جارٍ إعداد المؤشرات المسموح بها…'}</p>` : ''}
@@ -986,6 +988,15 @@
     });
 
     const analyticsForm = document.getElementById('hos-analytics-form');
+    if (analyticsForm) {
+      analyticsForm.oninput = () => {
+        state.analyticsDirty = true;
+        const exportButton = document.getElementById('hos-analytics-export');
+        const printButton = document.getElementById('hos-analytics-print');
+        if (exportButton) exportButton.disabled = true;
+        if (printButton) printButton.disabled = true;
+      };
+    }
     const readAnalyticsFilters = () => {
       if (!analyticsForm || !analyticsForm.reportValidity()) return null;
       const formData = new FormData(analyticsForm);
@@ -1008,6 +1019,7 @@
         if (!filters) return;
         state.analyticsFilters = filters;
         state.analytics = null;
+        state.analyticsDirty = false;
         state.analyticsSearchResults = null;
         state.analyticsBusy = true;
         state.error = '';
@@ -1018,6 +1030,7 @@
           state.error = err.message || (english() ? 'Could not prepare the report.' : 'تعذر إعداد التقرير.');
         } finally {
           state.analyticsBusy = false;
+          if (!state.analytics) state.analyticsDirty = true;
           render();
         }
       };

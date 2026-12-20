@@ -84,6 +84,67 @@ describe('PlatformAuditService', () => {
     );
   });
 
+  it('records clinic search metadata from an allowlist and never stores the search text', async () => {
+    const test = repository();
+    const service = new PlatformAuditService(test.repository, {
+      hasPermissions: vi.fn().mockResolvedValue(true),
+    } as never);
+    const sensitiveInput = {
+      action: 'SEARCH' as const,
+      resourceType: 'REPORT',
+      actorUserId: '11111111-1111-4111-8111-111111111111',
+      subjectTenantId: '22222222-2222-4222-8222-222222222222',
+      sessionId: '33333333-3333-4333-8333-333333333333',
+      facilityId: '44444444-4444-4444-8444-444444444444',
+      branchId: null,
+      fromDate: '2026-12-20',
+      toDate: '2026-12-20',
+      resultCount: 3,
+      query: 'private patient name',
+    };
+
+    await service.recordClinicSensitiveAction(sensitiveInput as never);
+
+    expect(test.createAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: PlatformAuditEventType.CLINIC_RECORDS_SEARCHED,
+        actorUserId: sensitiveInput.actorUserId,
+        subjectTenantId: sensitiveInput.subjectTenantId,
+        sessionId: sensitiveInput.sessionId,
+        metadata: {
+          action: 'SEARCH',
+          resourceType: 'REPORT',
+          facilityId: sensitiveInput.facilityId,
+          branchId: null,
+          fromDate: '2026-12-20',
+          toDate: '2026-12-20',
+          resultCount: 3,
+        },
+      }),
+    );
+    expect(JSON.stringify(test.createAuditLog.mock.calls[0][0])).not.toContain(
+      sensitiveInput.query,
+    );
+  });
+
+  it('fails a sensitive action when the audit store cannot persist it', async () => {
+    const test = repository();
+    test.createAuditLog.mockRejectedValue(new Error('storage unavailable'));
+    const service = new PlatformAuditService(test.repository, {
+      hasPermissions: vi.fn().mockResolvedValue(true),
+    } as never);
+
+    await expect(
+      service.recordClinicSensitiveAction({
+        action: 'VIEW',
+        resourceType: 'PATIENT',
+        resourceId: '11111111-1111-4111-8111-111111111111',
+        actorUserId: '22222222-2222-4222-8222-222222222222',
+        subjectTenantId: '33333333-3333-4333-8333-333333333333',
+      }),
+    ).rejects.toThrow('Sensitive action audit is unavailable.');
+  });
+
   it('uses the actor from trusted server context rather than metadata', async () => {
     const test = repository();
     const service = new PlatformAuditService(test.repository, {

@@ -280,4 +280,50 @@ describe('MongoTenantClinicFinanceStorage', () => {
       },
     });
   });
+
+  it('intersects requested invoice report locations with the staff branch scope', async () => {
+    const state = setup();
+    const branchId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const facilityId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+    await state.storage.listInvoices(
+      context,
+      route,
+      {
+        facilityId,
+        branchId,
+        status: 'ISSUED',
+        issuedFrom: new Date('2026-12-19T21:00:00.000Z'),
+        issuedTo: new Date('2026-12-20T21:00:00.000Z'),
+        limit: 25,
+        offset: 0,
+      },
+      { facilityIds: [], branchIds: [branchId] },
+    );
+
+    expect(state.getLastInvoicePipeline()?.[0]).toMatchObject({
+      $match: {
+        _tenantId: tenantId,
+        status: 'ISSUED',
+        issuedAt: {
+          $gte: new Date('2026-12-19T21:00:00.000Z'),
+          $lt: new Date('2026-12-20T21:00:00.000Z'),
+        },
+      },
+    });
+    expect(state.getLastInvoicePipeline()?.[2]).toEqual({
+      $match: {
+        linkedEncounter: {
+          $elemMatch: {
+            $and: [
+              { _tenantId: tenantId },
+              { $or: [{ branchId: { $in: [branchId] } }] },
+              { facilityId },
+              { branchId },
+            ],
+          },
+        },
+      },
+    });
+  });
 });

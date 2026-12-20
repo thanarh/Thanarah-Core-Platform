@@ -41,6 +41,7 @@ const SECURITY_EVENT_RESOLUTION_PERMISSIONS: readonly PlatformPermissionCode[] =
 const CLINIC_SENSITIVE_AUDIT_EVENTS = {
   VIEW: PlatformAuditEventType.CLINIC_RECORD_ACCESSED,
   SEARCH: PlatformAuditEventType.CLINIC_RECORDS_SEARCHED,
+  EDIT: PlatformAuditEventType.CLINIC_RECORD_UPDATED,
   EXPORT: PlatformAuditEventType.CLINIC_REPORT_EXPORTED,
   PRINT: PlatformAuditEventType.CLINIC_REPORT_PRINT_REQUESTED,
 } as const;
@@ -51,6 +52,7 @@ const CLINIC_SENSITIVE_RESOURCE_TYPES = new Set([
   'INVOICE',
   'REPORT',
   'INVENTORY',
+  'INSURANCE_CLAIM',
 ]);
 
 @Injectable()

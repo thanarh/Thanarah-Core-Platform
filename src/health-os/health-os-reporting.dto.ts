@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-const uuid = z.string().uuid().transform((value) => value.toLowerCase());
+const uuid = z
+  .string()
+  .uuid()
+  .transform((value) => value.toLowerCase());
 const localDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/u)

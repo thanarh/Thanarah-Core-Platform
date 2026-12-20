@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
 import { AuthenticationError } from '../src/auth/errors/auth.errors';
 import { PlatformAuthGuard } from '../src/auth/guards/platform-auth.guard';
+import { PlatformAuditService } from '../src/platform-security/platform-audit.service';
 import { APP_CONSTANTS } from '../src/common/constants/app.constants';
 import { TenantAuthorizationGuard } from '../src/tenant/tenant-authorization.guard';
 import type { TenantAuthorizationService } from '../src/tenant/tenant-authorization.service';
@@ -225,6 +226,10 @@ describe('Tenant appointment HTTP authorization and routing', () => {
         TenantAuthorizationGuard,
         AppointmentService,
         FacilitySchedulingPolicyService,
+        {
+          provide: PlatformAuditService,
+          useValue: { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) },
+        },
       ],
     })
       .overrideGuard(PlatformAuthGuard)

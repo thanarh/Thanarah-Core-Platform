@@ -163,6 +163,16 @@ export const returnClinicInvoiceToDraftSchema = z.object({
 
 export const listClinicInvoicesQuerySchema = z
   .object({
+    facilityId: z
+      .string()
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
+    branchId: z
+      .string()
+      .uuid()
+      .transform((value) => value.toLowerCase())
+      .optional(),
     status: z.enum(['DRAFT', 'REVIEWED', 'ISSUED']).optional(),
     search: z.string().trim().min(1).max(100).optional(),
     issuedFrom: z.coerce.date().optional(),
