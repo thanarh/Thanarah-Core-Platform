@@ -6,6 +6,7 @@ import { MongoTenantAppointmentStorage } from './mongo-tenant-appointment.storag
 import { MongoTenantEncounterStorage } from './mongo-tenant-encounter.storage';
 import { MongoTenantClinicFinanceStorage } from './mongo-tenant-clinic-finance.storage';
 import { MongoTenantClinicalWorkflowStorage } from './mongo-tenant-clinical-workflow.storage';
+import { MongoTenantTreatmentPlanStorage } from './mongo-tenant-treatment-plan.storage';
 import { TenantStorageUnavailableError } from './tenant-storage.errors';
 import {
   TENANT_STORAGE_TARGET_SELECT,
@@ -32,6 +33,7 @@ export class TenantStorageActivationService {
     private readonly encounterStorage: MongoTenantEncounterStorage,
     private readonly clinicFinanceStorage: MongoTenantClinicFinanceStorage,
     private readonly clinicalWorkflowStorage: MongoTenantClinicalWorkflowStorage,
+    private readonly treatmentPlanStorage: MongoTenantTreatmentPlanStorage,
   ) {}
 
   async setTargetStatus(
@@ -180,6 +182,7 @@ export class TenantStorageActivationService {
       await this.encounterStorage.ensureIndexesForTarget(target);
       await this.clinicFinanceStorage.ensureIndexesForTarget(target);
       await this.clinicalWorkflowStorage.ensureIndexesForTarget(target);
+      await this.treatmentPlanStorage.ensureIndexesForTarget(target);
     } catch {
       throw new TenantStorageUnavailableError();
     }

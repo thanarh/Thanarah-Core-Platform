@@ -1299,6 +1299,58 @@
       );
     },
 
+    listTreatmentPlans(tenantId, options = {}) {
+      return request(
+        withQuery(tenantPath(tenantId, '/clinical-work/treatment-plans'), options),
+      );
+    },
+
+    listPatientTreatmentPlans(tenantId, patientId, options = {}) {
+      return request(
+        withQuery(
+          tenantPath(
+            tenantId,
+            `/clinical-work/treatment-plans/patients/${encodeURIComponent(patientId)}`,
+          ),
+          options,
+        ),
+      );
+    },
+
+    createTreatmentPlan(tenantId, input) {
+      return request(tenantPath(tenantId, '/clinical-work/treatment-plans'), {
+        method: 'POST',
+        body: input,
+      });
+    },
+
+    updateTreatmentPlanPhase(tenantId, planId, phaseId, input) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/treatment-plans/${encodeURIComponent(planId)}/phases/${encodeURIComponent(phaseId)}`,
+        ),
+        { method: 'PUT', body: input },
+      );
+    },
+
+    transitionTreatmentPlanPhase(tenantId, planId, phaseId, input) {
+      return request(
+        tenantPath(
+          tenantId,
+          `/clinical-work/treatment-plans/${encodeURIComponent(planId)}/phases/${encodeURIComponent(phaseId)}/transition`,
+        ),
+        { method: 'POST', body: input },
+      );
+    },
+
+    cancelTreatmentPlan(tenantId, planId, input) {
+      return request(
+        tenantPath(tenantId, `/clinical-work/treatment-plans/${encodeURIComponent(planId)}/cancel`),
+        { method: 'POST', body: input },
+      );
+    },
+
     getEncounter(tenantId, encounterId) {
       return request(tenantPath(tenantId, `/encounters/${encodeURIComponent(encounterId)}`));
     },

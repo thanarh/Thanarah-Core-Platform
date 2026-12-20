@@ -7,6 +7,7 @@
     laboratory: 'طلب مختبر',
     imaging: 'طلب تصوير',
     insurance: 'طلب تأمين',
+    treatmentPlans: 'خطة علاج ومتابعة',
   };
   const STATUS_LABELS = {
     DRAFT: 'مسودة',
@@ -20,6 +21,11 @@
     SUBMITTED: 'مُرسَل للمراجعة',
     APPROVED: 'موافق عليه',
     DENIED: 'مرفوض',
+    ACTIVE: 'قيد المتابعة',
+    PLANNED: 'مخططة',
+    IN_PROGRESS: 'قيد التنفيذ',
+    DECLINED: 'مرفوضة',
+    PENDING: 'بانتظار الاعتماد',
   };
   const MODALITY_LABELS = {
     XRAY: 'أشعة سينية',
@@ -44,7 +50,8 @@
     const orders = safeInput.orders || {};
     const historyReady = safeInput.authorized !== true || !!safeInput.history;
     const ordersReady = safeInput.ordersAuthorized !== true || !!safeInput.orders;
-    const timelineReady = historyReady && ordersReady;
+    const plansReady = safeInput.plansAuthorized !== true || !!safeInput.treatmentPlans;
+    const timelineReady = historyReady && ordersReady && plansReady;
     const events = [];
 
     if (timelineReady && safeInput.authorized === true && Array.isArray(history.items)) {
@@ -68,6 +75,19 @@
         }));
       });
     }
+    if (
+      timelineReady &&
+      safeInput.plansAuthorized === true &&
+      safeInput.treatmentPlans?.authorized === true &&
+      Array.isArray(safeInput.treatmentPlans.items)
+    ) {
+      safeInput.treatmentPlans.items.forEach((item) => events.push({
+        type: 'treatmentPlans',
+        timestamp: item && item.createdAt,
+        id: item && item.id,
+        item,
+      }));
+    }
 
     events.sort((left, right) => {
       const timeDifference = toTimestamp(right.timestamp) - toTimestamp(left.timestamp);
@@ -84,7 +104,10 @@
       ORDER_TYPES.some((type) => orders[type] && orders[type].hasNext === true);
     const allSourcesExhausted = timelineReady && !hasHistoryNext && !hasOrdersNext;
     const visibleEvents = events.slice(0, allSourcesExhausted ? events.length : limit);
-    const loading = safeInput.loading === true || safeInput.ordersLoading === true;
+    const loading =
+      safeInput.loading === true ||
+      safeInput.ordersLoading === true ||
+      safeInput.plansLoading === true;
     const canLoadMore =
       (hasHistoryNext || hasOrdersNext) &&
       !loading &&
@@ -108,6 +131,16 @@
     }
     if (safeInput.ordersError) {
       notices.push(`<div class="profile-history-error" role="alert"><span>${escape(safeInput.ordersError)}</span>${safeInput.timelineRetryPending === true ? '' : '<button class="btn btn-secondary btn-small" type="button" data-action="retry-clinical-orders">إعادة المحاولة</button>'}</div>`);
+    }
+    if (safeInput.plansError) {
+      notices.push(`<div class="profile-history-error" role="alert"><span>${escape(safeInput.plansError)}</span><button class="btn btn-secondary btn-small" type="button" data-action="retry-treatment-plans">إعادة المحاولة</button></div>`);
+    }
+    if (
+      safeInput.plansAuthorized === true &&
+      safeInput.treatmentPlans &&
+      safeInput.treatmentPlans.authorized !== true
+    ) {
+      notices.push('<div class="profile-history-notice">لا تتوفر صلاحية قراءة خطط العلاج لهذا الحساب.</div>');
     }
 
     const entries = visibleEvents.map((event) => renderEvent(event, safeInput, escape)).join('');
@@ -144,11 +177,29 @@
     );
     const content = event.type === 'visit'
       ? renderVisit(item, escape)
+      : event.type === 'treatmentPlans'
+        ? renderTreatmentPlan(item, escape)
       : renderOrder(event.type, item, event.page || {}, input, escape);
     const visitRef = event.type !== 'visit' && item.encounterId
       ? `<small class="profile-order-visit">مرجع الزيارة: <bdi dir="ltr">${escape(item.encounterId)}</bdi></small>`
       : '';
     return `<li class="patient-history-timeline-item"><article><div class="patient-timeline-head"><div><span class="patient-timeline-kind">${escape(typeLabel)}</span><strong class="profile-history-date">${date}</strong></div><span class="profile-history-status">${escape(status)}</span></div>${visitRef}<div class="profile-clinical-grid">${content}</div></article></li>`;
+  }
+
+  function renderTreatmentPlan(plan, escape) {
+    const phases = Array.isArray(plan.phases) ? plan.phases : [];
+    const stageText = phases.map((phase) => [
+      phase.serviceName || 'خدمة',
+      STATUS_LABELS[phase.status] || phase.status || '—',
+      phase.plannedFor ? `التاريخ ${phase.plannedFor}` : '',
+      phase.followUpAt ? `المتابعة ${phase.followUpAt}` : '',
+    ].filter(Boolean).join(' · ')).join('؛ ');
+    const fields = [
+      renderField('عنوان الخطة', plan.title || '—', escape),
+      renderField('المراحل والمتابعة', stageText || '—', escape),
+    ];
+    if (plan.notes) fields.push(renderField('ملاحظات الخطة', plan.notes, escape));
+    return fields.join('');
   }
 
   function renderVisit(encounter, escape) {

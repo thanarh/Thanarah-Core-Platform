@@ -16,7 +16,7 @@
     ar: {
       kicker:'مساحة عمليات العيادة',title:'العمل السريري',subtitle:'متابعة الوصفات والطلبات الطبية وقرارات التغطية من مكان واحد.',
       prescriptions:'الوصفات',labs:'المختبر',imaging:'التصوير',insurance:'التأمين', refresh:'تحديث', create:'طلب جديد',
-      visits:'الزيارات الطبية',appointments:'المواعيد',
+      visits:'الزيارات الطبية',appointments:'المواعيد',treatmentPlans:'خطط العلاج والمتابعة',
       patient:'المريض',encounter:'رقم الزيارة',status:'الحالة',created:'تاريخ الإنشاء',details:'التفاصيل',actions:'الإجراءات',
       noRows:'لا توجد سجلات هنا بعد',emptyDesc:'ستظهر الطلبات المسموح لك بالاطلاع عليها في هذه القائمة.',loading:'جارٍ تحميل السجلات…',
       error:'تعذّر تحميل القائمة.', retry:'إعادة المحاولة',denied:'لا تتوفر لديك صلاحية الوصول إلى العمل السريري ضمن مساحة العمل هذه.',
@@ -40,7 +40,7 @@
     en: {
       kicker:'Clinic operations workspace',title:'Clinical work',subtitle:'Follow prescriptions, clinical orders and coverage decisions in one place.',
       prescriptions:'Prescriptions',labs:'Laboratory',imaging:'Imaging',insurance:'Insurance',refresh:'Refresh',create:'New request',
-      visits:'Visits',appointments:'Appointments',
+      visits:'Visits',appointments:'Appointments',treatmentPlans:'Treatment plans',
       patient:'Patient',encounter:'Encounter',status:'Status',created:'Created',details:'Details',actions:'Actions',
       noRows:'Nothing here yet',emptyDesc:'Records you are permitted to view will appear in this list.',loading:'Loading records…',
       error:'Could not load this list.',retry:'Try again',denied:'You do not have access to clinical work in this workspace.',
@@ -198,7 +198,7 @@
             : `<div class="cw-empty"><div class="cw-empty-mark">+</div><h3>${esc(t.noRows)}</h3><p>${esc(state.rows.length ? t.emptyDesc : t.workHint)}</p>${allowCreate?`<button class="cw-btn primary" data-action="new-request">${esc(t.create)}</button>`:''}</div>`;
     app.innerHTML = `<div class="cw-shell">
       <header class="cw-heading"><div><p class="cw-eyebrow">${esc(t.kicker)}</p><h1>${esc(t.title)}</h1><p class="cw-subtitle">${esc(t.subtitle)}</p></div><div class="cw-heading-actions">${has('tenant.encounters.read')||has('tenant.encounters.create')?`<a class="cw-btn" href="/encounters/">${esc(t.visits)}</a>`:''}${has('tenant.appointments.read')?`<a class="cw-btn" href="/appointments/">${esc(t.appointments)}</a>`:''}<div class="cw-space">${esc(workspaceName)}</div></div></header>
-      <nav class="cw-tabs" aria-label="${esc(t.title)}">${tabs.map(key=>`<button class="cw-tab" data-action="tab" data-tab="${key}" aria-current="${state.tab===key?'page':'false'}">${esc(t[tabInfo[key].label])}</button>`).join('')}</nav>
+       <nav class="cw-tabs" aria-label="${esc(t.title)}">${tabs.map(key=>`<button class="cw-tab" data-action="tab" data-tab="${key}" aria-current="${state.tab===key?'page':'false'}">${esc(t[tabInfo[key].label])}</button>`).join('')}${has('tenant.treatment-plans.read')?`<a class="cw-tab" href="/clinical-work/treatment-plans.html">${esc(t.treatmentPlans)}</a>`:''}</nav>
       <section class="cw-card"><div class="cw-toolbar"><div><h2>${esc(t[tabInfo[state.tab].label])}</h2><p>${readAllowed ? `${esc(String(state.total ?? state.rows.length))} · ${esc(t.statusLabels)}` : esc(t.noRead)}</p></div><div class="cw-row-actions"><button class="cw-btn" data-action="refresh" ${state.loading?'disabled':''}>${esc(t.refresh)}</button>${allowCreate?`<button class="cw-btn primary" data-action="new-request">${esc(t.create)}</button>`:''}</div></div>
       ${state.loadError && !readAllowed ? `<div class="cw-error" role="alert">${esc(state.loadError)}</div>`:''}${listContent}</section>
       ${state.dialog ? renderDialog() : ''}

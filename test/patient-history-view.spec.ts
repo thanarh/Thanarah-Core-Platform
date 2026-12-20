@@ -134,6 +134,44 @@ describe('patient clinical history profile view', () => {
     expect(html).toContain('data-action="retry-clinical-orders"');
   });
 
+  it('shows treatment plans only when plan permission is available', () => {
+    const plan = {
+      id: 'plan-1',
+      status: 'ACTIVE',
+      createdAt: '2026-12-19T08:00:00.000Z',
+      title: '<script>unsafe plan</script>',
+      phases: [
+        {
+          serviceName: 'Consultation',
+          status: 'IN_PROGRESS',
+          plannedFor: '2026-12-20',
+          followUpAt: '2026-12-27',
+        },
+      ],
+    };
+    const hidden = historyView.render({
+      plansAuthorized: false,
+      treatmentPlans: { authorized: true, items: [plan] },
+    });
+    expect(hidden).not.toContain('unsafe plan');
+
+    const visible = historyView.render({
+      plansAuthorized: true,
+      treatmentPlans: { authorized: true, items: [plan] },
+    });
+    expect(visible).toContain('خطة علاج ومتابعة');
+    expect(visible).toContain('&lt;script&gt;unsafe plan&lt;/script&gt;');
+    expect(visible).toContain('Consultation');
+    expect(visible).toContain('2026-12-27');
+
+    const failed = historyView.render({
+      plansAuthorized: true,
+      plansError: 'Synthetic plan service error',
+    });
+    expect(failed).toContain('Synthetic plan service error');
+    expect(failed).toContain('data-action="retry-treatment-plans"');
+  });
+
   it('renders lab and imaging details only when each detail permission is granted', () => {
     const orders = {
       prescriptions: { authorized: false, items: [] },

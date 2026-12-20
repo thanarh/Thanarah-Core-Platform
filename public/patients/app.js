@@ -38,6 +38,7 @@
     patientHistory: null, historyLoading: false, historyError: null, historyOffset: 0,
     clinicalOrders: null, clinicalOrdersLoading: false, clinicalOrdersError: null,
     clinicalOrdersOffset: 0, timelineLimit: TIMELINE_PAGE_SIZE,
+    treatmentPlans: null, treatmentPlansLoading: false, treatmentPlansError: null,
     timelineRetryPending: false,
   };
 
@@ -50,6 +51,7 @@
   const hasManage = () => can(MANAGE);
   const canReadHistory = () => HISTORY_PERMISSIONS.every(can);
   const canReadClinicalOrders = () => ORDER_PERMISSIONS.some(can);
+  const canReadTreatmentPlans = () => can('tenant.treatment-plans.read');
   const safeMessage = (error) => error && typeof error.message === 'string' ? error.message : 'تعذّر إكمال الطلب. حاول مرة أخرى.';
   const fullName = (patient) => [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
   const patientName = (patient) => patient.preferredName || fullName(patient) || 'مريض';
@@ -161,6 +163,7 @@
     state.patientHistory = null; state.historyLoading = false; state.historyError = null; state.historyOffset = 0;
     state.clinicalOrders = null; state.clinicalOrdersLoading = false;
     state.clinicalOrdersError = null; state.clinicalOrdersOffset = 0;
+    state.treatmentPlans = null; state.treatmentPlansLoading = false; state.treatmentPlansError = null;
     state.timelineLimit = TIMELINE_PAGE_SIZE;
     state.timelineRetryPending = false;
   }
@@ -205,6 +208,9 @@
     state.clinicalOrdersLoading = canReadClinicalOrders();
     state.clinicalOrdersError = null;
     state.clinicalOrdersOffset = 0;
+    state.treatmentPlans = null;
+    state.treatmentPlansLoading = canReadTreatmentPlans();
+    state.treatmentPlansError = null;
     state.timelineLimit = TIMELINE_PAGE_SIZE;
     state.timelineRetryPending = false;
     const requestId = ++state.requestId;
@@ -222,6 +228,7 @@
       const loads = [];
       if (canReadHistory()) loads.push(loadPatientHistory(String(id), 0));
       if (canReadClinicalOrders()) loads.push(loadPatientClinicalOrders(String(id), 0));
+      if (canReadTreatmentPlans()) loads.push(loadPatientTreatmentPlans(String(id)));
       await Promise.all(loads);
     }
   }
@@ -329,6 +336,36 @@
     } finally {
       if (requestId === state.requestId && state.profileId === patientId) {
         state.clinicalOrdersLoading = false;
+        render();
+      }
+    }
+  }
+
+  async function loadPatientTreatmentPlans(patientId) {
+    if (!canReadTreatmentPlans() || !state.workspace || !patientId) return true;
+    const requestId = state.requestId;
+    state.treatmentPlansLoading = true;
+    state.treatmentPlansError = null;
+    render();
+    try {
+      const response = await api.listPatientTreatmentPlans(
+        state.workspace.tenantId,
+        patientId,
+        { limit: 100, offset: 0 },
+      );
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
+      state.treatmentPlans = response && response.authorized === true
+        ? response
+        : { authorized: false, items: [] };
+      return true;
+    } catch (error) {
+      if (requestId !== state.requestId || state.profileId !== patientId) return false;
+      if (error && error.status === 401) { expireSession(); return false; }
+      state.treatmentPlansError = error;
+      return false;
+    } finally {
+      if (requestId === state.requestId && state.profileId === patientId) {
+        state.treatmentPlansLoading = false;
         render();
       }
     }
@@ -467,7 +504,7 @@
       ['النوع', p.gender], ['الهاتف', p.phone, true], ['البريد الإلكتروني', p.email, true],
       ['رقم الهوية', p.nationalId, true], ['العنوان', p.address], ['تاريخ إنشاء السجل', formatDate(p.createdAt), true],
     ];
-    const patientHistoryHtml = historyView && (canReadHistory() || canReadClinicalOrders())
+    const patientHistoryHtml = historyView && (canReadHistory() || canReadClinicalOrders() || canReadTreatmentPlans())
       ? historyView.render(
           {
             authorized: canReadHistory(),
@@ -480,6 +517,10 @@
               ? safeMessage(state.clinicalOrdersError)
               : '',
             orders: state.clinicalOrders,
+            plansAuthorized: canReadTreatmentPlans(),
+            plansLoading: state.treatmentPlansLoading,
+            plansError: state.treatmentPlansError ? safeMessage(state.treatmentPlansError) : '',
+            treatmentPlans: state.treatmentPlans,
             timelineLimit: state.timelineLimit,
             timelineRetryPending: state.timelineRetryPending,
             formatDate: formatEncounterDate,
@@ -705,6 +746,10 @@
         state.clinicalOrdersOffset,
         state.clinicalOrdersOffset > 0 && !!state.clinicalOrders,
       );
+      return;
+    }
+    if (action === 'retry-treatment-plans') {
+      await loadPatientTreatmentPlans(state.profileId);
       return;
     }
     if (action === 'retry-patient-timeline') {

@@ -7,6 +7,7 @@ import { MongoTenantEncounterStorage } from '../tenant/mongo-tenant-encounter.st
 import { MongoTenantClinicFinanceStorage } from '../tenant/mongo-tenant-clinic-finance.storage';
 import { MongoTenantClinicInventoryStorage } from '../tenant/mongo-tenant-clinic-inventory.storage';
 import { MongoTenantClinicalWorkflowStorage } from '../tenant/mongo-tenant-clinical-workflow.storage';
+import { MongoTenantTreatmentPlanStorage } from '../tenant/mongo-tenant-treatment-plan.storage';
 import type { TenantStorageTargetRecord } from '../tenant/tenant-storage.registry.contract';
 import { TenantStorageUnavailableError } from '../tenant/tenant-storage.errors';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
@@ -25,6 +26,7 @@ export class MongoTenantStorageActivationService {
     private readonly clinicFinanceStorage: MongoTenantClinicFinanceStorage,
     private readonly clinicInventoryStorage: MongoTenantClinicInventoryStorage,
     private readonly clinicalWorkflowStorage: MongoTenantClinicalWorkflowStorage,
+    private readonly treatmentPlanStorage: MongoTenantTreatmentPlanStorage,
   ) {}
 
   setTargetStatus(
@@ -62,6 +64,7 @@ export class MongoTenantStorageActivationService {
         await this.clinicFinanceStorage.ensureIndexesForTarget(verified);
         await this.clinicInventoryStorage.ensureIndexesForTarget(verified);
         await this.clinicalWorkflowStorage.ensureIndexesForTarget(verified);
+        await this.treatmentPlanStorage.ensureIndexesForTarget(verified);
       }
       return await mongoBusinessTransaction(this.manager, async (tx) => {
         if (!(await tx.touch('tenants', tenantId))) throw new TenantStorageUnavailableError();

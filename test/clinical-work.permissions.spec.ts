@@ -5,10 +5,11 @@ import {
   TENANT_PERMISSION_DEFINITIONS,
 } from '../src/tenant/tenant-authorization.constants';
 import { TenantClinicalWorkflowController } from '../src/tenant/tenant-clinical-workflow.controller';
+import { TenantTreatmentPlanController } from '../src/tenant/tenant-treatment-plan.controller';
 import { TENANT_REQUIRED_PERMISSIONS } from '../src/tenant/tenant-require-permissions.decorator';
 
 const clinicalPermissions = TENANT_PERMISSION_CODES.filter((code) =>
-  /tenant\.(prescriptions|labs|imaging)\./u.test(code),
+  /tenant\.(prescriptions|labs|imaging|treatment-plans)\./u.test(code),
 );
 
 function permissionsFor(code: string): readonly string[] {
@@ -72,6 +73,10 @@ describe('clinical workflow role permissions', () => {
       'tenant.labs.results.read',
       'tenant.imaging.orders.create',
       'tenant.imaging.reports.read',
+      'tenant.treatment-plans.read',
+      'tenant.treatment-plans.create',
+      'tenant.treatment-plans.manage',
+      'tenant.treatment-plans.approve',
     ]) {
       expect(doctor).toContain(permission);
     }
@@ -86,6 +91,7 @@ describe('clinical workflow role permissions', () => {
       'tenant.labs.results.read',
       'tenant.imaging.orders.read',
       'tenant.imaging.reports.read',
+      'tenant.treatment-plans.read',
     ]) {
       expect(nurse).toContain(permission);
     }
@@ -97,6 +103,9 @@ describe('clinical workflow role permissions', () => {
       'tenant.labs.results.write',
       'tenant.imaging.orders.create',
       'tenant.imaging.reports.write',
+      'tenant.treatment-plans.create',
+      'tenant.treatment-plans.manage',
+      'tenant.treatment-plans.approve',
     ]) {
       expect(nurse).not.toContain(permission);
     }
@@ -157,5 +166,47 @@ describe('clinical workflow role permissions', () => {
     expect(
       Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.dispensePrescription),
     ).toEqual(['tenant.prescriptions.dispense']);
+  });
+
+  it('limits treatment-plan read and management grants to clinical roles', () => {
+    const doctor = permissionsFor('DOCTOR');
+    expect(doctor).toEqual(
+      expect.arrayContaining([
+        'tenant.treatment-plans.read',
+        'tenant.treatment-plans.create',
+        'tenant.treatment-plans.manage',
+        'tenant.treatment-plans.approve',
+      ]),
+    );
+    const nurse = permissionsFor('NURSE');
+    expect(nurse).toContain('tenant.treatment-plans.read');
+    expect(nurse).not.toContain('tenant.treatment-plans.create');
+    expect(nurse).not.toContain('tenant.treatment-plans.manage');
+    expect(nurse).not.toContain('tenant.treatment-plans.approve');
+    for (const role of ['ADMIN', 'RECEPTIONIST', 'FINANCE_PREPARER', 'FINANCE_APPROVER']) {
+      expect(permissionsFor(role)).not.toEqual(
+        expect.arrayContaining([
+          'tenant.treatment-plans.read',
+          'tenant.treatment-plans.create',
+          'tenant.treatment-plans.manage',
+          'tenant.treatment-plans.approve',
+        ]),
+      );
+    }
+  });
+
+  it('protects treatment-plan routes and delegates stage approval to separate permissions', () => {
+    const controller = TenantTreatmentPlanController.prototype;
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.list)).toEqual([
+      'tenant.treatment-plans.read',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.create)).toEqual([
+      'tenant.treatment-plans.create',
+      'tenant.encounters.read',
+      'tenant.services.read',
+    ]);
+    expect(Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, controller.transitionPhase)).toEqual([
+      'tenant.treatment-plans.read',
+    ]);
   });
 });

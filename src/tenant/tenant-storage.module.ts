@@ -16,6 +16,7 @@ import { MongoTenantEncounterStorage } from './mongo-tenant-encounter.storage';
 import { MongoTenantClinicFinanceStorage } from './mongo-tenant-clinic-finance.storage';
 import { MongoTenantClinicInventoryStorage } from './mongo-tenant-clinic-inventory.storage';
 import { MongoTenantClinicalWorkflowStorage } from './mongo-tenant-clinical-workflow.storage';
+import { MongoTenantTreatmentPlanStorage } from './mongo-tenant-treatment-plan.storage';
 import { PATIENT_REPOSITORY, TenantStoragePatientRepository } from './patient.repository';
 import { TenantAppointmentRepository } from './appointment.repository';
 import { APPOINTMENT_REPOSITORY } from './tenant-appointment.storage';
@@ -70,6 +71,14 @@ import {
 import { InMemoryClinicalWorkStorage } from './in-memory-clinical-workflow.storage';
 import { UnconfiguredClinicalWorkStorage } from './unconfigured-clinical-workflow.storage';
 import { TenantStorageClinicalWorkRepository } from './clinical-workflow.repository';
+import {
+  TREATMENT_PLAN_REPOSITORY,
+  TREATMENT_PLAN_STORAGE,
+  type TreatmentPlanStorage,
+} from './treatment-plan.storage';
+import { InMemoryTreatmentPlanStorage } from './in-memory-treatment-plan.storage';
+import { UnconfiguredTreatmentPlanStorage } from './unconfigured-treatment-plan.storage';
+import { TenantStorageTreatmentPlanRepository } from './treatment-plan.repository';
 
 @Module({
   imports: [ConfigModule, DatabaseModule],
@@ -141,6 +150,7 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     MongoTenantClinicFinanceStorage,
     MongoTenantClinicInventoryStorage,
     MongoTenantClinicalWorkflowStorage,
+    MongoTenantTreatmentPlanStorage,
     TenantStorageConfigurationNotice,
     InMemoryTenantPatientStorage,
     UnconfiguredTenantPatientStorage,
@@ -154,6 +164,8 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     UnconfiguredClinicInventoryStorage,
     InMemoryClinicalWorkStorage,
     UnconfiguredClinicalWorkStorage,
+    InMemoryTreatmentPlanStorage,
+    UnconfiguredTreatmentPlanStorage,
     {
       provide: TENANT_PATIENT_STORAGE,
       inject: [
@@ -297,6 +309,29 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
         return unconfigured;
       },
     },
+    {
+      provide: TREATMENT_PLAN_STORAGE,
+      inject: [
+        ConfigService,
+        MongoTenantTreatmentPlanStorage,
+        InMemoryTreatmentPlanStorage,
+        UnconfiguredTreatmentPlanStorage,
+      ],
+      useFactory: (
+        config: ConfigService,
+        persistent: MongoTenantTreatmentPlanStorage,
+        memory: InMemoryTreatmentPlanStorage,
+        unconfigured: UnconfiguredTreatmentPlanStorage,
+      ): TreatmentPlanStorage => {
+        const provider = effectiveTenantStorageProvider(
+          config.tenantStorageProvider,
+          config.isDevelopment,
+        );
+        if (provider === 'mongodb') return persistent;
+        if (provider === 'memory') return memory;
+        return unconfigured;
+      },
+    },
     TenantAppointmentRepository,
     {
       provide: APPOINTMENT_REPOSITORY,
@@ -312,12 +347,18 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
       provide: CLINICAL_WORK_REPOSITORY,
       useExisting: TenantStorageClinicalWorkRepository,
     },
+    TenantStorageTreatmentPlanRepository,
+    {
+      provide: TREATMENT_PLAN_REPOSITORY,
+      useExisting: TenantStorageTreatmentPlanRepository,
+    },
   ],
   exports: [
     PATIENT_REPOSITORY,
     APPOINTMENT_REPOSITORY,
     ENCOUNTER_REPOSITORY,
     CLINICAL_WORK_REPOSITORY,
+    TREATMENT_PLAN_REPOSITORY,
     TENANT_STORAGE_RESOLVER,
     MongoTenantStorageRegistryService,
     MongoTenantStorageActivationService,
@@ -328,6 +369,7 @@ import { TenantStorageClinicalWorkRepository } from './clinical-workflow.reposit
     MongoTenantAppointmentStorage,
     MongoTenantEncounterStorage,
     MongoTenantClinicalWorkflowStorage,
+    MongoTenantTreatmentPlanStorage,
     CLINIC_FINANCE_STORAGE,
     CLINIC_INVENTORY_STORAGE,
     MongoTenantClinicFinanceStorage,

@@ -5,7 +5,7 @@ const {
   TENANT_PERMISSION_DEFINITIONS,
 } = require('../dist/tenant/tenant-authorization.constants');
 
-const confirmationFlag = '--apply-tenant-role-defaults-v4';
+const confirmationFlag = '--apply-tenant-role-defaults-v5';
 const dryRunFlag = '--dry-run';
 let completedTenantTransactions = 0;
 let changedTenants = 0;
@@ -109,7 +109,7 @@ async function createDryRunReport(db, tenants) {
   });
 
   return {
-    migration: 'tenant-role-defaults-v4',
+    migration: 'tenant-role-defaults-v5',
     mode: 'dry-run',
     tenantsScanned: tenants.length,
     tenantsWithChanges: tenantChanges.filter(({ changes }) => changes.length).length,
@@ -210,7 +210,7 @@ async function main() {
 
     console.log(
       JSON.stringify({
-        migration: 'tenant-role-defaults-v4',
+        migration: 'tenant-role-defaults-v5',
         tenantsScanned: tenants.length,
         tenantsChanged: changedTenants,
         rolesCreated: createdRoles,

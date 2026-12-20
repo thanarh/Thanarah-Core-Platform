@@ -25,7 +25,7 @@ import type {
   TenantRolePermissionDocument,
 } from './platform-mongo.models';
 
-export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v4';
+export const TENANT_ROLE_DEFAULTS_MIGRATION_ID = 'tenant-role-defaults-v5';
 
 export type TenantRoleDefaultsMigrationResult = {
   tenantId: string;

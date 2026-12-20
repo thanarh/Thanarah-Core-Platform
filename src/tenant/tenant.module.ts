@@ -79,6 +79,8 @@ import { AiPlatformModule } from '../ai-platform/ai-platform.module';
 import { ClinicLaunchService } from '../health-os/clinic-launch.service';
 import { ClinicInventoryController } from '../health-os/clinic-inventory.controller';
 import { ClinicInventoryService } from './clinic-inventory.service';
+import { TenantTreatmentPlanController } from './tenant-treatment-plan.controller';
+import { TreatmentPlanService } from './treatment-plan.service';
 
 @Module({
   imports: [
@@ -121,6 +123,7 @@ import { ClinicInventoryService } from './clinic-inventory.service';
     FacilitySchedulingPolicyController,
     TenantEncounterController,
     TenantClinicalWorkflowController,
+    TenantTreatmentPlanController,
     TenantClinicFinanceController,
     TenantSubscriptionPortalController,
     PatientPortalController,
@@ -148,6 +151,7 @@ import { ClinicInventoryService } from './clinic-inventory.service';
     FacilitySchedulingPolicyService,
     EncounterService,
     ClinicalWorkflowService,
+    TreatmentPlanService,
     ClinicFinanceService,
     ClinicFinanceRepository,
     TenantRoleService,

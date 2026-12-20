@@ -71,6 +71,7 @@ interface ActivationServiceHarness {
   encounterStorage: { ensureIndexesForTarget: MockFunction };
   clinicFinanceStorage: { ensureIndexesForTarget: MockFunction };
   clinicalWorkflowStorage: { ensureIndexesForTarget: MockFunction };
+  treatmentPlanStorage: { ensureIndexesForTarget: MockFunction };
   updateMany: MockFunction;
 }
 
@@ -140,6 +141,9 @@ function makeActivationService(
   const clinicalWorkflowStorage = {
     ensureIndexesForTarget: vi.fn().mockResolvedValue(undefined),
   };
+  const treatmentPlanStorage = {
+    ensureIndexesForTarget: vi.fn().mockResolvedValue(undefined),
+  };
   const service = new TenantStorageActivationService(
     prismaMock as unknown as PrismaService,
     patientStorage as unknown as MongoTenantPatientStorage,
@@ -147,6 +151,7 @@ function makeActivationService(
     encounterStorage as unknown as MongoTenantEncounterStorage,
     clinicFinanceStorage as unknown as MongoTenantClinicFinanceStorage,
     clinicalWorkflowStorage as unknown as MongoTenantClinicalWorkflowStorage,
+    treatmentPlanStorage as never,
   );
 
   return {
@@ -158,6 +163,7 @@ function makeActivationService(
     encounterStorage,
     clinicFinanceStorage,
     clinicalWorkflowStorage,
+    treatmentPlanStorage,
     rawQueries,
     updateMany,
   };
@@ -177,6 +183,7 @@ describe('TenantStorageActivationService', () => {
     expect(harness.encounterStorage.ensureIndexesForTarget).toHaveBeenCalledWith(target);
     expect(harness.clinicFinanceStorage.ensureIndexesForTarget).toHaveBeenCalledWith(target);
     expect(harness.clinicalWorkflowStorage.ensureIndexesForTarget).toHaveBeenCalledWith(target);
+    expect(harness.treatmentPlanStorage.ensureIndexesForTarget).toHaveBeenCalledWith(target);
     expect(harness.patientStorage.ensureIndexesForTarget.mock.invocationCallOrder[0]).toBeLessThan(
       harness.prismaMock.$transaction.mock.invocationCallOrder[0] ?? Infinity,
     );
@@ -188,6 +195,9 @@ describe('TenantStorageActivationService', () => {
     ).toBeLessThan(harness.prismaMock.$transaction.mock.invocationCallOrder[0] ?? Infinity);
     expect(
       harness.clinicalWorkflowStorage.ensureIndexesForTarget.mock.invocationCallOrder[0],
+    ).toBeLessThan(harness.prismaMock.$transaction.mock.invocationCallOrder[0] ?? Infinity);
+    expect(
+      harness.treatmentPlanStorage.ensureIndexesForTarget.mock.invocationCallOrder[0],
     ).toBeLessThan(harness.prismaMock.$transaction.mock.invocationCallOrder[0] ?? Infinity);
     expect(harness.targets[0]?.status).toBe(TenantStorageTargetStatus.ACTIVE);
     expect(harness.rawQueries).toHaveLength(1);
@@ -217,6 +227,21 @@ describe('TenantStorageActivationService', () => {
     const target = makeTarget(targetId);
     const harness = makeActivationService([target]);
     harness.clinicalWorkflowStorage.ensureIndexesForTarget.mockRejectedValueOnce(
+      new Error('index failure'),
+    );
+
+    await expect(
+      harness.service.setTargetStatus(tenantId, targetId, TenantStorageTargetStatus.ACTIVE),
+    ).rejects.toBeInstanceOf(TenantStorageUnavailableError);
+
+    expect(harness.targets[0]?.status).toBe(TenantStorageTargetStatus.INACTIVE);
+    expect(harness.prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('does not activate a target when treatment-plan indexes cannot be verified', async () => {
+    const target = makeTarget(targetId);
+    const harness = makeActivationService([target]);
+    harness.treatmentPlanStorage.ensureIndexesForTarget.mockRejectedValueOnce(
       new Error('index failure'),
     );
 
