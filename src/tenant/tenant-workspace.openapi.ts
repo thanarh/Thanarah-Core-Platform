@@ -10,11 +10,14 @@ export class TenantWorkspaceItemDto {
   @ApiProperty({ type: String })
   slug!: string;
 
-  @ApiProperty({ type: String, format: 'uuid' })
-  membershipId!: string;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  membershipId!: string | null;
 
   @ApiProperty({ type: String, isArray: true })
   permissionCodes!: string[];
+
+  @ApiProperty({ type: Boolean, required: false })
+  platformAdminAccess?: boolean;
 }
 
 export class TenantWorkspaceListResponseDto {

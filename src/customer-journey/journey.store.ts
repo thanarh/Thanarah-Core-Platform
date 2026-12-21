@@ -28,8 +28,8 @@ export interface JourneyTx {
 }
 export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'permissions'>) {
   return (
-    (actor.isRoot ||
-      actor.permissions.some((permission) =>
+    actor.isRoot ||
+    actor.permissions.some((permission) =>
       [
         'customers.read',
         'customers.review',
@@ -37,7 +37,7 @@ export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'pe
         'customers.manage_all',
         'customers.activate',
       ].includes(permission),
-      ))
+    )
   );
 }
 

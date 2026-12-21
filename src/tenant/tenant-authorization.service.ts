@@ -4,6 +4,7 @@ import type { TenantAuthorizationService as TenantAuthorizationContract } from '
 import type { TrustedTenantContext } from './tenant-context.contract';
 import { TENANT_PERMISSION_CODES } from './tenant-authorization.constants';
 import { TenantPermissionDeniedError } from './tenant-authorization.errors';
+import { isTrustedPlatformSuperAdminTenantContext } from './tenant-context.contract';
 import { PlatformAuditService } from '../platform-security/platform-audit.service';
 import {
   TENANT_MEMBERSHIP_ROLE_PERSISTENCE,
@@ -19,6 +20,9 @@ export class TenantAuthorizationService implements TenantAuthorizationContract {
   ) {}
 
   getEffectivePermissionCodes(context: TrustedTenantContext): Promise<string[]> {
+    if (isTrustedPlatformSuperAdminTenantContext(context)) {
+      return Promise.resolve([...TENANT_PERMISSION_CODES]);
+    }
     return this.memberships.resolvePermissionCodes(context);
   }
 
@@ -45,9 +49,8 @@ export class TenantAuthorizationService implements TenantAuthorizationContract {
     }
 
     if (!requested.length) return [];
-    const effectivePermissions = new Set(
-      await this.memberships.resolvePermissionCodes(context),
-    );
+    if (isTrustedPlatformSuperAdminTenantContext(context)) return requested;
+    const effectivePermissions = new Set(await this.memberships.resolvePermissionCodes(context));
     const granted: string[] = [];
 
     for (const permissionCode of requested) {

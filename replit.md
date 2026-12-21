@@ -442,11 +442,22 @@ adapter is also explicit and unavailable outside development.
 - The versioned Prisma migration is present but has not been applied to
   production. No production database was used for Phase 14A or 14B.
 
-- A tenant ID supplied by a caller is only a selection candidate. A future
-  server-side membership validator must verify that the authenticated platform
-  user belongs to that tenant against trusted platform data before a
-  `TrustedTenantContext` can be created. An opaque ID or hostname alone grants no
-  access; platform role IDs or token claims are not tenant membership.
+- A tenant ID supplied by a caller is only a selection candidate. Ordinary
+  tenant users must have an active membership verified against trusted platform
+  data before a `TrustedTenantContext` can be created. The exact server-resolved
+  `SUPER_ADMIN` role has a separate platform-support path for active tenants:
+  the guard creates a distinctly marked support context after checking the role
+  and tenant status. This context is not a membership, must never be accepted
+  from a request or token claim, and must not create or assign a synthetic
+  membership. An opaque ID or hostname alone grants no access.
+- The platform-support context gets the tenant permission catalog only through
+  its server-created marker. It remains bound to one selected active tenant per
+  request and uses the same tenant storage resolver and registry as ordinary
+  members. Sensitive clinical reads and writes are audited against the
+  authenticated platform actor and selected tenant; writes require a reason.
+  Platform-support HTTP `DELETE` requests for clinical resources are denied.
+  Use reversible clinical deactivation/archive flows instead of permanent
+  deletion; keep nonclinical delete operations subject to their own permissions.
 - The context keeps platform user, tenant, and membership identities distinct.
   Tenant authorization remains separate from platform authentication and from
   subscription/feature entitlement. A valid tenant member is not automatically

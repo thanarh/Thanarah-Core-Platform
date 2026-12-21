@@ -42,6 +42,8 @@ const CLINIC_SENSITIVE_AUDIT_EVENTS = {
   VIEW: PlatformAuditEventType.CLINIC_RECORD_ACCESSED,
   SEARCH: PlatformAuditEventType.CLINIC_RECORDS_SEARCHED,
   EDIT: PlatformAuditEventType.CLINIC_RECORD_UPDATED,
+  ARCHIVE: PlatformAuditEventType.CLINIC_RECORD_UPDATED,
+  RESTORE: PlatformAuditEventType.CLINIC_RECORD_UPDATED,
   EXPORT: PlatformAuditEventType.CLINIC_REPORT_EXPORTED,
   PRINT: PlatformAuditEventType.CLINIC_REPORT_PRINT_REQUESTED,
 } as const;
@@ -102,11 +104,15 @@ export class PlatformAuditService {
     actorUserId: string;
     subjectTenantId: string;
     sessionId?: string | null;
+    requestId?: string;
+    ipAddress?: string;
+    userAgent?: string;
     facilityId?: string;
     branchId?: string | null;
     fromDate?: string;
     toDate?: string;
     resultCount?: number;
+    reason?: string;
   }): Promise<void> {
     if (!CLINIC_SENSITIVE_RESOURCE_TYPES.has(input.resourceType)) {
       throw new ServiceUnavailableException('Sensitive action audit is unavailable.');
@@ -128,11 +134,16 @@ export class PlatformAuditService {
     if (Number.isSafeInteger(input.resultCount) && (input.resultCount ?? -1) >= 0) {
       metadata.resultCount = input.resultCount!;
     }
+    if (input.reason?.trim())
+      metadata.reason = input.reason.trim().slice(0, MAX_METADATA_STRING_LENGTH);
     const recorded = await this.recordAudit({
       eventType: CLINIC_SENSITIVE_AUDIT_EVENTS[input.action],
       actorUserId: input.actorUserId,
       subjectTenantId: input.subjectTenantId,
       sessionId: input.sessionId,
+      requestId: input.requestId,
+      ipAddress: input.ipAddress,
+      userAgent: input.userAgent,
       metadata,
     });
     if (!recorded) {

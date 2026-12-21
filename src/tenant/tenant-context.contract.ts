@@ -6,6 +6,9 @@ declare const tenantMembershipIdBrand: unique symbol;
 declare const validatedTenantMembershipBrand: unique symbol;
 declare const trustedTenantContextBrand: unique symbol;
 declare const trustedPatientPortalContextBrand: unique symbol;
+const trustedPlatformSuperAdminTenantContextBrand: unique symbol = Symbol(
+  'trustedPlatformSuperAdminTenantContext',
+);
 const trustedPublicClinicWebsiteContextBrand: unique symbol = Symbol(
   'trustedPublicClinicWebsiteContext',
 );
@@ -25,7 +28,7 @@ export interface ValidatedTenantMembership {
 }
 
 /**
- * Future implementations must validate membership against trusted platform
+ * Ordinary tenant users must validate membership against trusted platform
  * data. tenantIdCandidate is only a selector, never proof of access.
  */
 export interface TenantMembershipValidator {
@@ -36,14 +39,78 @@ export interface TenantMembershipValidator {
 }
 
 /**
- * Opaque server-side scope created only from a validated membership. It keeps
- * tenant, membership, and platform-user identities distinct.
+ * Opaque server-side tenant scope. Membership-backed users and the separately
+ * marked platform-support context keep their identities distinct.
  */
-export interface TrustedTenantContext {
+export interface TrustedTenantMembershipContext {
   readonly tenantId: TenantId;
   readonly membershipId: TenantMembershipId;
   readonly platformUserId: string;
   readonly [trustedTenantContextBrand]: true;
+}
+
+export interface TrustedPlatformSuperAdminTenantContext {
+  readonly tenantId: TenantId;
+  readonly membershipId: null;
+  readonly platformUserId: string;
+  readonly platformSuperAdminAccess: true;
+  readonly [trustedPlatformSuperAdminTenantContextBrand]: true;
+  readonly [trustedTenantContextBrand]: true;
+}
+
+export type TrustedTenantContext =
+  TrustedTenantMembershipContext | TrustedPlatformSuperAdminTenantContext;
+
+/** A route-selected tenant scope created only after server-side SUPER_ADMIN validation. */
+export function createTrustedPlatformSuperAdminTenantContext(
+  tenantId: string,
+  platformUserId: string,
+): TrustedPlatformSuperAdminTenantContext {
+  if (
+    typeof tenantId !== 'string' ||
+    !tenantContextUuidPattern.test(tenantId) ||
+    typeof platformUserId !== 'string' ||
+    !tenantContextUuidPattern.test(platformUserId)
+  ) {
+    throw new TenantContextInvalidError();
+  }
+  return Object.freeze({
+    tenantId: tenantId as TenantId,
+    membershipId: null,
+    platformUserId,
+    platformSuperAdminAccess: true as const,
+    [trustedPlatformSuperAdminTenantContextBrand]: true as const,
+  }) as TrustedPlatformSuperAdminTenantContext;
+}
+
+export function isTrustedPlatformSuperAdminTenantContext(
+  value: unknown,
+): value is TrustedPlatformSuperAdminTenantContext {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const context = value as Record<PropertyKey, unknown>;
+  return (
+    context.platformSuperAdminAccess === true &&
+    context[trustedPlatformSuperAdminTenantContextBrand] === true &&
+    typeof context.tenantId === 'string' &&
+    tenantContextUuidPattern.test(context.tenantId) &&
+    typeof context.platformUserId === 'string' &&
+    tenantContextUuidPattern.test(context.platformUserId) &&
+    context.membershipId === null
+  );
+}
+
+/** Actor identifier for legacy audit inputs that still use membership-shaped fields. */
+export function tenantContextActorId(context: TrustedTenantContext): string {
+  return context.membershipId ?? context.platformUserId;
+}
+
+export function hasValidTenantActorIdentity(context: TrustedTenantContext): boolean {
+  if (isTrustedPlatformSuperAdminTenantContext(context)) return true;
+  return (
+    typeof context.membershipId === 'string' &&
+    tenantContextUuidPattern.test(context.membershipId) &&
+    tenantContextUuidPattern.test(context.platformUserId)
+  );
 }
 
 /**
@@ -74,6 +141,7 @@ const tenantContextUuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isWellFormedTrustedTenantContext(value: unknown): value is TrustedTenantContext {
+  if (isTrustedPlatformSuperAdminTenantContext(value)) return true;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const context = value as Record<string, unknown>;
   return (

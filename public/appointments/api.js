@@ -176,15 +176,12 @@
       'اربط الفاتورة بزيارة مكتملة في فرع أو منشأة لديك صلاحية الوصول إليها.',
     CLINIC_INVOICE_PATIENT_SEARCH_TOO_BROAD:
       'تطابق البحث أكثر من 1,000 مريض نشط. أضف أحرفًا لتضييق البحث ثم حاول مرة أخرى.',
-    CLINIC_INVOICE_PATIENT_SEARCH_CHANGED:
-      'تغيّرت بيانات المرضى أثناء تحميل النتائج. أعد البحث.',
+    CLINIC_INVOICE_PATIENT_SEARCH_CHANGED: 'تغيّرت بيانات المرضى أثناء تحميل النتائج. أعد البحث.',
     CLINIC_INVOICE_POLICY_UNAVAILABLE:
       'أكمل إعدادات العملة والضريبة والترقيم والحقول المطلوبة قبل المراجعة.',
-    CLINIC_INVOICE_PAYMENT_UNAVAILABLE:
-      'التحويل البنكي غير مفعّل أو غير مضبوط لهذه الفاتورة.',
+    CLINIC_INVOICE_PAYMENT_UNAVAILABLE: 'التحويل البنكي غير مفعّل أو غير مضبوط لهذه الفاتورة.',
     CLINIC_INVOICE_TRANSFER_NOT_FOUND: 'لم يعد طلب التحويل متاحًا ضمن مساحة العمل.',
-    CLINIC_INVOICE_TRANSFER_STATE_CONFLICT:
-      'تغيّرت حالة التحويل. حدّث البيانات قبل المتابعة.',
+    CLINIC_INVOICE_TRANSFER_STATE_CONFLICT: 'تغيّرت حالة التحويل. حدّث البيانات قبل المتابعة.',
     SUBSCRIPTION_TRANSFER_UNAVAILABLE:
       'لا يوجد اشتراك نشط أو أن التحويل البنكي غير متاح لهذه العيادة.',
     SUBSCRIPTION_TRANSFER_STATE_CONFLICT:
@@ -196,8 +193,7 @@
       'ملف الإيصال غير صالح. ارفع PDF أو JPG أو PNG بحجم لا يتجاوز 4 ميغابايت.',
     SUBSCRIPTION_TRANSFER_AMOUNT_UNAVAILABLE:
       'لا يوجد مبلغ شهري موثوق لهذا الاشتراك؛ راجع طلب الباقة أو دورة الاشتراك مع الإدارة.',
-    SUBSCRIPTION_PAYMENT_SETTINGS_CONFLICT:
-      'تغيّرت إعدادات التحويل. أعد تحميلها قبل الحفظ.',
+    SUBSCRIPTION_PAYMENT_SETTINGS_CONFLICT: 'تغيّرت إعدادات التحويل. أعد تحميلها قبل الحفظ.',
     CLINIC_FINANCE_AUDIT_CAPACITY:
       'بلغ سجل التدقيق الحد المسموح. يلزم مراجعة تشغيلية قبل المتابعة.',
     COMMUNICATION_RETENTION_POLICY_REQUIRED:
@@ -282,7 +278,9 @@
 
   function refreshAccessToken() {
     if (!pendingRefresh) {
-      pendingRefresh = rotateAccessToken().finally(() => { pendingRefresh = null; });
+      pendingRefresh = rotateAccessToken().finally(() => {
+        pendingRefresh = null;
+      });
     }
     return pendingRefresh;
   }
@@ -315,6 +313,31 @@
   }
 
   async function request(path, options = {}, refreshOnUnauthorized = true) {
+    const method = String(options.method || 'GET').toUpperCase();
+    if (
+      cachedSessionTenantsValue?.items?.some((workspace) => workspace.platformAdminAccess) &&
+      method !== 'GET' &&
+      method !== 'HEAD' &&
+      method !== 'OPTIONS' &&
+      isTenantClinicalWrite(path)
+    ) {
+      const supplied = new Headers(options.headers || {}).get('x-clinical-access-reason');
+      const reason =
+        supplied ||
+        (typeof root.prompt === 'function'
+          ? root.prompt('اكتب سبب الإجراء السريري لمسؤول المنصة:')
+          : '');
+      if (!reason || !reason.trim()) {
+        throw new ApiError(
+          400,
+          'CLINICAL_ACCESS_REASON_REQUIRED',
+          'أُلغي الإجراء لعدم إدخال سبب الوصول السريري.',
+        );
+      }
+      const headers = new Headers(options.headers || {});
+      headers.set('x-clinical-access-reason', reason.trim().slice(0, 500));
+      options = { ...options, headers };
+    }
     let response = await rawRequest(path, options, accessToken);
 
     if (
@@ -334,6 +357,27 @@
     const payload = await readPayload(response);
     if (!response.ok) throw responseError(response, payload);
     return payload;
+  }
+
+  function isTenantClinicalWrite(path) {
+    const segments = String(path || '')
+      .split('?')[0]
+      .split('/')
+      .filter(Boolean);
+    if (segments[0] !== 'tenants' || segments.length < 3) return false;
+    return [
+      'patients',
+      'appointments',
+      'encounters',
+      'treatment-plans',
+      'prescriptions',
+      'labs',
+      'imaging',
+      'finance',
+      'clinic-operations',
+      'insurance',
+      'health-os',
+    ].includes(segments[2]);
   }
 
   async function requestBlob(path) {
@@ -367,11 +411,7 @@
       const code = path.includes('/finance/')
         ? 'CLINIC_INVOICE_IDEMPOTENCY_CONFLICT'
         : 'ENCOUNTER_IDEMPOTENCY_REVIEW_REQUIRED';
-      throw new ApiError(
-        409,
-        code,
-        safeMessages[code],
-      );
+      throw new ApiError(409, code, safeMessages[code]);
     }
     const key = previous?.fingerprint === fingerprint ? previous.key : createIdempotencyKey();
     const pending = { fingerprint, key, uncertain: previous?.uncertain || false };
@@ -523,10 +563,7 @@
     },
 
     listWorkspaces() {
-      if (
-        cachedSessionTenantsValue &&
-        Date.now() - cachedSessionTenantsAt < 1500
-      ) {
+      if (cachedSessionTenantsValue && Date.now() - cachedSessionTenantsAt < 1500) {
         return Promise.resolve(cachedSessionTenantsValue);
       }
       if (pendingSessionTenants) return pendingSessionTenants;
@@ -584,10 +621,7 @@
 
     restoreClinicWebsiteVersion(tenantId, version, expectedVersion) {
       return request(
-        tenantPath(
-          tenantId,
-          `/clinic-website/versions/${encodeURIComponent(version)}/restore`,
-        ),
+        tenantPath(tenantId, `/clinic-website/versions/${encodeURIComponent(version)}/restore`),
         { method: 'POST', body: { expectedVersion } },
       );
     },
@@ -677,9 +711,12 @@
       if (!['ACTIVE', 'SUSPENDED'].includes(status)) {
         throw new TypeError('A valid platform account status is required.');
       }
-      return request(`/platform/admin/users/${encodeURIComponent(userId)}/${status === 'ACTIVE' ? 'enable' : 'disable'}`, {
-        method: 'POST',
-      });
+      return request(
+        `/platform/admin/users/${encodeURIComponent(userId)}/${status === 'ACTIVE' ? 'enable' : 'disable'}`,
+        {
+          method: 'POST',
+        },
+      );
     },
 
     acceptPlatformAdminInvitation(token, password) {
@@ -724,9 +761,7 @@
     },
 
     listPlatformTenantMemberships(tenantId, options = {}) {
-      return request(
-        withQuery(platformTenantPath(tenantId, '/memberships'), listOptions(options)),
-      );
+      return request(withQuery(platformTenantPath(tenantId, '/memberships'), listOptions(options)));
     },
 
     invitePlatformTenantMembership(tenantId, platformUserId) {
@@ -741,10 +776,7 @@
         throw new TypeError('A valid membership lifecycle action is required.');
       }
       return request(
-        platformTenantPath(
-          tenantId,
-          `/memberships/${encodeURIComponent(membershipId)}/${action}`,
-        ),
+        platformTenantPath(tenantId, `/memberships/${encodeURIComponent(membershipId)}/${action}`),
         { method: 'POST' },
       );
     },
@@ -822,10 +854,9 @@
       if (!['activate', 'suspend', 'cancel', 'expire'].includes(action)) {
         throw new TypeError('A valid subscription lifecycle action is required.');
       }
-      return request(
-        `/platform/subscriptions/${encodeURIComponent(subscriptionId)}/${action}`,
-        { method: 'POST' },
-      );
+      return request(`/platform/subscriptions/${encodeURIComponent(subscriptionId)}/${action}`, {
+        method: 'POST',
+      });
     },
     getPlatformSubscriptionPaymentSettings() {
       return request('/platform/subscriptions/bank-transfer-settings');
@@ -859,14 +890,11 @@
       form.append('receipt', file);
       if (details.amountMinor) form.append('amountMinor', details.amountMinor);
       if (details.currencyCode) form.append('currencyCode', details.currencyCode);
-      return request(
-        `/platform/subscriptions/${encodeURIComponent(subscriptionId)}/transfers`,
-        {
-          method: 'POST',
-          headers: { 'Idempotency-Key': createIdempotencyKey() },
-          body: form,
-        },
-      );
+      return request(`/platform/subscriptions/${encodeURIComponent(subscriptionId)}/transfers`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': createIdempotencyKey() },
+        body: form,
+      });
     },
     reviewPlatformSubscriptionTransfer(transferId, action, expectedVersion, reason) {
       if (!['approve', 'reject'].includes(action)) {
@@ -939,10 +967,10 @@
       return request(tenantPath(tenantId, '/finance/expenses'), { method: 'POST', body: input });
     },
     updateClinicExpense(tenantId, expenseId, input) {
-      return request(
-        tenantPath(tenantId, `/finance/expenses/${encodeURIComponent(expenseId)}`),
-        { method: 'PATCH', body: input },
-      );
+      return request(tenantPath(tenantId, `/finance/expenses/${encodeURIComponent(expenseId)}`), {
+        method: 'PATCH',
+        body: input,
+      });
     },
     reviewClinicExpense(tenantId, expenseId, input) {
       return request(
@@ -951,9 +979,7 @@
       );
     },
     getClinicInvoice(tenantId, invoiceId) {
-      return request(
-        tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`),
-      );
+      return request(tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`));
     },
     listClinicInvoiceTransfers(tenantId, invoiceId) {
       return request(
@@ -1000,9 +1026,7 @@
       return request(patientPortalPath(tenantId, '/invoices'));
     },
     getPatientPortalInvoice(tenantId, invoiceId) {
-      return request(
-        patientPortalPath(tenantId, `/invoices/${encodeURIComponent(invoiceId)}`),
-      );
+      return request(patientPortalPath(tenantId, `/invoices/${encodeURIComponent(invoiceId)}`));
     },
     submitPatientPortalInvoiceTransfer(tenantId, invoiceId, file) {
       const form = new root.FormData();
@@ -1021,19 +1045,13 @@
         throw new TypeError('A valid transfer review action is required.');
       }
       return request(
-        tenantPath(
-          tenantId,
-          `/finance/transfers/${encodeURIComponent(transferId)}/${action}`,
-        ),
+        tenantPath(tenantId, `/finance/transfers/${encodeURIComponent(transferId)}/${action}`),
         { method: 'POST', body: { expectedVersion, reason } },
       );
     },
     downloadClinicInvoiceTransferReceipt(tenantId, transferId) {
       return downloadAttachment(
-        tenantPath(
-          tenantId,
-          `/finance/transfers/${encodeURIComponent(transferId)}/receipt`,
-        ),
+        tenantPath(tenantId, `/finance/transfers/${encodeURIComponent(transferId)}/receipt`),
         'invoice-transfer-receipt',
       );
     },
@@ -1047,36 +1065,27 @@
 
     listClinicInvoiceEncounters(tenantId, options = {}) {
       return request(
-        withQuery(
-          tenantPath(tenantId, '/finance/eligible-encounters'),
-          listOptions(options),
-        ),
+        withQuery(tenantPath(tenantId, '/finance/eligible-encounters'), listOptions(options)),
       );
     },
 
     updateClinicInvoice(tenantId, invoiceId, input) {
-      return request(
-        tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`),
-        { method: 'PATCH', body: input },
-      );
+      return request(tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}`), {
+        method: 'PATCH',
+        body: input,
+      });
     },
 
     reviewClinicInvoice(tenantId, invoiceId, expectedVersion) {
       return request(
-        tenantPath(
-          tenantId,
-          `/finance/invoices/${encodeURIComponent(invoiceId)}/review`,
-        ),
+        tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}/review`),
         { method: 'POST', body: { expectedVersion } },
       );
     },
 
     returnClinicInvoiceToDraft(tenantId, invoiceId, expectedVersion, reason) {
       return request(
-        tenantPath(
-          tenantId,
-          `/finance/invoices/${encodeURIComponent(invoiceId)}/return-to-draft`,
-        ),
+        tenantPath(tenantId, `/finance/invoices/${encodeURIComponent(invoiceId)}/return-to-draft`),
         { method: 'POST', body: { expectedVersion, reason } },
       );
     },
@@ -1094,10 +1103,11 @@
 
     listReceptionQueue(tenantId, options = {}) {
       return request(
-        withQuery(
-          tenantPath(tenantId, '/appointments/reception/queue'),
-          { limit: 100, offset: 0, ...options },
-        ),
+        withQuery(tenantPath(tenantId, '/appointments/reception/queue'), {
+          limit: 100,
+          offset: 0,
+          ...options,
+        }),
       );
     },
 
@@ -1191,25 +1201,21 @@
 
     getLabResult(tenantId, orderId) {
       return request(
-        tenantPath(
-          tenantId,
-          `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`,
-        ),
+        tenantPath(tenantId, `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`),
       );
     },
 
     recordLabResult(tenantId, orderId, input) {
       return request(
-        tenantPath(
-          tenantId,
-          `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`,
-        ),
+        tenantPath(tenantId, `/clinical-work/laboratory/${encodeURIComponent(orderId)}/results`),
         { method: 'POST', body: input },
       );
     },
 
     listImagingOrders(tenantId, options = {}) {
-      return request(withQuery(tenantPath(tenantId, '/clinical-work/imaging'), listOptions(options)));
+      return request(
+        withQuery(tenantPath(tenantId, '/clinical-work/imaging'), listOptions(options)),
+      );
     },
 
     createImagingOrder(tenantId, input) {
@@ -1233,7 +1239,9 @@
     },
 
     listInsuranceRequests(tenantId, options = {}) {
-      return request(withQuery(tenantPath(tenantId, '/clinical-work/insurance'), listOptions(options)));
+      return request(
+        withQuery(tenantPath(tenantId, '/clinical-work/insurance'), listOptions(options)),
+      );
     },
 
     listEligibleInsuranceEncounters(tenantId, options = {}) {
@@ -1254,20 +1262,14 @@
 
     submitInsuranceRequest(tenantId, orderId) {
       return request(
-        tenantPath(
-          tenantId,
-          `/clinical-work/insurance/${encodeURIComponent(orderId)}/submit`,
-        ),
+        tenantPath(tenantId, `/clinical-work/insurance/${encodeURIComponent(orderId)}/submit`),
         { method: 'POST' },
       );
     },
 
     reviewInsuranceRequest(tenantId, orderId, input) {
       return request(
-        tenantPath(
-          tenantId,
-          `/clinical-work/insurance/${encodeURIComponent(orderId)}/review`,
-        ),
+        tenantPath(tenantId, `/clinical-work/insurance/${encodeURIComponent(orderId)}/review`),
         { method: 'POST', body: input },
       );
     },
@@ -1302,9 +1304,7 @@
     },
 
     listTreatmentPlans(tenantId, options = {}) {
-      return request(
-        withQuery(tenantPath(tenantId, '/clinical-work/treatment-plans'), options),
-      );
+      return request(withQuery(tenantPath(tenantId, '/clinical-work/treatment-plans'), options));
     },
 
     listPatientTreatmentPlans(tenantId, patientId, options = {}) {
@@ -1614,16 +1614,14 @@
     },
 
     listDoctorServices(tenantId, doctorId) {
-      return request(
-        tenantPath(tenantId, `/doctors/${encodeURIComponent(doctorId)}/services`),
-      );
+      return request(tenantPath(tenantId, `/doctors/${encodeURIComponent(doctorId)}/services`));
     },
 
     assignDoctorService(tenantId, doctorId, input) {
-      return request(
-        tenantPath(tenantId, `/doctors/${encodeURIComponent(doctorId)}/services`),
-        { method: 'POST', body: input },
-      );
+      return request(tenantPath(tenantId, `/doctors/${encodeURIComponent(doctorId)}/services`), {
+        method: 'POST',
+        body: input,
+      });
     },
 
     unassignDoctorService(tenantId, doctorId, serviceId, facilityId, branchId) {
@@ -1937,10 +1935,9 @@
     },
 
     deleteAiKnowledge(tenantId, knowledgeId) {
-      return request(
-        tenantPath(tenantId, `/ai/knowledge/${encodeURIComponent(knowledgeId)}`),
-        { method: 'DELETE' },
-      );
+      return request(tenantPath(tenantId, `/ai/knowledge/${encodeURIComponent(knowledgeId)}`), {
+        method: 'DELETE',
+      });
     },
 
     getAiBudget(tenantId) {
@@ -1960,10 +1957,10 @@
     },
 
     runAiAgent(tenantId, agentId, prompt) {
-      return request(
-        tenantPath(tenantId, `/ai/agents/${encodeURIComponent(agentId)}/run`),
-        { method: 'POST', body: { prompt } },
-      );
+      return request(tenantPath(tenantId, `/ai/agents/${encodeURIComponent(agentId)}/run`), {
+        method: 'POST',
+        body: { prompt },
+      });
     },
 
     listCommunicationProviders(tenantId) {
@@ -2059,75 +2056,300 @@
   // Studio uses the same volatile session and refresh handling as clinic workspaces.
   const studioPath = (tenantId, suffix = '') => tenantPath(tenantId, '/studio' + suffix);
   Object.assign(api, {
-    listStudioProjects: tenantId => request(studioPath(tenantId, '/projects')),
-    createStudioProject: (tenantId, input) => request(studioPath(tenantId, '/projects'), { method: 'POST', body: input }),
-    updateStudioProject: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}`), { method: 'PATCH', body: input }),
-    listStudioProducts: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`)),
-    createStudioProduct: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`), { method: 'POST', body: input }),
-    updateStudioProduct: (tenantId, id, productId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`), { method: 'PATCH', body: input }),
-    deleteStudioProduct: (tenantId, id, productId) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`), { method: 'DELETE' }),
-    listStudioOrders: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/orders`)),
-    updateStudioOrderStatus: (tenantId, id, orderId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/orders/${encodeURIComponent(orderId)}`), { method: 'PATCH', body: input }),
-    listStudioRecords: (tenantId, id) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`)),
-    createStudioRecord: (tenantId, id, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`), { method: 'POST', body: input }),
-    updateStudioRecord: (tenantId, id, recordId, input) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'PATCH', body: input }),
-    deleteStudioRecord: (tenantId, id, recordId) => request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`), { method: 'DELETE' }),
-    getTenantWhatsAppStatus: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/status')),
-    saveTenantWhatsAppConfig: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/config'), { method: 'PUT', body: input }),
-    reconnectTenantWhatsApp: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/reconnect'), { method: 'POST', body: {} }),
-    logoutTenantWhatsApp: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/logout'), { method: 'POST', body: {} }),
-    listTenantWhatsAppConversations: tenantId => request(tenantPath(tenantId, '/communications/whatsapp/conversations')),
-    testIncomingTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/test-incoming'), { method: 'POST', body: input }),
-    sendTenantWhatsApp: (tenantId, input) => request(tenantPath(tenantId, '/communications/whatsapp/send'), { method: 'POST', body: input }),
-    listTenantVoiceCalls: tenantId => request(tenantPath(tenantId, '/communications/voice-calls')),
-    getHealthOsPatientTimeline: (tenantId, patientId) => request(tenantPath(tenantId, `/health-os/patients/${encodeURIComponent(patientId)}/timeline`)),
-    addHealthOsAllergy: (tenantId, input) => request(tenantPath(tenantId, '/health-os/allergies'), { method: 'POST', body: input }),
-    recordHealthOsVitals: (tenantId, input) => request(tenantPath(tenantId, '/health-os/vitals'), { method: 'POST', body: input }),
-    checkHealthOsMedicationSafety: (tenantId, input) => request(tenantPath(tenantId, '/health-os/medication-safety/check'), { method: 'POST', body: input }),
-    analyzeHealthOsLab: (tenantId, input) => request(tenantPath(tenantId, '/health-os/lab-intelligence/analyze'), { method: 'POST', body: input }),
-    listClinicInventoryLocations: tenantId => request(tenantPath(tenantId, '/clinic-operations/locations')),
-    listClinicInventory: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/clinic-operations/inventory'), query)),
-    listClinicInventoryCatalog: tenantId => request(tenantPath(tenantId, '/clinic-operations/inventory/catalog')),
-    listClinicInventoryAvailability: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/clinic-operations/inventory/availability'), query)),
-    createClinicInventoryItem: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/inventory/items'), { method: 'POST', body: input }),
-    setClinicInventoryItemStatus: (tenantId, itemId, input) => request(tenantPath(tenantId, `/clinic-operations/inventory/items/${encodeURIComponent(itemId)}/status`), { method: 'PATCH', body: input }),
-    createClinicInventoryBatch: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/inventory/batches'), { method: 'POST', body: input }),
-    updateClinicInventoryBatch: (tenantId, batchId, input) => request(tenantPath(tenantId, `/clinic-operations/inventory/batches/${encodeURIComponent(batchId)}`), { method: 'PATCH', body: input }),
-    issueClinicInventory: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/inventory/issue'), { method: 'POST', body: input }),
-    returnClinicInventory: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/inventory/returns'), { method: 'POST', body: input }),
-    adjustClinicInventory: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/inventory/adjustments'), { method: 'POST', body: input }),
-    listClinicSuppliers: tenantId => request(tenantPath(tenantId, '/clinic-operations/suppliers')),
-    createClinicSupplier: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/suppliers'), { method: 'POST', body: input }),
-    setClinicSupplierStatus: (tenantId, supplierId, input) => request(tenantPath(tenantId, `/clinic-operations/suppliers/${encodeURIComponent(supplierId)}/status`), { method: 'PATCH', body: input }),
-    listClinicPurchaseOrders: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/clinic-operations/purchase-orders'), query)),
-    createClinicPurchaseOrder: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/purchase-orders'), { method: 'POST', body: input }),
-    submitClinicPurchaseOrder: (tenantId, orderId, input) => request(tenantPath(tenantId, `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/submit`), { method: 'POST', body: input }),
-    reviewClinicPurchaseOrder: (tenantId, orderId, input) => request(tenantPath(tenantId, `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/review`), { method: 'POST', body: input }),
-    readyClinicPurchaseOrder: (tenantId, orderId, input) => request(tenantPath(tenantId, `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/ready`), { method: 'POST', body: input }),
-    cancelClinicPurchaseOrder: (tenantId, orderId, input) => request(tenantPath(tenantId, `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/cancel`), { method: 'POST', body: input }),
-    receiveClinicPurchaseOrder: (tenantId, orderId, input) => request(tenantPath(tenantId, `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/receive`), { method: 'POST', body: input }),
-    listClinicInventoryTransfers: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/clinic-operations/transfers'), query)),
-    createClinicInventoryTransfer: (tenantId, input) => request(tenantPath(tenantId, '/clinic-operations/transfers'), { method: 'POST', body: input }),
-    transitionClinicInventoryTransfer: (tenantId, transferId, input) => request(tenantPath(tenantId, `/clinic-operations/transfers/${encodeURIComponent(transferId)}/transition`), { method: 'POST', body: input }),
-    generateHealthOsCopilot: (tenantId, patientId) => request(tenantPath(tenantId, `/health-os/patients/${encodeURIComponent(patientId)}/copilot-summary`), { method: 'POST', body: {} }),
-    listHealthOsTriage: tenantId => request(tenantPath(tenantId, '/health-os/hms/triage')),
-    createHealthOsTriage: (tenantId, input) => request(tenantPath(tenantId, '/health-os/hms/triage'), { method: 'POST', body: input }),
-    listHealthOsBeds: tenantId => request(tenantPath(tenantId, '/health-os/hms/beds')),
-    upsertHealthOsBed: (tenantId, input) => request(tenantPath(tenantId, '/health-os/hms/beds'), { method: 'POST', body: input }),
-    updateHealthOsBedStatus: (tenantId, bedId, input) => request(tenantPath(tenantId, `/health-os/hms/beds/${encodeURIComponent(bedId)}/status`), { method: 'POST', body: input }),
-    listHealthOsClaims: tenantId => request(tenantPath(tenantId, '/health-os/rcm/claims')),
-    createHealthOsClaim: (tenantId, input) => request(tenantPath(tenantId, '/health-os/rcm/claims'), { method: 'POST', body: input }),
-    updateHealthOsClaimStatus: (tenantId, claimId, input) => request(tenantPath(tenantId, `/health-os/rcm/claims/${encodeURIComponent(claimId)}/status`), { method: 'POST', body: input }),
-    getHealthOsFhirBundle: (tenantId, patientId) => request(tenantPath(tenantId, `/health-os/fhir/patients/${encodeURIComponent(patientId)}`)),
-    getHealthOsAnalytics: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/health-os/analytics/overview'), query)),
-    searchHealthOsRecords: (tenantId, query) => request(withQuery(tenantPath(tenantId, '/health-os/analytics/search'), query)),
-    exportHealthOsAnalytics: (tenantId, query, fileName) => downloadAttachment(withQuery(tenantPath(tenantId, '/health-os/analytics/export'), query), fileName),
-    recordHealthOsPrint: (tenantId, input) => request(tenantPath(tenantId, '/health-os/analytics/print'), { method: 'POST', body: input }),
-    getClinicLaunchStatus: tenantId => request(tenantPath(tenantId, '/health-os/clinic-launch/status')),
-    provisionStandaloneClinic: (tenantId, input) => request(tenantPath(tenantId, '/health-os/clinic-launch/provision'), { method: 'POST', body: input }),
-    bindClinicCustomDomain: (tenantId, customDomain) => request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain'), { method: 'POST', body: { customDomain } }),
-    verifyClinicCustomDomain: tenantId => request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain/verify'), { method: 'POST' }),
-    changePassword: (currentPassword, newPassword) => request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
+    listStudioProjects: (tenantId) => request(studioPath(tenantId, '/projects')),
+    createStudioProject: (tenantId, input) =>
+      request(studioPath(tenantId, '/projects'), { method: 'POST', body: input }),
+    updateStudioProject: (tenantId, id, input) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}`), {
+        method: 'PATCH',
+        body: input,
+      }),
+    listStudioProducts: (tenantId, id) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`)),
+    createStudioProduct: (tenantId, id, input) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`), {
+        method: 'POST',
+        body: input,
+      }),
+    updateStudioProduct: (tenantId, id, productId, input) =>
+      request(
+        studioPath(
+          tenantId,
+          `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`,
+        ),
+        { method: 'PATCH', body: input },
+      ),
+    deleteStudioProduct: (tenantId, id, productId) =>
+      request(
+        studioPath(
+          tenantId,
+          `/projects/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`,
+        ),
+        { method: 'DELETE' },
+      ),
+    listStudioOrders: (tenantId, id) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/orders`)),
+    updateStudioOrderStatus: (tenantId, id, orderId, input) =>
+      request(
+        studioPath(
+          tenantId,
+          `/projects/${encodeURIComponent(id)}/orders/${encodeURIComponent(orderId)}`,
+        ),
+        { method: 'PATCH', body: input },
+      ),
+    listStudioRecords: (tenantId, id) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`)),
+    createStudioRecord: (tenantId, id, input) =>
+      request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/records`), {
+        method: 'POST',
+        body: input,
+      }),
+    updateStudioRecord: (tenantId, id, recordId, input) =>
+      request(
+        studioPath(
+          tenantId,
+          `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`,
+        ),
+        { method: 'PATCH', body: input },
+      ),
+    deleteStudioRecord: (tenantId, id, recordId) =>
+      request(
+        studioPath(
+          tenantId,
+          `/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(recordId)}`,
+        ),
+        { method: 'DELETE' },
+      ),
+    getTenantWhatsAppStatus: (tenantId) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/status')),
+    saveTenantWhatsAppConfig: (tenantId, input) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/config'), {
+        method: 'PUT',
+        body: input,
+      }),
+    reconnectTenantWhatsApp: (tenantId) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/reconnect'), {
+        method: 'POST',
+        body: {},
+      }),
+    logoutTenantWhatsApp: (tenantId) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/logout'), {
+        method: 'POST',
+        body: {},
+      }),
+    listTenantWhatsAppConversations: (tenantId) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/conversations')),
+    testIncomingTenantWhatsApp: (tenantId, input) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/test-incoming'), {
+        method: 'POST',
+        body: input,
+      }),
+    sendTenantWhatsApp: (tenantId, input) =>
+      request(tenantPath(tenantId, '/communications/whatsapp/send'), {
+        method: 'POST',
+        body: input,
+      }),
+    listTenantVoiceCalls: (tenantId) =>
+      request(tenantPath(tenantId, '/communications/voice-calls')),
+    getHealthOsPatientTimeline: (tenantId, patientId) =>
+      request(
+        tenantPath(tenantId, `/health-os/patients/${encodeURIComponent(patientId)}/timeline`),
+      ),
+    addHealthOsAllergy: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/allergies'), { method: 'POST', body: input }),
+    recordHealthOsVitals: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/vitals'), { method: 'POST', body: input }),
+    checkHealthOsMedicationSafety: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/medication-safety/check'), {
+        method: 'POST',
+        body: input,
+      }),
+    analyzeHealthOsLab: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/lab-intelligence/analyze'), {
+        method: 'POST',
+        body: input,
+      }),
+    listClinicInventoryLocations: (tenantId) =>
+      request(tenantPath(tenantId, '/clinic-operations/locations')),
+    listClinicInventory: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/clinic-operations/inventory'), query)),
+    listClinicInventoryCatalog: (tenantId) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/catalog')),
+    listClinicInventoryAvailability: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/clinic-operations/inventory/availability'), query)),
+    createClinicInventoryItem: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/items'), {
+        method: 'POST',
+        body: input,
+      }),
+    setClinicInventoryItemStatus: (tenantId, itemId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/inventory/items/${encodeURIComponent(itemId)}/status`,
+        ),
+        { method: 'PATCH', body: input },
+      ),
+    createClinicInventoryBatch: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/batches'), {
+        method: 'POST',
+        body: input,
+      }),
+    updateClinicInventoryBatch: (tenantId, batchId, input) =>
+      request(
+        tenantPath(tenantId, `/clinic-operations/inventory/batches/${encodeURIComponent(batchId)}`),
+        { method: 'PATCH', body: input },
+      ),
+    issueClinicInventory: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/issue'), {
+        method: 'POST',
+        body: input,
+      }),
+    returnClinicInventory: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/returns'), {
+        method: 'POST',
+        body: input,
+      }),
+    adjustClinicInventory: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/inventory/adjustments'), {
+        method: 'POST',
+        body: input,
+      }),
+    listClinicSuppliers: (tenantId) =>
+      request(tenantPath(tenantId, '/clinic-operations/suppliers')),
+    createClinicSupplier: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/suppliers'), {
+        method: 'POST',
+        body: input,
+      }),
+    setClinicSupplierStatus: (tenantId, supplierId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/suppliers/${encodeURIComponent(supplierId)}/status`,
+        ),
+        { method: 'PATCH', body: input },
+      ),
+    listClinicPurchaseOrders: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/clinic-operations/purchase-orders'), query)),
+    createClinicPurchaseOrder: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/purchase-orders'), {
+        method: 'POST',
+        body: input,
+      }),
+    submitClinicPurchaseOrder: (tenantId, orderId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/submit`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    reviewClinicPurchaseOrder: (tenantId, orderId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/review`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    readyClinicPurchaseOrder: (tenantId, orderId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/ready`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    cancelClinicPurchaseOrder: (tenantId, orderId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/cancel`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    receiveClinicPurchaseOrder: (tenantId, orderId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/purchase-orders/${encodeURIComponent(orderId)}/receive`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    listClinicInventoryTransfers: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/clinic-operations/transfers'), query)),
+    createClinicInventoryTransfer: (tenantId, input) =>
+      request(tenantPath(tenantId, '/clinic-operations/transfers'), {
+        method: 'POST',
+        body: input,
+      }),
+    transitionClinicInventoryTransfer: (tenantId, transferId, input) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/clinic-operations/transfers/${encodeURIComponent(transferId)}/transition`,
+        ),
+        { method: 'POST', body: input },
+      ),
+    generateHealthOsCopilot: (tenantId, patientId) =>
+      request(
+        tenantPath(
+          tenantId,
+          `/health-os/patients/${encodeURIComponent(patientId)}/copilot-summary`,
+        ),
+        { method: 'POST', body: {} },
+      ),
+    listHealthOsTriage: (tenantId) => request(tenantPath(tenantId, '/health-os/hms/triage')),
+    createHealthOsTriage: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/hms/triage'), { method: 'POST', body: input }),
+    listHealthOsBeds: (tenantId) => request(tenantPath(tenantId, '/health-os/hms/beds')),
+    upsertHealthOsBed: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/hms/beds'), { method: 'POST', body: input }),
+    updateHealthOsBedStatus: (tenantId, bedId, input) =>
+      request(tenantPath(tenantId, `/health-os/hms/beds/${encodeURIComponent(bedId)}/status`), {
+        method: 'POST',
+        body: input,
+      }),
+    listHealthOsClaims: (tenantId) => request(tenantPath(tenantId, '/health-os/rcm/claims')),
+    createHealthOsClaim: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/rcm/claims'), { method: 'POST', body: input }),
+    updateHealthOsClaimStatus: (tenantId, claimId, input) =>
+      request(tenantPath(tenantId, `/health-os/rcm/claims/${encodeURIComponent(claimId)}/status`), {
+        method: 'POST',
+        body: input,
+      }),
+    getHealthOsFhirBundle: (tenantId, patientId) =>
+      request(tenantPath(tenantId, `/health-os/fhir/patients/${encodeURIComponent(patientId)}`)),
+    getHealthOsAnalytics: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/health-os/analytics/overview'), query)),
+    searchHealthOsRecords: (tenantId, query) =>
+      request(withQuery(tenantPath(tenantId, '/health-os/analytics/search'), query)),
+    exportHealthOsAnalytics: (tenantId, query, fileName) =>
+      downloadAttachment(
+        withQuery(tenantPath(tenantId, '/health-os/analytics/export'), query),
+        fileName,
+      ),
+    recordHealthOsPrint: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/analytics/print'), { method: 'POST', body: input }),
+    getClinicLaunchStatus: (tenantId) =>
+      request(tenantPath(tenantId, '/health-os/clinic-launch/status')),
+    provisionStandaloneClinic: (tenantId, input) =>
+      request(tenantPath(tenantId, '/health-os/clinic-launch/provision'), {
+        method: 'POST',
+        body: input,
+      }),
+    bindClinicCustomDomain: (tenantId, customDomain) =>
+      request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain'), {
+        method: 'POST',
+        body: { customDomain },
+      }),
+    verifyClinicCustomDomain: (tenantId) =>
+      request(tenantPath(tenantId, '/health-os/clinic-launch/custom-domain/verify'), {
+        method: 'POST',
+      }),
+    changePassword: (currentPassword, newPassword) =>
+      request('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   });
   root.ThanarahApi = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

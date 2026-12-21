@@ -7,6 +7,7 @@ import { PlatformAuditService } from '../platform-security/platform-audit.servic
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import { TenantContextInvalidError, TenantContextRequiredError } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
+import { hasValidTenantActorIdentity } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import {
   createServiceSchema,
@@ -387,7 +388,7 @@ export class ServiceCatalogService {
     const tenantId = tenantIdSchema.safeParse(context.tenantId);
     if (
       !tenantId.success ||
-      !z.string().uuid().safeParse(context.membershipId).success ||
+      !hasValidTenantActorIdentity(context) ||
       !z.string().uuid().safeParse(context.platformUserId).success
     ) {
       throw new TenantContextInvalidError();

@@ -143,10 +143,9 @@ export class JourneyOrders {
       { session: tx.session },
     );
     const transferVisible = ['APPROVED', 'ACTIVE'].includes(order.status);
-    const bankTransfer =
-      !transferVisible
-        ? { enabled: false, pendingApproval: true }
-        : paymentSettingsRaw && paymentSettingsRaw.enabled === true
+    const bankTransfer = !transferVisible
+      ? { enabled: false, pendingApproval: true }
+      : paymentSettingsRaw && paymentSettingsRaw.enabled === true
         ? {
             enabled: true,
             bankName: String(paymentSettingsRaw.bankName || ''),

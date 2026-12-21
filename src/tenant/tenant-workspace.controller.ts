@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Optional, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -16,6 +16,10 @@ import {
   type TenantMembershipPersistencePort,
 } from '../persistence/platform-persistence.ports';
 import { TenantWorkspaceListResponseDto } from './tenant-workspace.openapi';
+import { PlatformAuthorizationService } from '../auth/services/platform-authorization.service';
+import { TenantService } from './tenant.service';
+import { TenantStatus } from '../common/domain-enums';
+import { TENANT_PERMISSION_CODES } from './tenant-authorization.constants';
 
 @ApiTags('Tenant Workspace')
 @ApiBearerAuth()
@@ -26,19 +30,49 @@ export class TenantWorkspaceController {
     @Inject(TENANT_MEMBERSHIP_PERSISTENCE)
     private readonly memberships: TenantMembershipPersistencePort,
     private readonly authorization: TenantAuthorizationService,
+    @Optional()
+    @Inject(PlatformAuthorizationService)
+    private readonly platformAuthorization?: PlatformAuthorizationService,
+    @Optional() @Inject(TenantService) private readonly tenants?: TenantService,
   ) {}
 
   @Get()
   @ApiOperation({
-    summary: 'List the authenticated user’s active tenant workspaces and effective permissions',
+    summary: 'List active tenant workspaces and server-resolved permissions',
     description:
-      'Returns only active memberships for the authenticated platform user. Permission codes are resolved by the server.',
+      'Ordinary users receive active memberships. SUPER_ADMIN receives active tenant support workspaces without a synthetic membership.',
   })
   @ApiOkResponse({ type: TenantWorkspaceListResponseDto })
   @ApiUnauthorizedResponse({ description: 'Platform authentication is required' })
   async list(
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
   ): Promise<TenantWorkspaceListResponseDto> {
+    const roleCodes = this.platformAuthorization
+      ? await this.platformAuthorization.getRoleCodes(actor.userId)
+      : [];
+    if (roleCodes.includes('SUPER_ADMIN') && this.tenants) {
+      const items: TenantWorkspaceListResponseDto['items'] = [];
+      for (let offset = 0; offset < 100_000; offset += 100) {
+        const page = await this.tenants.list({
+          status: TenantStatus.ACTIVE,
+          limit: 100,
+          offset,
+        });
+        items.push(
+          ...page.items.map((tenant) => ({
+            tenantId: tenant.id,
+            displayName: tenant.displayName,
+            slug: tenant.slug,
+            membershipId: null,
+            permissionCodes: [...TENANT_PERMISSION_CODES],
+            platformAdminAccess: true,
+          })),
+        );
+        if (page.items.length < 100) break;
+      }
+      return { items };
+    }
+
     const memberships = await this.memberships.listActiveForPlatformUser(actor.userId);
     const resolvedItems = await Promise.all(
       memberships.map(async (membership) => {

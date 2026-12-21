@@ -36,6 +36,7 @@ import type { BranchRecord } from '../persistence/platform-persistence.ports';
 import {
   TenantContextInvalidError,
   TenantContextRequiredError,
+  hasValidTenantActorIdentity,
   type TrustedTenantContext,
 } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
@@ -298,7 +299,7 @@ export class BranchService {
     if (!context) throw new TenantContextRequiredError();
     if (
       !tenantIdSchema.safeParse(context.tenantId).success ||
-      !z.string().uuid().safeParse(context.membershipId).success ||
+      !hasValidTenantActorIdentity(context) ||
       !z.string().uuid().safeParse(context.platformUserId).success
     ) {
       throw new TenantContextInvalidError();

@@ -7,6 +7,7 @@ import {
 } from '../persistence/platform-persistence.ports';
 import {
   TenantContextInvalidError,
+  createTrustedPlatformSuperAdminTenantContext,
   type TenantMembershipValidator,
   type TrustedTenantContext,
   type TrustedTenantContextFactory,
@@ -63,5 +64,9 @@ export class TrustedTenantContextFactoryService implements TrustedTenantContextF
       membershipId: membership.membershipId,
       platformUserId: membership.platformUserId,
     }) as TrustedTenantContext;
+  }
+
+  fromPlatformSuperAdmin(tenantId: string, platformUserId: string): TrustedTenantContext {
+    return createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
   }
 }

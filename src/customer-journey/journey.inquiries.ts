@@ -169,12 +169,12 @@ export class JourneyInquiries {
         fail('COMPANY_PERMISSION_DENIED', 'لا تملك صلاحية الاطلاع على استفسارات العملاء.', 403);
       const scope: Record<string, unknown> =
         work.actor.isRoot || work.actor.permissions.includes('customers.manage_all')
-        ? {}
-        : work.actor.permissions.includes('customers.review')
-          ? {
-              $or: [{ managerId: work.actor.employeeId ?? '__none__' }, { managerId: null }],
-            }
-          : { managerId: work.actor.employeeId ?? '__none__' };
+          ? {}
+          : work.actor.permissions.includes('customers.review')
+            ? {
+                $or: [{ managerId: work.actor.employeeId ?? '__none__' }, { managerId: null }],
+              }
+            : { managerId: work.actor.employeeId ?? '__none__' };
       const rows = await work.db
         .collection('customer_inquiries')
         .find(scope, { session: work.session })

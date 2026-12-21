@@ -25,6 +25,7 @@ import {
 } from './tenant-authorization.errors';
 import { TenantAuthorizationService } from './tenant-authorization.service';
 import type { TrustedTenantContext } from './tenant-context.contract';
+import { tenantContextActorId } from './tenant-context.contract';
 import { TenantContextInvalidError } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import {
@@ -227,7 +228,7 @@ export class TenantRoleService {
 
     const result = await this.membershipRoles.assign({
       tenantId: context.tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: context.platformUserId,
       targetMembershipId: membershipId,
       roleId,

@@ -11,6 +11,8 @@ import {
 import { tenantRoleIdSchema } from './tenant-role.dto';
 import { TenantContextInvalidError, TenantContextRequiredError } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
+import { tenantContextActorId } from './tenant-context.contract';
+import { hasValidTenantActorIdentity } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import { tenantStaffIdSchema } from './tenant-staff.dto';
 import {
@@ -83,7 +85,7 @@ export class TenantStaffRoleService {
 
     const result = await this.assignments.assign({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       roleId,
@@ -125,7 +127,7 @@ export class TenantStaffRoleService {
     const role = this.roleId(roleId);
     const result = await this.assignments.remove({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       roleId: role,
@@ -157,7 +159,7 @@ export class TenantStaffRoleService {
     if (!context) throw new TenantContextRequiredError();
     if (
       !tenantIdSchema.safeParse(context.tenantId).success ||
-      !z.string().uuid().safeParse(context.membershipId).success ||
+      !hasValidTenantActorIdentity(context) ||
       !z.string().uuid().safeParse(context.platformUserId).success
     ) {
       throw new TenantContextInvalidError();

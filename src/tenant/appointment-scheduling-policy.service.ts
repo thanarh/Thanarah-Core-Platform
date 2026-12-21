@@ -10,6 +10,7 @@ import { PlatformAuditService } from '../platform-security/platform-audit.servic
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import type { TrustedTenantContext } from './tenant-context.contract';
 import {
+  hasValidTenantActorIdentity,
   TenantContextInvalidError,
   isWellFormedTrustedTenantContext,
 } from './tenant-context.contract';
@@ -480,7 +481,7 @@ export class FacilitySchedulingPolicyService {
     if (
       !isWellFormedTrustedTenantContext(context) ||
       !tenantIdSchema.safeParse(context.tenantId).success ||
-      !z.string().uuid().safeParse(context.membershipId).success ||
+      !hasValidTenantActorIdentity(context) ||
       !z.string().uuid().safeParse(context.platformUserId).success
     ) {
       throw new TenantContextInvalidError();

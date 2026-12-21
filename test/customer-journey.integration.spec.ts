@@ -645,13 +645,20 @@ suite('Customer journey isolated business acceptance', () => {
     ).rejects.toMatchObject({ code: 'CUSTOMER_UPLOAD_NOT_ALLOWED' });
 
     const approvedOrder = await approved();
-    const receipt = await documents.upload(approvedOrder.account.userId, approvedOrder.order._id, file, {
-      ...op(),
-      key: 'bank-transfer-receipt',
-      version: approvedOrder.order.version,
-    });
+    const receipt = await documents.upload(
+      approvedOrder.account.userId,
+      approvedOrder.order._id,
+      file,
+      {
+        ...op(),
+        key: 'bank-transfer-receipt',
+        version: approvedOrder.order.version,
+      },
+    );
     expect(receipt).not.toHaveProperty('bytes');
-    expect((await orders.get(approvedOrder.account.userId, approvedOrder.order._id)).bankTransfer).toMatchObject({
+    expect(
+      (await orders.get(approvedOrder.account.userId, approvedOrder.order._id)).bankTransfer,
+    ).toMatchObject({
       enabled: true,
       bankName: 'Synthetic Bank',
     });

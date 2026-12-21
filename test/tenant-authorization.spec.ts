@@ -8,6 +8,7 @@ import type { PlatformAuditService } from '../src/platform-security/platform-aud
 import { TenantAuthorizationService } from '../src/tenant/tenant-authorization.service';
 import { TenantAuthorizationGuard } from '../src/tenant/tenant-authorization.guard';
 import {
+  createTrustedPlatformSuperAdminTenantContext,
   TenantContextInvalidError,
   type TrustedTenantContext,
 } from '../src/tenant/tenant-context.contract';
@@ -196,8 +197,9 @@ describe('TenantAuthorizationService', () => {
     expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(2);
 
     memberships.resolvePermissionCodes.mockResolvedValueOnce([]);
-    await expect(authorization.authorize(context, 'tenant.roles.read'))
-      .rejects.toBeInstanceOf(TenantPermissionDeniedError);
+    await expect(authorization.authorize(context, 'tenant.roles.read')).rejects.toBeInstanceOf(
+      TenantPermissionDeniedError,
+    );
     expect(memberships.resolvePermissionCodes).toHaveBeenCalledTimes(3);
     expect(audit.recordAudit).toHaveBeenCalledOnce();
   });
@@ -220,6 +222,18 @@ describe('TenantAuthorizationService', () => {
       subjectTenantId: tenantId,
       metadata: { permissionCode: 'tenant.roles.manage' },
     });
+  });
+
+  it('grants tenant permissions only to an opaque SUPER_ADMIN support context', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    expect(platformContext.membershipId).toBeNull();
+    await expect(
+      authorization.authorize(platformContext, 'tenant.patients.manage'),
+    ).resolves.toBeUndefined();
+    expect(memberships.resolvePermissionCodes).not.toHaveBeenCalled();
+    await expect(authorization.getEffectivePermissionCodes(platformContext)).resolves.toContain(
+      'tenant.encounters.clinical.write',
+    );
   });
 });
 
@@ -307,6 +321,134 @@ describe('TenantAuthorizationGuard', () => {
       TestController,
     ]);
     expect(authorization.authorize).toHaveBeenCalledExactlyOnceWith(context, 'tenant.roles.read');
+  });
+
+  it('audits platform SUPER_ADMIN clinical reads against the selected tenant', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    const audit = { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) };
+    guard = new TenantAuthorizationGuard(
+      reflector as unknown as Reflector,
+      authorization as unknown as TenantAuthorizationService,
+      audit as unknown as PlatformAuditService,
+    );
+    const request = {
+      authenticatedPlatformUser,
+      trustedTenantContext: platformContext,
+      params: { tenantId, patientId: otherMembershipId },
+      method: 'GET',
+      url: `/api/v1/tenants/${tenantId}/patients/${otherMembershipId}`,
+      headers: { 'user-agent': 'synthetic-test-agent' },
+      ip: '127.0.0.1',
+    };
+
+    await expect(guard.canActivate(executionContext(request))).resolves.toBe(true);
+    expect(audit.recordClinicSensitiveAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'VIEW',
+        resourceType: 'PATIENT',
+        resourceId: otherMembershipId,
+        actorUserId: platformUserId,
+        subjectTenantId: tenantId,
+        sessionId: authenticatedPlatformUser.sessionId,
+        reason: 'Platform SUPER_ADMIN clinical view',
+      }),
+    );
+
+    await expect(
+      guard.canActivate(
+        executionContext({
+          ...request,
+          url: `/api/v1/tenants/${tenantId}/health-os/patients/${otherMembershipId}/timeline`,
+        }),
+      ),
+    ).resolves.toBe(true);
+    expect(audit.recordClinicSensitiveAction).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ action: 'VIEW', resourceType: 'PATIENT' }),
+    );
+  });
+
+  it('rejects hard-delete requests from the platform SUPER_ADMIN tenant context', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    const audit = { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) };
+    guard = new TenantAuthorizationGuard(
+      reflector as unknown as Reflector,
+      authorization as unknown as TenantAuthorizationService,
+      audit as unknown as PlatformAuditService,
+    );
+    await expect(
+      guard.canActivate(
+        executionContext({
+          authenticatedPlatformUser,
+          trustedTenantContext: platformContext,
+          params: { tenantId, patientId: otherMembershipId },
+          method: 'DELETE',
+          url: `/api/v1/tenants/${tenantId}/patients/${otherMembershipId}`,
+          headers: {},
+        }),
+      ),
+    ).rejects.toBeInstanceOf(TenantPermissionDeniedError);
+    expect(audit.recordClinicSensitiveAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps nonclinical delete operations available to the platform SUPER_ADMIN', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    const audit = { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) };
+    guard = new TenantAuthorizationGuard(
+      reflector as unknown as Reflector,
+      authorization as unknown as TenantAuthorizationService,
+      audit as unknown as PlatformAuditService,
+    );
+
+    await expect(
+      guard.canActivate(
+        executionContext({
+          authenticatedPlatformUser,
+          trustedTenantContext: platformContext,
+          params: { tenantId, projectId: otherMembershipId, productId: otherPlatformUserId },
+          method: 'DELETE',
+          url: `/api/v1/tenants/${tenantId}/studio/projects/${otherMembershipId}/products/${otherPlatformUserId}`,
+          headers: {},
+        }),
+      ),
+    ).resolves.toBe(true);
+    expect(audit.recordClinicSensitiveAction).not.toHaveBeenCalled();
+  });
+
+  it('requires a reason for platform SUPER_ADMIN clinical changes', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    const audit = { recordClinicSensitiveAction: vi.fn().mockResolvedValue(undefined) };
+    guard = new TenantAuthorizationGuard(
+      reflector as unknown as Reflector,
+      authorization as unknown as TenantAuthorizationService,
+      audit as unknown as PlatformAuditService,
+    );
+    const baseRequest = {
+      authenticatedPlatformUser,
+      trustedTenantContext: platformContext,
+      params: { tenantId, patientId: otherMembershipId },
+      method: 'PATCH',
+      url: `/api/v1/tenants/${tenantId}/patients/${otherMembershipId}`,
+      body: { name: 'Synthetic patient' },
+      headers: {},
+    };
+
+    await expect(guard.canActivate(executionContext(baseRequest))).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(audit.recordClinicSensitiveAction).not.toHaveBeenCalled();
+
+    await expect(
+      guard.canActivate(
+        executionContext({
+          ...baseRequest,
+          headers: { 'x-clinical-access-reason': 'Synthetic authorized test' },
+        }),
+      ),
+    ).resolves.toBe(true);
+    expect(audit.recordClinicSensitiveAction).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'EDIT', reason: 'Synthetic authorized test' }),
+    );
   });
 
   it('fails closed when a route has no tenant permission metadata', async () => {

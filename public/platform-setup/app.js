@@ -2,7 +2,7 @@
   'use strict';
 
   const api = window.ThanarahApi;
-  window.addEventListener('thanarah:authenticated', event => {
+  window.addEventListener('thanarah:authenticated', (event) => {
     if (event.detail.audience === 'staff') void bootstrap();
   });
   const app = document.getElementById('app');
@@ -90,7 +90,9 @@
       SUSPENDED: 'موقوفة',
       CANCELLED: 'ملغاة',
       EXPIRED: 'منتهية',
-    })[status] || status || 'غير متاح';
+    })[status] ||
+    status ||
+    'غير متاح';
 
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
@@ -211,7 +213,8 @@
       render();
     } catch (error) {
       state.error = message(error);
-      state.screen = error?.status === 401 ? 'signin' : error?.status === 403 ? 'denied' : 'workspace';
+      state.screen =
+        error?.status === 401 ? 'signin' : error?.status === 403 ? 'denied' : 'workspace';
     } finally {
       state.loading = false;
       render();
@@ -349,7 +352,8 @@
       if (!open && restoreFocus) toggle.focus({ preventScroll: true });
     }
     app.querySelector('.sidebar-backdrop')?.classList?.toggle('is-visible', open && compact);
-    if (open && focusNavigation) app.querySelector('.side-nav .nav-item')?.focus({ preventScroll: true });
+    if (open && focusNavigation)
+      app.querySelector('.side-nav .nav-item')?.focus({ preventScroll: true });
   }
 
   function onNavigationKeydown(event) {
@@ -474,8 +478,10 @@
       { key: 'overview', title: 'نظرة عامة', icon: '⌂' },
       ...(hasPermission('platform.read')
         ? [
-      { key: 'clinics', title: 'العيادات والعملاء', icon: '▤' },
-            ...(state.selectedId ? [{ key: 'clinic-detail', title: 'ملف العيادة', icon: '◉' }] : []),
+            { key: 'clinics', title: 'العيادات والعملاء', icon: '▤' },
+            ...(state.selectedId
+              ? [{ key: 'clinic-detail', title: 'ملف العيادة', icon: '◉' }]
+              : []),
           ]
         : []),
       ...(hasPermission('subscriptions.read')
@@ -484,7 +490,13 @@
       ...(hasPermission('platform.manage')
         ? [
             { key: 'catalog', title: 'استقبال الطلبات', icon: '↗' },
-            { key: 'customer-service', title: 'صندوق العملاء', icon: '▣', href: '/customer-admin/' },
+            {
+              key: 'customer-service',
+              title: 'صندوق العملاء',
+              icon: '▣',
+              href: '/customer-admin/',
+            },
+            { key: 'clinic-workspace', title: 'مساحة العيادات', icon: '⚕', href: '/health-os/' },
             { key: 'whatsapp', title: 'واتساب (Baileys)', icon: '◎' },
           ]
         : []),
@@ -509,6 +521,7 @@
         whatsapp: 'واتساب (Baileys)',
         permissions: 'صلاحياتي',
         'customer-service': 'صندوق العملاء',
+        'clinic-workspace': 'مساحة العيادات',
         'platform-users': 'حسابات المسؤولين',
         'platform-roles': 'أدوار المنصة',
       }[state.page] || 'نظرة عامة';
@@ -523,6 +536,7 @@
       'platform-users': 'Administrator accounts',
       'platform-roles': 'Platform roles',
       'customer-service': 'Customer service inbox',
+      'clinic-workspace': 'Clinic workspace',
     };
     const pageTitle =
       window.ThanarahI18n?.language === 'en' ? englishTitles[state.page] || 'Overview' : title;
@@ -543,11 +557,12 @@
     const waitingForPageData =
       (['clinics', 'clinic-detail'].includes(state.page) && !state.tenantsLoaded) ||
       (state.page === 'subscriptions' && !state.subscriptionsLoaded);
-    const content = state.loading || waitingForPageData
-      ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ تحميل بيانات المنصة…</span></div>'
-      : state.routeLoading
-        ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ فتح الصفحة…</span></div>'
-        : renderWorkspacePage();
+    const content =
+      state.loading || waitingForPageData
+        ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ تحميل بيانات المنصة…</span></div>'
+        : state.routeLoading
+          ? '<div class="workspace-loading" role="status" aria-busy="true"><span class="loading-indicator"></span><span>جارٍ فتح الصفحة…</span></div>'
+          : renderWorkspacePage();
 
     app.innerHTML = `<div class="app-frame platform-workspace platform-page-${esc(state.page)}">
       <aside class="sidebar" id="platform-sidebar">
@@ -639,8 +654,9 @@
       : '<div class="platform-empty">لا توجد عيادات لعرضها.</div>';
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">دليل المنصة</span><h1>العيادات والعملاء</h1><p>قائمة عملاء ثنارة من العيادات، مع حالة كل مؤسسة وملفها.</p></div></div>
-      ${hasPermission('platform.manage')
-        ? `<details class="platform-card pw-create-panel"><summary>إنشاء عيادة جديدة</summary><form class="platform-form pw-create-form" data-form="tenant">
+      ${
+        hasPermission('platform.manage')
+          ? `<details class="platform-card pw-create-panel"><summary>إنشاء عيادة جديدة</summary><form class="platform-form pw-create-form" data-form="tenant">
             <label class="field"><span>المعرّف المختصر *</span><input name="slug" maxlength="64" required dir="ltr" autocomplete="off" placeholder="clinic-name"></label>
             <label class="field"><span>الاسم القانوني *</span><input name="legalName" maxlength="191" required></label>
             <label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label>
@@ -649,7 +665,8 @@
             <p class="platform-muted">ينشئ هذا الطلب حساب مسؤول ورابط موقع ابتدائيًا. لا ينشئ اشتراكًا أو فاتورة. احفظ كلمة المرور المؤقتة التي ستظهر بعد الإنشاء؛ لا تُرسل تلقائيًا.</p>
             <button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ إنشاء العيادة والحساب…' : 'إنشاء العيادة والحساب'}</button>
           </form></details>`
-        : ''}
+          : ''
+      }
       <section class="platform-card pw-directory">
         <div class="platform-card-head"><div><h2>دليل العيادات والعملاء</h2><p class="platform-muted">${state.tenants.length} سجل محمّل · الحد الأقصى ١٠٠ في هذه الصفحة</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>
         <label class="tenant-search pw-search"><span>بحث باسم العيادة أو الاسم القانوني</span><input type="search" data-tenant-search placeholder="اكتب اسم العيادة أو المعرّف" autocomplete="off"></label>
@@ -691,7 +708,8 @@
         const tenantLabel = tenant
           ? tenant.displayName || tenant.legalName
           : `مؤسسة ${String(item.tenantId || '').slice(0, 8)}`;
-        const text = `${tenantLabel} ${item.planId || ''} ${subscriptionStatus(item.effectiveStatus)}`.toLocaleLowerCase();
+        const text =
+          `${tenantLabel} ${item.planId || ''} ${subscriptionStatus(item.effectiveStatus)}`.toLocaleLowerCase();
         return `<tr data-subscription-item data-search="${esc(text)}">
           <td><strong><bdi data-locale-skip>${esc(tenantLabel)}</bdi></strong><small><bdi data-locale-skip>${tenant ? esc(tenant.slug) : esc(item.tenantId)}</bdi></small></td>
           <td><code dir="ltr" title="${esc(item.planId)}">${esc(String(item.planId || '').slice(0, 8) || '—')}</code></td>
@@ -705,22 +723,27 @@
       <section class="platform-card pw-directory">
         <div class="platform-card-head"><div><h2>سجل الاشتراكات</h2><p class="platform-muted">${state.subscriptions.length} سجل محمّل</p></div><button class="btn btn-secondary" type="button" data-action="refresh">تحديث</button></div>
         <label class="tenant-search pw-search"><span>بحث باسم العيادة أو الخطة أو الحالة</span><input type="search" data-subscription-search placeholder="اكتب اسمًا أو حالة" autocomplete="off"></label>
-        ${state.subscriptions.length
-          ? `<div class="pw-table-wrap"><table class="pw-table"><thead><tr><th>العيادة</th><th>الخطة</th><th>الحالة الفعلية</th><th>بداية الفترة</th><th>نهاية الفترة</th></tr></thead><tbody>${rows}</tbody></table></div><div class="platform-empty pw-search-empty" hidden>لا توجد اشتراكات مطابقة لعبارة البحث.</div>`
-          : '<div class="platform-empty">لا توجد اشتراكات لعرضها.</div>'}
+        ${
+          state.subscriptions.length
+            ? `<div class="pw-table-wrap"><table class="pw-table"><thead><tr><th>العيادة</th><th>الخطة</th><th>الحالة الفعلية</th><th>بداية الفترة</th><th>نهاية الفترة</th></tr></thead><tbody>${rows}</tbody></table></div><div class="platform-empty pw-search-empty" hidden>لا توجد اشتراكات مطابقة لعبارة البحث.</div>`
+            : '<div class="platform-empty">لا توجد اشتراكات لعرضها.</div>'
+        }
       </section>
     </section>`;
   }
 
   function renderCatalogPage() {
     if (state.catalogLoaded || state.catalogLoading) {
-      return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>استقبال الطلبات</h1><p>مسودة الشروط والباقات وحالة استقبال الطلبات.</p></div></div>${window.PlatformCustomerCatalog.render(state.catalogRecord, {
-        loading: state.catalogLoading,
-        error: state.catalogError,
-        success: state.catalogSuccess,
-        saving: state.catalogSaving,
-        operation: state.catalogOperation,
-      })}</section>`;
+      return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>استقبال الطلبات</h1><p>مسودة الشروط والباقات وحالة استقبال الطلبات.</p></div></div>${window.PlatformCustomerCatalog.render(
+        state.catalogRecord,
+        {
+          loading: state.catalogLoading,
+          error: state.catalogError,
+          success: state.catalogSuccess,
+          saving: state.catalogSaving,
+          operation: state.catalogOperation,
+        },
+      )}</section>`;
     }
     return `<section class="platform-page"><div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة المنصة</span><h1>استقبال الطلبات</h1><p>إعداد مسار الطلبات الأولية والكتالوج التجاري.</p></div></div><section class="platform-card"><p class="platform-muted">يتم تحميل الإعدادات عند فتح هذه الصفحة فقط.</p><button class="btn btn-secondary" type="button" data-action="catalog-load">تحميل إعدادات استقبال الطلبات</button></section></section>`;
   }
@@ -840,11 +863,13 @@
   }
 
   function platformUserStatus(status) {
-    return ({
-      ACTIVE: ['نشط', ''],
-      INACTIVE: ['بانتظار التفعيل', 'pending'],
-      SUSPENDED: ['موقوف', 'suspended'],
-    })[status] || [status || 'غير معروف', ''];
+    return (
+      {
+        ACTIVE: ['نشط', ''],
+        INACTIVE: ['بانتظار التفعيل', 'pending'],
+        SUSPENDED: ['موقوف', 'suspended'],
+      }[status] || [status || 'غير معروف', '']
+    );
   }
 
   function canAssignPlatformRole(role) {
@@ -857,11 +882,15 @@
     if (!options.length) {
       return '<p class="platform-muted">لا يوجد دور يمكنك إسناده وفق صلاحيات حسابك الحالية.</p>';
     }
-    return `<div class="platform-role-options">${options.map((role) => `
+    return `<div class="platform-role-options">${options
+      .map(
+        (role) => `
       <label class="platform-role-option">
         <input type="checkbox" name="roleCodes" value="${esc(role.code)}" ${selected.includes(role.code) ? 'checked' : ''}>
         <span><strong>${esc(platformRoleLabel(role.code))}</strong><small>${esc(role.code)}</small></span>
-      </label>`).join('')}</div>`;
+      </label>`,
+      )
+      .join('')}</div>`;
   }
 
   function renderPlatformUsersPage() {
@@ -879,17 +908,25 @@
         canAssignPlatformRole(state.platformRoles.find((role) => role.code === code)),
       );
     const users = state.platformUsers.length
-      ? `<div class="platform-admin-users">${state.platformUsers.map((user) => {
-          const [statusLabel, statusClass] = platformUserStatus(user.status);
-          const roleBadges = (user.roleCodes || []).map((code) =>
-            `<span class="platform-role-badge">${esc(platformRoleLabel(code))}</span>`,
-          ).join('');
-          const canSuspend = hasPermission('platform_users.disable') && user.status === 'ACTIVE' &&
-            user.id !== state.currentUserId;
-          const canEnable = hasPermission('platform_users.enable') && user.status === 'SUSPENDED' &&
-            user.id !== state.currentUserId;
-          const canReissue = hasPermission('platform_users.update') && user.status === 'INACTIVE';
-          return `<article class="platform-admin-user">
+      ? `<div class="platform-admin-users">${state.platformUsers
+          .map((user) => {
+            const [statusLabel, statusClass] = platformUserStatus(user.status);
+            const roleBadges = (user.roleCodes || [])
+              .map(
+                (code) =>
+                  `<span class="platform-role-badge">${esc(platformRoleLabel(code))}</span>`,
+              )
+              .join('');
+            const canSuspend =
+              hasPermission('platform_users.disable') &&
+              user.status === 'ACTIVE' &&
+              user.id !== state.currentUserId;
+            const canEnable =
+              hasPermission('platform_users.enable') &&
+              user.status === 'SUSPENDED' &&
+              user.id !== state.currentUserId;
+            const canReissue = hasPermission('platform_users.update') && user.status === 'INACTIVE';
+            return `<article class="platform-admin-user">
             <div class="platform-admin-user-main">
               <div><h3>${esc(user.fullName)}</h3><p dir="ltr">${esc(user.email)}</p></div>
               <span class="platform-status ${statusClass}">${esc(statusLabel)}</span>
@@ -903,19 +940,24 @@
             </div>
             <small class="platform-muted">أُنشئ ${esc(formatPlatformDate(user.createdAt))}</small>
           </article>`;
-        }).join('')}</div>`
+          })
+          .join('')}</div>`
       : '<div class="platform-empty">لا توجد حسابات مطابقة.</div>';
     const pageCount = Math.max(1, Math.ceil(state.platformUsersTotal / ADMIN_PAGE_SIZE));
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">إدارة الوصول</span><h1>حسابات مسؤولي المنصة</h1><p>إدارة فريق المنصة فقط؛ لا تعرض هذه الصفحة بيانات المرضى أو طلبات العيادات.</p></div><button class="btn btn-secondary" type="button" data-action="platform-users-refresh">تحديث</button></div>
       ${state.setupLink ? `<section class="platform-card platform-invite-result" role="status"><div><strong>رابط تفعيل لمرة واحدة</strong><p>انسخه وأرسله للمسؤول خارج النظام. ينتهي بعد ٤٨ ساعة ولا يمكن استرجاعه بعد مغادرة الصفحة.</p></div><div class="platform-copy-link"><input dir="ltr" readonly value="${esc(state.setupLink)}" aria-label="رابط التفعيل"><button class="btn btn-secondary" type="button" data-action="copy-platform-invite">نسخ الرابط</button></div></section>` : ''}
-      ${canInvite ? `<details class="platform-card platform-invite-panel"><summary>دعوة مسؤول جديد</summary><form class="platform-form" data-form="platform-admin-invite">
+      ${
+        canInvite
+          ? `<details class="platform-card platform-invite-panel"><summary>دعوة مسؤول جديد</summary><form class="platform-form" data-form="platform-admin-invite">
         <label class="field"><span>الاسم الكامل *</span><input name="fullName" maxlength="191" autocomplete="name" required></label>
         <label class="field"><span>البريد الإلكتروني *</span><input name="email" type="email" maxlength="254" dir="ltr" autocomplete="email" required></label>
         <fieldset class="platform-role-fieldset"><legend>الدور المبدئي *</legend>${state.platformRolesLoaded ? platformRoleCheckboxes() : '<p class="platform-muted">تعذّر تحميل قائمة الأدوار.</p>'}</fieldset>
         <p class="platform-muted">لن تُعرض كلمة مرور. سينشأ رابط تفعيل مؤقت، ويختار المسؤول كلمة مروره بنفسه.</p>
         <button class="btn btn-primary" type="submit" ${state.saving || !state.platformRolesLoaded ? 'disabled' : ''}>${state.saving ? 'جارٍ إنشاء الدعوة…' : 'إنشاء رابط التفعيل'}</button>
-      </form></details>` : ''}
+      </form></details>`
+          : ''
+      }
       <section class="platform-card platform-users-directory">
         <div class="platform-card-head"><div><h2>الحسابات</h2><p class="platform-muted">${state.platformUsersTotal} حسابًا · صفحة ${state.platformUsersPage} من ${pageCount}</p></div></div>
         <form class="platform-user-search" data-form="platform-user-search"><label class="field"><span>بحث بالاسم أو البريد</span><input type="search" name="search" maxlength="120" value="${esc(state.platformUsersSearch)}" autocomplete="off"></label><button class="btn btn-secondary" type="submit">بحث</button></form>
@@ -926,12 +968,16 @@
   }
 
   function renderPlatformRolesPage() {
-    const roles = state.platformRoles.map((role) => {
-      const permissions = role.permissionCodes.map((code) =>
-        `<span class="platform-permission-chip">${esc(permissionLabel(code))}</span>`,
-      ).join('');
-      return `<article class="platform-role-card"><div class="platform-role-card-head"><div><span class="eyebrow">${esc(role.code)}</span><h2>${esc(platformRoleLabel(role.code))}</h2></div><span class="platform-status">${role.permissionCodes.length} صلاحية</span></div><div class="platform-role-permissions">${permissions || '<span class="platform-muted">لا توجد صلاحيات مسجلة.</span>'}</div></article>`;
-    }).join('');
+    const roles = state.platformRoles
+      .map((role) => {
+        const permissions = role.permissionCodes
+          .map(
+            (code) => `<span class="platform-permission-chip">${esc(permissionLabel(code))}</span>`,
+          )
+          .join('');
+        return `<article class="platform-role-card"><div class="platform-role-card-head"><div><span class="eyebrow">${esc(role.code)}</span><h2>${esc(platformRoleLabel(role.code))}</h2></div><span class="platform-status">${role.permissionCodes.length} صلاحية</span></div><div class="platform-role-permissions">${permissions || '<span class="platform-muted">لا توجد صلاحيات مسجلة.</span>'}</div></article>`;
+      })
+      .join('');
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">التحكم في الوصول</span><h1>أدوار المنصة</h1><p>الأدوار الحالية وصلاحياتها الفعلية من الخادم. تعريفات الأدوار محمية من التعديل من هذه الصفحة.</p></div></div>
       ${roles ? `<div class="platform-role-directory">${roles}</div>` : '<div class="platform-empty">لا توجد أدوار مهيأة في قاعدة البيانات.</div>'}
@@ -939,27 +985,32 @@
   }
 
   function permissionScope(permission) {
-    return ({
-      'platform.read': 'قراءة دليل العيادات وبياناتها التشغيلية الأساسية.',
-      'subscriptions.read': 'قراءة حالة الاشتراكات والفترات الفعلية.',
-      'plans.read': 'قراءة تعريفات الخطط المتاحة.',
-      'features.read': 'قراءة مزايا الخطط وإعداداتها.',
-      'platform.manage': 'إنشاء العيادات وإدارة حالتها وعضوياتها وتخزينها وكتالوجها وفق قيود الخادم.',
-      'subscriptions.manage': 'إسناد الاشتراكات وتغييرها وفق قيود الخادم.',
-    })[permission] || 'صلاحية يحدد نطاقها الخادم.';
+    return (
+      {
+        'platform.read': 'قراءة دليل العيادات وبياناتها التشغيلية الأساسية.',
+        'subscriptions.read': 'قراءة حالة الاشتراكات والفترات الفعلية.',
+        'plans.read': 'قراءة تعريفات الخطط المتاحة.',
+        'features.read': 'قراءة مزايا الخطط وإعداداتها.',
+        'platform.manage':
+          'إنشاء العيادات وإدارة حالتها وعضوياتها وتخزينها وكتالوجها وفق قيود الخادم.',
+        'subscriptions.manage': 'إسناد الاشتراكات وتغييرها وفق قيود الخادم.',
+      }[permission] || 'صلاحية يحدد نطاقها الخادم.'
+    );
   }
 
   function renderPermissionsPage() {
     const granted = new Set(state.permissions);
     const allPermissions = Object.keys(window.PlatformPermissionLabels || {});
     const permissions = allPermissions.length
-      ? allPermissions.map((permission) => {
-          const isGranted = granted.has(permission);
-          return `<article class="pw-permission-row ${isGranted ? 'is-granted' : 'is-denied'}">
+      ? allPermissions
+          .map((permission) => {
+            const isGranted = granted.has(permission);
+            return `<article class="pw-permission-row ${isGranted ? 'is-granted' : 'is-denied'}">
             <div><strong>${esc(permissionLabel(permission))}</strong><p>${esc(permissionScope(permission))}</p></div>
             <div class="pw-permission-meta"><span class="pw-access-status">${isGranted ? 'ممنوحة' : 'غير ممنوحة'}</span><code dir="ltr">${esc(permission)}</code></div>
           </article>`;
-        }).join('')
+          })
+          .join('')
       : '<div class="platform-empty">تعذّر تحميل قائمة الصلاحيات.</div>';
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">حساب مسؤول المنصة</span><h1>صلاحياتي</h1><p>عرض للقراءة فقط لما يسمح به حسابك داخل لوحة المنصة.</p></div></div>
@@ -970,8 +1021,18 @@
 
   function renderSubscriptionSnapshot() {
     const rows = state.subscriptions.filter((item) => item.effectiveStatus === 'ACTIVE');
-    if (state.loading) return '<section class="platform-card overview-subscriptions"><h2>الاشتراكات الفعالة</h2><div class="platform-empty" aria-busy="true">جارٍ تحميل حالة الاشتراكات…</div></section>';
-    return `<section class="platform-card overview-subscriptions"><div class="platform-card-head"><div><h2>الاشتراكات الفعالة</h2><p class="platform-muted">الحالة الفعلية كما أعادها الخادم، لا الحالة المسجلة فقط.</p></div><span class="platform-status">${rows.length} فعالة</span></div>${rows.length ? `<div class="active-subscription-list">${rows.map((item) => { const clinic = state.tenants.find((tenantItem) => tenantItem.id === item.tenantId); return `<article class="active-subscription"><div><strong>${esc(clinic?.displayName || clinic?.legalName || 'عيادة غير مدرجة في الصفحة')}</strong></div><span class="platform-status">${esc(subscriptionStatus(item.effectiveStatus))}</span><a class="subscription-details-link" href="/platform-saas/#subscriptions">تفاصيل الاشتراك</a></article>`; }).join('')}</div>` : '<div class="platform-empty">لا توجد اشتراكات فعالة حاليًا.</div>'}</section>`;
+    if (state.loading)
+      return '<section class="platform-card overview-subscriptions"><h2>الاشتراكات الفعالة</h2><div class="platform-empty" aria-busy="true">جارٍ تحميل حالة الاشتراكات…</div></section>';
+    return `<section class="platform-card overview-subscriptions"><div class="platform-card-head"><div><h2>الاشتراكات الفعالة</h2><p class="platform-muted">الحالة الفعلية كما أعادها الخادم، لا الحالة المسجلة فقط.</p></div><span class="platform-status">${rows.length} فعالة</span></div>${
+      rows.length
+        ? `<div class="active-subscription-list">${rows
+            .map((item) => {
+              const clinic = state.tenants.find((tenantItem) => tenantItem.id === item.tenantId);
+              return `<article class="active-subscription"><div><strong>${esc(clinic?.displayName || clinic?.legalName || 'عيادة غير مدرجة في الصفحة')}</strong></div><span class="platform-status">${esc(subscriptionStatus(item.effectiveStatus))}</span><a class="subscription-details-link" href="/platform-saas/#subscriptions">تفاصيل الاشتراك</a></article>`;
+            })
+            .join('')}</div>`
+        : '<div class="platform-empty">لا توجد اشتراكات فعالة حاليًا.</div>'
+    }</section>`;
   }
 
   function onInput(event) {
@@ -979,14 +1040,18 @@
     if (input?.matches?.('[data-tenant-search]')) {
       const query = input.value.trim().toLocaleLowerCase();
       const items = Array.from(app.querySelectorAll('.platform-item'));
-      items.forEach((item) => { item.hidden = !item.textContent.toLocaleLowerCase().includes(query); });
+      items.forEach((item) => {
+        item.hidden = !item.textContent.toLocaleLowerCase().includes(query);
+      });
       const empty = app.querySelector('.search-empty');
       if (empty) empty.hidden = !query || items.some((item) => !item.hidden);
     }
     if (input?.matches?.('[data-subscription-search]')) {
       const query = input.value.trim().toLocaleLowerCase();
       const rows = Array.from(app.querySelectorAll('[data-subscription-item]'));
-      rows.forEach((row) => { row.hidden = !row.dataset.search.includes(query); });
+      rows.forEach((row) => {
+        row.hidden = !row.dataset.search.includes(query);
+      });
       const empty = app.querySelector('.pw-search-empty');
       if (empty) empty.hidden = !query || rows.some((row) => !row.hidden);
     }
@@ -994,11 +1059,7 @@
 
   function renderTenant(tenant) {
     const action =
-      tenant.status === 'ACTIVE'
-        ? 'suspend'
-        : tenant.status === 'SUSPENDED'
-          ? 'activate'
-          : '';
+      tenant.status === 'ACTIVE' ? 'suspend' : tenant.status === 'SUSPENDED' ? 'activate' : '';
     const label = action === 'suspend' ? 'إيقاف مؤقت' : 'تفعيل';
     const statusActions =
       hasPermission('platform.manage') && tenant.status !== 'DEACTIVATED'
@@ -1034,12 +1095,22 @@
   }
 
   function renderMembership(membership) {
-    const actions = {
-      INVITED: [['activate', 'تفعيل'], ['remove', 'إزالة']],
-      ACTIVE: [['suspend', 'إيقاف'], ['remove', 'إزالة']],
-      SUSPENDED: [['activate', 'إعادة تفعيل'], ['remove', 'إزالة']],
-      REMOVED: [],
-    }[membership.status] || [];
+    const actions =
+      {
+        INVITED: [
+          ['activate', 'تفعيل'],
+          ['remove', 'إزالة'],
+        ],
+        ACTIVE: [
+          ['suspend', 'إيقاف'],
+          ['remove', 'إزالة'],
+        ],
+        SUSPENDED: [
+          ['activate', 'إعادة تفعيل'],
+          ['remove', 'إزالة'],
+        ],
+        REMOVED: [],
+      }[membership.status] || [];
     const visibleActions = hasPermission('platform.manage') ? actions : [];
     return `<article class="platform-member" data-id="${esc(membership.id)}"><div><strong>${membershipStatus(membership.status)}</strong><br><code>${esc(membership.platformUserId)}</code></div>${visibleActions.length ? `<div class="platform-actions">${visibleActions.map(([action, label]) => `<button class="btn btn-quiet" type="button" data-action="membership-status" data-id="${esc(membership.id)}" data-status="${action}">${label}</button>`).join('')}</div>` : ''}</article>`;
   }
@@ -1334,9 +1405,10 @@
     }
     if (action === 'platform-user-status') {
       const status = button.dataset.status;
-      const confirmation = status === 'SUSPENDED'
-        ? 'سيتم إيقاف الحساب وإبطال جلساته الحالية. هل تريد المتابعة؟'
-        : 'سيتم إعادة تفعيل الحساب. هل تريد المتابعة؟';
+      const confirmation =
+        status === 'SUSPENDED'
+          ? 'سيتم إيقاف الحساب وإبطال جلساته الحالية. هل تريد المتابعة؟'
+          : 'سيتم إعادة تفعيل الحساب. هل تريد المتابعة؟';
       if (!window.confirm(confirmation)) return;
       state.saving = true;
       state.error = '';
@@ -1344,9 +1416,8 @@
       render();
       try {
         await api.changePlatformAdminUserStatus(button.dataset.id, status);
-        state.success = status === 'SUSPENDED'
-          ? 'تم إيقاف الحساب وإبطال جلساته.'
-          : 'تمت إعادة تفعيل الحساب.';
+        state.success =
+          status === 'SUSPENDED' ? 'تم إيقاف الحساب وإبطال جلساته.' : 'تمت إعادة تفعيل الحساب.';
         state.platformUsersLoaded = false;
         await loadPlatformUsers();
       } catch (error) {
@@ -1474,10 +1545,7 @@
     }
     if (action === 'membership-status') {
       const nextAction = button.dataset.status;
-      if (
-        nextAction === 'remove' &&
-        !window.confirm('ستُزال العضوية نهائيًا. هل تريد المتابعة؟')
-      )
+      if (nextAction === 'remove' && !window.confirm('ستُزال العضوية نهائيًا. هل تريد المتابعة؟'))
         return;
       try {
         await api.changePlatformTenantMembershipStatus(
@@ -1508,9 +1576,7 @@
       let reason = '';
       if (action === 'publish') {
         reason =
-          typeof window.prompt === 'function'
-            ? window.prompt('سبب النشر المستقل:') || ''
-            : '';
+          typeof window.prompt === 'function' ? window.prompt('سبب النشر المستقل:') || '' : '';
         if (reason.trim().length < 3) {
           state.catalogError = 'اكتب سبب النشر المستقل قبل المتابعة.';
           return render();

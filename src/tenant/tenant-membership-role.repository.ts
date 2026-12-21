@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, StaffStatus, TenantMembershipStatus, TenantStatus } from '@prisma/client';
-import type { TrustedTenantContext } from './tenant-context.contract';
 import { PrismaService } from '../database/prisma.service';
 import { tenantRoleSelect } from './tenant-role.repository';
 import type {
@@ -17,7 +16,11 @@ export type TenantMembershipRoleRecord = TenantMembershipRolePortRecord;
 export class TenantMembershipRoleRepository implements TenantMembershipRolePersistencePort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resolvePermissionCodes(context: TrustedTenantContext): Promise<string[]> {
+  async resolvePermissionCodes(context: {
+    tenantId: string;
+    membershipId: string;
+    platformUserId: string;
+  }): Promise<string[]> {
     return (await this.resolveActivePermissionCodes(context)) ?? [];
   }
 

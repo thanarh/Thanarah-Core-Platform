@@ -6,6 +6,8 @@ import { PlatformAuditService } from '../platform-security/platform-audit.servic
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import { TenantContextInvalidError, TenantContextRequiredError } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
+import { tenantContextActorId } from './tenant-context.contract';
+import { hasValidTenantActorIdentity } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import { tenantStaffIdSchema } from './tenant-staff.dto';
 import {
@@ -92,7 +94,7 @@ export class TenantStaffScopeService {
 
     const result = await this.assignments.assignFacility({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       facilityId: parsed.data.facilityId,
@@ -134,7 +136,7 @@ export class TenantStaffScopeService {
     const facility = this.facilityId(facilityId);
     const result = await this.assignments.removeFacility({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       facilityId: facility,
@@ -180,7 +182,7 @@ export class TenantStaffScopeService {
 
     const result = await this.assignments.assignBranch({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       branchId: parsed.data.branchId,
@@ -223,7 +225,7 @@ export class TenantStaffScopeService {
     const branch = this.branchId(branchId);
     const result = await this.assignments.removeBranch({
       tenantId,
-      actorMembershipId: context.membershipId,
+      actorMembershipId: tenantContextActorId(context),
       actorPlatformUserId: actor.userId,
       staffId: staff,
       branchId: branch,
@@ -260,7 +262,7 @@ export class TenantStaffScopeService {
     const tenantId = this.trustedTenantId(context);
     return this.assignments.resolveMembershipScope(
       tenantId,
-      context.membershipId.toLowerCase(),
+      tenantContextActorId(context).toLowerCase(),
       context.platformUserId.toLowerCase(),
     );
   }
@@ -269,7 +271,7 @@ export class TenantStaffScopeService {
     if (!context) throw new TenantContextRequiredError();
     if (
       !tenantIdSchema.safeParse(context.tenantId).success ||
-      !z.string().uuid().safeParse(context.membershipId).success ||
+      !hasValidTenantActorIdentity(context) ||
       !z.string().uuid().safeParse(context.platformUserId).success
     ) {
       throw new TenantContextInvalidError();
