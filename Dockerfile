@@ -17,6 +17,7 @@ ENV NODE_ENV=production
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
+COPY --from=build /app/scripts/initialize-production.cjs ./scripts/initialize-production.cjs
 COPY package*.json ./
 EXPOSE 3000
 USER node
