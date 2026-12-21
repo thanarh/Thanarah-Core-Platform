@@ -1088,7 +1088,7 @@
       }
       try {
         await api.changePassword(currentPassword, newPassword);
-        api.clearSession();
+        await api.clearSession();
         state.saving = false;
         state.passwordChangeError = '';
         state.notice = 'تم تغيير كلمة المرور. سجّل الدخول الآن بالكلمة الجديدة.';

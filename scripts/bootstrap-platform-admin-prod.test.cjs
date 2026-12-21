@@ -25,7 +25,7 @@ const args = [`${EMAIL_PREFIX}${email}`, `${CONFIRM_PREFIX}${email}`];
 
 function fakeDependencies(existingUser = null) {
   const inserted = [];
-  const role = { _id: 'super-role', code: 'SUPER_ADMIN' };
+  const role = { _id: '00000000-0000-4000-8000-000000000001', code: 'SUPER_ADMIN' };
   const permissions = PLATFORM_PERMISSION_CODES.map((code) => ({
     _id: `permission-${code}`,
     code,
@@ -145,7 +145,7 @@ function fakeDependencies(existingUser = null) {
   assert.notEqual(user.passwordHash, result.temporaryPassword);
   assert.equal(
     fake.inserted.find((item) => item.collection === 'platform_user_roles').document.roleId,
-    'super-role',
+    '00000000-0000-4000-8000-000000000001',
   );
   assert.equal(fake.inserted.some((item) => item.collection === 'platform_audit_logs'), true);
   assert.deepEqual(fake.calls, [

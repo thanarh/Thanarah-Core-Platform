@@ -518,6 +518,7 @@
       cachedSessionTenantsValue = null;
       cachedSessionTenantsAt = 0;
       accessToken = null;
+      api.lastLoginMeta = null;
       return clearSharedAccessToken().then(() => undefined);
     },
 

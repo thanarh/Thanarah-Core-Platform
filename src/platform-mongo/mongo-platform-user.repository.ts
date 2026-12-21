@@ -30,7 +30,7 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
         id: user._id,
         status: user.status,
         tokenVersion: user.tokenVersion,
-        mustChangePassword: user.mustChangePassword === true,
+        ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
       };
     });
   }
@@ -59,7 +59,7 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
         passwordHash: user.passwordHash,
         status: user.status,
         tokenVersion: user.tokenVersion,
-        mustChangePassword: user.mustChangePassword === true,
+        ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
         failedLoginAttempts: user.failedLoginAttempts,
         lockedUntil: user.lockedUntil,
       };

@@ -348,6 +348,57 @@ describe('AuthController public HTTP contract', () => {
     expect(cookies.setRefreshToken).toHaveBeenCalledWith({}, 'opaque');
   });
 
+  it('returns the forced-password-change state for temporary administrator sessions', async () => {
+    const authentication = {
+      login: vi.fn().mockResolvedValue({
+        accessToken: 'access',
+        refreshToken: 'opaque',
+        mustChangePassword: true,
+      }),
+      refresh: vi.fn(),
+    };
+    const cookies = { setRefreshToken: vi.fn(), clearRefreshToken: vi.fn() };
+    const controller = new AuthController(
+      {} as PlatformSessionService,
+      cookies as any,
+      authentication as any,
+    );
+    await expect(
+      controller.login(
+        { email: 'admin@example.test', password: 'temporary' } as any,
+        { ip: '10.0.0.1', headers: {} } as any,
+        {} as any,
+      ),
+    ).resolves.toEqual({
+      accessToken: 'access',
+      mustChangePassword: true,
+      clinicSlug: null,
+    });
+
+    const refreshCookies = {
+      readRefreshToken: vi.fn().mockReturnValue('opaque'),
+      setRefreshToken: vi.fn(),
+      clearRefreshToken: vi.fn(),
+    };
+    authentication.refresh = vi.fn().mockResolvedValue({
+      accessToken: 'refreshed',
+      refreshToken: 'rotated',
+      mustChangePassword: true,
+    });
+    const refreshController = new AuthController(
+      {} as PlatformSessionService,
+      refreshCookies as any,
+      authentication as any,
+    );
+    await expect(
+      refreshController.refreshToken(
+        { cookies: {}, ip: '10.0.0.1', headers: {} } as any,
+        {} as any,
+      ),
+    ).resolves.toEqual({ accessToken: 'refreshed', mustChangePassword: true });
+    expect(refreshCookies.setRefreshToken).toHaveBeenCalledWith({}, 'rotated');
+  });
+
   it('clears credential refresh failures but preserves cookies on transient rotation failures', async () => {
     const cookies = {
       readRefreshToken: vi.fn().mockReturnValue('opaque'),

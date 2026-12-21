@@ -96,8 +96,8 @@ async function runProductionAdminBootstrap(env = process.env, argv = process.arg
       }));
   const client = createClient(uri);
   let stage = 'connect';
-  await client.connect();
   try {
+    await client.connect();
     const db = client.db(database);
     const session = client.startSession();
     try {
@@ -129,12 +129,15 @@ async function runProductionAdminBootstrap(env = process.env, argv = process.arg
             .collection('platform_permissions')
             .find({ code: { $in: PLATFORM_PERMISSION_CODES } }, { session })
             .toArray();
+          const permissionCodes = new Set(permissions.map((permission) => permission.code));
           const permissionIds = new Set(
-            permissions
-              .filter((permission) => PLATFORM_PERMISSION_CODES.includes(permission.code))
-              .map((permission) => permission._id),
+            permissions.map((permission) => permission._id),
           );
-          if (permissionIds.size !== PLATFORM_PERMISSION_CODES.length) {
+          if (
+            permissionCodes.size !== PLATFORM_PERMISSION_CODES.length ||
+            PLATFORM_PERMISSION_CODES.some((code) => !permissionCodes.has(code)) ||
+            permissionIds.size !== PLATFORM_PERMISSION_CODES.length
+          ) {
             throw new BootstrapBlockedError(
               'The platform permission catalog is incomplete. No account was created.',
             );
@@ -204,6 +207,11 @@ async function runProductionAdminBootstrap(env = process.env, argv = process.arg
     } finally {
       await session.endSession();
     }
+  } catch (error) {
+    if (error && typeof error === 'object' && !('safeMessage' in error)) {
+      error.stage = stage;
+    }
+    throw error;
   } finally {
     await client.close();
   }
