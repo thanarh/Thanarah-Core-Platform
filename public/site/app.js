@@ -651,20 +651,6 @@
       '</div><h2 id="founder-name" dir="ltr">Faisal alenizi</h2><p class="founder-role">' +
       t.founderRole +
       '</p></div></section>' +
-      '<section class="founder-profile" id="partner" aria-labelledby="partner-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-ziad" src="/assets/ziad-alkhathlan.jpg?v=2" alt="' +
-      t.partnerImageAlt +
-      '" width="1010" height="1226" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
-      t.partnerLabel +
-      '</div><h2 id="partner-name" dir="ltr">Ziad alkhathlan</h2><p class="founder-role">' +
-      t.partnerRole +
-      '</p></div></section>' +
-      '<section class="founder-profile" id="cso" aria-labelledby="cso-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-faris" src="/assets/faris-kalf.jpg" alt="' +
-      t.csoImageAlt +
-      '" width="816" height="1180" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
-      t.csoLabel +
-      '</div><h2 id="cso-name" dir="ltr">Faris Kalf</h2><p class="founder-role">' +
-      t.csoRole +
-      '</p></div></section>' +
       '<section class="founder-profile" id="cto" aria-labelledby="cto-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-youssef" src="/assets/youssef-darwish.jpg" alt="' +
       t.ctoImageAlt +
       '" width="871" height="1000" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
