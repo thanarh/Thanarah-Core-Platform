@@ -28,8 +28,8 @@ export interface JourneyTx {
 }
 export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'permissions'>) {
   return (
-    !actor.isRoot &&
-    actor.permissions.some((permission) =>
+    (actor.isRoot ||
+      actor.permissions.some((permission) =>
       [
         'customers.read',
         'customers.review',
@@ -37,7 +37,7 @@ export function canReadCustomerOrders(actor: Pick<CompanyContext, 'isRoot' | 'pe
         'customers.manage_all',
         'customers.activate',
       ].includes(permission),
-    )
+      ))
   );
 }
 
@@ -221,8 +221,7 @@ export class JourneyStore {
     );
   }
   scope(w: Work): Filter<Row> {
-    if (w.actor.isRoot) return { _id: '__platform_admin_customer_orders_blocked__' };
-    if (w.actor.permissions.includes('customers.manage_all')) return {};
+    if (w.actor.isRoot || w.actor.permissions.includes('customers.manage_all')) return {};
     const assigned = { managerId: w.actor.employeeId ?? '__none__' };
     return w.actor.permissions.includes('customers.review')
       ? { $or: [assigned, { managerId: null }] }

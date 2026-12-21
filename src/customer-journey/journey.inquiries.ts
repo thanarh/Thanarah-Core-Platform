@@ -156,7 +156,7 @@ export class JourneyInquiries {
     // the unassigned queue; company-wide managers can see the whole inbox.
     return this.store.company.read(userId, undefined, async (work) => {
       if (
-        work.actor.isRoot ||
+        !work.actor.isRoot &&
         !work.actor.permissions.some((permission) =>
           [
             'customers.read',
@@ -167,7 +167,8 @@ export class JourneyInquiries {
         )
       )
         fail('COMPANY_PERMISSION_DENIED', 'لا تملك صلاحية الاطلاع على استفسارات العملاء.', 403);
-      const scope: Record<string, unknown> = work.actor.permissions.includes('customers.manage_all')
+      const scope: Record<string, unknown> =
+        work.actor.isRoot || work.actor.permissions.includes('customers.manage_all')
         ? {}
         : work.actor.permissions.includes('customers.review')
           ? {
@@ -219,12 +220,6 @@ export class JourneyInquiries {
       `customer.inquiry.${data.action}`,
       { inquiryId, ...data },
       async (work) => {
-        if (work.actor.isRoot)
-          fail(
-            'COMPANY_PERMISSION_DENIED',
-            'استفسارات العملاء ليست ضمن صلاحيات إدارة المنصة.',
-            403,
-          );
         const raw = await work.db
           .collection<Row>('customer_inquiries')
           .findOne({ _id: inquiryId }, { session: work.session });

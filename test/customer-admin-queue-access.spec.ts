@@ -24,7 +24,7 @@ describe('customer service order inbox access', () => {
     expect(canReadCustomerOrders(fakeWork(['customers.review']).actor)).toBe(true);
     expect(canReadCustomerOrders(fakeWork(['customers.read']).actor)).toBe(true);
     expect(canReadCustomerOrders(fakeWork(['customers.manage_all']).actor)).toBe(true);
-    expect(canReadCustomerOrders(fakeWork(['customers.manage_all'], true).actor)).toBe(false);
+    expect(canReadCustomerOrders(fakeWork(['customers.manage_all'], true).actor)).toBe(true);
     expect(canReadCustomerOrders(fakeWork([], false).actor)).toBe(false);
   });
 
@@ -102,19 +102,28 @@ describe('customer service order inbox access', () => {
     expect(collection).not.toHaveBeenCalled();
   });
 
-  it('does not permit platform root roles to read the customer order queue', async () => {
+  it('lets platform root roles read the complete customer order queue', async () => {
     const work = fakeWork(['customers.manage_all'], true);
+    const rows = {
+      sort: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([]),
+    };
+    const orders = {
+      countDocuments: vi.fn().mockResolvedValue(0),
+      find: vi.fn().mockReturnValue(rows),
+    };
     const company = {
       read: vi.fn(async (_userId: string, _permission: unknown, run: (w: Work) => unknown) =>
-        run(work),
+        run({ ...work, db: { collection: () => orders } as unknown as Work['db'] }),
       ),
     };
     const store = new JourneyStore({} as never, company as never);
     const admin = new JourneyAdmin(store, {} as never, {} as never);
 
-    await expect(admin.list('synthetic-user', { page: 1 })).rejects.toMatchObject({
-      code: 'COMPANY_PERMISSION_DENIED',
-    });
+    await admin.list('synthetic-user', { page: 1 });
+    expect(orders.find).toHaveBeenCalledWith({ $and: [{}] }, { session: work.session });
   });
 
   it('lets a reviewer claim an unassigned submitted order for themselves', async () => {

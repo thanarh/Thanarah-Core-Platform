@@ -104,15 +104,14 @@ describe('customer inquiry service inbox', () => {
     });
   });
 
-  it('keeps platform root accounts out of customer inquiry data', async () => {
+  it('lets platform root accounts read the complete customer inquiry inbox', async () => {
     const { service, collection } = makeService(['customers.manage_all'], record(), {
       isRoot: true,
     });
 
-    await expect(service.list('platform-root')).rejects.toMatchObject({
-      code: 'COMPANY_PERMISSION_DENIED',
-    });
-    expect(collection.find).not.toHaveBeenCalled();
+    const result = await service.list('platform-root');
+    expect(collection.find).toHaveBeenCalledWith({}, expect.any(Object));
+    expect(result.items).toHaveLength(1);
   });
 
   it('lets an authorized reviewer claim an unassigned lead and records the new version', async () => {

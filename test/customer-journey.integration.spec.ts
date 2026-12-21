@@ -422,6 +422,7 @@ suite('Customer journey isolated business acceptance', () => {
       'customer_events',
       'customer_commands',
       'customer_counters',
+      'subscription_payment_settings',
       'subscriptions',
       'subscription_transfers',
       'tenants',
@@ -601,6 +602,13 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('blocks missing documents, duplicate open orders and missing explicit terms consent', async () => {
     const { account: a, order: o } = await draft();
+    await expect(
+      documents.upload(a.userId, o._id, file, {
+        ...op(),
+        key: 'bank-transfer-receipt',
+        version: o.version,
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_UPLOAD_NOT_ALLOWED' });
     await expect(orders.create(a.userId, { ...op(), packageCode: 'Pro' })).rejects.toMatchObject({
       code: 'CUSTOMER_OPEN_ORDER_EXISTS',
     });
@@ -615,6 +623,38 @@ suite('Customer journey isolated business acceptance', () => {
         acceptedTermsVersion: o.termsVersion,
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_DOCUMENTS_REQUIRED' });
+  });
+  it('does not expose transfer details before approval and accepts receipt only afterward', async () => {
+    const { account, order } = await draft();
+    await db.collection('subscription_payment_settings').insertOne({
+      _id: 'default',
+      enabled: true,
+      bankName: 'Synthetic Bank',
+      accountHolder: 'Synthetic Account',
+      iban: 'SA0000000000000000000000',
+      currencyCode: 'SAR',
+    });
+    const pending = await orders.get(account.userId, order._id);
+    expect(pending.bankTransfer).toEqual({ enabled: false, pendingApproval: true });
+    await expect(
+      documents.upload(account.userId, order._id, file, {
+        ...op(),
+        key: 'bank-transfer-receipt',
+        version: order.version,
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_UPLOAD_NOT_ALLOWED' });
+
+    const approvedOrder = await approved();
+    const receipt = await documents.upload(approvedOrder.account.userId, approvedOrder.order._id, file, {
+      ...op(),
+      key: 'bank-transfer-receipt',
+      version: approvedOrder.order.version,
+    });
+    expect(receipt).not.toHaveProperty('bytes');
+    expect((await orders.get(approvedOrder.account.userId, approvedOrder.order._id)).bankTransfer).toMatchObject({
+      enabled: true,
+      bankName: 'Synthetic Bank',
+    });
   });
   it('isolates customers and retains document versions without exposing bytes', async () => {
     const { account: a, order: o } = await draft(),

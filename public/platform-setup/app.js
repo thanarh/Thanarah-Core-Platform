@@ -484,6 +484,7 @@
       ...(hasPermission('platform.manage')
         ? [
             { key: 'catalog', title: 'استقبال الطلبات', icon: '↗' },
+            { key: 'customer-service', title: 'صندوق العملاء', icon: '▣', href: '/customer-admin/' },
             { key: 'whatsapp', title: 'واتساب (Baileys)', icon: '◎' },
           ]
         : []),
@@ -507,6 +508,7 @@
         catalog: 'استقبال الطلبات',
         whatsapp: 'واتساب (Baileys)',
         permissions: 'صلاحياتي',
+        'customer-service': 'صندوق العملاء',
         'platform-users': 'حسابات المسؤولين',
         'platform-roles': 'أدوار المنصة',
       }[state.page] || 'نظرة عامة';
@@ -520,6 +522,7 @@
       permissions: 'My permissions',
       'platform-users': 'Administrator accounts',
       'platform-roles': 'Platform roles',
+      'customer-service': 'Customer service inbox',
     };
     const pageTitle =
       window.ThanarahI18n?.language === 'en' ? englishTitles[state.page] || 'Overview' : title;

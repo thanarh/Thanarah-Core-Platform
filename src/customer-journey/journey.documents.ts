@@ -44,10 +44,10 @@ export class JourneyDocuments {
         expectVersion(order.version, data.version);
         const isBankReceipt = data.key === 'bank-transfer-receipt';
         if (isBankReceipt) {
-          if (!['DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED', 'ACTIVE'].includes(order.status))
+          if (!['APPROVED', 'ACTIVE'].includes(order.status))
             fail(
               'CUSTOMER_UPLOAD_NOT_ALLOWED',
-              'رفع إيصال التحويل البنكي متاح للطلبات المفتوحة فقط.',
+              'يظهر رفع إيصال التحويل البنكي بعد اعتماد الطلب فقط.',
             );
         } else {
           if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))
