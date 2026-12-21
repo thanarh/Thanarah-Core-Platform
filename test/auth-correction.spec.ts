@@ -108,6 +108,21 @@ describe('AuthenticationService correction contract', () => {
     expect(result).toMatchObject({ mustChangePassword: true, clinicSlug: 'clinic-example' });
   });
 
+  it('signals forced password change for a temporary platform administrator password', async () => {
+    const a = auth({
+      users: {
+        findLoginRecordByEmail: vi
+          .fn()
+          .mockResolvedValue(record({ mustChangePassword: true })),
+      },
+    });
+    const result = await a.service.login('admin@thanarah.com', 'temporary', {
+      ipAddress: '127.0.0.1',
+      userAgent: null,
+    });
+    expect(result).toMatchObject({ mustChangePassword: true });
+  });
+
   it('requires a strong new password and revokes sessions before clearing the forced-change flag', async () => {
     const userUpdate = vi.fn();
     const credentialsUpdate = vi.fn();
@@ -193,6 +208,31 @@ describe('AuthenticationService correction contract', () => {
     expect(AuthenticationService.isCredentialRefreshError(new RefreshRotationFailedError())).toBe(
       false,
     );
+  });
+
+  it('preserves the forced-password-change signal when restoring a temporary admin session', async () => {
+    const a = auth({
+      users: {
+        findAuthRecordById: vi
+          .fn()
+          .mockResolvedValue({
+            id: 'u1',
+            status: 'ACTIVE',
+            tokenVersion: 2,
+            mustChangePassword: true,
+          }),
+      },
+      refreshTokens: {
+        rotate: vi
+          .fn()
+          .mockResolvedValue({ refreshToken: 'next', session: { id: 's1', userId: 'u1' } }),
+      },
+    });
+    await expect(a.service.refresh('old')).resolves.toMatchObject({
+      accessToken: 'access',
+      refreshToken: 'next',
+      mustChangePassword: true,
+    });
   });
 
   it('loads the refreshed user and role assignments concurrently', async () => {

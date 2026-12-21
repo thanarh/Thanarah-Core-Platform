@@ -309,6 +309,7 @@
       return false;
     }
     accessToken = payload.accessToken;
+    api.lastLoginMeta = payload || null;
     await shareAccessToken(accessToken);
     return true;
   }

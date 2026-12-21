@@ -537,6 +537,34 @@ describe('PlatformAuthGuard', () => {
     });
   });
 
+  it('blocks a temporary platform administrator until password change and allows that endpoint', async () => {
+    const user = {
+      id: 'user',
+      status: UserStatus.ACTIVE,
+      tokenVersion: 1,
+      mustChangePassword: true,
+    };
+    const protectedGuard = guard(false, user);
+    await expect(
+      protectedGuard.canActivate(
+        context({
+          headers: { authorization: 'Bearer token' },
+          url: '/api/v1/platform/tenants',
+        }),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'AUTH_PASSWORD_CHANGE_REQUIRED' } });
+
+    const changePasswordGuard = guard(false, user);
+    await expect(
+      changePasswordGuard.canActivate(
+        context({
+          headers: { authorization: 'Bearer token' },
+          url: '/api/v1/auth/change-password',
+        }),
+      ),
+    ).resolves.toBe(true);
+  });
+
   it.each([
     [null, session(), 'AUTH_USER_NOT_FOUND'],
     [

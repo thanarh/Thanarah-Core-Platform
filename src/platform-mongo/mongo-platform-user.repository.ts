@@ -26,7 +26,12 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
       const document = await collection.findOne({ _id: id });
       if (!document) return null;
       const user = this.parse(document);
-      return { id: user._id, status: user.status, tokenVersion: user.tokenVersion };
+      return {
+        id: user._id,
+        status: user.status,
+        tokenVersion: user.tokenVersion,
+        mustChangePassword: user.mustChangePassword === true,
+      };
     });
   }
 
@@ -54,6 +59,7 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
         passwordHash: user.passwordHash,
         status: user.status,
         tokenVersion: user.tokenVersion,
+        mustChangePassword: user.mustChangePassword === true,
         failedLoginAttempts: user.failedLoginAttempts,
         lockedUntil: user.lockedUntil,
       };

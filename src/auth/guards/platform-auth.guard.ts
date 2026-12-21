@@ -65,24 +65,26 @@ export class PlatformAuthGuard implements CanActivate {
       throw new AuthenticationError('AUTH_SESSION_EXPIRED', 'Session has expired');
     }
 
-    if (this.mongo) {
-      const path = String(request.url || '').split('?')[0];
+    const path = String(request.url || '').split('?')[0];
+    let mustChangePassword = user.mustChangePassword === true;
+    if (!mustChangePassword && this.mongo) {
       const db = await this.mongo.getDatabase();
       const forced = await db
         .collection<{ userId: string; mustChangePassword?: boolean }>(
           'clinic_standalone_credentials',
         )
         .findOne({ userId: user.id, mustChangePassword: true });
-      if (
-        forced &&
-        path !== '/api/v1/auth/change-password' &&
-        path !== '/api/v1/auth/logout'
-      ) {
-        throw new AuthenticationError(
-          'AUTH_PASSWORD_CHANGE_REQUIRED',
-          'Change your temporary password before using the clinic workspace',
-        );
-      }
+      mustChangePassword = forced?.mustChangePassword === true;
+    }
+    if (
+      mustChangePassword &&
+      path !== '/api/v1/auth/change-password' &&
+      path !== '/api/v1/auth/logout'
+    ) {
+      throw new AuthenticationError(
+        'AUTH_PASSWORD_CHANGE_REQUIRED',
+        'Change your temporary password before using the workspace',
+      );
     }
 
     request.authenticatedPlatformUser = {

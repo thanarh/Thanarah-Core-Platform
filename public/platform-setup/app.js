@@ -40,6 +40,9 @@
     saving: false,
     error: '',
     success: '',
+    notice: '',
+    passwordChangeEmail: '',
+    passwordChangeError: '',
     catalogRecord: null,
     catalogLoaded: false,
     catalogLoading: false,
@@ -102,6 +105,7 @@
   async function bootstrap() {
     try {
       if (!api || !(await api.restoreSession())) return renderSignIn();
+      if (api.lastLoginMeta?.mustChangePassword) return renderPasswordChange();
       await loadTenants();
       await activateCurrentPage();
     } catch (error) {
@@ -134,7 +138,16 @@
   function renderSignIn(error = '', email = '') {
     state.screen = 'signin';
     document.body?.classList?.add('platform-signin-active');
-    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1><label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" value="${esc(email)}" ${state.saving ? 'disabled' : ''} required></label><label class="field"><span>كلمة المرور</span><div class="platform-password-field"><input name="password" type="password" autocomplete="current-password" ${state.saving ? 'disabled' : ''} required><button type="button" data-action="toggle-password" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
+    const notice = state.notice;
+    state.notice = '';
+    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-login"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">إدارة المنصة</span><h1>تسجيل الدخول</h1>${notice ? `<p class="platform-success" role="status">${esc(notice)}</p>` : ''}<label class="field"><span>البريد الإلكتروني</span><input name="email" type="email" autocomplete="username" value="${esc(email)}" ${state.saving ? 'disabled' : ''} required></label><label class="field"><span>كلمة المرور</span><div class="platform-password-field"><input name="password" type="password" autocomplete="current-password" ${state.saving ? 'disabled' : ''} required><button type="button" data-action="toggle-password" aria-label="إظهار كلمة المرور" aria-pressed="false">إظهار</button></div></label>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ الدخول…' : 'دخول'}</button></form></section>`;
+  }
+
+  function renderPasswordChange(error = state.passwordChangeError) {
+    state.screen = 'passwordChange';
+    state.passwordChangeError = error;
+    document.body?.classList?.add('platform-signin-active');
+    app.innerHTML = `<section class="workspace-screen"><form class="workspace-card" data-form="platform-password-change"><div class="auth-brand"><img src="/assets/logo-transparent.png" alt=""><div><strong>ثنارة</strong><span>THANARAH · PLATFORM</span></div></div><span class="eyebrow">حماية الحساب</span><h1>غيّر كلمة المرور المؤقتة</h1><p class="platform-muted">يلزم تعيين كلمة مرور جديدة قبل فتح إدارة المنصة.</p><label class="field"><span>كلمة المرور المؤقتة</span><input name="currentPassword" type="password" autocomplete="current-password" required></label><label class="field"><span>كلمة المرور الجديدة</span><input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label class="field"><span>تأكيد كلمة المرور الجديدة</span><input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p class="platform-muted">12 محرفًا على الأقل، مع حرف كبير وصغير ورقم ورمز خاص.</p>${error ? `<p class="form-error" role="alert">${esc(error)}</p>` : ''}<button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ التغيير…' : 'تغيير كلمة المرور'}</button></form></section>`;
   }
 
   async function loadTenants() {
@@ -439,6 +452,7 @@
 
   function render() {
     if (state.screen === 'signin') return renderSignIn(state.error);
+    if (state.screen === 'passwordChange') return renderPasswordChange();
     document.body?.classList?.remove('platform-signin-active');
     if (state.screen === 'workspace') return renderWorkspace();
     if (state.screen === 'error') {
@@ -1035,16 +1049,59 @@
     if (form.dataset.form === 'platform-login') {
       const email = String(data.get('email') || '').trim();
       const password = String(data.get('password') || '');
+      state.notice = '';
       state.saving = true;
       renderSignIn('', email);
       try {
         await api.login(email, password);
         state.saving = false;
+        if (api.lastLoginMeta?.mustChangePassword) {
+          state.passwordChangeEmail = email;
+          state.passwordChangeError = '';
+          renderPasswordChange();
+          return;
+        }
         await loadTenants();
         await activateCurrentPage();
       } catch (error) {
         state.saving = false;
         renderSignIn(signInMessage(error), email);
+      }
+      return;
+    }
+    if (form.dataset.form === 'platform-password-change') {
+      const currentPassword = String(data.get('currentPassword') || '');
+      const newPassword = String(data.get('newPassword') || '');
+      const confirmPassword = String(data.get('confirmPassword') || '');
+      if (
+        !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{12,128}$/u.test(newPassword) ||
+        newPassword !== confirmPassword
+      ) {
+        renderPasswordChange('تحقق من تطابق كلمة المرور الجديدة ومتطلبات قوتها.');
+        return;
+      }
+      const button = form.querySelector('button[type="submit"]');
+      state.saving = true;
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'جارٍ التغيير…';
+      }
+      try {
+        await api.changePassword(currentPassword, newPassword);
+        api.clearSession();
+        state.saving = false;
+        state.passwordChangeError = '';
+        state.notice = 'تم تغيير كلمة المرور. سجّل الدخول الآن بالكلمة الجديدة.';
+        const email = state.passwordChangeEmail;
+        state.passwordChangeEmail = '';
+        renderSignIn('', email);
+      } catch (error) {
+        state.saving = false;
+        const errorMessage =
+          error?.code === 'AUTH_INVALID_CREDENTIALS'
+            ? 'كلمة المرور المؤقتة غير صحيحة.'
+            : error?.message || 'تعذر تغيير كلمة المرور.';
+        renderPasswordChange(errorMessage);
       }
       return;
     }

@@ -143,7 +143,7 @@ export class AuthenticationService {
       });
       throw new AccountInactiveError();
     }
-    let mustChangePassword = false;
+    let mustChangePassword = record.mustChangePassword === true;
     let clinicSlug: string | null = null;
     if (this.mongo) {
       const db = await this.mongo.getDatabase();
@@ -225,7 +225,14 @@ export class AuthenticationService {
       .collection<{ _id: string }>('platform_users')
       .updateOne(
         { _id: userId },
-        { $set: { passwordHash: nextHash, updatedAt: new Date() }, $inc: { tokenVersion: 1 } },
+        {
+          $set: {
+            passwordHash: nextHash,
+            mustChangePassword: false,
+            updatedAt: new Date(),
+          },
+          $inc: { tokenVersion: 1 },
+        },
       );
     await this.sessions.revokeAllForUser(
       userId,
@@ -244,7 +251,7 @@ export class AuthenticationService {
   async refresh(
     presentedToken: string,
     context?: TrustedSecurityContext,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<{ accessToken: string; refreshToken: string; mustChangePassword?: boolean }> {
     const startedAt = performance.now();
     let rotationMs = 0;
     let identityAndRolesMs = 0;
@@ -261,11 +268,22 @@ export class AuthenticationService {
       const lookupStartedAt = performance.now();
       let user: Awaited<ReturnType<PlatformUserPersistencePort['findAuthRecordById']>>;
       let roles: Awaited<ReturnType<PlatformAuthorizationService['getRoleIdsByUserId']>>;
+      let mustChangePassword = false;
       try {
         [user, roles] = await Promise.all([
           this.users.findAuthRecordById(rotated.session.userId),
           this.authorization.getRoleIdsByUserId(rotated.session.userId),
         ]);
+        mustChangePassword = user?.mustChangePassword === true;
+        if (user && this.mongo) {
+          const db = await this.mongo.getDatabase();
+          const credential = await db
+            .collection<{ userId: string; mustChangePassword?: boolean }>(
+              'clinic_standalone_credentials',
+            )
+            .findOne({ userId: user.id, mustChangePassword: true });
+          mustChangePassword ||= credential?.mustChangePassword === true;
+        }
       } catch {
         // Rotation has committed; return the replacement cookie with the 503 so a retry
         // does not present the now-reused previous token.
@@ -283,7 +301,11 @@ export class AuthenticationService {
           tokenVersion: user.tokenVersion,
           platformRoleIds: roles,
         });
-        return { refreshToken: rotated.refreshToken, accessToken };
+        return {
+          refreshToken: rotated.refreshToken,
+          accessToken,
+          ...(mustChangePassword ? { mustChangePassword: true } : {}),
+        };
       } finally {
         signingMs = Math.round(performance.now() - signingStartedAt);
       }

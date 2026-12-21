@@ -35,6 +35,7 @@ export const platformUserSchema = z
     fullName: z.string().min(1).max(191),
     status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']),
     tokenVersion: z.number().int().nonnegative(),
+    mustChangePassword: z.boolean().optional(),
     failedLoginAttempts: z.number().int().nonnegative(),
     lockedUntil: optionalTimestamp,
   })

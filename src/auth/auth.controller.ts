@@ -117,7 +117,7 @@ export class AuthController {
   async refreshToken(
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
-  ): Promise<{ accessToken: string }> {
+  ): Promise<{ accessToken: string; mustChangePassword?: boolean }> {
     const presented = this.cookies.readRefreshToken(request);
     try {
       const result = await this.authentication.refresh(
@@ -125,7 +125,10 @@ export class AuthController {
         this.requestContext(request),
       );
       this.cookies.setRefreshToken(reply, result.refreshToken);
-      return { accessToken: result.accessToken };
+      return {
+        accessToken: result.accessToken,
+        ...(result.mustChangePassword ? { mustChangePassword: true } : {}),
+      };
     } catch (error) {
       if (error instanceof RefreshRotationFailedError && error.replacementRefreshToken) {
         this.cookies.setRefreshToken(reply, error.replacementRefreshToken);

@@ -957,6 +957,7 @@ export interface PlatformUserAuthRecord {
   id: string;
   status: PlatformUserStatusValue;
   tokenVersion: number;
+  mustChangePassword?: boolean;
 }
 
 export interface PlatformLoginUserRecord extends PlatformUserAuthRecord {
