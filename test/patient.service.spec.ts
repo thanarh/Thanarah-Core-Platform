@@ -2,7 +2,10 @@ import { PlatformAuditEventType } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedPlatformUser } from '../src/auth/auth.types';
 import type { PlatformAuditService } from '../src/platform-security/platform-audit.service';
-import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
+import {
+  createTrustedPlatformSuperAdminTenantContext,
+  type TrustedTenantContext,
+} from '../src/tenant/tenant-context.contract';
 import {
   PatientIdInvalidError,
   PatientInputValidationError,
@@ -277,6 +280,21 @@ describe('PatientService', () => {
       offset: 5,
     });
     expect(audit.recordAudit).not.toHaveBeenCalled();
+  });
+
+  it('allows the marked platform-support context to read only its selected tenant patients', async () => {
+    const platformContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    patients.list.mockResolvedValue({ items: [record()], total: 1 });
+
+    await expect(service.list(platformContext, { limit: 20, offset: 0 })).resolves.toMatchObject({
+      total: 1,
+    });
+
+    expect(patients.list).toHaveBeenCalledWith(platformContext, {
+      limit: 20,
+      offset: 0,
+    });
+    expect(patients.list.mock.calls[0][0].tenantId).toBe(tenantId);
   });
 
   it('keeps matching patient results available beyond the first hundred rows', async () => {
