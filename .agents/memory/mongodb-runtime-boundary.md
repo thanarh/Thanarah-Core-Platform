@@ -15,4 +15,7 @@ Checking only the provider registry misses both cases.
 runtime import graph. Use persistence-port tokens, Mongo implementations and
 storage-independent domain values/contracts. A compiled application check
 should reject generated SQL modules in the module cache before and after a
-restart; historical test-only dependencies can remain separate.
+restart; historical test-only dependencies can remain separate. A container
+build may still need to generate Prisma types from the schema before compiling
+legacy source imports, then omit development packages from the runtime image.
+Code generation must not register or activate Prisma at runtime.
