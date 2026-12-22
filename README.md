@@ -31,8 +31,9 @@
 |-------|-----------|
 | **Runtime** | Node.js 22 |
 | **Framework** | NestJS 11 + Fastify |
-| **Central persistence** | Prisma 6 + MySQL/MariaDB |
-| **Tenant persistence** | Official MongoDB driver behind the tenant-storage boundary; requires explicit target configuration |
+| **Persistence** | MongoDB official driver for central platform and tenant data |
+| **ORM / legacy schema** | Prisma artifacts remain for legacy compatibility and historical tests; not loaded by the current compiled runtime |
+| **Language** | TypeScript (strict) |
 | **Language** | TypeScript 5 (strict) |
 | **Validation** | Zod |
 | **API Docs** | Swagger / OpenAPI |
@@ -44,16 +45,26 @@
 
 ## Persistence Architecture
 
-Thanarah uses two permanent, distinct persistence systems:
+Thanarah uses MongoDB as the authoritative persistence technology for
+both central platform data and tenant healthcare/operations data. The current
+compiled runtime uses the official MongoDB driver and does not register
+PrismaService or load generated Prisma/SQL clients. Historical Prisma schemas,
+SQL migrations, and legacy repositories remain in the repository for
+compatibility and historical tests; they are not the current runtime
+persistence direction.
 
-- **Central platform:** Prisma 6 with MySQL/MariaDB stores global identities,
-  authentication, sessions, platform roles and permissions, and other
-  platform-level metadata.
-- **Tenant data:** Patient persistence uses the official MongoDB driver through
-  the tenant-storage boundary. Central MySQL stores registry metadata, including
-  an allowlisted connection reference and a tenant database name, but never a
-  MongoDB URI. Registry targets start inactive; provisioning and activation are
-  explicit operator actions.
+- **Central platform:** MongoDB stores global identities, authentication,
+  sessions, platform roles and permissions, tenant identity and membership,
+  subscriptions, configuration, and audit metadata.
+- **Tenant data:** MongoDB stores tenant-owned healthcare and operational data.
+  Tenant boundaries are enforced by server-controlled tenant context and
+  tenant-scoped repositories/indexes. Shared and isolated storage layouts are
+  supported subject to explicit configuration and activation.
+- **Provisioning:** Tenant storage targets are registered inactive and must be
+  provisioned and activated explicitly. No automatic production database
+  provisioning or data migration occurs at startup.
+- **Safety:** Clients must never supply database names or connection strings.
+  Do not delete or migrate production data without an approved migration plan.
 - **Patient boundary:** Each operation requires trusted tenant context and a
   server-resolved active primary target. The current adapter supports one active
   target per operation; the registry can represent additional targets but does
