@@ -886,6 +886,12 @@
     const ls = state.launchStatus || {};
     const kit = state.provisionedKit;
     const origin = window.location.origin;
+    const clinicSubdomainUrl = ls.clinicSlug
+      ? `https://${ls.clinicSlug}.thanarah.com`
+      : '';
+    const proposedSubdomainNote = english()
+      ? 'Connect this hostname separately in Replit Publishing, then apply the DNS records shown there. The app cannot add a domain or DNS records automatically.'
+      : 'أضف هذا النطاق يدويًا وبشكل منفصل في Replit Publishing، ثم طبّق سجلات DNS التي يعرضها Replit. النظام لا يضيف النطاق أو السجلات تلقائيًا.';
     const domainStatusLabel = ls.customDomainStatus === 'PENDING_DNS'
       ? 'بانتظار إثبات ملكية DNS — لم يُفعّل التوجيه بعد'
       : ls.customDomainStatus === 'VERIFIED'
@@ -899,11 +905,12 @@
           ${
             ls.clinicSiteUrl && ls.clinicSiteStatus === 'PUBLISHED'
               ? `<div class="hos-note">
-                  <div><strong>رابط موقع العيادة:</strong> <a href="${esc(ls.clinicSiteUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicSiteUrl)}</a></div>
+                  ${clinicSubdomainUrl ? `<div><strong>${english() ? 'Clinic subdomain (proposed)' : 'النطاق الفرعي المقترح'}:</strong> <a href="${esc(clinicSubdomainUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(clinicSubdomainUrl)}</a></div><div style="margin-top:4px">${esc(proposedSubdomainNote)}</div>` : ''}
+                  <div style="margin-top:8px"><strong>رابط الموقع الداخلي:</strong> <a href="${esc(ls.clinicSiteUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(origin + ls.clinicSiteUrl)}</a></div>
                   <div style="margin-top:4px"><strong>رابط دخول الأدمن من الموقع:</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>
                 </div>`
               : ls.clinicSiteStatus === 'DRAFT'
-                ? '<div class="hos-note">الموقع محفوظ كمسودة غير منشورة. لا يوجد رابط عام فعّال حتى المراجعة والنشر.</div>'
+                ? `<div class="hos-note">${clinicSubdomainUrl ? `<div><strong>${english() ? 'Clinic subdomain (proposed)' : 'النطاق الفرعي المقترح'}:</strong> <code dir="ltr">${esc(clinicSubdomainUrl)}</code></div><div style="margin-top:4px">${esc(proposedSubdomainNote)}</div>` : ''}<div style="margin-top:6px">${english() ? 'The clinic website is still a draft. The public site becomes available only after the clinic publishes it.' : 'موقع العيادة ما زال مسودة؛ لن يظهر للزوار إلا بعد أن تراجعه العيادة وتنشره.'}</div></div>`
                 : ''
           }
           ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-launch-form" style="margin-top:12px">
@@ -919,6 +926,7 @@
                   <div style="margin-top:6px">البريد: <code dir="ltr">${esc(kit.adminCredentials.email)}</code></div>
                   <div>الجوال: <code dir="ltr">${esc(kit.adminCredentials.clinicPhone)}</code></div>
                   <div>كلمة المرور المؤقتة: <code dir="ltr" style="font-weight:700;color:#9b1c1c">${esc(kit.adminCredentials.temporaryPassword)}</code></div>
+                  ${kit.clinicSlug ? `<div style="margin-top:6px">${english() ? 'Proposed clinic address:' : 'عنوان العيادة المقترح:'} <code dir="ltr">https://${esc(kit.clinicSlug)}.thanarah.com</code></div><div>${esc(proposedSubdomainNote)}</div>` : ''}
                   <div>حالة الموقع: <strong>${kit.clinicSiteStatus === 'PUBLISHED' ? 'منشور مسبقًا' : 'مسودة غير منشورة'}</strong></div>
                   <div>الحالة: <strong>يتطلب تغيير كلمة المرور عند أول تسجيل دخول</strong></div>
                 </div>`

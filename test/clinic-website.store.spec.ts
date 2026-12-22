@@ -227,6 +227,33 @@ describe('ClinicWebsiteStore', () => {
     });
   });
 
+  it('routes a clinic subdomain only to its active tenant published site', async () => {
+    const { store, data } = makeStore();
+    data.get('tenants')?.set(tenantId, {
+      _id: tenantId,
+      slug: 'north-clinic',
+      status: 'ACTIVE',
+    });
+    await store.get(tenantId, actorId);
+    const draft = defaultClinicWebsiteDraft('clinic-website-slug');
+    await store.saveDraft(tenantId, actorId, 0, draft);
+    await store.publish(tenantId, actorId, 1);
+
+    expect(await store.findPublishedByTenantSlug('north-clinic')).toMatchObject({
+      tenantId,
+      draft: { slug: 'clinic-website-slug' },
+    });
+
+    data.get('tenants')?.set(tenantId, {
+      _id: tenantId,
+      slug: 'north-clinic',
+      status: 'SUSPENDED',
+    });
+    await expect(store.findPublishedByTenantSlug('north-clinic')).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
   it('rejects saves based on a stale version', async () => {
     const { store } = makeStore();
     await store.get(tenantId, actorId);

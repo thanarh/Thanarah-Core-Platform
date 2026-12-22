@@ -7,12 +7,14 @@ import cookie from '@fastify/cookie';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { Logger } from 'nestjs-pino';
+import { readFile } from 'node:fs/promises';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { ConfigService } from './config/config.service';
 import { corsPolicyFor } from './config/cors.policy';
 import { setPublicAssetCacheHeaders } from './config/public-asset-cache';
 import { APP_CONSTANTS } from './common/constants/app.constants';
+import { clinicSubdomainFromHost } from './tenant/clinic-subdomain';
 
 export async function createApplication(): Promise<NestFastifyApplication> {
   const trustedProxies = (process.env.AUTH_TRUSTED_PROXIES ?? '127.0.0.1,::1')
@@ -55,6 +57,19 @@ export async function createApplication(): Promise<NestFastifyApplication> {
     decorateReply: false,
     setHeaders: setPublicAssetCacheHeaders,
   });
+  const [platformRootPage, clinicRootPage] = await Promise.all([
+    readFile(join(process.cwd(), 'public', 'index.html')),
+    readFile(join(process.cwd(), 'public', 'clinic-sites', 'index.html')),
+  ]);
+  app.getHttpAdapter()
+    .getInstance()
+    .get('/', (request, reply) => {
+      const isClinicSubdomain = clinicSubdomainFromHost(request.headers.host || '') !== null;
+      return reply
+        .type('text/html; charset=utf-8')
+        .header('Cache-Control', 'no-cache')
+        .send(isClinicSubdomain ? clinicRootPage : platformRootPage);
+    });
 
   app.enableCors(corsPolicyFor(config.nodeEnv));
 

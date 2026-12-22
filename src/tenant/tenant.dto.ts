@@ -1,5 +1,6 @@
 import { TenantStatus } from '../common/domain-enums';
 import { z } from 'zod';
+import { RESERVED_CLINIC_SUBDOMAINS } from './clinic-subdomain';
 
 export function normalizeTenantSlug(value: string): string {
   return value
@@ -21,8 +22,11 @@ const tenantSlugSchema = z
     z
       .string()
       .min(3)
-      .max(64)
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      .max(63)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .refine((slug) => !RESERVED_CLINIC_SUBDOMAINS.has(slug), {
+        message: 'This clinic slug is reserved for platform routing',
+      }),
   );
 
 const tenantNameSchema = z.string().transform(normalizeTenantName).pipe(z.string().min(1).max(191));

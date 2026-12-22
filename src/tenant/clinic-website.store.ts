@@ -189,6 +189,29 @@ export class ClinicWebsiteStore {
     };
   }
 
+  async findPublishedByTenantSlug(tenantSlug: string): Promise<PublishedClinicWebsite> {
+    const db = await this.mongo.getDatabase();
+    const tenant = await db.collection<{ _id: string }>('tenants').findOne({
+      slug: tenantSlug.toLowerCase(),
+      status: 'ACTIVE',
+    });
+    if (!tenant) throw new ClinicWebsiteNotPublishedError();
+
+    const raw = await db.collection<WebsiteRow>('clinic_website_sites').findOne({
+      _id: tenant._id,
+      'published.draft': { $exists: true },
+    });
+    if (!raw) throw new ClinicWebsiteNotPublishedError();
+    const record = this.parseRecord(raw);
+    if (!record.published) throw new ClinicWebsiteNotPublishedError();
+    return {
+      tenantId: record.tenantId,
+      version: record.published.version,
+      draft: record.published.draft,
+      publishedAt: record.published.publishedAt,
+    };
+  }
+
   async findPublishedByCustomDomain(domain: string): Promise<PublishedClinicWebsite> {
     const db = await this.mongo.getDatabase();
     const binding = await db.collection<{ tenantId: string }>('tenant_custom_domains').findOne({

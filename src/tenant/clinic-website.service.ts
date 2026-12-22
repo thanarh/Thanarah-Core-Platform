@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { domainToASCII } from 'node:url';
+import { clinicSubdomainFromHost } from './clinic-subdomain';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import {
   DOCTOR_PERSISTENCE,
@@ -135,7 +136,10 @@ export class ClinicWebsiteService {
     ) {
       throw new ClinicWebsiteNotPublishedError();
     }
-    const site = await this.store.findPublishedByCustomDomain(host);
+    const clinicSubdomain = clinicSubdomainFromHost(host);
+    const site = clinicSubdomain
+      ? await this.store.findPublishedByTenantSlug(clinicSubdomain)
+      : await this.store.findPublishedByCustomDomain(host);
     return { ...(await this.toPublicSite(site)), slug: site.draft.slug };
   }
 
