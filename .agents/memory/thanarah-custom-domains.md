@@ -28,3 +28,16 @@ and DNS was not changed.
 
 **How to apply:** Do not claim a clinic domain was verified until a real domain
 is provided and the Replit and DNS steps have actually been completed.
+
+As of 2026-12-22, Replit's current deployment flow does not provide a wildcard
+TLS certificate. Each clinic subdomain must be added separately in Replit
+Publishing and its own displayed DNS records must be applied. Thanarah can
+generate and route the hostname, but cannot register it with Replit or change
+DNS automatically.
+
+**Why:** The user chose to remain on Replit rather than move providers, and the
+official deployment guidance confirmed hostnames are attached individually.
+
+**How to apply:** Show clinic subdomains as proposed until their individual
+Replit and DNS setup is verified. Never claim wildcard or automatic domain
+provisioning.

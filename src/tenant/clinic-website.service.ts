@@ -137,6 +137,11 @@ export class ClinicWebsiteService {
       throw new ClinicWebsiteNotPublishedError();
     }
     const clinicSubdomain = clinicSubdomainFromHost(host);
+    const belongsToPlatformDomain =
+      host === 'thanarah.com' || host.endsWith('.thanarah.com');
+    if (belongsToPlatformDomain && !clinicSubdomain) {
+      throw new ClinicWebsiteNotPublishedError();
+    }
     const site = clinicSubdomain
       ? await this.store.findPublishedByTenantSlug(clinicSubdomain)
       : await this.store.findPublishedByCustomDomain(host);

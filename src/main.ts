@@ -68,6 +68,7 @@ export async function createApplication(): Promise<NestFastifyApplication> {
       return reply
         .type('text/html; charset=utf-8')
         .header('Cache-Control', 'no-cache')
+        .header('Vary', 'Origin, Host')
         .send(isClinicSubdomain ? clinicRootPage : platformRootPage);
     });
 

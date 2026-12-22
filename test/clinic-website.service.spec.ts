@@ -153,6 +153,10 @@ describe('ClinicWebsiteService public catalog', () => {
     expect(store.findPublishedByCustomDomain).toHaveBeenCalledWith('clinic.example.sa');
     expect(subdomainSite.slug).toBe('clinic-public');
     expect(store.findPublishedByTenantSlug).toHaveBeenCalledWith('north-clinic');
+    await expect(service.publicSiteByHost('sa.thanarah.com')).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(store.findPublishedByCustomDomain).toHaveBeenCalledTimes(1);
     expect(site.catalog.doctors).toEqual([
       {
         id: doctorId,

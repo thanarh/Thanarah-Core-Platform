@@ -237,6 +237,9 @@ describe('ClinicWebsiteStore', () => {
     await store.get(tenantId, actorId);
     const draft = defaultClinicWebsiteDraft('clinic-website-slug');
     await store.saveDraft(tenantId, actorId, 0, draft);
+    await expect(store.findPublishedByTenantSlug('north-clinic')).rejects.toMatchObject({
+      status: 404,
+    });
     await store.publish(tenantId, actorId, 1);
 
     expect(await store.findPublishedByTenantSlug('north-clinic')).toMatchObject({
