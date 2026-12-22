@@ -160,7 +160,7 @@ export const envSchema = z
       });
     }
     if (
-      config.NODE_ENV === 'production' &&
+      config.NODE_ENV !== 'development' &&
       config.PLATFORM_MONGO_URI.trim() &&
       !hasValidatedMongoTls(config.PLATFORM_MONGO_URI.trim())
     ) {
@@ -184,7 +184,7 @@ export const envSchema = z
       });
     }
     if (
-      config.NODE_ENV === 'production' &&
+      config.NODE_ENV !== 'development' &&
       config.TENANT_STORAGE_PROVIDER === 'mongodb' &&
       config.TENANT_STORAGE_MONGO_URI.trim() &&
       !hasValidatedMongoTls(config.TENANT_STORAGE_MONGO_URI.trim())
