@@ -6,7 +6,7 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   const ending = /\n init\(\);\s*\}\)\(\);?\s*$/u;
   if (!ending.test(source))
     throw new Error('Customer UI boot changed; update the isolated renderer harness.');
-  const app = { innerHTML: '' };
+  const app = { innerHTML: '', addEventListener: () => undefined };
   const retryButton = { addEventListener: () => undefined };
   const orderPanel = { innerHTML: '' };
   const elements: Record<string, Record<string, unknown>> = {
@@ -56,7 +56,7 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   runInNewContext(
     source.replace(
       ending,
-      '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();',
+      '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testFinalTerms=(order)=>finalTermsSectionMarkup(order);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();',
     ),
     context,
   );
@@ -350,6 +350,32 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('السجل التجاري');
     expect(html).toContain('مطلوب استكمال');
     expect(html).toContain('الصورة غير واضحة');
+  });
+  it('puts a mandatory final-terms consent directly in the customer order detail', () => {
+    const render = ui().testRender;
+    const order = {
+      ...detail('SUBMITTED').order,
+      preliminary: true,
+      finalTerms: {
+        version: 1,
+        text: 'Synthetic final terms for this customer request.',
+        acceptedAt: null,
+        acceptedBy: null,
+        acceptedVersion: null,
+      },
+    };
+    const html = render({ ...detail('SUBMITTED'), order, bankTransfer: { pendingApproval: true } });
+    expect(html).toContain('id="accept-final-terms"');
+    expect(html).toContain('name="accepted" required');
+    expect(html).toContain('إجراء مطلوب منك');
+    expect(html.indexOf('id="accept-final-terms"')).toBeLessThan(
+      html.indexOf('الدفع بعد مراجعة الطلب'),
+    );
+  });
+  it('explains that no consent is required until Thanarah sends actual final terms', () => {
+    const html = ui().testFinalTerms({ preliminary: true, finalTerms: null });
+    expect(html).toContain('لا توجد موافقة مطلوبة منك الآن');
+    expect(html).not.toContain('id="accept-final-terms"');
   });
   it('marks the next customer action at each request stage', () => {
     const render = ui().testProgress;

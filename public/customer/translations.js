@@ -107,8 +107,16 @@
     'لا توجد شروط محفوظة مع هذا الطلب.': 'No terms were saved with this request.',
     'قرأت الشروط المحفوظة مع هذا الطلب وأوافق عليها عند إرساله.': 'I have read and agree to the terms saved with this request when submitting it.',
     'الشروط النهائية': 'Final terms',
+    'بانتظار إجراء فريق ثنارة': 'Waiting for Thanarah team action',
+    'الشروط النهائية للطلب': 'Final terms for this request',
     'هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لن يظهر التحويل أو التفعيل قبل موافقتك عليها.':
       'This request is preliminary and non-binding. Thanarah has not sent the final terms yet; transfer and activation will remain unavailable until you accept them.',
+    'هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لذلك لا توجد موافقة مطلوبة منك الآن. ستظهر هنا بعد الإرسال، ولن يظهر التحويل أو التفعيل قبل موافقتك عليها.':
+      'This request is preliminary and non-binding. Thanarah has not sent final terms yet, so there is nothing for you to accept now. They will appear here after they are sent; transfer and activation remain unavailable until you consent.',
+    'تم تسجيل الموافقة': 'Consent recorded',
+    'إجراء مطلوب منك': 'Action required from you',
+    'مطلوب: قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
+      'Required: I have read and agree to the final terms above for this request.',
     'قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
       'I have read and agree to the final terms above for this request.',
     'أوافق على الشروط النهائية': 'I agree to the final terms',
@@ -118,6 +126,8 @@
     'تعذر تسجيل الموافقة.': 'Could not record your agreement.',
     'ستظهر لك الموافقة بعد إعادة الطلب إلى المراجعة.':
       'The consent form will appear after the request returns to review.',
+    'ستظهر خانة الموافقة بعد إعادة الطلب إلى المراجعة. لن يمكن اعتماد الطلب قبل موافقتك.':
+      'The consent checkbox will appear after the request returns to review. The request cannot be approved before you consent.',
     'إرسال الطلب للمراجعة': 'Submit request for review',
     'إلغاء المسودة': 'Cancel draft',
     'اشتراك العيادة': 'Clinic subscription',
