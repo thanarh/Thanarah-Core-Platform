@@ -39,7 +39,7 @@
 - [Dependency compatibility boundaries](dependency-compatibility-boundaries.md) — keep overrides within parent package ranges and isolate test-only tools from production when fixes are unavailable.
 - [Browser focus during page loads](browser-focus-during-load.md) — let asynchronous workspace rendering settle before testing focus; root replacement can drop focus.
 - [Public shell language control](public-shell-language-control.md) — public pages use the shared shell’s locale menu, which replaces renderer headers and dispatches locale-change events.
-- [Custom clinic domains](thanarah-custom-domains.md) — Replit requires per-clinic domain attachment; show generated hostnames as proposed until Replit and DNS setup is verified.
+- [Custom clinic domains](thanarah-custom-domains.md) — Render wildcard domains require the apex to point to Render; keep test and production databases and DNS separate.
 - [Mongo tenant event expiry](mongo-tenant-event-expiry.md) — TTL indexes require BSON dates; filter reads on the same expiry field because TTL cleanup is asynchronous.
 - [تشغيل ثنارة داخليًا](thanarah-internal-operations.md) — نطاق المرحلة الثانية؛ الإغلاق يتطلب صلاحيات دقيقة وتدقيقًا ومطابقة مالية.
 - [Strict shared-document fences](strict-document-fences.md) — reference locks must preserve owning schemas; sparse fixtures can miss a later authentication failure.

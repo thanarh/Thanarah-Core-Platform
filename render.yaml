@@ -1,0 +1,27 @@
+# Test-only Render service. Do not connect this service to production MongoDB
+# or real clinic/patient data. Render defaults to Oregon when region is omitted;
+# choose an approved region before using any real data.
+services:
+  - type: web
+    name: thanarah-render-test
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: staging
+      - key: TENANT_STORAGE_PROVIDER
+        value: mongodb
+      - key: TENANT_STORAGE_LAYOUT
+        value: shared
+      - key: AUTH_REFRESH_COOKIE_SECURE
+        value: "true"
+      - key: PLATFORM_MONGO_URI
+        sync: false
+      - key: PLATFORM_MONGO_DATABASE
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
