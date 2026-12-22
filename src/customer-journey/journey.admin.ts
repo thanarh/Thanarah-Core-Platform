@@ -411,8 +411,38 @@ export class JourneyAdmin {
           { session: w.session },
         ),
       );
-      return { ...(await this.orders.detail(w, order)), account };
+      return {
+        ...(await this.orders.detail(w, order)),
+        account,
+        catalogReadiness: await this.catalogReadiness(w, order),
+      };
     });
+  }
+  private async catalogReadiness(
+    w: Work,
+    order: Order,
+  ): Promise<{ status: 'READY' | 'CATALOG_NOT_PUBLISHED' | 'PACKAGE_NOT_PUBLISHED' | 'PLAN_NOT_LINKED' | 'PLAN_NOT_ACTIVE' } | null> {
+    if (!order.preliminary) return null;
+    const catalog = await this.store.catalog(w);
+    if (
+      !catalog.live ||
+      !catalog.publishedBy ||
+      !catalog.publishedAt ||
+      catalog.liveVersion < 1
+    )
+      return { status: 'CATALOG_NOT_PUBLISHED' };
+    const packageRecord = catalog.live.packages.find(
+      (item) => item.code === order.packageCode && item.published,
+    );
+    if (!packageRecord) return { status: 'PACKAGE_NOT_PUBLISHED' };
+    if (!packageRecord.planId) return { status: 'PLAN_NOT_LINKED' };
+    const rawPlan = await collection(w, 'platform_plans').findOne(
+      { _id: packageRecord.planId },
+      { session: w.session },
+    );
+    if (!rawPlan || stored(platformPlanSchema, rawPlan).status !== 'ACTIVE')
+      return { status: 'PLAN_NOT_ACTIVE' };
+    return { status: 'READY' };
   }
   async customerFile(userId: string, customerId: string) {
     return this.readCustomerOrders(userId, async (w) => {

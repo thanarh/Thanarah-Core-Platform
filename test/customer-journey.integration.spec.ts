@@ -631,6 +631,9 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('requires final-term consent before approving or activating a preliminary request', async () => {
     const { account, order, docs } = await preliminarySubmitted();
+    expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
+      status: 'READY',
+    });
     await expect(
       admin.action(reviewer, order._id, {
         ...op(),
@@ -713,6 +716,9 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('requires a published package linked to an active platform plan before sending final terms', async () => {
     const { order } = await preliminarySubmitted(false);
+    expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
+      status: 'CATALOG_NOT_PUBLISHED',
+    });
     await expect(
       admin.action(reviewer, order._id, {
         ...op(),

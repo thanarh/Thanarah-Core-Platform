@@ -91,6 +91,15 @@ describe('shared workspace visual foundation', () => {
     expect(customerAdmin).toContain('إدارة حسابات العملاء');
   });
 
+  it('shows catalog publication as a separate prerequisite before final customer terms', () => {
+    const customerAdmin = readFileSync('public/customer-admin/app.js', 'utf8');
+    expect(customerAdmin).toContain("detail.catalogReadiness?.status==='READY'");
+    expect(customerAdmin).toContain('الشروط النهائية — تنتظر نشر الكتالوج وربط الخطة');
+    expect(customerAdmin).toContain('ينشرها مراجع مستقل');
+    expect(customerAdmin).toContain('بعد النشر وتفعيل خطة الباقة، ارجع إلى هذا الطلب');
+    expect(customerAdmin).toContain('data-open-catalog');
+  });
+
   it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const aiSidebar = createAiSidebar();

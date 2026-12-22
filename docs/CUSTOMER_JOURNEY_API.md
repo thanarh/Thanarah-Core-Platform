@@ -146,10 +146,16 @@ subscriptions:[{_id,tenantId,planId,status,startsAt,endsAt}]}`.
   Independent publisher required, not last editor. Draft configuration must
   have explicit terms before publication; seller may remain null (billing off).
 - `adminOrders({page?:number,status?:string})` -> `{items:Order[],total,page,limit:30}`.
-- `adminOrder(id)` -> same detail as customer + `account`.
+- `adminOrder(id)` -> same detail as customer + `account` and, for preliminary
+  orders, `catalogReadiness.status` (`CATALOG_NOT_PUBLISHED`,
+  `PACKAGE_NOT_PUBLISHED`, `PLAN_NOT_LINKED`, `PLAN_NOT_ACTIVE`, or `READY`).
+  This lets the reviewer see the exact next step before sending final terms.
 - `adminAction(id,{operationId,version,action:"assign"|"request_changes"|
-"reject"|"approve"|"activate",reason,managerId?:uuid,tenantId?:uuid,
-subscriptionId?:uuid})` -> Order.
+"reject"|"approve"|"send_final_terms"|"activate",reason,finalTermsText?:string,
+managerId?:uuid,tenantId?:uuid,subscriptionId?:uuid})` -> Order.
+  Sending final terms requires an independently published catalog, the selected
+  package to be published and linked to an active platform plan, and an assigned
+  account manager. The customer accepts those case-specific terms separately.
   Activate validates a tenant/subscription PREPARED through existing platform
   setup (links `/platform-setup/`, `/team-setup/`, `/platform-saas/`), exact
   active OWNER membership for this customer, matching package plan, live
