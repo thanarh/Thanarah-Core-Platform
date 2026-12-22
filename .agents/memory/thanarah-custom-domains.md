@@ -36,23 +36,21 @@ Publishing and its own displayed DNS records must be applied. Thanarah can
 generate and route the hostname, but cannot register it with Replit or change
 DNS automatically.
 
-**Why:** The user's earlier Replit-hosting choice applied to that task; later
-Render direction superseded it for the current rollout.
+**Why:** Replit and Render use different deployment-level domain verification;
+one provider's DNS instructions do not apply to the other.
 
 **How to apply:** Show clinic subdomains as proposed until their individual
 Replit and DNS setup is verified. Never claim wildcard or automatic domain
 provisioning.
 
-As of 2026-12-22, the user asked to publish on Render and approved only a
-free, test-only Blueprint. Render's custom-domain guidance supports wildcard
-domains, but requires the apex domain to point to Render too. The test Blueprint
-must use a separate synthetic MongoDB database, omit custom domains, disable
-automatic deploys, and never receive production clinic or patient data.
+Render supports wildcard domains, but its wildcard setup also requires the
+apex domain to point to Render. A single clinic hostname can be attached
+separately. Render's Free web services are not intended for production and use
+an ephemeral filesystem.
 
-**Why:** The user wants to test Render before changing production DNS; Render's
-free web services are explicitly not intended for production and the wildcard
-apex requirement can change the root website destination.
+**Why:** Provider requirements differ, and moving the apex for a wildcard can
+change where the root website resolves.
 
-**How to apply:** Use the test Blueprint for a separate Render service only.
-Before production use, get explicit approval for the production database,
-region, exact domain records, and any apex or wildcard DNS change.
+**How to apply:** For one clinic, use its exact hostname and the records shown
+by the selected provider. Never move the apex or use a wildcard without
+separate approval and a review of the current root-site destination.
