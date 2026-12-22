@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f2eb">
+  <title>مساحة العيادة · ثنارة</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/previews/clinic-owner-redesign.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">تجاوز إلى المحتوى</a>
+  <div class="preview-ribbon">
+    <span class="ribbon-mark" aria-hidden="true"></span>
+    <span>معاينة ثابتة · بيانات توضيحية · لا تُحفظ أي تغييرات</span>
+    <span class="ribbon-en" lang="en" dir="ltr">PREVIEW / NO SAVE</span>
+  </div>
+
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="تنقل مساحة العيادة">
+      <div class="brand">
+        <img src="/assets/logo-mark.svg" alt="" width="36" height="36">
+        <span><strong>ثنارة</strong><small lang="en" dir="ltr">CLINIC WORKSPACE</small></span>
+        <button class="icon-button close-menu" id="closeMenu" type="button" aria-label="إغلاق القائمة">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+
+      <div class="workspace-switcher">
+        <span class="clinic-monogram" aria-hidden="true">ن</span>
+        <span class="switcher-copy"><small>مساحة العمل</small><strong>عيادة نَسَق</strong></span>
+        <span class="demo-chip">تجريبية</span>
+      </div>
+
+      <nav class="side-nav" aria-label="أقسام مساحة العيادة">
+        <p class="nav-caption">مساحة العيادة</p>
+        <a class="side-link active" href="#overview" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+          <span>نظرة عامة</span><i></i>
+        </a>
+        <a class="side-link" href="/clinic-setup/" data-permission="tenant.settings.manage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-4 8 4v12M2.5 20h19M8 11h.01M16 11h.01M8 15h.01M16 15h.01"/></svg><span>هوية العيادة والإعداد</span>
+        </a>
+        <a class="side-link" href="/team-setup/" data-permission="tenant.members.manage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/></svg><span>الفريق والصلاحيات</span>
+        </a>
+        <a class="side-link" href="/website-builder/" data-permission="tenant.website.manage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M8 13h4M8 16h7"/></svg><span>الموقع العام</span><b class="draft-mini">مسودة</b>
+        </a>
+        <a class="side-link" href="/appointments/" data-permission="tenant.appointments.read">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg><span>المواعيد</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="role-card">
+          <span class="role-icon" aria-hidden="true">م</span>
+          <div><strong>مدير العيادة</strong><small>دور محدود الصلاحيات</small></div>
+          <span class="role-indicator" aria-hidden="true"></span>
+        </div>
+        <p class="sidebar-foot">مساحة العيادة منفصلة عن أدوات منصة ثنارة.</p>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button class="icon-button menu-button" id="openMenu" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="sidebar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+          </button>
+          <div class="crumbs"><span>عيادة نَسَق</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg><strong>نظرة عامة</strong></div>
+        </div>
+        <div class="topbar-end">
+          <span class="role-context"><span></span> عرض المدير</span>
+          <div class="user-chip"><span class="user-avatar" aria-hidden="true">م</span><span>مها العتيبي</span></div>
+        </div>
+      </header>
+
+      <div class="page-content" id="overview">
+        <section class="welcome">
+          <div class="welcome-copy">
+            <div class="eyebrow"><span class="eyebrow-rule"></span>مساحة عمل العيادة</div>
+            <h1>أهلًا مها،<br><em>لنجهّز يوم نَسَق.</em></h1>
+            <p>إعداد العيادة أولًا، ثم متابعة تشغيلها اليومي من مكان واحد.</p>
+          </div>
+          <div class="date-stamp">
+            <span class="date-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg></span>
+            <span><small>اليوم · بيانات عرض</small><strong>الأربعاء، ١٨ مارس</strong></span>
+          </div>
+        </section>
+
+        <section class="permission-note" aria-label="ملاحظة الصلاحيات">
+          <span class="permission-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 20 7v5.5c0 4.3-3.4 7.1-8 8.8-4.6-1.7-8-4.5-8-8.8V7l8-3.5Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span>
+          <p><strong>تظهر هنا الإجراءات التي يتيحها دورك.</strong> الروابط المتاحة في مساحة حقيقية تعتمد على الصلاحيات التي يحسمها الخادم؛ قد تختلف عناصر الصفحة بين مالك العيادة ومديرها.</p>
+          <span class="permission-label">صلاحيات الخادم</span>
+        </section>
+
+        <section class="first-steps" aria-labelledby="steps-title">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-rule"></span>ابدأ من هنا</div>
+              <h2 id="steps-title">تهيئة العيادة الأولى</h2>
+              <p>خطوات مقترحة لتجهيز مساحة العمل. هذه القائمة للعرض فقط ولا تحفظ الإنجاز.</p>
+            </div>
+            <div class="progress-summary"><span>٠ من ٤</span><small>خطوات مكتملة</small><div class="progress-track" role="img" aria-label="التقدم التوضيحي صفر من أربع خطوات"><i></i></div></div>
+          </div>
+
+          <div class="setup-list">
+            <a class="setup-row" href="/clinic-setup/" data-permission="tenant.settings.manage">
+              <span class="step-number">01</span><span class="step-state" aria-hidden="true"></span>
+              <span class="step-copy"><strong>أضف بيانات العيادة</strong><small>الاسم، بيانات التواصل، والفروع المتاحة</small></span>
+              <span class="step-action">فتح إعداد العيادة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+            </a>
+            <a class="setup-row" href="/team-setup/" data-permission="tenant.members.manage">
+              <span class="step-number">02</span><span class="step-state" aria-hidden="true"></span>
+              <span class="step-copy"><strong>راجع الفريق والصلاحيات</strong><small>أضف أعضاء الفريق وحدّد ما يسمح به دورهم</small></span>
+              <span class="step-action">إدارة الفريق<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+            </a>
+            <a class="setup-row" href="/appointments/" data-permission="tenant.appointments.manage">
+              <span class="step-number">03</span><span class="step-state" aria-hidden="true"></span>
+              <span class="step-copy"><strong>اضبط تشغيل المواعيد</strong><small>راجع جدول العيادة وسياسة الحجز</small></span>
+              <span class="step-action">إعداد المواعيد<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+            </a>
+            <a class="setup-row" href="/website-builder/" data-permission="tenant.website.manage">
+              <span class="step-number">04</span><span class="step-state" aria-hidden="true"></span>
+              <span class="step-copy"><strong>أكمل مسودة الموقع العام</strong><small>راجع المحتوى قبل نشر الموقع من إعداداته</small></span>
+              <span class="step-action">فتح المسودة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+            </a>
+          </div>
+          <div class="setup-foot"><span class="tiny-lock" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4" y="8.5" width="12" height="9" rx="1.5"/><path d="M7 8.5V6a3 3 0 0 1 6 0v2.5"/></svg></span>لا تنفّذ هذه المعاينة أي إجراء ولا تسجّل إتمام الخطوات.</div>
+        </section>
+
+        <div class="operations-layout">
+          <section class="ops-panel" aria-labelledby="ops-title">
+            <div class="ops-heading">
+              <div><div class="eyebrow"><span class="eyebrow-rule"></span>تشغيل اليوم</div><h2 id="ops-title">ملخص المواعيد</h2></div>
+              <a href="/appointments/" class="plain-link" data-permission="tenant.appointments.read">مساحة المواعيد <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+            </div>
+            <div class="ops-summary">
+              <div class="total-block"><strong>١٢</strong><span>موعدًا مجدولًا</span><small>رقم توضيحي فقط</small></div>
+              <div class="ops-metrics">
+                <div class="metric-row"><span class="metric-dot dot-sage"></span><span>ضمن جدول اليوم</span><strong>٨</strong></div>
+                <div class="metric-row"><span class="metric-dot dot-amber"></span><span>بانتظار التأكيد</span><strong>٣</strong></div>
+                <div class="metric-row"><span class="metric-dot dot-ink"></span><span>تحتاج إلى مراجعة الجدول</span><strong>١</strong></div>
+              </div>
+            </div>
+            <div class="ops-foot"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4l2.5 1.5"/></svg><span>بيانات تشغيل تركيبية، وليست مواعيد فعلية. لا توجد أسماء أو سجلات مرضى في المعاينة.</span></div>
+          </section>
+
+          <section class="website-panel" aria-labelledby="website-title">
+            <div class="website-top">
+              <span class="website-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M8 13h4M8 16h7"/></svg></span>
+              <span class="draft-badge"><i></i>مسودة</span>
+            </div>
+            <div class="eyebrow">واجهة الزوار</div>
+            <h2 id="website-title">موقع عيادة نَسَق</h2>
+            <p>الموقع غير منشور. راجع المسودة وأكمل إعدادها قبل النشر من أدوات الموقع.</p>
+            <a class="website-link" href="/website-builder/" data-permission="tenant.website.manage">متابعة إعداد المسودة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+            <div class="website-stamp" aria-hidden="true">DRAFT<br><span>NOT PUBLISHED</span></div>
+          </section>
+        </div>
+
+        <details class="fallback">
+          <summary>لا تظهر مساحة عملك؟ عرض حالة الوصول</summary>
+          <div class="fallback-content">
+            <div class="fallback-copy"><span class="fallback-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01M10.3 4.5 2.9 17.3a1.5 1.5 0 0 0 1.3 2.2h15.6a1.5 1.5 0 0 0 1.3-2.2L13.7 4.5a2 2 0 0 0-3.4 0Z"/></svg></span><div><strong id="fallbackTitle">لم تُحمّل مساحة العمل في هذه المعاينة</strong><p id="fallbackMessage">في الاستخدام الفعلي، أعد المحاولة بعد تسجيل الدخول بالحساب المرتبط بالعيادة. إن لم تظهر بعدها، تحقق من عضويتك وصلاحياتك مع مسؤول العيادة.</p></div></div>
+            <button type="button" class="retry-button" id="retryButton">إعادة المحاولة <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 4v4h-4"/></svg></button>
+            <p class="fallback-note" id="retryStatus" role="status" aria-live="polite">زر المحاولة يغيّر حالة العرض فقط؛ لا يتصل بخدمة أو يغيّر بيانات.</p>
+          </div>
+        </details>
+
+        <footer class="page-footer">
+          <span><img src="/assets/logo-mark.svg" alt="" width="19" height="19"> ثنارة · مساحة العيادة</span>
+          <span>عرض ثابت للاستخدام التصميمي · لا يتصل بالنظام</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <script>
+  (() => {
+    const retry = document.getElementById('retryButton');
+    retry.addEventListener('click', () => {
+      document.getElementById('fallbackTitle').textContent = 'هذه مساحة عمل تجريبية ثابتة';
+      document.getElementById('fallbackMessage').textContent = 'في مساحة العمل الفعلية، سجّل الدخول بالحساب المرتبط بالعيادة. إن لم تظهر بعدها، تحقق من عضويتك وصلاحياتك مع مالك العيادة.';
+      document.getElementById('retryStatus').textContent = 'عُرضت حالة المعاينة فقط. لم يُرسل أي طلب إلى الخادم.';
+    });
+    const sidebar = document.getElementById('sidebar');
+    const scrim = document.getElementById('scrim');
+    const opener = document.getElementById('openMenu');
+    const closer = document.getElementById('closeMenu');
+    function setMenu(open) {
+      sidebar.classList.toggle('is-open', open);
+      scrim.hidden = !open;
+      opener.setAttribute('aria-expanded', String(open));
+      if (open) closer.focus();
+    }
+    opener.addEventListener('click', () => setMenu(true));
+    closer.addEventListener('click', () => { setMenu(false); opener.focus(); });
+    scrim.addEventListener('click', () => { setMenu(false); opener.focus(); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') setMenu(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 820) setMenu(false); });
+  })();
+  </script>
+</body>
+</html>

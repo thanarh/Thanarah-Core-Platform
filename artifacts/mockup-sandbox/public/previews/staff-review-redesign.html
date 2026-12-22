@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9e3d8">
+  <title>مكتب مراجعة الطلبات · ثنارة</title>
+  <link rel="icon" href="/__mockup/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/__mockup/brand/journey-ui.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-web-experience.css">
+  <link rel="stylesheet" href="/__mockup/brand/thanarah-shell.css">
+  <link rel="stylesheet" href="/__mockup/previews/staff-review-redesign.css">
+  <style>
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:100 500;font-display:swap;src:url('/__mockup/assets/tajawal-regular.ttf') format('truetype')}
+    @font-face{font-family:Tajawal;font-style:normal;font-weight:600 900;font-display:swap;src:url('/__mockup/assets/tajawal-bold.ttf') format('truetype')}
+  </style>
+</head>
+<body class="staff-review-preview">
+  <header class="thanarah-shell thanarah-shell-header" data-thanarah-shell data-shell-audience="staff">
+    <div class="thanarah-shell-inner">
+      <a class="thanarah-shell-brand" href="#" aria-label="ثنارة"><img src="/__mockup/assets/logo-mark.svg" width="39" height="39" alt=""><span>ثنارة<small>مكتب خدمة العيادات</small></span></a>
+      <div class="shell-right">
+        <span class="environment-label"><span aria-hidden="true"></span> معاينة ثابتة · بيانات خيالية</span>
+        <button class="language-button" type="button" lang="ar" aria-label="اللغة الحالية: العربية">العربية <span aria-hidden="true">⌄</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="desk">
+    <aside class="rail" aria-label="مساحة عمل المراجعة">
+      <div class="rail-top">
+        <div class="rail-mark" aria-hidden="true">م</div>
+        <span>إدارة<br>الطلبات</span>
+      </div>
+      <nav class="rail-nav" aria-label="التنقل">
+        <button class="rail-item is-current" type="button" aria-current="page" aria-label="صندوق الطلبات"><span class="rail-icon" aria-hidden="true">▤</span><span>الطلبات</span></button>
+        <button class="rail-item" type="button" data-toast="هذا العرض لا يفتح مساحات أخرى." aria-label="سجل الطلبات"><span class="rail-icon" aria-hidden="true">≡</span><span>السجل</span></button>
+      </nav>
+      <div class="rail-foot"><span class="avatar">م</span><span>مسؤول توزيع<br><small>صلاحية إدارة الطلبات</small></span></div>
+    </aside>
+
+    <section class="workspace">
+      <div class="topline">
+        <div class="crumb"><span>خدمة العيادات</span><b aria-hidden="true">/</b><strong>مراجعة الطلب</strong></div>
+        <div class="topline-note"><span class="secure-dot"></span> جلسة تجريبية · لا تُحفظ التغييرات</div>
+      </div>
+
+      <div class="page-heading">
+        <div>
+          <p class="overline">صندوق الطلبات <span class="overline-line"></span> 01 / 04</p>
+          <h1>افهم الطلب، ثم اتخذ <em>الخطوة المصرّح بها.</em></h1>
+          <p class="intro">تابع طلب العميل من الإرسال حتى التسليم، مع فصل المراجعة عن إدارة حساب العيادة.</p>
+        </div>
+        <div class="heading-actions">
+          <span class="queue-count"><strong>03</strong><span>طلبات تنتظر المراجعة</span></span>
+          <button class="quiet-button" type="button" id="refresh-view"><span aria-hidden="true">↻</span> تحديث المعاينة</button>
+        </div>
+      </div>
+
+      <section class="journey" aria-labelledby="journey-title">
+        <div class="journey-head"><h2 id="journey-title">مسار الطلب</h2><p>لا تبدأ مراجعة المستندات قبل تعيين مسؤول الحساب.</p></div>
+        <ol class="journey-track">
+          <li class="journey-step done"><span class="step-index">١</span><span class="step-copy"><b>إرسال الطلب</b><small>وصل من العميل</small></span><span class="step-status">مكتمل</span></li>
+          <li class="journey-step active"><span class="step-index">٢</span><span class="step-copy"><b>تعيين مسؤول الحساب</b><small>لم يعيّن بعد</small></span><span class="step-status">الخطوة الحالية</span></li>
+          <li class="journey-step"><span class="step-index">٣</span><span class="step-copy"><b>مراجعة المستندات</b><small>بعد تعيين المسؤول</small></span></li>
+          <li class="journey-step"><span class="step-index">٤</span><span class="step-copy"><b>استكمال أو اعتماد</b><small>بعد مراجعة كل الملفات</small></span></li>
+          <li class="journey-step"><span class="step-index">٥</span><span class="step-copy"><b>تفعيل وتسليم</b><small>بصلاحية منفصلة</small></span></li>
+        </ol>
+      </section>
+
+      <div class="permission-note" role="note">
+        <span class="permission-icon" aria-hidden="true">i</span>
+        <p><strong>ما يظهر هنا تحدده صلاحيات الجلسة.</strong> تعيين المسؤول يحتاج صلاحية إدارة جميع العملاء، ويتطلب موظفًا داخليًا نشطًا مرتبطًا بحساب وله صلاحية إدارة طلبات العملاء. عضوية العيادة لا تنشئ موظفًا داخليًا.</p>
+        <span class="permission-stamp">صلاحيات الخادم</span>
+      </div>
+
+      <div class="review-layout">
+        <section class="request-column" aria-label="قائمة الطلبات وتفاصيل الطلب">
+          <section class="queue-panel">
+            <div class="section-heading">
+              <div><p class="micro-label">بانتظار إجراء</p><h2>الطلبات المفتوحة</h2></div>
+              <button class="filter-button" type="button" id="filter-toggle" aria-pressed="false"><span aria-hidden="true">☷</span> المرسلة فقط</button>
+            </div>
+            <div class="queue-list" id="queue-list">
+              <button class="queue-card selected" type="button" data-select="pro">
+                <span class="queue-card-top"><span class="plan-pill">Pro</span><time datetime="2026-11-23">منذ ساعتين</time></span>
+                <strong>عيادات المدى التخصصية</strong>
+                <span class="queue-card-meta">طلب جديد <i></i> الرياض</span>
+                  <span class="queue-card-bottom"><span class="wait-mark"></span> مسؤول الحساب غير معيّن</span>
+              </button>
+              <button class="queue-card" type="button" data-select="lite">
+                <span class="queue-card-top"><span class="plan-pill muted-pill">Lite</span><time datetime="2026-11-23">منذ ٥ ساعات</time></span>
+                <strong>مركز نبع للرعاية</strong>
+                <span class="queue-card-meta">طلب جديد <i></i> جدة</span>
+                  <span class="queue-card-bottom"><span class="wait-mark gold"></span> بانتظار تعيين المسؤول</span>
+              </button>
+              <button class="queue-card" type="button" data-select="renewal">
+                <span class="queue-card-top"><span class="plan-pill muted-pill">Pro</span><time datetime="2026-11-22">أمس</time></span>
+                <strong>مجمع الروضة الطبي</strong>
+                <span class="queue-card-meta">طلب تجديد <i></i> الدمام</span>
+                  <span class="queue-card-bottom"><span class="wait-mark gold"></span> بانتظار استلام التجديد</span>
+              </button>
+            </div>
+            <div class="queue-state" id="queue-state" hidden>
+              <span class="state-illustration" aria-hidden="true">—</span>
+              <strong id="queue-state-title">لا توجد طلبات في هذا النطاق</strong>
+              <p id="queue-state-copy">عند إرسال العميل طلبًا جديدًا سيظهر هنا لإسناده ومراجعته.</p>
+              <button type="button" class="text-action" id="restore-queue">العودة إلى القائمة</button>
+            </div>
+            <div class="queue-footer"><span><b>٣</b> من ٣ طلبات</span><span>ترتيب حسب آخر تحديث</span></div>
+            <details class="queue-states-demo">
+              <summary>حالات القائمة · نموذج العرض</summary>
+              <div class="queue-state-examples">
+                <div class="state-example">
+                  <span class="state-caption">تحميل</span>
+                  <span class="mini-skeleton" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <small>جارٍ جلب الطلبات المصرّح بها…</small>
+                </div>
+                <div class="state-example error-example">
+                  <span class="state-caption">تعذّر التحميل</span>
+                  <small>تعذّر الوصول إلى القائمة. لم يتغير أي طلب.</small>
+                  <button type="button" class="text-action" id="retry-preview">إعادة المحاولة</button>
+                </div>
+                <div class="state-example">
+                  <span class="state-caption">قائمة فارغة</span>
+                  <small>لا توجد طلبات تنتظر إجراءً حاليًا.</small>
+                </div>
+              </div>
+              <p class="states-footnote">أمثلة شكلية للحالات؛ إعادة المحاولة لا تتصل بخدمة.</p>
+            </details>
+          </section>
+
+          <section class="detail-panel" id="request-detail" aria-live="polite">
+            <div class="detail-banner">
+              <div class="detail-title">
+                  <span class="detail-overline">طلب رقم <bdi dir="ltr">TR-2048</bdi> <span class="status-chip"><span></span> مسؤول الحساب غير معيّن</span></span>
+                <h2 id="clinic-name">عيادات المدى التخصصية</h2>
+                <p>طلب جديد <span class="divider">/</span> باقة <bdi dir="ltr">Pro</bdi> <span class="divider">/</span> أُرسل ٢٣ نوفمبر ٢٠٢٦</p>
+              </div>
+              <div class="detail-mark" aria-hidden="true">مـ</div>
+            </div>
+
+            <div class="wait-reason">
+              <span class="reason-icon" aria-hidden="true">!</span>
+              <div><strong>لماذا ينتظر هذا الطلب؟</strong><p id="waiting-reason">لا يوجد مسؤول حساب معيّن. اختر موظفًا داخليًا نشطًا مرتبطًا بحساب وله صلاحية إدارة طلبات العملاء.</p></div>
+              <span class="reason-state">التعيين أولًا</span>
+            </div>
+
+            <div class="detail-columns">
+              <section class="documents">
+                <div class="subhead"><div><span class="micro-label">تحقق من كل ملف</span><h3>قائمة المستندات</h3></div><span class="completion"><b id="checked-count">١</b> من ٢</span></div>
+                <div class="document-row">
+                  <span class="doc-symbol" aria-hidden="true">PDF</span>
+                  <div class="doc-copy"><strong>السجل التجاري</strong><span>مرفق تجريبي · PDF · 1.2 MB</span><span class="doc-status pending" id="registration-status">بانتظار المراجعة</span></div>
+                  <button class="doc-select" type="button" aria-pressed="false" data-document="registration"><span class="check-box" aria-hidden="true"></span><span class="sr-only">تحديد السجل التجاري للمراجعة</span></button>
+                </div>
+                <div class="document-row">
+                  <span class="doc-symbol image-symbol" aria-hidden="true">IMG</span>
+                  <div class="doc-copy"><strong>إثبات العنوان</strong><span>مرفق تجريبي · صورة · 840 KB</span><span class="doc-status accepted">مقبول في المعاينة</span></div>
+                  <button class="doc-select is-checked" type="button" aria-pressed="true" data-document="address"><span class="check-box" aria-hidden="true"></span><span class="sr-only">تحديد إثبات العنوان للمراجعة</span></button>
+                </div>
+                <p class="document-note"><span aria-hidden="true">↳</span> المراجعة الفعلية تأتي بعد إسناد الطلب. اختيار الملف هنا لا يغيّر حالته.</p>
+              </section>
+
+              <section class="clinic-facts">
+                <div class="subhead"><div><span class="micro-label">ملخص الطلب</span><h3>تفاصيل أساسية</h3></div><span class="privacy-tag">بيانات محدودة</span></div>
+                <dl>
+                  <div><dt>اسم المنشأة</dt><dd>عيادات المدى التخصصية</dd></div>
+                  <div><dt>المدينة</dt><dd>الرياض</dd></div>
+                  <div><dt>نوع الطلب</dt><dd>طلب جديد</dd></div>
+                  <div><dt>الباقة المطلوبة</dt><dd><bdi dir="ltr">Pro</bdi></dd></div>
+                  <div><dt>مسؤول الحساب</dt><dd>غير معيّن</dd></div>
+                </dl>
+                <p class="facts-foot">العضوية في العيادة لا تُنشئ موظفًا داخليًا. يلزم ملف موظف نشط مرتبط بحساب وصلاحية customers.manage.</p>
+              </section>
+            </div>
+
+            <section class="next-action">
+              <div class="next-heading">
+                <span class="next-number">الخطوة التالية</span>
+                <h3>الخطوة التالية: تجهيز مسؤول حساب مؤهل</h3>
+                <p>أنشئ أو فعّل موظفًا داخليًا من بوابة الشركة، واربطه بحساب نشط، ثم امنحه الدور المعتمد لإدارة طلبات العملاء. بعد التعيين ومراجعة الوثائق فقط يظهر الاعتماد.</p>
+              </div>
+              <div class="action-buttons">
+                <button class="action-secondary" type="button" data-preview-action="request">تعيين مسؤول</button>
+                <button class="action-primary" type="button" disabled aria-disabled="true" title="يظهر بعد تعيين مسؤول الحساب واعتماد المستندات">الاعتماد غير متاح الآن</button>
+              </div>
+              <p class="preview-disclaimer">هذه المعاينة لا تنشئ موظفًا أو تعيّن مسؤولًا ولا تحفظ أي إجراء.</p>
+            </section>
+          </section>
+        </section>
+
+        <aside class="context-column">
+          <section class="context-card why-card">
+            <div class="context-kicker"><span class="line-icon" aria-hidden="true">◎</span> قرار المراجعة</div>
+            <h2>عيّن المسؤول،<br>ثم راجع الطلب.</h2>
+            <p>قائمة المسؤولين لا تعرض موظفي العيادة. إنها تحتاج موظفًا داخليًا نشطًا مرتبطًا بحساب ثنارة ومخوّلًا لإدارة طلبات العملاء.</p>
+            <div class="scope-list">
+              <div><span class="scope-mark allowed">✓</span><span><b>المطلوب للظهور</b><small>موظف نشط، حساب مرتبط، وصلاحية customers.manage.</small></span></div>
+              <div><span class="scope-mark restricted">—</span><span><b>ليس بديلًا عن ذلك</b><small>عضوية العيادة أو صلاحية دخول المنصة وحدها.</small></span></div>
+            </div>
+            <details class="manager-setup-guide">
+              <summary>كيف أجهز مسؤولًا مؤهلًا؟</summary>
+              <ol>
+                <li>افتح بوابة الشركة ثم صفحة الموظفين.</li>
+                <li>أنشئ ملف الموظف واجعله نشطًا. الوحدة التنظيمية هي قسم داخلي مثل خدمة العملاء، وليست عيادة.</li>
+                <li>اربط الملف بحساب منصة نشط.</li>
+                <li>امنحه الدور المعتمد «مدير الحسابات والعملاء» وصلاحية <bdi dir="ltr">customers.manage</bdi>.</li>
+                <li>ارجع إلى الطلب وأعد تحميله؛ يظهر المسؤول إذا استوفى الشروط.</li>
+              </ol>
+              <p>توزيع الطلب يتطلب بدوره صلاحية <bdi dir="ltr">customers.manage_all</bdi>.</p>
+            </details>
+          </section>
+          <section class="context-card handoff-card">
+            <div class="handoff-top"><span class="handoff-icon" aria-hidden="true">↗</span><span class="micro-label">بعد الاعتماد</span></div>
+            <h3>التسليم لا يحدث تلقائيًا</h3>
+            <p>بعد تعيين مسؤول ومراجعة المستندات واعتماد الطلب، يتابع الفريق المخوّل التفعيل والتسليم من المسار المخصص.</p>
+            <div class="handoff-track"><span class="handoff-node active"></span><i></i><span class="handoff-node"></span><i></i><span class="handoff-node"></span></div>
+            <div class="handoff-labels"><span>التعيين</span><span>المراجعة</span><span>التفعيل</span></div>
+          </section>
+          <div class="boundary-note"><span aria-hidden="true">⌑</span><p><b>لا رسائل خارجية في هذا النموذج.</b><br>عرض الأزرار لا يعني إرسال بريد أو واتساب.</p></div>
+        </aside>
+      </div>
+
+      <footer class="desk-footer"><span>ثنارة <i>·</i> مساحة تشغيل داخلية</span><span>نموذج ثابت غير متصل بالخادم <bdi dir="ltr">v0.1</bdi></span></footer>
+    </section>
+  </main>
+
+  <div class="toast-preview" id="preview-toast" role="status" aria-live="polite" hidden></div>
+  <script>
+    (() => {
+      const toast = document.getElementById('preview-toast');
+      let toastTimer;
+      const announce = (message) => {
+        toast.textContent = message;
+        toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.hidden = true; }, 3200);
+      };
+      document.querySelectorAll('[data-select]').forEach((button) => {
+        button.addEventListener('click', () => {
+          document.querySelectorAll('[data-select]').forEach((item) => item.classList.toggle('selected', item === button));
+          const variant = button.dataset.select;
+          const name = variant === 'pro' ? 'عيادات المدى التخصصية' : variant === 'lite' ? 'مركز نبع للرعاية' : 'مجمع الروضة الطبي';
+          document.getElementById('clinic-name').textContent = name;
+          document.getElementById('waiting-reason').textContent = variant === 'renewal'
+            ? 'لا يوجد مسؤول حساب معيّن لهذه دورة التجديد. يلزم إسناد الطلب قبل متابعة التفعيل.'
+            : 'لا يوجد مسؤول حساب معيّن. اختر موظفًا داخليًا نشطًا مرتبطًا بحساب وله صلاحية إدارة طلبات العملاء.';
+          announce('تم تغيير الطلب المعروض في المعاينة فقط.');
+        });
+      });
+      document.querySelectorAll('[data-document]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const checked = button.getAttribute('aria-pressed') !== 'true';
+          button.setAttribute('aria-pressed', String(checked));
+          button.classList.toggle('is-checked', checked);
+          announce('تحديد بصري فقط؛ لم يتغير تقييم المستند.');
+        });
+      });
+      document.querySelectorAll('[data-preview-action]').forEach((button) => {
+        button.addEventListener('click', () => announce('إجراء توضيحي للمعاينة فقط — لم يتم حفظه أو إرساله.'));
+      });
+      document.querySelectorAll('[data-toast]').forEach((button) => {
+        button.addEventListener('click', () => announce(button.dataset.toast));
+      });
+      document.getElementById('refresh-view').addEventListener('click', () => announce('هذه معاينة ثابتة؛ لا يوجد اتصال لتحديث البيانات.'));
+      document.getElementById('retry-preview').addEventListener('click', () => announce('إعادة المحاولة توضيحية فقط — لا يوجد اتصال بالخدمة.'));
+      const list = document.getElementById('queue-list');
+      const emptyState = document.getElementById('queue-state');
+      const filter = document.getElementById('filter-toggle');
+      filter.addEventListener('click', () => {
+        const active = filter.getAttribute('aria-pressed') !== 'true';
+        filter.setAttribute('aria-pressed', String(active));
+        list.hidden = active;
+        emptyState.hidden = !active;
+        document.getElementById('queue-state-title').textContent = active ? 'لا توجد طلبات غير مرسلة' : 'لا توجد طلبات في هذا النطاق';
+        document.getElementById('queue-state-copy').textContent = active ? 'تظهر هنا الطلبات بعد إرسال العميل لها.' : 'عند إرسال العميل طلبًا جديدًا سيظهر هنا لإسناده ومراجعته.';
+      });
+      document.getElementById('restore-queue').addEventListener('click', () => {
+        filter.setAttribute('aria-pressed', 'false');
+        list.hidden = false;
+        emptyState.hidden = true;
+      });
+    })();
+  </script>
+</body>
+</html>
