@@ -474,6 +474,13 @@
     const canSeePlanBilling = ['plans.read', 'features.read', 'subscriptions.read'].some(
       hasPermission,
     );
+    const canSeeCustomerService = [
+      'customers.read',
+      'customers.review',
+      'customers.manage',
+      'customers.manage_all',
+      'customers.activate',
+    ].some(hasPermission);
     const pages = [
       { key: 'overview', title: 'نظرة عامة', icon: '⌂' },
       ...(hasPermission('platform.read')
@@ -490,14 +497,18 @@
       ...(hasPermission('platform.manage')
         ? [
             { key: 'catalog', title: 'استقبال الطلبات', icon: '↗' },
+            { key: 'clinic-workspace', title: 'مساحة العيادات', icon: '⚕', href: '/health-os/' },
+            { key: 'whatsapp', title: 'واتساب (Baileys)', icon: '◎' },
+          ]
+        : []),
+      ...(canSeeCustomerService
+        ? [
             {
               key: 'customer-service',
               title: 'صندوق العملاء',
               icon: '▣',
               href: '/customer-admin/',
             },
-            { key: 'clinic-workspace', title: 'مساحة العيادات', icon: '⚕', href: '/health-os/' },
-            { key: 'whatsapp', title: 'واتساب (Baileys)', icon: '◎' },
           ]
         : []),
       ...(hasPermission('platform_users.read')
@@ -602,6 +613,13 @@
     const canSeePlanBilling = ['plans.read', 'features.read', 'subscriptions.read'].some(
       hasPermission,
     );
+    const canSeeCustomerService = [
+      'customers.read',
+      'customers.review',
+      'customers.manage',
+      'customers.manage_all',
+      'customers.activate',
+    ].some(hasPermission);
     const metrics = [];
     if (hasPermission('platform.read')) {
       metrics.push(
@@ -630,6 +648,9 @@
       hasPermission('platform.manage')
         ? `<a class="pw-quick-link" href="${routeHash('catalog')}"><span><strong>استقبال الطلبات</strong><small>الباقات والشروط وحالة الاستقبال</small></span><b aria-hidden="true">←</b></a>`
         : '',
+      canSeeCustomerService
+        ? '<a class="pw-quick-link" href="/customer-admin/"><span><strong>صندوق العملاء</strong><small>راجع الطلبات المرسلة والمستندات حسب صلاحياتك</small></span><b aria-hidden="true">←</b></a>'
+        : '',
       hasPermission('platform_users.read')
         ? `<a class="pw-quick-link" href="${routeHash('platform-users')}"><span><strong>حسابات المسؤولين</strong><small>الدعوات والأدوار وحالة الحساب</small></span><b aria-hidden="true">←</b></a>`
         : '',
@@ -643,7 +664,7 @@
       <div class="pw-metrics">${metrics.join('')}</div>
       <div class="pw-overview-grid">
         <section class="platform-card pw-panel"><div class="platform-card-head"><div><h2>الوصول السريع</h2><p class="platform-muted">انتقل مباشرة إلى المهمة المطلوبة.</p></div></div><div class="pw-quick-list">${quickLinks.join('')}</div></section>
-        <aside class="pw-boundary"><strong>نطاق إدارة المنصة</strong><p>تظهر روابط الصفحات حسب صلاحيات الخادم. طلبات العملاء وملفاتهم ليست ضمن مساحة مسؤول المنصة.</p><a href="${routeHash('permissions')}">عرض الصلاحيات ←</a></aside>
+        <aside class="pw-boundary"><strong>نطاق إدارة المنصة</strong><p>تظهر روابط الصفحات حسب صلاحيات الخادم. افتح صندوق العملاء لمراجعة الطلبات المرسلة والمستندات؛ لا تظهر المسودات ولا تتاح البيانات إلا للحسابات المخوّلة.</p><a href="${routeHash('permissions')}">عرض الصلاحيات ←</a></aside>
       </div>
     </section>`;
   }
@@ -662,7 +683,7 @@
             <label class="field"><span>الاسم الظاهر</span><input name="displayName" maxlength="191"></label>
             <label class="field"><span>جوال مسؤول العيادة *</span><input name="clinicAdminPhone" type="tel" dir="ltr" autocomplete="tel" required maxlength="40" placeholder="+9665xxxxxxxx"></label>
             <label class="field"><span>بريد مسؤول العيادة</span><input name="clinicAdminEmail" type="email" dir="ltr" autocomplete="email" maxlength="254" placeholder="admin@clinic.sa"></label>
-            <p class="platform-muted">ينشئ هذا الطلب حساب مسؤول ورابط موقع ابتدائيًا. لا ينشئ اشتراكًا أو فاتورة. احفظ كلمة المرور المؤقتة التي ستظهر بعد الإنشاء؛ لا تُرسل تلقائيًا.</p>
+            <p class="platform-muted">ينشئ هذا الطلب حساب مسؤول ويحفظ موقع العيادة كمسودة غير منشورة. لا ينشئ اشتراكًا أو فاتورة. احفظ كلمة المرور المؤقتة التي ستظهر بعد الإنشاء؛ لا تُرسل تلقائيًا.</p>
             <button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>${state.saving ? 'جارٍ إنشاء العيادة والحساب…' : 'إنشاء العيادة والحساب'}</button>
           </form></details>`
           : ''
@@ -684,7 +705,7 @@
     const launchKit = state.clinicLaunchKit?.tenantId === tenant.id ? state.clinicLaunchKit : null;
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">ملف المؤسسة</span><h1><bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h1><p><bdi data-locale-skip>${esc(tenant.legalName)}</bdi> · <bdi dir="ltr">${esc(tenant.slug)}</bdi></p></div><a class="btn btn-secondary" href="${routeHash('clinics')}">العودة إلى العيادات</a></div>
-      ${launchKit ? `<section class="platform-card" aria-live="polite"><div class="platform-card-head"><div><h2>تم إنشاء موقع العيادة وحساب المسؤول</h2><p class="platform-muted">بيانات كلمة المرور المؤقتة موجودة في ذاكرة هذه الصفحة فقط؛ انسخها واحفظها في مكان آمن الآن.</p></div></div><p>موقع العيادة: <a href="${esc(launchKit.clinicSiteUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicSiteUrl)}</a></p><p>الدخول: <a href="${esc(launchKit.clinicAdminLoginUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicAdminLoginUrl)}</a></p><p>البريد: <code dir="ltr">${esc(launchKit.adminCredentials.email)}</code></p><p>الجوال: <code dir="ltr">${esc(launchKit.adminCredentials.clinicPhone)}</code></p><p>كلمة المرور المؤقتة: <code dir="ltr">${esc(launchKit.adminCredentials.temporaryPassword)}</code></p><p class="platform-muted">يُطلب تغيير كلمة المرور عند أول دخول. لم يُرسل البريد أو رسالة الجوال آليًا.</p></section>` : ''}
+      ${launchKit ? `<section class="platform-card" aria-live="polite"><div class="platform-card-head"><div><h2>تم تجهيز حساب المسؤول ومسودة الموقع</h2><p class="platform-muted">بيانات كلمة المرور المؤقتة موجودة في ذاكرة هذه الصفحة فقط؛ انسخها واحفظها في مكان آمن الآن.</p></div></div>${launchKit.clinicSiteStatus === 'PUBLISHED' && launchKit.clinicSiteUrl ? `<p>موقع العيادة المنشور: <a href="${esc(launchKit.clinicSiteUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicSiteUrl)}</a></p>${launchKit.clinicAdminLoginUrl ? `<p>دخول مسؤول العيادة: <a href="${esc(launchKit.clinicAdminLoginUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(window.location.origin + launchKit.clinicAdminLoginUrl)}</a></p>` : ''}` : '<p class="platform-muted">حالة الموقع: مسودة غير منشورة. لن يظهر للزوار حتى يراجعه المسؤول وينشره من محرر الموقع.</p>'}<p>البريد: <code dir="ltr">${esc(launchKit.adminCredentials.email)}</code></p><p>الجوال: <code dir="ltr">${esc(launchKit.adminCredentials.clinicPhone)}</code></p><p>كلمة المرور المؤقتة: <code dir="ltr">${esc(launchKit.adminCredentials.temporaryPassword)}</code></p><p class="platform-muted">يُطلب تغيير كلمة المرور عند أول دخول. لم يُرسل البريد أو رسالة الجوال آليًا.</p></section>` : ''}
       <div class="pw-tenant-summary"><span>حالة المؤسسة <strong>${esc(tenantStatus(tenant.status))}</strong></span><span>المعرّف <code dir="ltr">${esc(tenant.slug)}</code></span></div>
       ${renderMemberships(tenant)}
     </section>`;
@@ -1015,7 +1036,7 @@
     return `<section class="platform-page">
       <div class="platform-head pw-page-head"><div><span class="eyebrow">حساب مسؤول المنصة</span><h1>صلاحياتي</h1><p>عرض للقراءة فقط لما يسمح به حسابك داخل لوحة المنصة.</p></div></div>
       <section class="platform-card pw-permissions"><div class="platform-card-head"><div><h2>الصلاحيات الحالية</h2><p class="platform-muted">تُقرأ من جلسة المنصة ولا يمكن تعديلها من هذه الصفحة.</p></div><span class="platform-status">${state.permissions.length}</span></div>${permissions}</section>
-      <p class="platform-muted pw-scope-note">الخادم يتحقق من كل إجراء. ظهور رابط في القائمة لا يمنح صلاحية جديدة، وبيانات طلبات العملاء لا تدخل في نطاق مسؤول المنصة.</p>
+      <p class="platform-muted pw-scope-note">الخادم يتحقق من كل إجراء. ظهور رابط لا يمنح صلاحية جديدة؛ راجع طلبات العملاء من صندوق العملاء إذا كانت صلاحيات حسابك تسمح بذلك.</p>
     </section>`;
   }
 
@@ -1091,7 +1112,7 @@
   }
 
   function renderMemberships(tenant) {
-    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات <bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h2><p class="platform-muted"><bdi data-locale-skip>${esc(tenant.slug)}</bdi> · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>معرّف حساب المنصة *</span><input name="platformUserId" required maxlength="36" dir="ltr" autocomplete="off" placeholder="UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
+    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات <bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h2><p class="platform-muted"><bdi data-locale-skip>${esc(tenant.slug)}</bdi> · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>بريد الحساب أو معرّف المنصة *</span><input name="platformUser" required maxlength="254" dir="ltr" autocomplete="off" placeholder="name@example.com أو UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button><p class="platform-muted">أدخل بريد حساب موجود أو معرّف الحساب. تبدأ العضوية بانتظار التفعيل ولا تمنح دورًا تلقائيًا.</p>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
   }
 
   function renderMembership(membership) {
@@ -1238,7 +1259,7 @@
       } else if (form.dataset.form === 'membership' && state.selectedId) {
         await api.invitePlatformTenantMembership(
           state.selectedId,
-          String(data.get('platformUserId') || '').trim(),
+          String(data.get('platformUser') || '').trim(),
         );
         state.success = 'تمت إضافة العضوية بحالة انتظار التفعيل.';
       }

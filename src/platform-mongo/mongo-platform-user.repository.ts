@@ -16,6 +16,9 @@ import type { PlatformUserDocument } from './platform-mongo.models';
 const platformUserEmailProjectionSchema = platformUserSchema
   .pick({ _id: true, email: true })
   .strict();
+const platformUserAuthProjectionSchema = platformUserSchema
+  .pick({ _id: true, status: true, tokenVersion: true, mustChangePassword: true })
+  .strict();
 
 @Injectable()
 export class MongoPlatformUserRepository implements PlatformUserPersistencePort {
@@ -31,6 +34,27 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
         status: user.status,
         tokenVersion: user.tokenVersion,
         ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
+      };
+    });
+  }
+
+  findAuthRecordByEmail(email: string): Promise<PlatformUserAuthRecord | null> {
+    return this.read(async (collection) => {
+      const document = await collection.findOne(
+        { email: email.trim().toLowerCase() },
+        {
+          projection: { _id: 1, status: 1, tokenVersion: 1, mustChangePassword: 1 },
+          collation: { locale: 'en', strength: 1 },
+        },
+      );
+      if (!document) return null;
+      const user = platformUserAuthProjectionSchema.safeParse(document);
+      if (!user.success) throw new PlatformDocumentValidationError();
+      return {
+        id: user.data._id,
+        status: user.data.status,
+        tokenVersion: user.data.tokenVersion,
+        ...(user.data.mustChangePassword ? { mustChangePassword: true } : {}),
       };
     });
   }

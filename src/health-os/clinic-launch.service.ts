@@ -20,8 +20,9 @@ import { TenantRoleService } from '../tenant/tenant-role.service';
 export interface StandaloneClinicLaunchResult {
   tenantId: string;
   clinicSlug: string;
-  clinicSiteUrl: string;
-  clinicAdminLoginUrl: string;
+  clinicSiteUrl: string | null;
+  clinicAdminLoginUrl: string | null;
+  clinicSiteStatus: 'DRAFT' | 'PUBLISHED';
   customDomain: string | null;
   dnsVerificationRecord: { type: 'TXT'; host: string; value: string } | null;
   adminCredentials: {
@@ -189,20 +190,27 @@ export class ClinicLaunchService {
       platformUserId: userId,
       membershipId: ownerMembershipId,
     } as TrustedTenantContext;
-    if (this.websites) {
-      await this.publishStarterSite(
-        tenantContext,
-        input.clinicName.trim(),
-        contact.clinicPhone,
-        input.clinicSlug,
-      );
-    }
+    const clinicSiteStatus = this.websites
+      ? await this.prepareStarterSiteDraft(
+          tenantContext,
+          input.clinicName.trim(),
+          contact.clinicPhone,
+          input.clinicSlug,
+        )
+      : 'DRAFT';
 
     return {
       tenantId: input.tenantId,
       clinicSlug: input.clinicSlug,
-      clinicSiteUrl: `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}`,
-      clinicAdminLoginUrl: `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}&admin=1`,
+      clinicSiteUrl:
+        clinicSiteStatus === 'PUBLISHED'
+          ? `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}`
+          : null,
+      clinicAdminLoginUrl:
+        clinicSiteStatus === 'PUBLISHED'
+          ? `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}&admin=1`
+          : null,
+      clinicSiteStatus,
       customDomain: null,
       dnsVerificationRecord: null,
       adminCredentials: {
@@ -221,6 +229,7 @@ export class ClinicLaunchService {
     clinicSlug: string | null;
     clinicSiteUrl: string | null;
     clinicAdminLoginUrl: string | null;
+    clinicSiteStatus: 'NOT_CREATED' | 'DRAFT' | 'PUBLISHED';
     customDomain: string | null;
     customDomainStatus: 'UNCONFIGURED' | 'PENDING_DNS' | 'VERIFIED';
     txtHost: string | null;
@@ -235,6 +244,7 @@ export class ClinicLaunchService {
         clinicSlug: null,
         clinicSiteUrl: null,
         clinicAdminLoginUrl: null,
+        clinicSiteStatus: 'NOT_CREATED',
         customDomain: null,
         customDomainStatus: 'UNCONFIGURED',
         txtHost: null,
@@ -264,12 +274,29 @@ export class ClinicLaunchService {
         mustChangePassword?: boolean;
       }>('clinic_standalone_credentials')
       .findOne({ tenantId: context.tenantId });
+    const website = this.websites
+      ? await this.websites.get(context, context.platformUserId)
+      : null;
+    const clinicSiteStatus = !website
+      ? 'NOT_CREATED'
+      : website.publishedVersion !== null
+        ? 'PUBLISHED'
+        : website.currentVersion > 0
+          ? 'DRAFT'
+          : 'NOT_CREATED';
 
     return {
       tenantId: context.tenantId,
       clinicSlug: slug,
-      clinicSiteUrl: slug ? `/clinic-sites/?slug=${encodeURIComponent(slug)}` : null,
-      clinicAdminLoginUrl: slug ? `/clinic-sites/?slug=${encodeURIComponent(slug)}&admin=1` : null,
+      clinicSiteUrl:
+        clinicSiteStatus === 'PUBLISHED' && slug
+          ? `/clinic-sites/?slug=${encodeURIComponent(slug)}`
+          : null,
+      clinicAdminLoginUrl:
+        clinicSiteStatus === 'PUBLISHED' && slug
+          ? `/clinic-sites/?slug=${encodeURIComponent(slug)}&admin=1`
+          : null,
+      clinicSiteStatus,
       customDomain: domainDoc?.customDomain ?? null,
       customDomainStatus: domainDoc?.status ?? 'UNCONFIGURED',
       txtHost: domainDoc?.status === 'PENDING_DNS' ? domainDoc.txtHost ?? null : null,
@@ -443,13 +470,25 @@ export class ClinicLaunchService {
       { upsert: true },
     );
 
-    await this.publishStarterSite(context, clinicName, phoneClean, clinicSlug);
+    const clinicSiteStatus = await this.prepareStarterSiteDraft(
+      context,
+      clinicName,
+      phoneClean,
+      clinicSlug,
+    );
 
     return {
       tenantId: context.tenantId,
       clinicSlug,
-      clinicSiteUrl: `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}`,
-      clinicAdminLoginUrl: `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}&admin=1`,
+      clinicSiteUrl:
+        clinicSiteStatus === 'PUBLISHED'
+          ? `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}`
+          : null,
+      clinicAdminLoginUrl:
+        clinicSiteStatus === 'PUBLISHED'
+          ? `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}&admin=1`
+          : null,
+      clinicSiteStatus,
       customDomain: null,
       dnsVerificationRecord: null,
       adminCredentials: {
@@ -579,15 +618,16 @@ export class ClinicLaunchService {
     };
   }
 
-  private async publishStarterSite(
+  private async prepareStarterSiteDraft(
     context: TrustedTenantContext,
     clinicName: string,
     clinicPhone: string,
     clinicSlug: string,
-  ): Promise<void> {
-    if (!this.websites) return;
+  ): Promise<'DRAFT' | 'PUBLISHED'> {
+    if (!this.websites) return 'DRAFT';
     const site = await this.websites.get(context, context.platformUserId);
-    if (site.publishedVersion !== null || site.currentVersion > 1) return;
+    if (site.publishedVersion !== null) return 'PUBLISHED';
+    if (site.currentVersion > 1) return 'DRAFT';
     const draft = {
       ...site.draft,
       slug: clinicSlug,
@@ -601,12 +641,12 @@ export class ClinicLaunchService {
         ),
       })),
     };
-    const saved = await this.websites.saveDraft(
+    await this.websites.saveDraft(
       context,
       context.platformUserId,
       site.currentVersion,
       draft,
     );
-    await this.websites.publish(context, context.platformUserId, saved.currentVersion);
+    return 'DRAFT';
   }
 }

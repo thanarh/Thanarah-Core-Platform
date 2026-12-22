@@ -969,6 +969,7 @@ export interface PlatformLoginUserRecord extends PlatformUserAuthRecord {
 
 export interface PlatformUserPersistencePort {
   findAuthRecordById(id: string): Promise<PlatformUserAuthRecord | null>;
+  findAuthRecordByEmail(email: string): Promise<PlatformUserAuthRecord | null>;
   findEmailById(id: string): Promise<string | null>;
   findLoginRecordByEmail(email: string): Promise<PlatformLoginUserRecord | null>;
   recordFailedLogin(

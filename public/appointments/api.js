@@ -764,10 +764,14 @@
       return request(withQuery(platformTenantPath(tenantId, '/memberships'), listOptions(options)));
     },
 
-    invitePlatformTenantMembership(tenantId, platformUserId) {
+    invitePlatformTenantMembership(tenantId, platformUserIdOrEmail) {
+      const account = String(platformUserIdOrEmail || '').trim();
+      const body = account.includes('@')
+        ? { platformUserEmail: account }
+        : { platformUserId: account };
       return request(platformTenantPath(tenantId, '/memberships'), {
         method: 'POST',
-        body: { platformUserId },
+        body,
       });
     },
 

@@ -818,29 +818,32 @@
     return `
       <div class="hos-grid">
         <section class="hos-card">
-          <h3>رابط العيادة المستقل وبيانات الأدمن العشوائية</h3>
-          <p style="font-size:13px;color:#556">جهّز موقع العيادة ورابط دخول الأدمن، مع بيانات مؤقتة وتغيير إجباري لكلمة المرور عند أول دخول (بالجوال أو البريد الإلكتروني). تظهر كلمة المرور هنا مرة واحدة؛ سلّمها للمسؤول بأمان.</p>
+          <h3>حساب مسؤول العيادة ومسودة الموقع</h3>
+          <p style="font-size:13px;color:#556">يحفظ النظام الموقع كمسودة غير منشورة. لا يظهر للزوار حتى تراجعه العيادة وتنشره يدويًا. كلمة المرور المؤقتة تظهر مرة واحدة وتحتاج إلى تغيير عند أول دخول.</p>
           ${
-            ls.clinicSiteUrl
+            ls.clinicSiteUrl && ls.clinicSiteStatus === 'PUBLISHED'
               ? `<div class="hos-note">
                   <div><strong>رابط موقع العيادة:</strong> <a href="${esc(ls.clinicSiteUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicSiteUrl)}</a></div>
                   <div style="margin-top:4px"><strong>رابط دخول الأدمن من الموقع:</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>
                 </div>`
-              : ''
+              : ls.clinicSiteStatus === 'DRAFT'
+                ? '<div class="hos-note">الموقع محفوظ كمسودة غير منشورة. لا يوجد رابط عام فعّال حتى المراجعة والنشر.</div>'
+                : ''
           }
           <form class="hos-form" id="hos-launch-form" style="margin-top:12px">
             <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
             <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>
             <label>بريد الأدمن (اختياري — يُولّد تلقائياً إن تُرك فارغاً)<input name="adminEmail" dir="ltr" type="email" placeholder="admin@clinic.sa"></label>
-            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>توليد رابط العيادة وبيانات الأدمن الآن</button>
+            <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء حساب المسؤول وحفظ مسودة الموقع</button>
           </form>
           ${
             kit
               ? `<div class="hos-note" style="background:#eefcf3;border-color:#86efac">
-                  <strong>تم تجهيز العيادة المستقلة بنجاح (احفظ كلمة المرور المؤقتة — تُعرض مرة واحدة):</strong>
+                  <strong>تم تجهيز حساب المسؤول وحفظ مسودة الموقع (احفظ كلمة المرور المؤقتة — تُعرض مرة واحدة):</strong>
                   <div style="margin-top:6px">البريد: <code dir="ltr">${esc(kit.adminCredentials.email)}</code></div>
                   <div>الجوال: <code dir="ltr">${esc(kit.adminCredentials.clinicPhone)}</code></div>
                   <div>كلمة المرور المؤقتة: <code dir="ltr" style="font-weight:700;color:#9b1c1c">${esc(kit.adminCredentials.temporaryPassword)}</code></div>
+                  <div>حالة الموقع: <strong>${kit.clinicSiteStatus === 'PUBLISHED' ? 'منشور مسبقًا' : 'مسودة غير منشورة'}</strong></div>
                   <div>الحالة: <strong>يتطلب تغيير كلمة المرور عند أول تسجيل دخول</strong></div>
                 </div>`
               : ''

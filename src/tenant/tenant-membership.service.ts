@@ -71,13 +71,15 @@ export class TenantMembershipService implements TenantMembershipAccessLookup {
     const parsed = createTenantMembershipSchema.safeParse(input);
     if (!parsed.success) throw new TenantMembershipInputValidationError();
 
-    const platformUserId = parsed.data.platformUserId;
-    this.assertNotSelfManagement(actor, platformUserId);
-
     if (!(await this.tenants.findById(tenantId))) throw new TenantNotFoundError();
-    if (!(await this.platformUsers.findAuthRecordById(platformUserId))) {
+    const user = parsed.data.platformUserId
+      ? await this.platformUsers.findAuthRecordById(parsed.data.platformUserId)
+      : await this.platformUsers.findAuthRecordByEmail(parsed.data.platformUserEmail!);
+    if (!user || user.status !== 'ACTIVE') {
       throw new TenantMembershipPlatformUserNotFoundError();
     }
+    const platformUserId = user.id;
+    this.assertNotSelfManagement(actor, platformUserId);
     if (await this.memberships.findByTenantAndPlatformUser(tenantId, platformUserId)) {
       throw new TenantMembershipExistsError();
     }

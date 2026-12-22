@@ -262,6 +262,20 @@ describe('platform admin navigation and overview', () => {
     expect(app.innerHTML).not.toContain('href="/platform-saas/"');
   });
 
+  it('links customer inbox access only when the server grants a customer permission', async () => {
+    const allowed = runPage('public/platform-setup/app.js', [
+      'platform.read',
+      'customers.review',
+    ]);
+    await vi.waitFor(() => expect(allowed.app.innerHTML).toContain('href="/customer-admin/"'));
+    expect(allowed.app.innerHTML).toContain('صندوق العملاء');
+    expect(allowed.app.innerHTML).toContain('المسودات ولا تتاح البيانات إلا للحسابات المخوّلة');
+
+    const denied = runPage('public/platform-setup/app.js', ['platform.read', 'platform.manage']);
+    await vi.waitFor(() => expect(denied.app.innerHTML).toContain('العيادات والعملاء'));
+    expect(denied.app.innerHTML).not.toContain('href="/customer-admin/"');
+  });
+
   it('matches clinic and subscription access to the seeded permissions for every platform role', async () => {
     for (const [roleCode, seededPermissions] of Object.entries(BASELINE_GRANTS)) {
       const permissionCodes = [...seededPermissions];

@@ -57,8 +57,9 @@ describe('TenantService', () => {
     provisionInitialTenantAdmin: vi.fn().mockResolvedValue({
       tenantId,
       clinicSlug: 'north-clinic',
-      clinicSiteUrl: '/clinic-sites/?slug=north-clinic',
-      clinicAdminLoginUrl: '/clinic-sites/?slug=north-clinic&admin=1',
+      clinicSiteUrl: null,
+      clinicAdminLoginUrl: null,
+      clinicSiteStatus: 'DRAFT',
       customDomain: null,
       dnsVerificationRecord: null,
       adminCredentials: {

@@ -4,7 +4,13 @@ import { ClinicLaunchService } from '../src/health-os/clinic-launch.service';
 
 vi.mock('node:dns/promises', () => ({ resolveTxt: vi.fn() }));
 
-function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> | null } = {}) {
+function clinicLaunchHarness(
+  options: {
+    existingUser?: Record<string, unknown> | null;
+    publishedVersion?: number | null;
+    currentVersion?: number;
+  } = {},
+) {
   const inserts: Array<{ collection: string; document: unknown }> = [];
   const updates: Array<{ collection: string; filter: unknown; update: unknown }> = [];
   const adminRole = { _id: 'tenant-admin-role' };
@@ -38,8 +44,8 @@ function clinicLaunchHarness(options: { existingUser?: Record<string, unknown> |
   };
   const websites = {
     get: vi.fn().mockResolvedValue({
-      currentVersion: 0,
-      publishedVersion: null,
+      currentVersion: options.currentVersion ?? 0,
+      publishedVersion: options.publishedVersion ?? null,
       draft: {
         slug: 'clinic-initial',
         brand: { name: 'اسم العيادة', primaryColor: '#286557' },
@@ -73,7 +79,7 @@ const context = {
 } as any;
 
 describe('clinic standalone onboarding', () => {
-  it('creates an admin, forces password change, publishes the starter site, and returns clinic URLs', async () => {
+  it('creates an admin, forces password change, and saves an unpublished starter-site draft', async () => {
     const h = clinicLaunchHarness();
     const result = await h.service.provisionStandaloneClinic(context, {
       clinicPhone: '+966 55 123 4567',
@@ -82,8 +88,9 @@ describe('clinic standalone onboarding', () => {
 
     expect(result).toMatchObject({
       clinicSlug: 'north-clinic',
-      clinicSiteUrl: '/clinic-sites/?slug=north-clinic',
-      clinicAdminLoginUrl: '/clinic-sites/?slug=north-clinic&admin=1',
+      clinicSiteUrl: null,
+      clinicAdminLoginUrl: null,
+      clinicSiteStatus: 'DRAFT',
       adminCredentials: {
         email: 'clinic-admin@example.test',
         clinicPhone: '+966 55 123 4567',
@@ -98,9 +105,8 @@ describe('clinic standalone onboarding', () => {
       $set: { phoneNormalized: '551234567', mustChangePassword: true, clinicSlug: 'north-clinic' },
     });
     expect(h.websites.saveDraft).toHaveBeenCalledOnce();
-    expect(h.websites.publish).toHaveBeenCalledOnce();
+    expect(h.websites.publish).not.toHaveBeenCalled();
     expect(h.websites.saveDraft.mock.calls[0]?.[2]).toBe(0);
-    expect(h.websites.publish.mock.calls[0]?.[2]).toBe(1);
   });
 
   it('does not overwrite an unrelated platform account with the requested clinic email', async () => {
@@ -115,7 +121,20 @@ describe('clinic standalone onboarding', () => {
     expect(h.updates).toEqual([]);
   });
 
-  it('bootstraps the initial platform-created clinic account as owner and publishes its site', async () => {
+  it('keeps an already published clinic website unchanged', async () => {
+    const h = clinicLaunchHarness({ currentVersion: 3, publishedVersion: 2 });
+    const result = await h.service.provisionStandaloneClinic(context, {
+      clinicPhone: '+966 55 123 4567',
+      adminEmail: 'clinic-admin@example.test',
+    });
+
+    expect(result.clinicSiteStatus).toBe('PUBLISHED');
+    expect(result.clinicSiteUrl).toBe('/clinic-sites/?slug=north-clinic');
+    expect(h.websites.saveDraft).not.toHaveBeenCalled();
+    expect(h.websites.publish).not.toHaveBeenCalled();
+  });
+
+  it('bootstraps the initial platform-created clinic account as owner and leaves its site unpublished', async () => {
     const h = clinicLaunchHarness();
     const result = await h.service.provisionInitialTenantAdmin({
       tenantId: 'tenant-1',
@@ -130,7 +149,8 @@ describe('clinic standalone onboarding', () => {
       platformRoleIds: [],
     } as any);
 
-    expect(result.clinicSiteUrl).toBe('/clinic-sites/?slug=north-clinic');
+    expect(result.clinicSiteUrl).toBeNull();
+    expect(result.clinicSiteStatus).toBe('DRAFT');
     expect(result.adminCredentials.mustChangePassword).toBe(true);
     expect(h.tenantRoles.bootstrapInitialOwner).toHaveBeenCalledWith(
       'tenant-1',
@@ -141,7 +161,7 @@ describe('clinic standalone onboarding', () => {
       'platform_users',
       'clinic_standalone_credentials',
     ]);
-    expect(h.websites.publish).toHaveBeenCalledOnce();
+    expect(h.websites.publish).not.toHaveBeenCalled();
   });
 
   it('marks a clinic domain verified only when its exact TXT ownership token resolves', async () => {

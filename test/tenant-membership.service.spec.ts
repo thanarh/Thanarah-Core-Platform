@@ -77,7 +77,10 @@ describe('TenantMembershipService', () => {
     hasActiveMembership: vi.fn(),
   };
   const tenants = { findById: vi.fn() };
-  const platformUsers = { findAuthRecordById: vi.fn() };
+  const platformUsers = {
+    findAuthRecordById: vi.fn(),
+    findAuthRecordByEmail: vi.fn(),
+  };
   const audit = { recordAudit: vi.fn() };
   let service: TenantMembershipService;
 
@@ -94,6 +97,11 @@ describe('TenantMembershipService', () => {
     memberships.hasActiveMembership.mockResolvedValue(false);
     tenants.findById.mockResolvedValue(tenant());
     platformUsers.findAuthRecordById.mockResolvedValue({
+      id: platformUserId,
+      status: UserStatus.ACTIVE,
+      tokenVersion: 0,
+    });
+    platformUsers.findAuthRecordByEmail.mockResolvedValue({
       id: platformUserId,
       status: UserStatus.ACTIVE,
       tokenVersion: 0,
@@ -125,6 +133,18 @@ describe('TenantMembershipService', () => {
         metadata: { membershipId, status: TenantMembershipStatus.INVITED },
       }),
     );
+  });
+
+  it('resolves an existing platform account by email without granting a role', async () => {
+    const result = await service.invite(
+      tenantId,
+      { platformUserEmail: '  Clinic.Owner@Example.Test ' },
+      actor,
+    );
+
+    expect(platformUsers.findAuthRecordByEmail).toHaveBeenCalledWith('clinic.owner@example.test');
+    expect(memberships.create).toHaveBeenCalledWith({ tenantId, platformUserId });
+    expect(result.status).toBe(TenantMembershipStatus.INVITED);
   });
 
   it('prevents duplicate membership rows for the same tenant/user pair', async () => {
@@ -174,6 +194,11 @@ describe('TenantMembershipService', () => {
   });
 
   it('prevents self-invitation and rejects actor or tenant-role mass assignment', async () => {
+    platformUsers.findAuthRecordById.mockResolvedValueOnce({
+      id: actor.userId,
+      status: UserStatus.ACTIVE,
+      tokenVersion: 0,
+    });
     await expect(
       service.invite(tenantId, { platformUserId: actor.userId }, actor),
     ).rejects.toBeInstanceOf(ForbiddenException);

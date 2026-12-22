@@ -20,6 +20,23 @@ export class PlatformUserRepository implements PlatformUserPersistencePort {
     });
   }
 
+  findAuthRecordByEmail(email: string): Promise<PlatformUserAuthRecord | null> {
+    return this.prisma.user
+      .findUnique({
+        where: { email: email.trim().toLowerCase() },
+        select: { id: true, status: true, tokenVersion: true },
+      })
+      .then((user) =>
+        user
+          ? {
+              id: user.id,
+              status: user.status,
+              tokenVersion: user.tokenVersion,
+            }
+          : null,
+      );
+  }
+
   findEmailById(id: string): Promise<string | null> {
     return this.prisma.user.findUnique({ where: { id }, select: { email: true } }).then((user) => {
       return user?.email ?? null;

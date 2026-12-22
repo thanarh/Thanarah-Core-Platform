@@ -5,9 +5,13 @@ export const tenantMembershipIdSchema = z.string().uuid();
 
 export const createTenantMembershipSchema = z
   .object({
-    platformUserId: z.string().uuid(),
+    platformUserId: z.string().uuid().optional(),
+    platformUserEmail: z.string().trim().email().max(254).transform((email) => email.toLowerCase()).optional(),
   })
-  .strict();
+  .strict()
+  .refine((input) => Boolean(input.platformUserId) !== Boolean(input.platformUserEmail), {
+    message: 'Provide exactly one platform user ID or email.',
+  });
 
 export const listTenantMembershipsQuerySchema = z
   .object({
