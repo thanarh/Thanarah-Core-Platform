@@ -10,7 +10,8 @@ Authenticated application routes and their authentication remain unchanged.
 Arabic/RTL is the default; English/LTR is a browser preference. The published
 customer catalog is authoritative for package descriptions and features.
 The catalog currently has no currency field, so a minor-unit number alone
-is not rendered as a monetary offer. Lite, Pro and Customize remain quote-based.
+is not rendered as a monetary offer. The editor exposes Lite, Pro and Infinity;
+Infinity's draft price is SAR 538.50 per month before VAT.
 Unpublished details are never presented as confirmed. Live WhatsApp, voice,
 external AI, automatic GitHub delivery and the clinic website builder are
 not advertised as available integrations.

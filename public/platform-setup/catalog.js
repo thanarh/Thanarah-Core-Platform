@@ -14,6 +14,48 @@
         })[character],
     );
 
+  const defaultPackageCodes = ['Lite', 'Pro', 'Infinity'];
+  const packageDefaults = {
+    Lite: { code: 'Lite', description: '', features: [], planId: null, priceMinor: '19900', published: true },
+    Pro: { code: 'Pro', description: '', features: [], planId: null, priceMinor: '35900', published: true },
+    Infinity: {
+      code: 'Infinity',
+      description: 'الباقة الأعلى ضمن باقات ثنارة، بسعر شهري 538.50 ر.س قبل الضريبة.',
+      features: [],
+      planId: null,
+      priceMinor: '53850',
+      published: true,
+    },
+  };
+
+  function normalizePackages(packages) {
+    const byCode = new Map(
+      (Array.isArray(packages) ? packages : []).map((item) => [item.code, item]),
+    );
+    const legacy = byCode.get('Customize');
+    if (legacy) {
+      const current = byCode.get('Infinity') || legacy;
+      const description =
+        String(current.description || '').includes('مسودة تجريبية')
+          ? packageDefaults.Infinity.description
+          : current.description;
+      byCode.set('Infinity', {
+        ...current,
+        code: 'Infinity',
+        description,
+        priceMinor: '53850',
+      });
+      byCode.delete('Customize');
+    }
+    if (byCode.has('Lite') && byCode.has('Pro') && !byCode.has('Infinity')) {
+      byCode.set('Infinity', { ...packageDefaults.Infinity });
+    }
+    if (byCode.size === 0) {
+      return defaultPackageCodes.map((code) => ({ ...packageDefaults[code] }));
+    }
+    return [...byCode.values()];
+  }
+
   function serviceEditor(service = {}, disabled = false) {
     const lock = disabled ? 'disabled' : '';
     return `<article class="platform-card platform-catalog-row" data-catalog-service>
@@ -64,6 +106,7 @@
 
     const operation = options.operation || null;
     const draft = operation?.data || record.draft;
+    const packages = normalizePackages(draft.packages);
     const locked = Boolean(operation);
     const saving = Boolean(options.saving);
     const lock = locked ? 'disabled' : '';
@@ -101,7 +144,7 @@
         </section>
         <section class="platform-catalog-group">
           <div class="platform-card-head"><div><h3>الباقات</h3><p class="platform-muted">الأسعار والخصائص المعروضة للعملاء تُراجع قبل النشر.</p></div></div>
-          <div class="platform-catalog-packages">${(draft.packages || []).map((item) => packageEditor(item, locked)).join('')}</div>
+          <div class="platform-catalog-packages">${packages.map((item) => packageEditor(item, locked)).join('')}</div>
         </section>
         <section class="platform-catalog-group">
           <div class="platform-card-head"><div><h3>الوثائق المطلوبة</h3><p class="platform-muted">حدد ما يرفعه صاحب العيادة مع الطلب.</p></div><button class="btn btn-secondary" type="button" data-action="catalog-add-document" ${lock}>إضافة وثيقة</button></div>
@@ -130,7 +173,7 @@
       label: row.querySelector('[data-field="label"]').value.trim(),
       required: row.querySelector('[data-field="required"]').checked,
     }));
-    const packages = (record.draft.packages || []).map((current) => {
+    const packages = normalizePackages(record.draft.packages).map((current) => {
       const row = form.querySelector(`[data-catalog-package="${current.code}"]`);
       return {
         ...current,
@@ -155,5 +198,5 @@
     };
   }
 
-  root.PlatformCustomerCatalog = { render, readForm, serviceEditor, documentEditor };
+  root.PlatformCustomerCatalog = { render, readForm, serviceEditor, documentEditor, normalizePackages };
 })(window);

@@ -694,7 +694,7 @@
     return (
       '<main id="main">' +
       pageIntro(t.navPackages, t.packagesTitlePage, t.packagesIntro, 'intro-packages') +
-      '<section class="page-body packages-page"><div class="wrap"><div class="package-index" aria-hidden="true"><span>01 / LITE</span><span>02 / PRO</span><span>03 / CUSTOMIZE</span></div><div id="package-list" class="package-grid" aria-live="polite"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div><p class="quote-note">' +
+      '<section class="page-body packages-page"><div class="wrap"><div class="package-index" aria-hidden="true"><span>01 / LITE</span><span>02 / PRO</span><span>03 / INFINITY</span></div><div id="package-list" class="package-grid" aria-live="polite"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div><p class="quote-note">' +
       t.packageContext +
       ' ' +
       t.packagePrivacy +
@@ -925,7 +925,7 @@
       t.package +
       '</label><select id="packageCode" name="packageCode"><option value="">' +
       t.noPackage +
-      '</option><option>Lite</option><option>Pro</option><option>Customize</option></select></div><div class="field span-2"><label for="message">' +
+      '</option><option>Lite</option><option>Pro</option><option>Infinity</option></select></div><div class="field span-2"><label for="message">' +
       t.message +
       ' <span aria-hidden="true">*</span></label><textarea id="message" name="message" required minlength="10" maxlength="3000" aria-describedby="message-hint"></textarea><span id="message-hint" class="hint">' +
       t.messageHint +
@@ -1218,7 +1218,7 @@
     if (el && window.ThanarahReferenceHome) {
       el.innerHTML = window.ThanarahReferenceHome(locale, t, { escape: esc }).packages(data);
     } else if (el)
-      el.innerHTML = ['Lite', 'Pro', 'Customize']
+      el.innerHTML = ['Lite', 'Pro', 'Infinity']
         .map(function (c) {
           return packageCard(c, data, true);
         })
@@ -1227,7 +1227,7 @@
   function renderPackages(data) {
     var el = document.getElementById('package-list');
     if (el)
-      el.innerHTML = ['Lite', 'Pro', 'Customize']
+      el.innerHTML = ['Lite', 'Pro', 'Infinity']
         .map(function (c) {
           return packageCard(c, data, false);
         })
@@ -1292,7 +1292,7 @@
             window.ThanarahReferenceHome(locale, t, { escape: esc }).packageFallback()
           :
           errorNotice +
-          ['Lite', 'Pro', 'Customize']
+           ['Lite', 'Pro', 'Infinity']
             .map(function (c) {
               return packageCard(c, { packages: [] }, true);
             })
@@ -1300,7 +1300,7 @@
       else if (id === 'package-list')
         el.innerHTML =
           errorNotice +
-          ['Lite', 'Pro', 'Customize']
+          ['Lite', 'Pro', 'Infinity']
             .map(function (c) {
               return packageCard(c, { packages: [] }, false);
             })
@@ -1346,7 +1346,7 @@
         else field.value = contactState.draft[name];
       });
     } else {
-      if (['Lite', 'Pro', 'Customize'].indexOf(queryPackage) >= 0)
+      if (['Lite', 'Pro', 'Infinity'].indexOf(queryPackage) >= 0)
         packageSelect.value = queryPackage;
       var queryTopic = new URLSearchParams(location.search).get('topic');
       if (

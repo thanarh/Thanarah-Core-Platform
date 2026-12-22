@@ -137,7 +137,7 @@
       founderImageAlt: 'فيصل العنيزي، المؤسس والرئيس التنفيذي لثنارة',
       packagesTitlePage: 'اختيار نقطة بداية يجب أن يكون واضحًا.',
       packagesIntro:
-        'تعرّف على باقات (Lite) و(Pro) و(Customize)، واختر البداية الأنسب لمنشأتك. نعرض التفاصيل والأسعار المنشورة بوضوح، ونضبط النطاق المخصص حسب احتياجات عيادتك.',
+        'تعرّف على باقات (Lite) و(Pro) و(Infinity)، واختر الباقة المناسبة لمنشأتك. نعرض التفاصيل والأسعار المنشورة بوضوح.',
       packageContext: 'كل منشأة لها سياقها. يمكننا مناقشة الاحتياج أولًا، ثم توضيح ما يمكن تأكيده.',
       packagePrivacy: 'يرجى عدم إرسال معلومات مرضى أو بيانات صحية حساسة.',
       servicesTitle: 'خدمات تنطلق من احتياج المنشأة.',
@@ -173,7 +173,7 @@
       futureWebsite: 'بوابة المريض ومنشئ موقع العيادة',
       futureWebsiteState: 'متاحان ضمن المنظومة (يُفعّلان حسب الباقة)',
       futureDelivery: 'التسليم التقني عبر GitHub',
-      futureDeliveryState: 'متاح لباقة Customize والمشاريع المخصصة',
+      futureDeliveryState: 'يُحدد نطاق التسليم وفق تفاصيل الباقة المعتمدة',
       futureAI: 'الذكاء الاصطناعي وواتساب والصوت',
       futureAIState: 'تتطلب تقييمًا وإعدادًا واعتمادًا مستقلًا',
       serviceSmart: 'العيادة الذكية',
@@ -427,7 +427,7 @@
       founderImageAlt: 'Faisal alenizi, Thanarah Founder & CEO',
       packagesTitlePage: 'A starting point should be clear.',
       packagesIntro:
-        'Explore Lite, Pro and Customize, and discuss the right starting point for your practice. Published details are shown here; scope and pricing are confirmed after reviewing your needs.',
+        'Explore Lite, Pro and Infinity, and choose the right package for your practice. Published details and prices are shown here.',
       packageContext:
         'Every practice has its own context. We can discuss the need first, then clarify what can be confirmed.',
       packagePrivacy: 'Please do not submit patient details or sensitive health information.',
@@ -466,7 +466,7 @@
       futureWebsite: 'Patient portal & clinic website builder',
       futureWebsiteState: 'Available in the platform (activated by plan)',
       futureDelivery: 'Technical delivery via GitHub',
-      futureDeliveryState: 'Available for Customize plans and custom projects',
+      futureDeliveryState: 'Delivery scope follows the approved package details',
       futureAI: 'AI, WhatsApp & voice',
       futureAIState: 'Requires separate assessment, configuration and approval',
       serviceSmart: 'Smart Clinic',

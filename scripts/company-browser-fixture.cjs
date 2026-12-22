@@ -135,7 +135,7 @@ const { OperationsRecords } = require('../dist/internal-operations/operations.re
           registrationOpen: true,
           termsText: 'شروط اصطناعية للاختبار المعزول فقط، لا تمثل عقد ثنارة أو سياسة تشغيل معتمدة.',
           services: [{ key: 'synthetic-service', title: 'خدمة اختبار رحلة العميل', description: 'محتوى اصطناعي داخل قاعدة مؤقتة فقط.', published: true }],
-          packages: ['Lite', 'Pro', 'Customize'].map(code => ({
+          packages: ['Lite', 'Pro', 'Infinity'].map(code => ({
             code, description: 'باقة اختبار اصطناعية', features: ['خاصية اختبار وليست وعدًا تجاريًا'],
             planId: plan._id, priceMinor: '10005', published: true,
           })),

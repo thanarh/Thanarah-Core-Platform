@@ -27,11 +27,13 @@ Mongo `_id` strings identify records; timestamps serialize as ISO strings.
 
 `CatalogData`: `{registrationOpen:boolean, termsText:string,
 services:[{key,title,description,published:boolean}],
-packages:[{code:"Lite"|"Pro"|"Customize",description,features:string[],
+packages:[{code:"Lite"|"Pro"|"Infinity",description,features:string[],
 planId:uuid|null,priceMinor:decimalIntegerString|null,published:boolean}],
 documents:[{key,label,required:boolean}],
 seller:{name,address,taxNumber,prefix}|null}`.
-Exactly the three package codes, no duplicate service/document keys.
+The current editor writes exactly these three package codes. Historical orders
+may still contain `Customize`; do not use it for new package selections. There
+must be no duplicate service, document, or package keys.
 Money is SAR integer halalas, never float arithmetic. An absent price is
 "السعر بعد مراجعة الطلب", not zero/free. Empty package features mean not yet
 published, not promises of features. No fake testimonials or metrics.

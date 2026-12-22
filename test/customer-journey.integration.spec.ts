@@ -499,8 +499,8 @@ suite('Customer journey isolated business acceptance', () => {
     const c = await accounts.publicCatalog();
     expect(c.demo).toBe(true);
     expect(c.requestOnly).toBe(true);
-    expect(c.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Customize']);
-    expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', null]);
+    expect(c.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Infinity']);
+    expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', '53850']);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
     expect(c.services).toHaveLength(0);
     expect(c.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');

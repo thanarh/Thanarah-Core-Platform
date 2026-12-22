@@ -433,7 +433,7 @@ describe('Public website route and reusable component regressions', () => {
     expect(html).toContain('src="/assets/saudi-riyal-symbol.png"');
     expect(html).not.toContain('50 SAR');
     expect(html).not.toContain('999900');
-    for (const code of ['Lite', 'Pro', 'Customize']) {
+    for (const code of ['Lite', 'Pro', 'Infinity']) {
       expect(html).toContain(`/contact/?package=${code}`);
     }
   });
@@ -451,7 +451,7 @@ describe('Public website route and reusable component regressions', () => {
       ],
     });
     expect(html).toContain('/customer/?package=Lite');
-    expect(html).toContain('/customer/?package=Customize');
+    expect(html).toContain('/customer/?package=Infinity');
     expect(html).not.toContain('/contact/?package=Lite');
   });
   it('retains the original platform workspaces alongside the new public entry', () => {

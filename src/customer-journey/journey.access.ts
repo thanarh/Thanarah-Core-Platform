@@ -57,7 +57,7 @@ export class JourneyAccess {
     if (!plan || stored(platformPlanSchema, plan).status !== 'ACTIVE') return false;
     if (order.packageSnapshot.planId) {
       if (subscription.planId !== order.packageSnapshot.planId) return false;
-    } else if (order.packageCode !== 'Customize') return false;
+    } else if (!['Infinity', 'Customize'].includes(order.packageCode)) return false;
     const memberships = await collection(tx, 'tenant_memberships')
       .find(
         {

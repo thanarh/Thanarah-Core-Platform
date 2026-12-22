@@ -215,12 +215,9 @@
             'Verified patient portal & clinic website builder',
           ],
         },
-        Customize: {
-          description: 'Tailored healthcare architecture built around specialized medical groups and enterprise workflows.',
-          features: [
-            'Custom operational scope per facility',
-            'Dedicated technical project & integrations',
-          ],
+        Infinity: {
+          description: 'The highest Thanarah package, priced at SAR 538.50 per month before VAT.',
+          features: [],
         },
       };
       var hasArabic = function (text) { return /[\u0600-\u06FF]/.test(String(text || '')); };
@@ -247,12 +244,11 @@
         : '/contact/?package=' + encodeURIComponent(code);
       var actionLabel = orderOpen
         ? (ar ? 'ابدأ طلب الباقة' : 'Start this package')
-        : (code === 'Customize' ? (ar ? 'ناقش احتياجك' : 'Discuss your needs') :
-          (ar ? 'اطلب الباقة' : 'Discuss this package'));
+        : (ar ? 'اطلب الباقة' : 'Discuss this package');
       var heading = (item && (ar ? item.nameAr : item.nameEn)) || pack[1] || code;
-      var showLatinHeading = ['Lite', 'Pro', 'Customize'].indexOf(code) !== -1;
-      return '<article class="rh-package-card' + (code === 'Pro' || code === 'IntegratedSystem' ? ' rh-package-pro' : '') +
-        '"><span class="rh-package-icon">' + icon(code === 'Lite' || code === 'BookingOnline' ? 'bolt' : code === 'Pro' || code === 'IntegratedSystem' || code === 'CompleteSystem' ? 'layers' : 'compass') +
+      var showLatinHeading = ['Lite', 'Pro', 'Infinity'].indexOf(code) !== -1;
+      return '<article class="rh-package-card' + (code === 'Infinity' || code === 'IntegratedSystem' ? ' rh-package-pro' : '') +
+        '"><span class="rh-package-icon">' + icon(code === 'Lite' || code === 'BookingOnline' ? 'bolt' : code === 'Pro' || code === 'Infinity' || code === 'IntegratedSystem' || code === 'CompleteSystem' ? 'layers' : 'compass') +
         '</span><h3' + (showLatinHeading ? ' dir="ltr"' : '') + '>' + esc(showLatinHeading ? code : heading) + '</h3><strong class="rh-package-code">' + esc(showLatinHeading ? pack[1] : pack[2]) + '</strong><p>' +
         description + '</p>' + (price ? '<strong class="rh-package-price">' + esc(priceLabel) + ' · ' +
         price + (ar ? ' / شهرياً' : ' / month') + (annualPrice ? (ar ? ' · ' + annualPrice + ' سنوياً (قبل الضريبة)' : ' · ' + annualPrice + ' / year (excl. VAT)') : '') + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
@@ -285,15 +281,15 @@
         }).join('');
       }
       var labels = ar ? {
-        Customize: ['مخصصة', 'حل مصمم حسب احتياجاتك'],
+        Infinity: ['Infinity', 'الباقة الأعلى'],
         Pro: ['احترافية', 'مزايا متقدمة لاحتياجات أكبر'],
         Lite: ['أساسية', 'كل ما تحتاجه لبدء إدارة عيادتك']
       } : {
-        Customize: ['Custom', 'A scope shaped around your needs'],
+        Infinity: ['Infinity', 'Highest package'],
         Pro: ['Professional', 'More room for growing practices'],
         Lite: ['Essential', 'A clear place to begin']
       };
-      return ['Customize', 'Pro', 'Lite'].map(function (code) {
+      return ['Infinity', 'Pro', 'Lite'].map(function (code) {
         return packageCard([code, labels[code][0], labels[code][1]], data);
       }).join('');
     }

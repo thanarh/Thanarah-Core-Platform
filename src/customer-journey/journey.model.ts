@@ -14,6 +14,8 @@ export const packageCode = z.enum([
   'CompleteSystem',
   'Lite',
   'Pro',
+  'Infinity',
+  // Retained so older saved orders remain readable; new catalog UI uses Infinity.
   'Customize',
 ]);
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/u);
@@ -331,11 +333,11 @@ export function defaultCatalog(): Catalog {
           published: true,
         },
         {
-          code: 'Customize' as const,
-          description: 'مسودة تجريبية؛ يُحدد النطاق والسعر بعد مراجعة احتياج المنشأة.',
+          code: 'Infinity' as const,
+          description: 'الباقة الأعلى ضمن باقات ثنارة، بسعر شهري 538.50 ر.س قبل الضريبة.',
           features: [],
           planId: null,
-          priceMinor: null,
+          priceMinor: '53850',
           published: true,
         },
       ],

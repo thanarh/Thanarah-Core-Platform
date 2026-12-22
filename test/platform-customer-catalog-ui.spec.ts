@@ -138,6 +138,56 @@ async function renderWithPermissions(permissionCodes: string[]) {
 }
 
 describe('Platform customer catalog navigation', () => {
+  it('preserves other package families while removing Customize from a legacy draft', () => {
+    const window = { ThanarahApi: {} };
+    runInNewContext(readFileSync('public/platform-setup/catalog.js', 'utf8'), { window });
+    const catalog = (
+      window as unknown as {
+        PlatformCustomerCatalog: {
+          normalizePackages: (packages: Array<{ code: string }>) => Array<{
+            code: string;
+            priceMinor?: string | null;
+          }>;
+        };
+      }
+    ).PlatformCustomerCatalog;
+
+    const existingPackages = [
+      { code: 'Lite' },
+      { code: 'Pro' },
+      { code: 'Customize' },
+      { code: 'BookingOnline' },
+      { code: 'ClinicManagement' },
+    ];
+    const normalized = catalog.normalizePackages(existingPackages);
+
+    expect(normalized.map((item) => item.code)).toEqual([
+      'Lite',
+      'Pro',
+      'BookingOnline',
+      'ClinicManagement',
+      'Infinity',
+    ]);
+    expect(normalized.find((item) => item.code === 'Infinity')?.priceMinor).toBe('53850');
+    expect(
+      catalog
+        .normalizePackages([
+          { code: 'BookingOnline' },
+          { code: 'ClinicManagement' },
+          { code: 'SmartAgent' },
+          { code: 'IntegratedSystem' },
+          { code: 'CompleteSystem' },
+        ])
+        .map((item) => item.code),
+    ).toEqual([
+      'BookingOnline',
+      'ClinicManagement',
+      'SmartAgent',
+      'IntegratedSystem',
+      'CompleteSystem',
+    ]);
+  });
+
   it('shows the catalog controls only to platform managers', async () => {
     const manager = await renderWithPermissions(['platform.read', 'platform.manage']);
     expect(manager.api.getPlatformCustomerCatalog).toHaveBeenCalledOnce();
@@ -145,6 +195,8 @@ describe('Platform customer catalog navigation', () => {
     expect(manager.app.innerHTML).toContain('استقبال طلبات العيادات');
     expect(manager.app.innerHTML).toContain('name="ordersOpen"');
     expect(manager.app.innerHTML).toContain('data-catalog-action="publish"');
+    expect(manager.app.innerHTML).toContain('data-catalog-package="Infinity"');
+    expect(manager.app.innerHTML).not.toContain('data-catalog-package="Customize"');
 
     const managerWithoutTenantRead = await renderWithPermissions(['platform.manage']);
     expect(managerWithoutTenantRead.api.listPlatformTenants).not.toHaveBeenCalled();
@@ -180,10 +232,18 @@ describe('Platform customer catalog navigation', () => {
     };
     const form = {
       querySelector: (selector: string) => {
+        const code = selector.match(/data-catalog-package="([^"]+)"/)?.[1];
         if (selector === '[name="registrationOpen"]') return { checked: true };
         if (selector === '[name="ordersOpen"]') return { checked: true };
         if (selector === '[name="termsText"]') return { value: 'Approved commercial terms.' };
-        return packageRow;
+        return {
+          querySelector: (field: string) => {
+            if (field === '[data-field="priceMinor"]') {
+              return { value: code === 'Infinity' ? '53850' : '19900', checked: false };
+            }
+            return packageRow.querySelector(field);
+          },
+        };
       },
       querySelectorAll: () => [],
     };
@@ -228,12 +288,18 @@ describe('Platform customer catalog navigation', () => {
     const data = customerCatalog.readForm(form, current);
 
     expect(data.seller).toEqual(current.draft.seller);
+    expect(data.packages.map((item: { code: string }) => item.code)).toEqual([
+      'Lite',
+      'Pro',
+      'Infinity',
+    ]);
     expect(data.packages.map((item: { planId: string | null }) => item.planId)).toEqual([
       'plan-lite',
       'plan-pro',
       null,
     ]);
     expect(data.packages[0].priceMinor).toBe('19900');
+    expect(data.packages[2].priceMinor).toBe('53850');
     expect(data.ordersOpen).toBe(true);
   });
 
