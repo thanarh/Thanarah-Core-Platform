@@ -34,6 +34,7 @@
     storage: null,
     storageLoading: false,
     membershipsLoading: false,
+    ownerBootstrapSavingId: '',
     storageSaving: false,
     storageError: '',
     loading: false,
@@ -1112,7 +1113,7 @@
   }
 
   function renderMemberships(tenant) {
-    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات <bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h2><p class="platform-muted"><bdi data-locale-skip>${esc(tenant.slug)}</bdi> · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>بريد الحساب أو معرّف المنصة *</span><input name="platformUser" required maxlength="254" dir="ltr" autocomplete="off" placeholder="name@example.com أو UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button><p class="platform-muted">أدخل بريد حساب موجود أو معرّف الحساب. تبدأ العضوية بانتظار التفعيل ولا تمنح دورًا تلقائيًا.</p>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
+    return `${renderTenantStorage(tenant)}<section class="platform-card" style="margin-top:16px"><div class="platform-card-head"><div><h2>عضويات <bdi data-locale-skip>${esc(tenant.displayName || tenant.legalName)}</bdi></h2><p class="platform-muted"><bdi data-locale-skip>${esc(tenant.slug)}</bdi> · ${state.memberships.length} عضوية</p></div></div>${hasPermission('platform.manage') ? `<form class="platform-form" data-form="membership"><label class="field"><span>بريد الحساب أو معرّف المنصة *</span><input name="platformUser" required maxlength="254" dir="ltr" autocomplete="off" placeholder="name@example.com أو UUID"></label><button class="btn btn-primary" type="submit" ${state.saving || tenant.status !== 'ACTIVE' ? 'disabled' : ''}>إضافة عضوية</button><p class="platform-muted">أدخل بريد حساب موجود أو معرّف الحساب. تبدأ العضوية بانتظار التفعيل ولا تمنح دورًا تلقائيًا.</p>${tenant.status !== 'ACTIVE' ? '<p class="platform-muted">فعّل المؤسسة قبل إضافة عضويات.</p>' : ''}</form>` : ''}<p class="platform-muted">يمكن لمسؤول المنصة تعيين المالك الأول لعضوية نشطة فقط إذا لم يكن للعيادة مالك حالي؛ يرفض الخادم التكرار.</p><div class="platform-members">${state.membershipsLoading ? '<div class="platform-empty" aria-busy="true">جارٍ تحميل العضويات…</div>' : state.memberships.length ? state.memberships.map(renderMembership).join('') : '<div class="platform-empty">لا توجد عضويات لهذه المؤسسة.</div>'}</div></section>`;
   }
 
   function renderMembership(membership) {
@@ -1133,7 +1134,17 @@
         REMOVED: [],
       }[membership.status] || [];
     const visibleActions = hasPermission('platform.manage') ? actions : [];
-    return `<article class="platform-member" data-id="${esc(membership.id)}"><div><strong>${membershipStatus(membership.status)}</strong><br><code>${esc(membership.platformUserId)}</code></div>${visibleActions.length ? `<div class="platform-actions">${visibleActions.map(([action, label]) => `<button class="btn btn-quiet" type="button" data-action="membership-status" data-id="${esc(membership.id)}" data-status="${action}">${label}</button>`).join('')}</div>` : ''}</article>`;
+    const tenant = selectedTenant();
+    const canBootstrapOwner =
+      hasPermission('platform.manage') &&
+      tenant?.status === 'ACTIVE' &&
+      membership.status === 'ACTIVE' &&
+      Boolean(state.currentUserId) &&
+      membership.platformUserId !== state.currentUserId;
+    const ownerAction = canBootstrapOwner
+      ? `<button class="btn btn-quiet" type="button" data-action="bootstrap-tenant-owner" data-membership-id="${esc(membership.id)}" data-user-id="${esc(membership.platformUserId)}" ${state.ownerBootstrapSavingId ? 'disabled' : ''}>${state.ownerBootstrapSavingId === membership.id ? 'جارٍ الإعداد…' : 'تعيين المالك الأول'}</button>`
+      : '';
+    return `<article class="platform-member" data-id="${esc(membership.id)}"><div><strong>${membershipStatus(membership.status)}</strong><br><code>${esc(membership.platformUserId)}</code></div>${visibleActions.length || ownerAction ? `<div class="platform-actions">${visibleActions.map(([action, label]) => `<button class="btn btn-quiet" type="button" data-action="membership-status" data-id="${esc(membership.id)}" data-status="${action}">${label}</button>`).join('')}${ownerAction}</div>` : ''}</article>`;
   }
 
   async function onSubmit(event) {
@@ -1581,6 +1592,44 @@
         state.error = message(error);
         render();
       }
+    }
+    if (action === 'bootstrap-tenant-owner') {
+      const tenant = selectedTenant();
+      const membership = state.memberships.find(
+        (item) => item.id === button.dataset.membershipId,
+      );
+      if (
+        !hasPermission('platform.manage') ||
+        !tenant ||
+        tenant.status !== 'ACTIVE' ||
+        membership?.status !== 'ACTIVE' ||
+        membership.platformUserId !== button.dataset.userId ||
+        membership.platformUserId === state.currentUserId ||
+        state.ownerBootstrapSavingId
+      )
+        return;
+      if (
+        !window.confirm(
+          'سيُعيَّن هذا الحساب مالكًا أولًا وتُجهّز الأدوار الافتراضية للعيادة. يرفض النظام الإجراء إذا كان هناك مالك حالي. متابعة؟',
+        )
+      )
+        return;
+      state.ownerBootstrapSavingId = membership.id;
+      state.error = '';
+      state.success = '';
+      render();
+      try {
+        await api.bootstrapPlatformTenantOwner(tenant.id, membership.platformUserId);
+        state.success = 'تم إنشاء الأدوار الافتراضية وتعيين مالك العيادة الأول.';
+        state.detailsLoadedFor = '';
+        await activateCurrentPage();
+      } catch (error) {
+        state.error = message(error);
+      } finally {
+        state.ownerBootstrapSavingId = '';
+        render();
+      }
+      return;
     }
   }
 

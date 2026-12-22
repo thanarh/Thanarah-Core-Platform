@@ -17,6 +17,7 @@ function runPage(
   authenticated = true,
   requestDelayMs = 0,
   roleCodes = ['OWNER'],
+  memberships: Array<Record<string, unknown>> = [],
 ) {
   const delayed = <T>(run: () => T) =>
     vi.fn(async () => {
@@ -55,7 +56,11 @@ function runPage(
         permissionCodes: ['platform_users.read'],
       },
     ]),
-    listPlatformTenantMemberships: delayed(() => ({ items: [] })),
+    listPlatformTenantMemberships: delayed(() => ({ items: memberships })),
+    bootstrapPlatformTenantOwner: vi.fn().mockResolvedValue({
+      ownerMembershipId: 'membership-id',
+      roles: [],
+    }),
     getPlatformTenantStorage: delayed(() => ({ status: 'READY', canManage: false })),
     listPlatformSubscriptions: delayed(() => ({
       items: [
@@ -111,6 +116,7 @@ function runPage(
       },
       ThanarahLocale: null,
       location,
+      confirm: vi.fn(() => true),
     },
     HTMLFormElement: class {},
   };
@@ -125,8 +131,11 @@ function runPage(
       location.hash = hash;
       listeners.hashchange?.();
     },
-    clickAction(action: string) {
-      return documentListeners.click?.({ target: { closest: () => ({ dataset: { action } }) } });
+    confirm: context.window.confirm,
+    clickAction(action: string, dataset: Record<string, string> = {}) {
+      return documentListeners.click?.({
+        target: { closest: () => ({ dataset: { action, ...dataset } }) },
+      });
     },
     pressEscape() {
       listeners.keydown?.({ key: 'Escape' });
@@ -274,6 +283,45 @@ describe('platform admin navigation and overview', () => {
     const denied = runPage('public/platform-setup/app.js', ['platform.read', 'platform.manage']);
     await vi.waitFor(() => expect(denied.app.innerHTML).toContain('العيادات والعملاء'));
     expect(denied.app.innerHTML).not.toContain('href="/customer-admin/"');
+  });
+
+  it('offers initial-owner setup only for another active member and uses the protected bootstrap route', async () => {
+    const page = runPage(
+      'public/platform-setup/app.js',
+      ['platform.read', 'platform.manage'],
+      true,
+      0,
+      ['OWNER'],
+      [
+        { id: 'active-membership', platformUserId: 'clinic-user', status: 'ACTIVE' },
+        { id: 'invited-membership', platformUserId: 'pending-user', status: 'INVITED' },
+      ],
+    );
+
+    page.navigate('#/clinics/clinic-01');
+    await vi.waitFor(() =>
+      expect(page.app.innerHTML).toContain('data-action="bootstrap-tenant-owner"'),
+    );
+    expect(page.app.innerHTML).toContain('data-membership-id="active-membership"');
+    expect(page.app.innerHTML).not.toContain('data-membership-id="invited-membership"');
+    expect(page.app.innerHTML).toContain(
+      'يعمل فقط عند عدم وجود مالك حالي؛ يرفض الخادم التكرار',
+    );
+
+    await page.clickAction('bootstrap-tenant-owner', {
+      membershipId: 'active-membership',
+      userId: 'clinic-user',
+    });
+    await vi.waitFor(() =>
+      expect(page.api.bootstrapPlatformTenantOwner).toHaveBeenCalledWith(
+        'clinic-01',
+        'clinic-user',
+      ),
+    );
+    expect(page.confirm).toHaveBeenCalledWith(
+      'سيُعيَّن هذا الحساب مالكًا أولًا وتُجهّز الأدوار الافتراضية للعيادة. يرفض النظام الإجراء إذا كان هناك مالك حالي. متابعة؟',
+    );
+    expect(page.app.innerHTML).toContain('تم إنشاء الأدوار الافتراضية وتعيين مالك العيادة الأول.');
   });
 
   it('matches clinic and subscription access to the seeded permissions for every platform role', async () => {

@@ -117,9 +117,6 @@ describe('Tenant role administration HTTP authorization', () => {
         PlatformAuthProbeController,
       ],
       providers: [
-        PlatformAuthorizationGuard,
-        TenantContextGuard,
-        TenantAuthorizationGuard,
         TenantRoleService,
       ],
     })

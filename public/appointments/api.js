@@ -764,6 +764,13 @@
       return request(withQuery(platformTenantPath(tenantId, '/memberships'), listOptions(options)));
     },
 
+    bootstrapPlatformTenantOwner(tenantId, platformUserId) {
+      return request(platformTenantPath(tenantId, '/roles/bootstrap'), {
+        method: 'POST',
+        body: { platformUserId },
+      });
+    },
+
     invitePlatformTenantMembership(tenantId, platformUserIdOrEmail) {
       const account = String(platformUserIdOrEmail || '').trim();
       const body = account.includes('@')

@@ -7,6 +7,7 @@ interface ThanarahApi {
   getPlatformCustomerCatalog(): Promise<unknown>;
   savePlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
   publishPlatformCustomerCatalog(input: Record<string, unknown>): Promise<unknown>;
+  bootstrapPlatformTenantOwner(tenantId: string, platformUserId: string): Promise<unknown>;
   login(email: string, password: string): Promise<boolean>;
   listWorkspaces(): Promise<{ items: unknown[] }>;
   listTenantMemberships(
@@ -736,6 +737,21 @@ describe('Thanarah browser API client', () => {
       'POST',
     ]);
     expect(requests.every(([, options]) => options.credentials === 'include')).toBe(true);
+  });
+
+  it('bootstraps an initial tenant owner through the protected platform route', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'memory-token' }))
+      .mockResolvedValueOnce(jsonResponse({ ownerMembershipId: 'membership-id', roles: [] }));
+
+    await api.login('admin@example.test', 'not-a-real-password');
+    await api.bootstrapPlatformTenantOwner('tenant-id', 'clinic-user-id');
+
+    const [, options] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/platform/tenants/tenant-id/roles/bootstrap');
+    expect(options.method).toBe('POST');
+    expect(options.body).toBe(JSON.stringify({ platformUserId: 'clinic-user-id' }));
+    expect(options.credentials).toBe('include');
   });
 
   it('exposes tenant-scoped catalog CRUD and lifecycle operations', async () => {
