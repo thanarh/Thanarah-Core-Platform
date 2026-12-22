@@ -168,7 +168,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['PLATFORM_MONGO_URI'],
         message:
-          'Production platform MongoDB connections must use TLS with certificate and hostname validation',
+          'Non-development platform MongoDB connections must use TLS with certificate and hostname validation',
       });
     }
     if (
@@ -193,7 +193,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['TENANT_STORAGE_MONGO_URI'],
         message:
-          'Production MongoDB connections must use TLS with certificate and hostname validation',
+          'Non-development MongoDB connections must use TLS with certificate and hostname validation',
       });
     }
     if (config.NODE_ENV === 'production' && config.JWT_ACCESS_SECRET.length < 32) {
