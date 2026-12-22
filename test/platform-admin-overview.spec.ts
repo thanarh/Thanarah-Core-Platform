@@ -305,7 +305,7 @@ describe('platform admin navigation and overview', () => {
     expect(page.app.innerHTML).toContain('data-membership-id="active-membership"');
     expect(page.app.innerHTML).not.toContain('data-membership-id="invited-membership"');
     expect(page.app.innerHTML).toContain(
-      'يعمل فقط عند عدم وجود مالك حالي؛ يرفض الخادم التكرار',
+      'يمكن لمسؤول المنصة تعيين المالك الأول لعضوية نشطة فقط إذا لم يكن للعيادة مالك حالي',
     );
 
     await page.clickAction('bootstrap-tenant-owner', {
