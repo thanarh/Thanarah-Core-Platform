@@ -35,6 +35,7 @@ import { JourneyAdmin } from '../src/customer-journey/journey.admin';
 import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
 import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
+import type { PlatformWhatsAppBaileysService } from '../src/platform-whatsapp/platform-whatsapp-baileys.service';
 
 const expected =
   'mongodb://127.0.0.1:45271,127.0.0.1:45272,127.0.0.1:45273/?replicaSet=rs0&retryWrites=true';
@@ -60,14 +61,26 @@ const journeyConfig = {
   thanarahEmbedAllowedOrigins: ['https://thanarah.com'],
   whatsappOtpHmacSecret: '',
 } as ConfigService;
-const integrations = new JourneyIntegrations(store, journeyConfig);
+const disconnectedWhatsApp = {
+  isReadyToSend: () => false,
+  sendTextMessage: async () => undefined,
+} as unknown as PlatformWhatsAppBaileysService;
+let syntheticSentText = '';
+const syntheticWhatsApp = {
+  isReadyToSend: () => true,
+  sendTextMessage: async (phone: string, text: string) => {
+    expect(phone).toBe(profile.phoneE164);
+    syntheticSentText = text;
+  },
+} as unknown as PlatformWhatsAppBaileysService;
+const integrations = new JourneyIntegrations(store, journeyConfig, disconnectedWhatsApp);
 const syntheticOtpSecret = 'synthetic-customer-journey-otp-secret-do-not-use-outside-tests';
 const syntheticGateway = new JourneyIntegrations(store, {
   ...journeyConfig,
   thanarahApiBaseUrl: 'https://whatsapp.synthetic.test',
   thanarahApiKey: 'synthetic-test-only-api-key',
   whatsappOtpHmacSecret: syntheticOtpSecret,
-} as ConfigService);
+} as ConfigService, syntheticWhatsApp);
 const syntheticVerifiedAccounts = new JourneyAccounts(
   store,
   new PasswordHasherService(),
@@ -169,25 +182,12 @@ const file = {
   sha256: createHash('sha256').update(fileBytes).digest('hex'),
 };
 async function verifySyntheticPhone(account: Account) {
-  let sentText = '';
-  const provider = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
-    expect(new URL(String(input)).origin).toBe('https://whatsapp.synthetic.test');
-    expect((init?.headers as Record<string, string>)['x-api-key']).toBe(
-      'synthetic-test-only-api-key',
-    );
-    const body = JSON.parse(String(init?.body)) as { to: string; text: string };
-    expect(body.to).toBe(profile.phoneE164);
-    sentText = body.text;
-    return new Response(JSON.stringify({ requestId: `synthetic-${randomUUID()}` }), {
-      status: 202,
-    });
-  });
-  vi.stubGlobal('fetch', provider);
+  syntheticSentText = '';
   const challenge = await syntheticVerifiedAccounts.sendWhatsApp(account.userId, {
     operationId: randomUUID(),
     consentAccepted: true,
   });
-  const code = sentText.match(/\b\d{6}\b/u)?.[0];
+  const code = syntheticSentText.match(/\b\d{6}\b/u)?.[0];
   expect(code).toBeDefined();
   await expect(
     syntheticVerifiedAccounts.verifyWhatsApp(account.userId, {
@@ -196,7 +196,6 @@ async function verifySyntheticPhone(account: Account) {
       code,
     }),
   ).resolves.toEqual({ verified: true });
-  expect(provider).toHaveBeenCalledTimes(1);
   expect((await accounts.me(account.userId)).account.phoneVerification).toMatchObject({
     status: 'VERIFIED',
     phoneE164: profile.phoneE164,

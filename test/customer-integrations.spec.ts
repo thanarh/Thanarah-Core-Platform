@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
 import type { JourneyStore } from '../src/customer-journey/journey.store';
+import type { PlatformWhatsAppBaileysService } from '../src/platform-whatsapp/platform-whatsapp-baileys.service';
 import { validateEnv } from '../src/config/env.schema';
 
 const OTP_SECRET = 'synthetic-test-secret-do-not-use-outside-tests';
 const EMBED_KEY = 'synthetic-embed-key';
 const API_KEY = 'synthetic-api-key';
 
-function harness(ttlIndexAvailable = true) {
+function harness(ttlIndexAvailable = true, whatsappReady = true) {
   const userId = randomUUID();
   const now = new Date();
   let account: Record<string, unknown> = {
@@ -112,8 +113,17 @@ function harness(ttlIndexAvailable = true) {
     thanarahEmbedAllowedOrigins: ['https://thanarah.com'],
     whatsappOtpHmacSecret: OTP_SECRET,
   } as ConfigService;
+  const sentMessages: Array<{ phone: string; text: string }> = [];
+  const whatsapp = {
+    isReadyToSend: vi.fn(() => whatsappReady),
+    sendTextMessage: vi.fn(async (phone: string, text: string) => {
+      sentMessages.push({ phone, text });
+    }),
+  } as unknown as PlatformWhatsAppBaileysService;
   return {
-    service: new JourneyIntegrations(store, config),
+    service: new JourneyIntegrations(store, config, whatsapp),
+    whatsapp,
+    sentMessages,
     userId,
     documents,
     get account() {
@@ -145,8 +155,6 @@ describe('customer Thanarah integrations', () => {
 
   it('fails closed when the challenge expiry index is missing', async () => {
     const h = harness(false);
-    const remote = vi.fn();
-    vi.stubGlobal('fetch', remote);
     await expect(
       h.service.sendWhatsApp(h.userId, {
         operationId: randomUUID(),
@@ -156,7 +164,18 @@ describe('customer Thanarah integrations', () => {
       code: 'CUSTOMER_WHATSAPP_UNAVAILABLE',
       status: 503,
     });
-    expect(remote).not.toHaveBeenCalled();
+    expect(h.whatsapp.sendTextMessage).not.toHaveBeenCalled();
+  });
+  it('fails closed when the central WhatsApp connection is offline', async () => {
+    const h = harness(true, false);
+    await expect(
+      h.service.sendWhatsApp(h.userId, {
+        operationId: randomUUID(),
+        consentAccepted: true,
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_WHATSAPP_UNAVAILABLE', status: 503 });
+    expect(h.whatsapp.sendTextMessage).not.toHaveBeenCalled();
+    expect(h.documents.size).toBe(0);
   });
 
   it('bootstraps only an authenticated subject with an exact approved origin', async () => {
@@ -200,23 +219,6 @@ describe('customer Thanarah integrations', () => {
 
   it('queues an OTP with consent and an idempotency key, then verifies the phone', async () => {
     const h = harness();
-    let sentText = '';
-    const remote = vi.fn(async (_url: URL, init?: RequestInit) => {
-      const headers = init?.headers as Record<string, string>;
-      expect(headers['x-api-key']).toBe(API_KEY);
-      expect(headers['idempotency-key']).toBeTruthy();
-      const body = JSON.parse(String(init?.body)) as {
-        to: string;
-        text: string;
-        consentReference: string;
-      };
-      expect(body.to).toBe('+966500000001');
-      expect(body.consentReference).toBe(headers['idempotency-key']);
-      sentText = body.text;
-      return new Response(JSON.stringify({ requestId: 'synthetic-queue-1' }), { status: 202 });
-    });
-    vi.stubGlobal('fetch', remote);
-
     const operationId = randomUUID();
     const sent = await h.service.sendWhatsApp(h.userId, {
       operationId,
@@ -225,18 +227,22 @@ describe('customer Thanarah integrations', () => {
     expect(sent).toMatchObject({
       challengeId: operationId,
       status: 'QUEUED',
-      requestId: 'synthetic-queue-1',
+      requestId: operationId,
     });
     expect(sent).not.toHaveProperty('code');
-    expect(remote).toHaveBeenCalledTimes(1);
+    expect(h.whatsapp.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(h.whatsapp.sendTextMessage).toHaveBeenCalledWith(
+      '+966500000001',
+      expect.stringContaining('رمز التحقق لثنارة:'),
+    );
     await expect(
       h.service.sendWhatsApp(h.userId, {
         operationId: randomUUID(),
         consentAccepted: true,
       }),
     ).resolves.toMatchObject({ challengeId: operationId, status: 'QUEUED' });
-    expect(remote).toHaveBeenCalledTimes(1);
-    const code = sentText.match(/\b\d{6}\b/u)?.[0];
+    expect(h.whatsapp.sendTextMessage).toHaveBeenCalledTimes(1);
+    const code = h.sentMessages[0]?.text.match(/\b\d{6}\b/u)?.[0];
     expect(code).toBeDefined();
 
     await expect(
@@ -253,18 +259,12 @@ describe('customer Thanarah integrations', () => {
     await expect(
       h.service.sendWhatsApp(h.userId, { operationId, consentAccepted: true }),
     ).resolves.toMatchObject({ status: 'VERIFIED' });
-    expect(remote).toHaveBeenCalledTimes(1);
+    expect(h.whatsapp.sendTextMessage).toHaveBeenCalledTimes(1);
   });
 
-  it('reuses the same message and idempotency key after an uncertain network result', async () => {
+  it('does not send a duplicate after an uncertain WhatsApp result', async () => {
     const h = harness();
-    const remote = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('synthetic timeout'))
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ id: 'synthetic-queue-2' }), { status: 200 }),
-      );
-    vi.stubGlobal('fetch', remote);
+    vi.mocked(h.whatsapp.sendTextMessage).mockRejectedValueOnce(new Error('synthetic timeout'));
     const operationId = randomUUID();
     const input = { operationId, consentAccepted: true };
 
@@ -272,20 +272,15 @@ describe('customer Thanarah integrations', () => {
       code: 'CUSTOMER_WHATSAPP_OUTCOME_UNKNOWN',
       status: 503,
     });
-    await expect(h.service.sendWhatsApp(h.userId, input)).resolves.toMatchObject({
-      challengeId: operationId,
-      requestId: 'synthetic-queue-2',
-      status: 'QUEUED',
+    await expect(h.service.sendWhatsApp(h.userId, input)).rejects.toMatchObject({
+      code: 'CUSTOMER_WHATSAPP_OUTCOME_UNKNOWN',
+      status: 503,
     });
-    expect(remote).toHaveBeenCalledTimes(2);
-    expect(remote.mock.calls[0][1]?.headers).toEqual(remote.mock.calls[1][1]?.headers);
-    expect(remote.mock.calls[0][1]?.body).toEqual(remote.mock.calls[1][1]?.body);
+    expect(h.whatsapp.sendTextMessage).toHaveBeenCalledTimes(1);
   });
 
   it('does not verify a changed phone or an expired challenge', async () => {
     const h = harness();
-    const remote = vi.fn(async () => new Response(JSON.stringify({ id: 'synthetic-queue-3' })));
-    vi.stubGlobal('fetch', remote);
     const operationId = randomUUID();
     await h.service.sendWhatsApp(h.userId, { operationId, consentAccepted: true });
     const challenge = h.documents.get(operationId)!;
@@ -302,17 +297,12 @@ describe('customer Thanarah integrations', () => {
 
   it('limits each challenge to five verification attempts', async () => {
     const h = harness();
-    let queuedText = '';
-    vi.stubGlobal('fetch', async (_url: URL, init?: RequestInit) => {
-      queuedText = (JSON.parse(String(init?.body)) as { text: string }).text;
-      return new Response(JSON.stringify({ id: 'synthetic-queue-4' }));
-    });
     const challengeId = randomUUID();
     await h.service.sendWhatsApp(h.userId, {
       operationId: challengeId,
       consentAccepted: true,
     });
-    const validCode = queuedText.match(/\b\d{6}\b/u)?.[0];
+    const validCode = h.sentMessages[0]?.text.match(/\b\d{6}\b/u)?.[0];
     expect(validCode).toBeDefined();
     const wrongCode = validCode === '000000' ? '000001' : '000000';
 

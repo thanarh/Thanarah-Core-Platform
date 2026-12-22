@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { ConfigService } from '../config/config.service';
 import { fail } from '../internal-operations/operations.errors';
+import { PlatformWhatsAppBaileysService } from '../platform-whatsapp/platform-whatsapp-baileys.service';
 import { collection, parse, JourneyStore } from './journey.store';
 
 const id = z.string().uuid();
@@ -44,6 +45,7 @@ export class JourneyIntegrations {
   constructor(
     private readonly store: JourneyStore,
     private readonly config: ConfigService,
+    private readonly whatsapp: PlatformWhatsAppBaileysService,
   ) {}
 
   async embedBootstrap(userId: string, requestedOrigin: string | undefined) {
@@ -125,14 +127,20 @@ export class JourneyIntegrations {
 
   async sendWhatsApp(userId: string, input: unknown) {
     const data = parse(sendWhatsAppSchema, input);
-    const apiKey = this.config.thanarahApiKey.trim();
     const otpSecret = this.config.whatsappOtpHmacSecret;
-    if (!apiKey || otpSecret.length < 32) {
-      fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'إرسال التحقق عبر WhatsApp غير مهيأ.', 503);
+    if (otpSecret.length < 32) {
+      fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'إعداد توقيع رمز التحقق غير مكتمل.', 503);
+    }
+    if (!this.whatsapp.isReadyToSend()) {
+      fail(
+        'CUSTOMER_WHATSAPP_UNAVAILABLE',
+        'قناة واتساب ثنارة غير متصلة حاليًا. أعد توصيلها من إدارة المنصة ثم حاول مجددًا.',
+        503,
+      );
     }
     await this.ensureWhatsAppStorage();
 
-    const challenge = await this.store.run(async (tx) => {
+    const reservation = await this.store.run(async (tx) => {
       await this.store.fence(tx);
       const account = await this.store.account(tx, userId);
       if (!account.profile) fail('CUSTOMER_PROFILE_REQUIRED', 'أكمل ملف المنشأة أولًا.');
@@ -154,7 +162,7 @@ export class JourneyIntegrations {
           );
           fail('CUSTOMER_WHATSAPP_CHALLENGE_EXPIRED', 'انتهت صلاحية رمز التحقق. ابدأ طلبًا جديدًا.');
         }
-        return existing;
+        return { challenge: existing, shouldSend: false };
       }
 
       if (
@@ -177,7 +185,7 @@ export class JourneyIntegrations {
         if (active.phoneE164 !== phoneE164) {
           fail('CUSTOMER_PHONE_CHANGED', 'تغير رقم الجوال. احفظ الملف واطلب رمزًا جديدًا.');
         }
-        return active;
+        return { challenge: active, shouldSend: false };
       }
       const recent = await collection(tx, 'customer_whatsapp_challenges').findOne(
         { userId, createdAt: { $gt: new Date(now.getTime() - 60_000) } },
@@ -208,8 +216,9 @@ export class JourneyIntegrations {
       await collection(tx, 'customer_whatsapp_challenges').insertOne(record, {
         session: tx.session,
       });
-      return record;
+      return { challenge: record, shouldSend: true };
     });
+    const { challenge, shouldSend } = reservation;
 
     if (challenge.status === 'VERIFIED') {
       return { challengeId: challenge._id, status: 'VERIFIED' as const, requestId: null };
@@ -222,49 +231,24 @@ export class JourneyIntegrations {
         expiresAt: challenge.expiresAt,
       };
     }
-
-    const otp = deriveOtp(otpSecret, userId, challenge._id, challenge.phoneE164);
-    const endpoint = new URL('/api/whatsapp/messages', this.config.thanarahApiBaseUrl);
-    let response: Response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': apiKey,
-          'idempotency-key': challenge._id,
-        },
-        body: JSON.stringify({
-          to: challenge.phoneE164,
-          type: 'text',
-          text: `رمز التحقق لثنارة: ${otp}. صالح لمدة خمس دقائق.`,
-          consentReference: challenge.consentReference,
-        }),
-        signal: AbortSignal.timeout(5000),
-      });
-    } catch {
+    if (!shouldSend) {
       fail(
         'CUSTOMER_WHATSAPP_OUTCOME_UNKNOWN',
-        'تعذر تأكيد قبول طلب الإرسال. أعد المحاولة بالمرجع نفسه.',
+        'يوجد طلب إرسال سابق لم يُحسم بعد؛ لن نرسل رمزًا مكررًا. انتظر انتهاء صلاحيته ثم اطلب رمزًا جديدًا.',
         503,
       );
     }
-    if (!response.ok) {
-      if (response.status >= 500) {
-        fail(
-          'CUSTOMER_WHATSAPP_OUTCOME_UNKNOWN',
-          'تعذر تأكيد قبول طلب الإرسال. أعد المحاولة بالمرجع نفسه.',
-          503,
-        );
-      }
-      fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'تعذر إرسال رمز التحقق عبر WhatsApp.', 503);
-    }
-    const payload: unknown = await response.json().catch(() => null);
-    const requestId = queueRequestId(payload);
-    if (!requestId) {
+
+    const otp = deriveOtp(otpSecret, userId, challenge._id, challenge.phoneE164);
+    try {
+      await this.whatsapp.sendTextMessage(
+        challenge.phoneE164,
+        `رمز التحقق لثنارة: ${otp}. صالح لمدة خمس دقائق.`,
+      );
+    } catch {
       fail(
         'CUSTOMER_WHATSAPP_OUTCOME_UNKNOWN',
-        'قُبل رد الموفر دون معرّف متابعة صالح. أعد المحاولة بالمرجع نفسه.',
+        'تعذر تأكيد نتيجة إرسال الرسالة. لن نكررها تلقائيًا؛ انتظر انتهاء صلاحية الطلب ثم حاول مجددًا.',
         503,
       );
     }
@@ -275,7 +259,7 @@ export class JourneyIntegrations {
         {
           $set: {
             status: 'QUEUED',
-            queueRequestId: requestId,
+            queueRequestId: challenge._id,
             updatedAt: new Date(),
           },
         },
@@ -285,7 +269,7 @@ export class JourneyIntegrations {
     return {
       challengeId: challenge._id,
       status: 'QUEUED' as const,
-      requestId,
+      requestId: challenge._id,
       expiresAt: challenge.expiresAt,
     };
   }
