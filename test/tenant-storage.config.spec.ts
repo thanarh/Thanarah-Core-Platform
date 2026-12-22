@@ -36,3 +36,43 @@ describe('tenant storage configuration', () => {
     );
   });
 });
+
+
+describe('non-development MongoDB transport security', () => {
+  const stagingPlatform = {
+    NODE_ENV: 'staging',
+    PLATFORM_MONGO_URI: 'mongodb+srv://cluster.example.test/?retryWrites=true&w=majority',
+    PLATFORM_MONGO_DATABASE: 'thanarah_platform',
+  };
+
+  it('rejects a platform MongoDB connection without validated TLS in staging', () => {
+    expect(() =>
+      validateEnv({
+        ...stagingPlatform,
+        PLATFORM_MONGO_URI: 'mongodb://db.example.test/thanarah?tls=false',
+      }),
+    ).toThrow(/Non-development platform MongoDB connections must use TLS/u);
+  });
+
+  it('rejects platform MongoDB connections that disable certificate validation in staging', () => {
+    expect(() =>
+      validateEnv({
+        ...stagingPlatform,
+        PLATFORM_MONGO_URI: 'mongodb://db.example.test/thanarah?tls=true&tlsInsecure=true',
+      }),
+    ).toThrow(/certificate and hostname validation/u);
+  });
+
+  it('accepts a MongoDB SRV connection with default certificate validation in staging', () => {
+    expect(validateEnv(stagingPlatform).PLATFORM_MONGO_DATABASE).toBe('thanarah_platform');
+  });
+
+  it('requires validated TLS for a separately configured tenant MongoDB connection', () => {
+    expect(() =>
+      validateEnv({
+        ...stagingPlatform,
+        TENANT_STORAGE_MONGO_URI: 'mongodb://tenant.example.test/clinic?tls=false',
+      }),
+    ).toThrow(/Non-development MongoDB connections must use TLS/u);
+  });
+});
