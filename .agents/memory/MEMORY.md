@@ -66,3 +66,4 @@
 - [هدف ثنارة التجاري](thanarah-commercial-goal.md) — هدف المالك هو الوصول إلى تقييم ٥ ملايين ريال؛ لا يُعامل كقيمة حالية أو كضمان.
 - [Clinic invoice payment allocation](clinic-invoice-payment-allocation.md) — manual deposits and installments attach to one issued invoice; they are not patient credit.
 - [Clinic inventory role separation](clinic-inventory-role-separation.md) — Owner all; Admin suppliers/POs without review; Pharmacist stock/receipt; Finance PO read; Doctor availability only.
+- [Customer account OTP channel](thanarah-customer-otp-channel.md) — Customer-journey OTP uses Thanarah's central connected WhatsApp; require consent, readiness, and real code verification.

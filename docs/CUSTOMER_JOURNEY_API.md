@@ -113,12 +113,18 @@ Customer:
 - `createOrder({operationId,packageCode,parentOrderId?:uuid})` -> Order.
 - `order(id)` -> `{order,documents:Document[],events:Event[],invoices:Invoice[],
 review:Review|null,delivery:{available:boolean,url:string|null}}`.
-- `customerAction(id,{operationId,version,action:"submit"|"cancel"|"acknowledge",
-reason?:string,acceptedTermsVersion?:number})` -> Order. Submit requires the
+- `customerAction(id,{operationId,version,action:"submit"|"cancel"|"acknowledge"|"accept_final_terms",
+reason?:string,acceptedTermsVersion?:number,acceptedFinalTermsVersion?:number})` -> Order. Submit requires the
 explicitly accepted `order.termsVersion`; display its immutable `order.termsText`.
 - `upload(id,formData)` -> Document.
 - `downloadDocument(id)` -> authenticated browser download.
-- `sendWhatsApp({operationId})` -> always 503 `CUSTOMER_WHATSAPP_UNAVAILABLE`.
+- `sendWhatsApp({operationId})` -> sends a short-lived OTP through the central
+  Thanarah platform WhatsApp Baileys connection after explicit customer consent.
+  Returns `{challengeId,status:"QUEUED",requestId,expiresAt}`; `requestId` is
+  the challenge reference, not delivery confirmation. Fails closed if the
+  channel is disconnected, the OTP signing secret is invalid, or challenge
+  expiry storage is not ready. An uncertain send result is not retried
+  automatically, to avoid sending duplicate codes.
 - `review(id,{operationId,rating,comment})` -> Review.
 - `subscription(id)` -> existing tenant subscription portal JSON (only for
   own ACTIVE/DELIVERED linked order): `{subscription,transfers,paymentInstructions,...}`.

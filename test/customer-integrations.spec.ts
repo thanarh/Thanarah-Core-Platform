@@ -217,7 +217,7 @@ describe('customer Thanarah integrations', () => {
     expect(remote).not.toHaveBeenCalled();
   });
 
-  it('queues an OTP with consent and an idempotency key, then verifies the phone', async () => {
+  it('sends an OTP with consent through central WhatsApp, then verifies the phone', async () => {
     const h = harness();
     const operationId = randomUUID();
     const sent = await h.service.sendWhatsApp(h.userId, {

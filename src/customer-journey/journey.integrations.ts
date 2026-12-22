@@ -401,14 +401,6 @@ function otpDigest(secret: string, challengeId: string, code: string): string {
     .digest('hex');
 }
 
-function queueRequestId(payload: unknown): string | null {
-  if (!payload || typeof payload !== 'object') return null;
-  let value: unknown;
-  if ('requestId' in payload) value = payload.requestId;
-  else if ('id' in payload) value = payload.id;
-  return typeof value === 'string' && /^[a-z0-9._:-]{1,191}$/iu.test(value) ? value : null;
-}
-
 function storedChallenge(raw: unknown): Challenge {
   const result = challengeSchema.safeParse(raw);
   if (!result.success) fail('CUSTOMER_DATA_INVALID', 'تعذر قراءة طلب التحقق بأمان.', 503);
