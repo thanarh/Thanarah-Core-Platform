@@ -92,6 +92,17 @@
       const actionSelect=document.getElementById('admin-action');
       const activeEmployees=(session.employees||[]).filter(employee=>employee.data?.status==='ACTIVE');
       const documents=Array.isArray(detail.documents)?detail.documents:[];
+      documents.filter(doc=>doc.key==='bank-transfer-receipt').forEach(doc=>{
+        const downloadButton=Array.from(document.querySelectorAll('[data-dl]')).find(button=>button.dataset.dl===doc._id);
+        const row=downloadButton?.closest('.row');
+        if(!row)return;
+        const approveButton=Array.from(row.querySelectorAll('[data-review]')).find(button=>button.dataset.decision==='APPROVED');
+        if(approveButton)approveButton.textContent='قبول المستند';
+        const note=document.createElement('small');
+        note.className='text-muted';
+        note.textContent='قبول المستند لا يثبت السداد ولا يفعّل الاشتراك.';
+        row.querySelector(':scope > div')?.append(note);
+      });
       const requirements=Array.isArray(order.requirements)?order.requirements:[];
       const missingRequired=requirements.filter(requirement=>requirement.required&&!documents.some(document=>document.key===requirement.key&&document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt));
       const allDocumentsReviewed=documents.every(document=>document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt);
@@ -117,7 +128,7 @@
         : '<p>اطلب من مسؤول مخوّل في بوابة الشركة إضافة موظف وربط حسابه.</p>';
       const canClaim=mayReview&&Boolean(session.employeeId)&&order.status==='SUBMITTED'&&!order.managerId;
       if(actionSelect){
-        if(actionSelect.value==='request_changes'&&order.preliminary&&order.status==='APPROVED'&&finalTermsReady===false&&order.managerId&&mayReview)
+        if(order.preliminary&&!finalTermsReady&&['SUBMITTED','APPROVED'].includes(order.status)&&order.managerId&&mayReview&&order.open!==false)
           actionSelect.value='send_final_terms';
         if(!activeEmployees.length||!mayAssign||order.open===false)actionSelect.querySelector('[value="assign"]')?.remove();
         if(canClaim)actionSelect.insertAdjacentHTML('afterbegin','<option value="claim">استلام الطلب لنفسي</option>');

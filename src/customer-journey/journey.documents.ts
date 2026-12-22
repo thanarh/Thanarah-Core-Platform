@@ -155,7 +155,16 @@ export class JourneyDocuments {
         const doc = stored(documentSchema, raw);
         const order = await this.store.adminOrder(w, doc.orderId);
         expectVersion(doc.version, data.version);
-        if (doc.superseded || order.status !== 'SUBMITTED')
+        const isBankReceipt = doc.key === 'bank-transfer-receipt';
+        if (isBankReceipt && !finalTermsAccepted(order))
+          fail(
+            'CUSTOMER_FINAL_TERMS_REQUIRED',
+            'يلزم تسجيل موافقة العميل على الشروط النهائية قبل مراجعة إيصال التحويل.',
+          );
+        const reviewable = isBankReceipt
+          ? ['APPROVED', 'ACTIVE'].includes(order.status) && finalTermsAccepted(order)
+          : order.status === 'SUBMITTED';
+        if (doc.superseded || !reviewable)
           fail('CUSTOMER_DOCUMENT_REVIEW_INVALID', 'الوثيقة أو الطلب ليسا متاحين للمراجعة.');
         const account = await collection(w, 'customer_accounts').findOne(
           { _id: order.customerId },

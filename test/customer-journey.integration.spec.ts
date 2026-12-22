@@ -696,6 +696,21 @@ suite('Customer journey isolated business acceptance', () => {
       preliminary: true,
       finalTerms: { acceptedBy: account.userId, acceptedVersion: 1 },
     });
+    const receipt = await documents.upload(account.userId, activeOrder._id, file, {
+      ...op(),
+      key: 'bank-transfer-receipt',
+      version: activeOrder.version,
+    });
+    const reviewedReceipt = await documents.review(reviewer, receipt._id, {
+      ...op(),
+      version: receipt.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic receipt file review after customer consent',
+    });
+    expect(reviewedReceipt.status).toBe('APPROVED');
+    expect(
+      await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
+    ).toBe(0);
   });
   it('requires a published package linked to an active platform plan before sending final terms', async () => {
     const { order } = await preliminarySubmitted(false);
@@ -821,6 +836,16 @@ suite('Customer journey isolated business acceptance', () => {
       enabled: true,
       bankName: 'Synthetic Bank',
     });
+    const reviewedReceipt = await documents.review(reviewer, receipt._id, {
+      ...op(),
+      version: receipt.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic receipt file review',
+    });
+    expect(reviewedReceipt.status).toBe('APPROVED');
+    expect(
+      await db.collection('customer_invoices').countDocuments({ orderId: approvedOrder.order._id }),
+    ).toBe(0);
   });
   it('isolates customers and retains document versions without exposing bytes', async () => {
     const { account: a, order: o } = await draft(),

@@ -546,7 +546,10 @@
       'Set up a tenant and subscription through the existing workflows:',
     'إعداد المنصة': 'Platform setup', 'إعداد الفريق': 'Team setup',
     'منصة الاشتراكات': 'Subscription platform', 'تنزيل محمي': 'Secure download',
-    'قبول': 'Accept', 'رفض': 'Reject', 'لا توجد مستندات مرفوعة.': 'No documents uploaded.',
+    'قبول': 'Accept', 'قبول المستند': 'Accept document',
+    'قبول المستند لا يثبت السداد ولا يفعّل الاشتراك.':
+      'Accepting the receipt file does not confirm payment or activate the subscription.',
+    'رفض': 'Reject', 'لا توجد مستندات مرفوعة.': 'No documents uploaded.',
     'الفاتورة': 'Invoice',
     'الإصدار يتطلب سياسة بائع منشورة ومراجعة مالية مستقلة واشتراكًا نشطًا. لا يمكن وضع علامة مدفوع يدويًا؛ الربط يتم بمراجعة تحويل حقيقي.':
       'Issuing requires published seller terms, an independent finance review, and an active subscription. Payments cannot be marked manually; they are matched to a real transfer.',
