@@ -56,3 +56,17 @@ mtime_ms = 1796397140253
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/50104c10-7a74-4cd1-a38e-0b2fa755fb85/1d16cd64-f5cc-498f-bc79-d6dda0beb0a8"
 storage_version_token = "1796397215766905"
 content_type = "text/html"
+
+[[outputs]]
+id = "73F4KLJ2pazuicIB4RKYu"
+uri = "file://generated-artifacts/thanarah-app-cpanel.zip"
+type = "unspecified"
+title = "حزمة رفع ثنارة إلى cPanel"
+description = "ملفات تشغيل مبنية على Node 22، بلا أسرار أو node_modules. استخدمها للتجربة فقط قبل نقل DNS الإنتاج."
+logical_id = "e4de25d9-4526-4371-8ec3-fc21ac301856"
+content_hash = "sha256:10f97555391640b4888cd6917c1cc709902d272ac3c1880cc627189e0d11e92c"
+size = 3465773
+mtime_ms = 1797897554749
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:efc1182e-5b91-4026-824c-213f87a92bc3/e4de25d9-4526-4371-8ec3-fc21ac301856/d58888a5-332a-4a9c-89dc-b38e16f70bae"
+storage_version_token = "1797897580105155"
+content_type = "application/octet-stream"
