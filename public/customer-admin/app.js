@@ -87,11 +87,72 @@
   ${has('finance.manage')||has('finance.post')?`<form id="invoice-form" class="form-grid"><div class="field"><label for="invoice-subtotal">المبلغ الأساسي المُدخل بالهللات</label><input id="invoice-subtotal" class="input" type="number" min="0" step="1" inputmode="numeric" name="subtotalMinor" required></div><div class="field"><label for="invoice-tax">قيمة الضريبة المُدخلة بالهللات (لا تُحسب تلقائيًا)</label><input id="invoice-tax" class="input" type="number" min="0" step="1" inputmode="numeric" name="taxMinor" required></div><div class="field"><label for="invoice-due">تاريخ الاستحقاق</label><input id="invoice-due" class="input" type="date" name="dueDate" required></div><div class="field span2"><label for="invoice-description">الوصف</label><input id="invoice-description" class="input" name="description" required></div><div class="span2"><button class="btn outline" type="submit">إنشاء مسودة فاتورة</button></div><p class="text-muted span2">أدخل المبلغ والضريبة يدويًا كهللات صحيحة؛ لا يُستنتج معدل ضريبة أو اعتماد ضريبي.</p></form>`:''}<p class="text-muted">الإصدار يتطلب سياسة بائع منشورة ومراجعة مالية مستقلة واشتراكًا نشطًا. لا يمكن وضع علامة مدفوع يدويًا؛ الربط يتم بمراجعة تحويل حقيقي.</p></div></section>`:''}
   <section><h3>الأحداث بالترتيب الزمني</h3>${(d.events||[]).slice().sort((a,b)=>new Date(a.at)-new Date(b.at)).map(ev=>`<div class="event"><time>${new Date(ev.at).toLocaleString('ar-SA')}</time><span>${esc(eventLabel(ev.action))}${ev.reason?' · '+esc(ev.reason):''}</span></div>`).join('')||'<p class="text-muted">لا يوجد سجل بعد.</p>'}</section></div></section>`}
  function wireAdminDetail(){
-   if(has('customers.review')&&detail?.order.status==='SUBMITTED'&&!detail.order.managerId)document.getElementById('admin-action')?.insertAdjacentHTML('afterbegin','<option value="claim">استلام الطلب لنفسي</option>');
+    const order=detail?.order;
+    if(order){
+      const actionSelect=document.getElementById('admin-action');
+      const activeEmployees=(session.employees||[]).filter(employee=>employee.data?.status==='ACTIVE');
+      const documents=Array.isArray(detail.documents)?detail.documents:[];
+      const requirements=Array.isArray(order.requirements)?order.requirements:[];
+      const missingRequired=requirements.filter(requirement=>requirement.required&&!documents.some(document=>document.key===requirement.key&&document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt));
+      const allDocumentsReviewed=documents.every(document=>document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt);
+      const approvalReady=order.status==='SUBMITTED'&&Boolean(order.managerId)&&missingRequired.length===0&&allDocumentsReviewed;
+      const mayAssign=has('customers.manage_all');
+      const mayReview=has('customers.review');
+      const mayActivate=has('customers.activate');
+      const employeeDirectoryAction=has('people.manage')||session.isRoot
+        ? '<a href="/company/">بوابة الشركة ← الموظفون والصلاحيات</a>'
+        : '<p>اطلب من مسؤول مخوّل في بوابة الشركة إضافة موظف وربط حسابه.</p>';
+      const canClaim=mayReview&&Boolean(session.employeeId)&&order.status==='SUBMITTED'&&!order.managerId;
+      if(actionSelect){
+        if(!activeEmployees.length||!mayAssign||order.open===false)actionSelect.querySelector('[value="assign"]')?.remove();
+        if(canClaim)actionSelect.insertAdjacentHTML('afterbegin','<option value="claim">استلام الطلب لنفسي</option>');
+        else actionSelect.querySelector('[value="claim"]')?.remove();
+        if(!mayReview||!['SUBMITTED','APPROVED'].includes(order.status)){
+          actionSelect.querySelector('[value="request_changes"]')?.remove();
+          actionSelect.querySelector('[value="reject"]')?.remove();
+        }
+        if(!mayReview||!approvalReady)actionSelect.querySelector('[value="approve"]')?.remove();
+        if(!mayActivate||order.status!=='APPROVED')actionSelect.querySelector('[value="activate"]')?.remove();
+        if(!actionSelect.options.length)document.getElementById('action-form')?.remove();
+      }
+      const managerSelect=document.getElementById('admin-manager');
+      if(managerSelect){
+        if(!activeEmployees.length)managerSelect.closest('.field')?.remove();
+        else managerSelect.insertAdjacentHTML('afterend','<small class="admin-review-help">اختر موظفًا نشطًا مخولًا بإدارة حسابات العملاء. يتحقق الخادم من الصلاحية عند الحفظ.</small>');
+      }
+      let guidance='';
+      if(order.status==='SUBMITTED'&&!order.managerId&&mayAssign&&!activeEmployees.length&&!canClaim){
+        guidance=`<aside class="admin-review-guide" role="note"><strong>لا يوجد موظف نشط لتعيين الطلب.</strong><p>أضف موظفًا نشطًا، واربط حسابه، ثم تأكد من منحه صلاحية إدارة حسابات العملاء. لن يتاح الاعتماد قبل تعيين مسؤول ومراجعة الملفات.</p>${employeeDirectoryAction}</aside>`;
+      }else if(order.status==='SUBMITTED'&&!order.managerId&&mayReview&&!session.employeeId&&!mayAssign){
+        guidance='<aside class="admin-review-guide" role="note"><strong>هذا الحساب غير مربوط بملف موظف داخلي.</strong><p>لا يمكن استلام الطلب لنفسك من هذا الحساب. اطلب من مسؤول مخوّل تعيين موظف مسؤول عن الطلب.</p></aside>';
+      }else if(order.status==='SUBMITTED'&&mayReview&&!approvalReady){
+        const reasons=[];
+        if(!order.managerId)reasons.push(canClaim?'استلام الطلب لنفسك أو تعيين مسؤول الحساب':'تعيين مسؤول الحساب');
+        if(missingRequired.length)reasons.push('اعتماد المستندات المطلوبة');
+        if(!allDocumentsReviewed)reasons.push('مراجعة كل الملفات المرفوعة');
+        guidance=`<aside class="admin-review-guide" role="note"><strong>الاعتماد غير متاح بعد.</strong><p>أكمل أولًا: ${esc(reasons.join('، ')||'التحقق من شروط الطلب')}. يتحقق الخادم أيضًا من تطابق بيانات المنشأة قبل تسجيل الاعتماد.</p></aside>`;
+      }else if(order.status==='SUBMITTED'&&mayReview&&approvalReady){
+        guidance='<aside class="admin-review-guide is-ready" role="note"><strong>الطلب جاهز للمراجعة النهائية.</strong><p>تأكد من تطابق بيانات المنشأة مع ملف العميل قبل الاعتماد؛ يعيد الخادم التحقق من الشروط عند الحفظ.</p></aside>';
+      }
+      const form=document.getElementById('action-form');
+      const detailsSection=document.querySelector('#admin-detail .panel-body > section');
+      if(guidance){
+        if(form)form.insertAdjacentHTML('beforebegin',guidance);
+        else detailsSection?.insertAdjacentHTML('beforebegin',guidance);
+      }
+      const syncManagerField=()=>{
+        if(!managerSelect)return;
+        const assigning=actionSelect?.value==='assign';
+        managerSelect.disabled=!assigning;
+        managerSelect.required=Boolean(assigning);
+      };
+      actionSelect?.addEventListener('change',syncManagerField);
+      syncManagerField();
+    }
    document.querySelectorAll('[data-customer-file]').forEach(button=>button.addEventListener('click',()=>void loadCustomerFile(button.dataset.customerFile)));
   const freeze=form=>{form.querySelectorAll('input,textarea').forEach(el=>{el.readOnly=true;el.setAttribute('aria-readonly','true')});form.querySelectorAll('select').forEach(el=>{el.style.pointerEvents='none';el.tabIndex=-1;el.setAttribute('aria-disabled','true')});const b=form.querySelector('button[type=submit],button:not([type])');if(b)b.textContent='إعادة المحاولة بالبيانات نفسها'};
   const thaw=form=>{form.querySelectorAll('input,textarea').forEach(el=>{el.readOnly=false;el.removeAttribute('aria-readonly')});form.querySelectorAll('select').forEach(el=>{el.style.pointerEvents='';el.tabIndex=0;el.removeAttribute('aria-disabled')});const b=form.querySelector('button[type=submit],button:not([type])');if(b)b.textContent=form.id==='invoice-form'?'إنشاء مسودة فاتورة':'تنفيذ الإجراء'};
-  let form=document.getElementById('action-form');if(form)form.onsubmit=async e=>{e.preventDefault();let b=form.querySelector('button'),v=Object.fromEntries(new FormData(form)),key='admin-action:'+detail.order._id+':'+v.action;b.disabled=true;try{await call(key,id=>A.adminAction(detail.order._id,{operationId:id,version:detail.order.version,action:v.action,reason:v.reason,...(v.managerId?{managerId:v.managerId}:{}),...(v.tenantId?{tenantId:v.tenantId}:{}),...(v.subscriptionId?{subscriptionId:v.subscriptionId}:{})}));operation=null;toast('تم تسجيل الإجراء.');await loadDetail(detail.order._id);await refreshOrdersPreservingDetail()}catch(x){if(!x.status||x.status>=500)freeze(form);else thaw(form);toast(x.message||'تعذر الإجراء.',true)}finally{b.disabled=false}};
+   let form=document.getElementById('action-form');if(form)form.onsubmit=async e=>{e.preventDefault();let b=form.querySelector('button'),v=Object.fromEntries(new FormData(form));if(v.action==='assign'&&!v.managerId){toast('اختر موظفًا نشطًا قبل تعيين مسؤول الحساب.',true);return}let key='admin-action:'+detail.order._id+':'+v.action;b.disabled=true;try{await call(key,id=>A.adminAction(detail.order._id,{operationId:id,version:detail.order.version,action:v.action,reason:v.reason,...(v.action==='assign'&&v.managerId?{managerId:v.managerId}:{}),...(v.tenantId?{tenantId:v.tenantId}:{}),...(v.subscriptionId?{subscriptionId:v.subscriptionId}:{})}));operation=null;toast('تم تسجيل الإجراء.');await loadDetail(detail.order._id);await refreshOrdersPreservingDetail()}catch(x){if(!x.status||x.status>=500)freeze(form);else thaw(form);toast(x.message||'تعذر الإجراء.',true)}finally{b.disabled=false}};
   document.querySelectorAll('[data-dl]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await A.adminDownloadDocument(b.dataset.dl)}catch(e){toast(e.message||'تعذر تنزيل الملف.',true)}finally{b.disabled=false}});
   document.querySelectorAll('[data-review]').forEach(b=>b.onclick=async()=>{let key='doc:'+b.dataset.review+':'+b.dataset.decision;if(operation&&operation.key!==key){toast('أعد المحاولة بالبيانات نفسها للعملية السابقة أولًا.',true);return}let reason=operation?.key===key?operation.reason:(b.dataset.decision==='REJECTED'?prompt('اكتب سبب رفض المستند:'):'مقبول');if(b.dataset.decision==='REJECTED'&&!reason)return;if(!operation)operation={key,id:op(),reason};b.disabled=true;try{await call(key,id=>A.reviewDocument(b.dataset.review,{operationId:id,version:(detail.documents||[]).find(d=>d._id===b.dataset.review).version,decision:b.dataset.decision,reason}));operation=null;toast('تمت مراجعة المستند.');await loadDetail(detail.order._id)}catch(e){toast(e.message||'تعذرت مراجعة الملف.',true)}finally{b.disabled=false}});
   let invf=document.getElementById('invoice-form');if(invf)invf.onsubmit=async e=>{e.preventDefault();let b=invf.querySelector('button'),v=Object.fromEntries(new FormData(invf));if(!/^[0-9]+$/.test(v.subtotalMinor)||!/^[0-9]+$/.test(v.taxMinor)||!/^\d{4}-\d{2}-\d{2}$/.test(v.dueDate)){toast('أدخل المبالغ بالهللات كأعداد صحيحة، ووصف تاريخًا بصيغة YYYY-MM-DD.',true);return}b.disabled=true;try{await call('invoice:'+detail.order._id,id=>A.createInvoice(detail.order._id,{operationId:id,subtotalMinor:v.subtotalMinor,taxMinor:v.taxMinor,description:v.description,dueDate:v.dueDate}));operation=null;toast('أنشئت مسودة الفاتورة.');await loadDetail(detail.order._id)}catch(x){if(!x.status||x.status>=500)freeze(invf);else thaw(invf);toast(x.message||'تعذر إنشاء الفاتورة.',true)}finally{b.disabled=false}};

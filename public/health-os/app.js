@@ -12,7 +12,7 @@
     tenantId: '',
     patients: [],
     selectedPatientId: '',
-    tab: 'ehr',
+    tab: 'overview',
     timelineData: null,
     copilotResult: null,
     safetyResult: null,
@@ -39,6 +39,8 @@
     launchStatus: null,
     provisionedKit: null,
     busy: false,
+    loadingWorkspaceData: false,
+    workspaceDataLoaded: false,
     message: '',
     error: '',
   };
@@ -101,8 +103,10 @@
     state.fhirBundle = null;
     state.launchStatus = null;
     state.provisionedKit = null;
-    state.tab = 'ehr';
+    state.tab = 'overview';
     state.busy = false;
+    state.loadingWorkspaceData = false;
+    state.workspaceDataLoaded = false;
     state.message = '';
     state.error = '';
   }
@@ -165,7 +169,6 @@
     );
     state.screen = 'opening';
     render();
-    await loadInitialData(requestId);
     if (requestId !== workspaceRequestId) return;
     state.screen = 'workspace';
     render();
@@ -180,15 +183,17 @@
     render();
   }
 
-  async function loadInitialData(requestId) {
+  async function loadInitialData(requestId = workspaceRequestId) {
     const tenantId = state.tenantId;
     const [pRes, trRes, bedRes, clRes, lnRes, locationRes] = await Promise.allSettled([
       can('tenant.patients.read') ? api.listPatients(tenantId, { limit: 30 }) : Promise.resolve(null),
       can('tenant.patients.read') ? api.listHealthOsTriage(tenantId) : Promise.resolve(null),
       can('tenant.patients.read') ? api.listHealthOsBeds(tenantId) : Promise.resolve(null),
       can('tenant.patients.read') ? api.listHealthOsClaims(tenantId) : Promise.resolve(null),
-      api.getClinicLaunchStatus(tenantId),
-      api.listClinicInventoryLocations(tenantId),
+      can('tenant.patients.read') ? api.getClinicLaunchStatus(tenantId) : Promise.resolve(null),
+      can('tenant.facilities.read') && can('tenant.branches.read')
+        ? api.listClinicInventoryLocations(tenantId)
+        : Promise.resolve(null),
     ]);
     if (requestId !== workspaceRequestId) return;
     state.patients =
@@ -300,7 +305,7 @@
                 </div>`
               : '<p style="font-size:13px;color:#556">لا توجد قياسات مسجلة لهذا المريض بعد.</p>'
           }
-          <form class="hos-form" id="hos-vitals-form">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-vitals-form">
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
               <label>الانقباضي (Systolic)<input name="systolicBp" type="number" placeholder="120"></label>
               <label>الانبساطي (Diastolic)<input name="diastolicBp" type="number" placeholder="80"></label>
@@ -311,7 +316,7 @@
               <label>الطول (cm)<input name="heightCm" type="number" placeholder="175"></label>
             </div>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ القياسات الحيوية</button>
-          </form>
+          </form>` : '<div class="hos-note">القراءة متاحة لدورك. تسجيل القياسات يحتاج صلاحية إدارة بيانات المريض.</div>'}
         </section>
 
         <section class="hos-card">
@@ -328,7 +333,7 @@
                 : '<p style="font-size:13px;color:#556">لا توجد حساسيات موثقة لهذا المريض.</p>'
             }
           </div>
-          <form class="hos-form" id="hos-allergy-form" style="margin-top:12px">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-allergy-form" style="margin-top:12px">
             <label>المادة المسببة للحساسية<input name="allergen" required placeholder="مثال: Penicillin أو Aspirin"></label>
             <label>التفاعل السريري<input name="reaction" required placeholder="مثال: طفح جلدي أو ضيق تنفس"></label>
             <label>الشدة
@@ -340,7 +345,7 @@
               </select>
             </label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>توثيق الحساسية</button>
-          </form>
+          </form>` : '<div class="hos-note">إضافة حساسية جديدة تحتاج صلاحية إدارة بيانات المريض.</div>'}
         </section>
       </div>
 
@@ -563,7 +568,7 @@
       <div class="hos-grid">
         <section class="hos-card">
           <h3>فرز الطوارئ (Emergency Triage · CTAS 1–5)</h3>
-          <form class="hos-form" id="hos-triage-form">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-triage-form">
             <label>الشكوى الرئيسية<input name="chiefComplaint" required placeholder="مثال: ألم صدر حاد أو ضيق تنفس"></label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
               <label>تصنيف الفرز (CTAS)
@@ -584,7 +589,7 @@
               </label>
             </div>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إضافة لقائمة الطوارئ</button>
-          </form>
+          </form>` : '<div class="hos-note">يمكنك مراجعة الحالات. إضافة حالة طوارئ تحتاج صلاحية إدارة بيانات المريض.</div>'}
           <div class="hos-list">
             ${
               state.triageQueue.length
@@ -601,7 +606,7 @@
 
         <section class="hos-card">
           <h3>إدارة الأسرّة والأجنحة (Beds &amp; Capacity)</h3>
-          <form class="hos-form" id="hos-bed-form">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-bed-form">
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
               <label>الجناح<input name="wardName" required placeholder="الجناح أ"></label>
               <label>الغرفة<input name="roomNumber" required placeholder="101"></label>
@@ -616,7 +621,7 @@
               </select>
             </label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>تسجيل السرير</button>
-          </form>
+          </form>` : '<div class="hos-note">إضافة سرير أو تحديث حالته تحتاج صلاحية إدارة بيانات المريض.</div>'}
           <div class="hos-list">
             ${
               state.beds.length
@@ -627,9 +632,9 @@
                           <strong>${esc(b.wardName)} · غرفة ${esc(b.roomNumber)} · ${esc(b.bedCode)}</strong>
                           <span class="hos-badge ${b.status === 'OCCUPIED' ? 'MAJOR' : b.status === 'AVAILABLE' ? 'SAFE' : 'CRITICAL'}">${esc(b.status)}</span>
                           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="OCCUPIED">تنويم</button>
+                            ${can('tenant.patients.manage') ? `<button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="OCCUPIED">تنويم</button>
                             <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="AVAILABLE">إتاحة</button>
-                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="CLEANING">تعقيم</button>
+                            <button class="hos-btn outline" type="button" data-bed="${esc(b.id)}" data-status="CLEANING">تعقيم</button>` : ''}
                           </div>
                         </div>`,
                     )
@@ -645,9 +650,9 @@
   function renderRcmTab() {
     return `
       <div class="hos-grid">
-        <section class="hos-card">
+        ${can('tenant.patients.read') ? `<section class="hos-card">
           <h3>مطالبات التأمين الطبي (RCM Claims)</h3>
-          <form class="hos-form" id="hos-claim-form">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-claim-form">
             <label>شركة التأمين<input name="payerName" required placeholder="مثال: بوبا العربية أو التعاونية"></label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
               <label>رقم الوثيقة<input name="policyNumber" required placeholder="POL-99881"></label>
@@ -655,7 +660,7 @@
             </div>
             <label>وصف الخدمة / كود ICD-10<input name="serviceSummary" required placeholder="كشف تخصصي + تحاليل شاملة"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>رفع المطالبة</button>
-          </form>
+          </form>` : '<div class="hos-note">عرض المطالبات متاح لدورك. إنشاء المطالبة أو تحديثها يحتاج صلاحية إدارة بيانات المريض.</div>'}
           <div class="hos-list">
             ${
               state.claims.length
@@ -666,17 +671,17 @@
                           <strong>${esc(c.payerName)}</strong> · ${esc(c.claimedAmountSar)} ر.س
                           <span class="hos-badge ${c.status === 'APPROVED' ? 'SAFE' : c.status === 'DENIED' ? 'CRITICAL' : 'MAJOR'}">${esc(c.status)}</span>
                           <div>${esc(c.serviceSummary)}</div>
-                          <div style="margin-top:6px;display:flex;gap:6px">
+                          ${can('tenant.patients.manage') ? `<div style="margin-top:6px;display:flex;gap:6px">
                             <button class="hos-btn outline" type="button" data-claim="${esc(c.id)}" data-cstatus="APPROVED">اعتماد</button>
                             <button class="hos-btn outline" type="button" data-claim="${esc(c.id)}" data-cstatus="DENIED">رفض</button>
-                          </div>
+                          </div>` : ''}
                         </div>`,
                     )
                     .join('')
                 : '<p style="font-size:13px;color:#556">لا توجد مطالبات تأمين مسجلة بعد.</p>'
             }
           </div>
-        </section>
+        </section>` : ''}
 
         ${can('tenant.procurement.read') ? `
           <section class="hos-card">
@@ -806,6 +811,77 @@
     `;
   }
 
+  function renderClinicOverviewTab() {
+    const actions = [
+      can('tenant.settings.manage') && {
+        href: '/clinic-setup/',
+        title: english() ? 'Clinic details' : 'بيانات العيادة',
+        description: english() ? 'Review clinic identity and settings.' : 'راجع بيانات العيادة وإعداداتها.',
+      },
+      can('tenant.members.manage') && {
+        href: '/team-setup/',
+        title: english() ? 'Team and access' : 'الفريق والصلاحيات',
+        description: english() ? 'Manage clinic members and their access.' : 'أضف أعضاء الفريق وأدر صلاحياتهم.',
+      },
+      (can('tenant.appointments.read') || can('tenant.appointments.manage')) && {
+        href: '/appointments/',
+        title: english() ? 'Appointments' : 'المواعيد',
+        description: english() ? 'Open the clinic schedule.' : 'افتح جدول العيادة ومواعيدها.',
+      },
+      can('tenant.website.manage') && {
+        href: '/website-builder/',
+        title: english() ? 'Clinic website' : 'موقع العيادة',
+        description: english() ? 'Review the clinic website and its publishing controls.' : 'راجع موقع العيادة وإعدادات نشره.',
+      },
+    ].filter(Boolean);
+    const modules = [
+      can('tenant.patients.read') && ['ehr', english() ? 'Patient records' : 'ملف المريض'],
+      (can('tenant.patients.read') || [
+        'tenant.inventory.read', 'tenant.inventory.availability.read', 'tenant.inventory.catalog.read',
+        'tenant.inventory.manage', 'tenant.inventory.issue', 'tenant.inventory.return',
+        'tenant.inventory.adjust', 'tenant.inventory.transfer',
+      ].some(can)) && ['pharmacy', english() ? 'Pharmacy and inventory' : 'الصيدلية والمخزون'],
+      can('tenant.patients.read') && ['lab', english() ? 'Lab results' : 'نتائج المختبر'],
+      can('tenant.patients.read') && ['hms', english() ? 'Emergency and beds' : 'الطوارئ والأسرّة'],
+      (can('tenant.patients.read') || can('tenant.procurement.read') || can('tenant.suppliers.read')) &&
+        ['rcm', english() ? 'Insurance and procurement' : 'التأمين والمشتريات'],
+      can('tenant.reports.read') && ['analytics', english() ? 'Reports' : 'التقارير'],
+      can('tenant.patients.read') && ['launch', english() ? 'Clinic link and domain' : 'رابط العيادة والنطاق'],
+    ].filter(Boolean);
+    return `
+      <div class="hos-overview">
+        <section class="hos-card hos-overview-hero">
+          <span class="hos-eyebrow">${english() ? 'YOUR CLINIC WORKSPACE' : 'مساحة عمل العيادة'}</span>
+          <h2>${english() ? 'What would you like to do?' : 'ما الذي تريد إنجازه؟'}</h2>
+          <p>${english()
+            ? 'Start with clinic setup or open an area available to your role. Access is still checked by the server.'
+            : 'ابدأ بإعداد العيادة أو افتح القسم المناسب لدورك. يظل الخادم مسؤولًا عن التحقق من الصلاحيات.'}</p>
+        </section>
+        <section class="hos-card" aria-labelledby="hos-setup-heading">
+          <div class="hos-overview-heading">
+            <div><span class="hos-eyebrow">${english() ? 'SETUP AND MANAGEMENT' : 'التهيئة والإدارة'}</span><h2 id="hos-setup-heading">${english() ? 'Clinic basics' : 'خطوات العيادة الأساسية'}</h2></div>
+            <span class="hos-overview-caption">${english() ? 'Only links available to your role are shown.' : 'تظهر هنا الروابط المتاحة لدورك فقط.'}</span>
+          </div>
+          ${actions.length
+            ? `<div class="hos-overview-grid">${actions.map((action, index) => `<a class="hos-overview-link" href="${action.href}">
+                <span class="hos-overview-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
+                <span><strong>${action.title}</strong><small>${action.description}</small></span>
+                <span class="hos-overview-arrow" aria-hidden="true">←</span>
+              </a>`).join('')}</div>`
+            : `<div class="hos-overview-empty" role="status">${english()
+              ? 'Your role does not include clinic setup links. Contact the clinic owner if this is unexpected.'
+              : 'لا تتضمن صلاحيات دورك روابط تهيئة العيادة. تواصل مع مالك العيادة إذا كان ذلك غير متوقع.'}</div>`}
+        </section>
+        ${modules.length ? `<section class="hos-card" aria-labelledby="hos-modules-heading">
+          <div class="hos-overview-heading">
+            <div><span class="hos-eyebrow">${english() ? 'WORK AREAS' : 'مساحات التشغيل'}</span><h2 id="hos-modules-heading">${english() ? 'Open a work area' : 'افتح مساحة العمل المناسبة'}</h2></div>
+          </div>
+          <div class="hos-module-links">${modules.map(([tab, label]) => `<button class="hos-module-link" type="button" data-tab="${tab}"><span>${label}</span><span aria-hidden="true">←</span></button>`).join('')}</div>
+        </section>` : ''}
+      </div>
+    `;
+  }
+
   function renderLaunchTab() {
     const ls = state.launchStatus || {};
     const kit = state.provisionedKit;
@@ -830,14 +906,14 @@
                 ? '<div class="hos-note">الموقع محفوظ كمسودة غير منشورة. لا يوجد رابط عام فعّال حتى المراجعة والنشر.</div>'
                 : ''
           }
-          <form class="hos-form" id="hos-launch-form" style="margin-top:12px">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-launch-form" style="margin-top:12px">
             <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
             <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>
             <label>بريد الأدمن (اختياري — يُولّد تلقائياً إن تُرك فارغاً)<input name="adminEmail" dir="ltr" type="email" placeholder="admin@clinic.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء حساب المسؤول وحفظ مسودة الموقع</button>
-          </form>
+          </form>` : '<div class="hos-note">يمكنك مراجعة حالة الموقع، لكن تعديل إعداد الحساب والنشر يحتاج صلاحية إدارة العيادة.</div>'}
           ${
-            kit
+            kit && can('tenant.patients.manage')
               ? `<div class="hos-note" style="background:#eefcf3;border-color:#86efac">
                   <strong>تم تجهيز حساب المسؤول وحفظ مسودة الموقع (احفظ كلمة المرور المؤقتة — تُعرض مرة واحدة):</strong>
                   <div style="margin-top:6px">البريد: <code dir="ltr">${esc(kit.adminCredentials.email)}</code></div>
@@ -853,15 +929,15 @@
         <section class="hos-card">
           <h3>ربط نطاق العيادة الخاص (Custom Domain)</h3>
           <p style="font-size:13px;color:#556">هناك خطوتان منفصلتان: أضف النطاق في إعدادات النشر لدى Replit واستخدم سجلات A وreplit-verify التي يعرضها Replit، ثم أثبت ملكية النطاق داخل ثنارة بسجل TXT أدناه. لا تستخدم CNAME أو هدف DNS ثابتًا من هذه الصفحة. Replit يدير شهادة TLS بعد ربط النطاق بالنشر.</p>
-          <form class="hos-form" id="hos-domain-form">
+          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-domain-form">
             <label>النطاق الخاص<input name="customDomain" dir="ltr" required value="${esc(ls.customDomain || '')}" placeholder="clinic.example.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ النطاق وتوليد رمز إثباته</button>
-          </form>
+          </form>` : '<div class="hos-note">تعديل النطاق وإثباته يحتاج صلاحية إدارة العيادة.</div>'}
           ${
             ls.customDomain
               ? `<div class="hos-note">
                   <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(domainStatusLabel)})</div>
-                  ${ls.customDomainStatus === 'PENDING_DNS' && ls.txtToken ? `<div><strong>أضف سجل TXT:</strong> الاسم <code dir="ltr">${esc(ls.txtHost)}</code> · القيمة <code dir="ltr">${esc(ls.txtToken)}</code></div><button class="hos-btn" type="button" data-action="verify-clinic-domain" ${state.busy ? 'disabled' : ''}>تحقق من سجل TXT</button>` : ''}
+                  ${ls.customDomainStatus === 'PENDING_DNS' && ls.txtToken ? `<div><strong>أضف سجل TXT:</strong> الاسم <code dir="ltr">${esc(ls.txtHost)}</code> · القيمة <code dir="ltr">${esc(ls.txtToken)}</code></div>${can('tenant.patients.manage') ? `<button class="hos-btn" type="button" data-action="verify-clinic-domain" ${state.busy ? 'disabled' : ''}>تحقق من سجل TXT</button>` : ''}` : ''}
                   ${ls.customDomainStatus === 'VERIFIED' ? '<div>إثبات الملكية اكتمل. تأكد أيضًا من إضافة هذا النطاق إلى إعدادات النشر في Replit؛ التحقق هنا لا يضيفه إلى النشر تلقائيًا.</div>' : ''}
                 </div>`
               : ''
@@ -918,6 +994,24 @@
       return;
     }
     if (state.screen !== 'workspace' || !state.workspace) return;
+    const inventoryTabVisible = [
+      'tenant.inventory.read', 'tenant.inventory.availability.read', 'tenant.inventory.catalog.read',
+      'tenant.inventory.manage', 'tenant.inventory.issue', 'tenant.inventory.return',
+      'tenant.inventory.adjust', 'tenant.inventory.transfer',
+    ].some(can);
+    const tabVisible = {
+      overview: true,
+      ehr: can('tenant.patients.read'),
+      pharmacy: can('tenant.patients.read') || inventoryTabVisible,
+      lab: can('tenant.patients.read'),
+      hms: can('tenant.patients.read'),
+      rcm: can('tenant.patients.read') || can('tenant.procurement.read') || can('tenant.suppliers.read'),
+      analytics: can('tenant.reports.read'),
+      launch: can('tenant.patients.read'),
+    };
+    if (!tabVisible[state.tab]) state.tab = 'overview';
+    const needsPatientSelector = can('tenant.patients.read') &&
+      ['ehr', 'pharmacy', 'lab', 'hms', 'rcm'].includes(state.tab);
     appEl.innerHTML = `
       <div class="hos-head">
         <div>
@@ -927,7 +1021,7 @@
         </div>
         <div class="hos-context-actions">
           ${state.workspaces.length > 1 ? `<button class="hos-btn outline" type="button" data-switch-workspace ${state.busy ? 'disabled' : ''}>${english() ? 'Switch clinic' : 'تغيير العيادة'}</button>` : ''}
-          <label style="font-size:13px;font-weight:600">المريض النشط:
+          ${needsPatientSelector ? `<label style="font-size:13px;font-weight:600">المريض النشط:
             <select id="hos-patient-select" style="padding:8px 10px;border-radius:8px;border:1px solid #c8d2ca">
               ${state.patients
                 .map(
@@ -936,22 +1030,27 @@
                 )
                 .join('')}
             </select>
-          </label>
+          </label>` : ''}
         </div>
       </div>
       ${state.message ? `<div class="hos-note" style="margin-bottom:12px">${esc(state.message)}</div>` : ''}
       ${state.error ? `<div class="hos-row" style="border-color:#f8b4b4;background:#fde8e8;color:#9b1c1c;margin-bottom:12px">${esc(state.error)}</div>` : ''}
       <div class="hos-tabs">
-        <button class="hos-tab ${state.tab === 'ehr' ? 'active' : ''}" type="button" data-tab="ehr">ملف المريض 360</button>
-        <button class="hos-tab ${state.tab === 'pharmacy' ? 'active' : ''}" type="button" data-tab="pharmacy">سلامة الدواء والصيدلية</button>
-        <button class="hos-tab ${state.tab === 'lab' ? 'active' : ''}" type="button" data-tab="lab">ذكاء المختبر</button>
-        <button class="hos-tab ${state.tab === 'hms' ? 'active' : ''}" type="button" data-tab="hms">الطوارئ والأسرّة (HMS)</button>
-        <button class="hos-tab ${state.tab === 'rcm' ? 'active' : ''}" type="button" data-tab="rcm">التأمين والمشتريات (RCM)</button>
+        <button class="hos-tab ${state.tab === 'overview' ? 'active' : ''}" type="button" data-tab="overview">${english() ? 'Overview' : 'نظرة عامة'}</button>
+        ${tabVisible.ehr ? `<button class="hos-tab ${state.tab === 'ehr' ? 'active' : ''}" type="button" data-tab="ehr">${english() ? 'Patient record' : 'ملف المريض 360'}</button>` : ''}
+        ${tabVisible.pharmacy ? `<button class="hos-tab ${state.tab === 'pharmacy' ? 'active' : ''}" type="button" data-tab="pharmacy">${english() ? 'Pharmacy and inventory' : 'الصيدلية والمخزون'}</button>` : ''}
+        ${tabVisible.lab ? `<button class="hos-tab ${state.tab === 'lab' ? 'active' : ''}" type="button" data-tab="lab">${english() ? 'Lab results' : 'ذكاء المختبر'}</button>` : ''}
+        ${tabVisible.hms ? `<button class="hos-tab ${state.tab === 'hms' ? 'active' : ''}" type="button" data-tab="hms">${english() ? 'Emergency and beds' : 'الطوارئ والأسرّة'}</button>` : ''}
+        ${tabVisible.rcm ? `<button class="hos-tab ${state.tab === 'rcm' ? 'active' : ''}" type="button" data-tab="rcm">${english() ? 'Insurance and procurement' : 'التأمين والمشتريات'}</button>` : ''}
         ${can('tenant.reports.read') ? `<button class="hos-tab ${state.tab === 'analytics' ? 'active' : ''}" type="button" data-tab="analytics">${english() ? 'Reports and FHIR' : 'التقارير وFHIR'}</button>` : ''}
-        <button class="hos-tab ${state.tab === 'launch' ? 'active' : ''}" type="button" data-tab="launch">رابط العيادة والنطاق المستقل</button>
+        ${tabVisible.launch ? `<button class="hos-tab ${state.tab === 'launch' ? 'active' : ''}" type="button" data-tab="launch">${english() ? 'Clinic link and domain' : 'رابط العيادة والنطاق المستقل'}</button>` : ''}
       </div>
       ${
-        state.tab === 'ehr'
+        state.loadingWorkspaceData
+          ? `<section class="hos-card hos-overview-empty" role="status">${english() ? 'Loading this clinic area…' : 'جارٍ تحميل بيانات مساحة العيادة…'}</section>`
+          : state.tab === 'overview'
+          ? renderClinicOverviewTab()
+          : state.tab === 'ehr'
           ? renderEhrTab()
           : state.tab === 'pharmacy'
             ? renderPharmacyTab()
@@ -982,10 +1081,31 @@
     }
 
     appEl.querySelectorAll('[data-tab]').forEach((btn) => {
-      btn.onclick = () => {
+      btn.disabled = state.loadingWorkspaceData;
+      btn.onclick = async () => {
+        if (state.loadingWorkspaceData) return;
         state.tab = btn.getAttribute('data-tab');
         state.message = '';
         state.error = '';
+        if (state.tab !== 'overview' && !state.workspaceDataLoaded) {
+          const requestId = workspaceRequestId;
+          state.loadingWorkspaceData = true;
+          render();
+          try {
+            await loadInitialData(requestId);
+            if (requestId !== workspaceRequestId) return;
+            state.workspaceDataLoaded = true;
+          } catch (error) {
+            if (requestId !== workspaceRequestId) return;
+            state.error = error?.message || (english() ? 'Could not load clinic data.' : 'تعذر تحميل بيانات العيادة.');
+          } finally {
+            if (requestId === workspaceRequestId) {
+              state.loadingWorkspaceData = false;
+              render();
+            }
+          }
+          return;
+        }
         render();
       };
     });

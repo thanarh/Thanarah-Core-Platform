@@ -72,6 +72,25 @@ describe('shared workspace visual foundation', () => {
     expect(shellSource).not.toMatch(/\w+Section\.dataset\s*=/u);
   });
 
+  it('opens clinic overview first and filters setup shortcuts by existing permissions', () => {
+    const healthOs = readFileSync('public/health-os/app.js', 'utf8');
+    expect(healthOs).toContain("tab: 'overview'");
+    expect(healthOs).toContain("state.tab !== 'overview' && !state.workspaceDataLoaded");
+    expect(healthOs).toContain("can('tenant.settings.manage')");
+    expect(healthOs).toContain("can('tenant.members.manage')");
+    expect(healthOs).toContain("can('tenant.website.manage')");
+  });
+
+  it('explains request-review prerequisites without granting new staff permissions', () => {
+    const customerAdmin = readFileSync('public/customer-admin/app.js', 'utf8');
+    expect(customerAdmin).toContain("const mayAssign=has('customers.manage_all')");
+    expect(customerAdmin).toContain("const mayReview=has('customers.review')");
+    expect(customerAdmin).toContain('Boolean(session.employeeId)');
+    expect(customerAdmin).toContain("approvalReady=order.status==='SUBMITTED'&&Boolean(order.managerId)");
+    expect(customerAdmin).toContain('لا يوجد موظف نشط لتعيين الطلب.');
+    expect(customerAdmin).toContain('إدارة حسابات العملاء');
+  });
+
   it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const aiSidebar = createAiSidebar();

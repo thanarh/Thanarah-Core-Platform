@@ -253,7 +253,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
     });
     expect(html).toContain('data-journey-action="open-order"');
     expect(html).toContain('data-order-id="synthetic-order"');
-    expect(html).toContain('طلبك لدى الفريق للمراجعة');
+    expect(html).toContain('استلم فريق ثنارة الطلب للمراجعة');
   });
   it('prioritizes an open request over a newer delivered order in the journey card', () => {
     const profile = {
@@ -274,7 +274,28 @@ describe('Customer portal state and uncertain-operation regression', () => {
       ],
     });
     expect(html).toContain('data-order-id="open-order"');
-    expect(html).toContain('طلبك لدى الفريق للمراجعة');
+    expect(html).toContain('استلم فريق ثنارة الطلب للمراجعة');
+  });
+  it('shows five journey steps and separates customer actions from Thanarah review', () => {
+    const profile = {
+      legalName: 'Synthetic Clinic',
+      displayName: 'Synthetic Clinic',
+      registrationNumber: 'SYNTHETIC',
+      taxNumber: 'SYNTHETIC-VAT',
+      city: 'Test',
+      address: 'Test',
+      contactName: 'Synthetic Contact',
+      phoneE164: '+966500000001',
+    };
+    const html = ui().testJourney({
+      account: { profile },
+      orders: [{ _id: 'synthetic-order', status: 'SUBMITTED', preliminary: true }],
+    });
+    expect(html.match(/class="customer-journey-number"/gu)).toHaveLength(5);
+    expect(html).toContain('لا يلزمك إجراء الآن');
+    expect(html).toContain('إجراء العميل');
+    expect(html).toContain('إجراء الفريق');
+    expect(html).toContain('لا ينشئ فاتورة أو اشتراكًا');
   });
   it('routes the main action to an existing open order instead of creating a duplicate', () => {
     const action = ui().testPrimaryOrderAction([
@@ -306,7 +327,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
       orders: [{ _id: 'synthetic-order', status: 'DELIVERED', updatedAt: '2026-01-01T00:00:00Z' }],
     });
     expect(html).toContain('عرض استلام العيادة');
-    expect(html.match(/class="is-complete[^"]*"/gu)).toHaveLength(4);
+    expect(html.match(/class="is-complete[^"]*"/gu)).toHaveLength(5);
   });
   it('offers acknowledgment only while the checked account awaits receipt', () => {
     const render = ui().testRender;

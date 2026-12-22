@@ -158,6 +158,7 @@
     const status=latest?.status||'';
     const sent=!!latest&&['SUBMITTED','CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
     const reviewed=!!latest&&['CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED','REJECTED'].includes(status);
+    const accountReady=['ACTIVE','DELIVERED'].includes(status);
     const delivered=status==='DELIVERED';
     let action='profile',actionLabel='أكمل ملف المنشأة',hint='أدخل بيانات منشأتك أولًا لتسهيل متابعة الطلبات.';
     if(profileComplete){
@@ -167,20 +168,21 @@
         action='open-order';actionLabel=status==='REJECTED'?'راجع قرار الطلب':status==='DELIVERED'?'عرض استلام العيادة':'تابع طلبك';
         hint=status==='DRAFT'?'أكمل تفاصيل الطلب والمستندات المطلوبة قبل إرساله.':
           status==='CHANGES_REQUESTED'?'راجع ملاحظات الفريق واستكمل المطلوب.':
-          status==='SUBMITTED'?'طلبك لدى الفريق للمراجعة؛ يمكنك متابعة حالته من التفاصيل.':
-          status==='APPROVED'?'تم اعتماد الطلب، وستظهر خطوة التسليم عند تجهيز الحساب.':
+          status==='SUBMITTED'?'استلم فريق ثنارة الطلب للمراجعة. لا يلزمك إجراء الآن؛ ستظهر أي ملاحظة مطلوبة هنا.':
+          status==='APPROVED'?'اعتمد فريق ثنارة الطلب ويجهز الحساب. لا توجد خطوة مطلوبة منك الآن.':
           status==='ACTIVE'?'أصبح الحساب جاهزًا؛ افتح التفاصيل لمراجعة خطوة الاستلام.':
           status==='DELIVERED'?'تم تسجيل الاستلام؛ افتح التفاصيل لمتابعة التقييم أو التجديد.':
           'افتح تفاصيل الطلب لمراجعة حالته.';
       }
     }
     const currentStep=!profileComplete?0:!latest||['DRAFT','CANCELLED'].includes(status)?1:
-      ['SUBMITTED','CHANGES_REQUESTED'].includes(status)?2:['APPROVED','ACTIVE'].includes(status)?3:null;
+      ['SUBMITTED','CHANGES_REQUESTED'].includes(status)?2:status==='APPROVED'?3:status==='ACTIVE'?4:null;
     const steps=[
-      {label:'ملف العيادة',complete:profileComplete},
-      {label:'إرسال الطلب',complete:sent},
-      {label:'مراجعة الفريق',complete:reviewed},
-      {label:'التفعيل والاستلام',complete:delivered},
+      {label:'ملف المنشأة',complete:profileComplete,owner:'إجراء العميل'},
+      {label:'إرسال الطلب',complete:sent,owner:'إجراء العميل'},
+      {label:'مراجعة فريق ثنارة',complete:reviewed,owner:'إجراء الفريق'},
+      {label:'تجهيز حساب العيادة',complete:accountReady,owner:'إجراء الفريق'},
+      {label:'استلام الحساب',complete:delivered,owner:'إجراء العميل'},
     ];
     const completed=steps.filter(step=>step.complete).length;
     const actionTitle=!profileComplete?'أكمل بيانات العيادة':!latest||status==='CANCELLED'?'اختر الباقة وأرسل طلبك':
@@ -188,7 +190,8 @@
       status==='SUBMITTED'?'طلبك لدى فريق المراجعة':status==='REJECTED'?'راجع قرار الطلب':
       status==='APPROVED'?'طلبك معتمد وجارٍ التجهيز':status==='ACTIVE'?'حساب العيادة جاهز للاستلام':
       status==='DELIVERED'?'اكتمل استلام حساب العيادة':'تابع تفاصيل طلبك';
-    return `<section class="customer-journey-card" aria-label="مسار طلب العيادة"><div class="customer-journey-intro"><span class="eyebrow">خطوتك التالية</span><h2>${esc(actionTitle)}</h2><p>${esc(hint)}</p><button id="customer-journey-next" class="btn primary" type="button" data-journey-action="${action}" ${latest&&action==='open-order'?`data-order-id="${esc(latest._id)}"`:''}>${esc(actionLabel)}</button></div><div class="customer-journey-track"><div class="customer-journey-track-head"><strong>تقدم الطلب</strong><span>${completed} من ${steps.length} مراحل</span></div><div class="customer-journey-meter" role="progressbar" aria-label="تقدم الطلب" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${completed}"><span style="width:${Math.round(completed/steps.length*100)}%"></span></div><ol class="customer-journey-steps">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''} ${currentStep===index?'is-current':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-journey-number" aria-hidden="true">${step.complete?'✓':String(index+1).padStart(2,'0')}</span><span>${esc(step.label)}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة الحالية':'لاحقًا'}</small></li>`).join('')}</ol></div></section>`;
+     if(latest?.preliminary&&['SUBMITTED','CHANGES_REQUESTED','APPROVED'].includes(status))hint+=' هذا الطلب أولي ولا ينشئ فاتورة أو اشتراكًا.';
+     return `<section class="customer-journey-card" aria-label="مسار طلب العيادة"><div class="customer-journey-intro"><span class="eyebrow">خطوتك التالية</span><h2>${esc(actionTitle)}</h2><p>${esc(hint)}</p><button id="customer-journey-next" class="btn primary" type="button" data-journey-action="${action}" ${latest&&action==='open-order'?`data-order-id="${esc(latest._id)}"`:''}>${esc(actionLabel)}</button></div><div class="customer-journey-track"><div class="customer-journey-track-head"><strong>تقدم الطلب</strong><span>${completed} من ${steps.length} مراحل</span></div><div class="customer-journey-meter" role="progressbar" aria-label="تقدم الطلب" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${completed}"><span style="width:${Math.round(completed/steps.length*100)}%"></span></div><ol class="customer-journey-steps">${steps.map((step,index)=>`<li class="${step.complete?'is-complete':''} ${currentStep===index?'is-current':''}" ${currentStep===index?'aria-current="step"':''}><span class="customer-journey-number" aria-hidden="true">${step.complete?'✓':String(index+1).padStart(2,'0')}</span><span>${esc(step.label)}</span><small>${step.complete?'مكتمل':currentStep===index?'الخطوة الحالية':step.owner}</small></li>`).join('')}</ol></div></section>`;
   }
    const packageArabicNames={
     BookingOnline:'الحجز الإلكتروني',
@@ -266,7 +269,7 @@
      const issue=catalogOrderIssue(catalog,Boolean(parentOrderId));
     if(issue){panel.innerHTML=`<section class="panel"><div class="panel-body"><span class="eyebrow">جاهزية الطلب</span><h2>لا يمكن بدء الطلب الآن</h2><p class="text-muted">${esc(issue)}</p><a class="btn outline" href="/welcome/#packages">عرض حالة الباقات</a></div></section>`;return}
      const pkgs=configuredPackages(catalog),defaultCode=pkgs.some(item=>item.code==='Lite')?'Lite':pkgs[0]?.code,selectedCode=pkgs.some(item=>item.code===code)?code:defaultCode;
-      panel.innerHTML=`<section class="panel customer-order-create"><div class="panel-head"><div><span class="eyebrow">${parentOrderId?'طلب تجديد':'طلب عيادة'}</span><h2>${parentOrderId?'بدء دورة تجديد':'اختر الباقة المناسبة لعيادتك'}</h2></div><button class="btn outline small" id="close-new" type="button">إغلاق</button></div><div class="panel-body"><p class="text-muted">${parentOrderId?'التجديد طلب مراجعة جديد، ولا يمدد تلقائيًا مدة مدفوعة.':'أنشئ الطلب وارفع المستندات المطلوبة ثم أرسله للمراجعة. لن تظهر بيانات التحويل أو رفع إيصال الدفع إلا بعد اعتماد الطلب.'}</p>${catalog.requestOnly?`<div class="notice customer-preliminary-note" role="note"><b>طلب أولي غير ملزم</b><p>${esc(catalog.termsText||'لا ينشئ الطلب الأولي عقدًا أو اشتراكًا أو التزامًا ماليًا. التفعيل والفوترة لا يبدآن قبل اعتماد الشروط النهائية.')}</p></div>`:''}<form id="create-order"><fieldset class="package-choice-list"><legend>الباقات المتاحة</legend>${pkgs.map((pkg,index)=>`<label class="package-choice"><input type="radio" name="packageCode" value="${esc(pkg.code)}" ${pkg.code===selectedCode?'checked':''} required><span class="package-choice-content"><span class="package-choice-heading"><b>${esc(packageTitle(pkg))}</b><span style="color:#1b5e3a;font-weight:700">${formatPackagePricing(pkg)}</span></span>${pkg.description?`<span class="package-choice-description">${esc(pkg.description)}</span>`:''}${Array.isArray(pkg.features)&&pkg.features.length?`<span class="package-choice-features">${pkg.features.slice(0,4).map(feature=>`<span>${esc(feature)}</span>`).join('')}</span>`:''}</span></label>`).join('')}</fieldset><div class="actions"><button class="btn primary" type="submit">${catalog.requestOnly?'إنشاء مسودة الطلب الأولي':'إنشاء الطلب ومتابعة المراجعة'}</button></div></form></div></section>`;
+       panel.innerHTML=`<section class="panel customer-order-create"><div class="panel-head"><div><span class="eyebrow">${parentOrderId?'طلب تجديد':'طلب عيادة'}</span><h2>${parentOrderId?'بدء دورة تجديد':'اختر الباقة المناسبة لعيادتك'}</h2></div><button class="btn outline small" id="close-new" type="button">إغلاق</button></div><div class="panel-body"><p class="text-muted">${parentOrderId?'التجديد طلب مراجعة جديد، ولا يمدد تلقائيًا مدة مدفوعة.':'أنشئ مسودة الطلب وارفع المستندات ثم أرسلها؛ لن تصل إلى فريق المراجعة إلا بعد إرسالها. لن تظهر بيانات التحويل أو رفع إيصال الدفع إلا بعد اعتماد الطلب.'}</p>${catalog.requestOnly?`<div class="notice customer-preliminary-note" role="note"><b>طلب أولي غير ملزم</b><p>${esc(catalog.termsText||'لا ينشئ الطلب الأولي عقدًا أو اشتراكًا أو التزامًا ماليًا. التفعيل والفوترة لا يبدآن قبل اعتماد الشروط النهائية.')}</p></div>`:''}<form id="create-order"><fieldset class="package-choice-list"><legend>الباقات المتاحة</legend>${pkgs.map((pkg,index)=>`<label class="package-choice"><input type="radio" name="packageCode" value="${esc(pkg.code)}" ${pkg.code===selectedCode?'checked':''} required><span class="package-choice-content"><span class="package-choice-heading"><b>${esc(packageTitle(pkg))}</b><span style="color:#1b5e3a;font-weight:700">${formatPackagePricing(pkg)}</span></span>${pkg.description?`<span class="package-choice-description">${esc(pkg.description)}</span>`:''}${Array.isArray(pkg.features)&&pkg.features.length?`<span class="package-choice-features">${pkg.features.slice(0,4).map(feature=>`<span>${esc(feature)}</span>`).join('')}</span>`:''}</span></label>`).join('')}</fieldset><div class="actions"><button class="btn primary" type="submit">${catalog.requestOnly?'إنشاء مسودة الطلب الأولي':'إنشاء الطلب ومتابعة المراجعة'}</button></div></form></div></section>`;
     document.getElementById('close-new').onclick=()=>panel.innerHTML='';
     let pendingPackageCode=null;
     document.getElementById('create-order').onsubmit=async event=>{

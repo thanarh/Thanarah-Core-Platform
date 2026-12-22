@@ -579,7 +579,7 @@ body.customer-portal .appbar-inner .btn { min-height: 38px; font-size: 12px; }
   body.customer-portal .customer-journey-steps li { min-height: 64px; font-size: 12px; }
   body.customer-portal .customer-summary-card { min-height: 82px; padding: 10px; }
   body.customer-portal .customer-journey-steps {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
   }
   body.customer-portal .customer-journey-steps li {
@@ -594,7 +594,7 @@ body.customer-portal .appbar-inner .btn { min-height: 38px; font-size: 12px; }
     line-height: 1.4;
   }
   body.customer-portal .customer-journey-steps li small { font-size: 9px; }
-  body.customer-portal .customer-journey-steps li:last-child { grid-column: auto; }
+  body.customer-portal .customer-journey-steps li:last-child { grid-column: 1 / -1; }
 }
 
 body.customer-portal .customer-workspace-actions {

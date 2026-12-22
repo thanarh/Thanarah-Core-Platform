@@ -15,7 +15,7 @@
   <script src="/appointments/api.js" defer></script>
   <script src="/assets/thanarah-auth.js" defer></script>
   <script src="/assets/thanarah-shell.js" defer></script>
-  <script src="/health-os/app.js?v=clinic-workspace" defer></script>
+  <script src="/health-os/app.js?v=clinic-owner-overview" defer></script>
   <style>
     .hos-wrap { max-width: 1440px; margin: 0 auto; padding: 30px clamp(18px, 4vw, 56px) 72px; }
     .hos-screen-card { max-width: 720px; margin: clamp(36px, 9vh, 96px) auto; padding: clamp(24px, 5vw, 48px); border-radius: 20px; }
@@ -55,6 +55,25 @@
     .hos-row small { display: block; margin-top: 5px; color: #66756b; line-height: 1.6; }
     .hos-muted { color: #66756b; font-size: 12px; }
     .hos-note { padding: 10px 12px; border-radius: 10px; background: #f2f7f4; border: 1px solid #cfe0d6; font-size: 12.5px; color: #234133; margin-top: 10px; }
+    .hos-overview { display: grid; gap: 16px; }
+    .hos-overview-hero { background: #eaf0e9; border-color: #cbd8cc; padding: clamp(20px, 3vw, 30px); }
+    .hos-overview-hero h2 { margin: 7px 0 5px; color: #244b38; font-size: clamp(22px, 3vw, 30px); }
+    .hos-overview-hero p { max-width: 72ch; margin: 0; color: #5c6c60; line-height: 1.8; }
+    .hos-overview-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; margin-bottom: 13px; }
+    .hos-overview-heading h2 { margin: 4px 0 0; color: #244b38; font-size: 19px; }
+    .hos-overview-caption { color: #68756a; font-size: 12px; }
+    .hos-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 10px; }
+    .hos-overview-link { display: flex; min-height: 84px; align-items: center; gap: 12px; padding: 13px; border: 1px solid #d9e2db; border-radius: 11px; color: #26372f; background: #fbfcfa; text-align: start; text-decoration: none; }
+    .hos-overview-link:hover, .hos-overview-link:focus-visible { border-color: #8fa594; background: #f2f6f1; }
+    .hos-overview-link > span:nth-child(2) { display: grid; flex: 1; gap: 4px; min-width: 0; }
+    .hos-overview-link strong { color: #284b38; font-size: 14px; }
+    .hos-overview-link small { color: #68756a; font-size: 12px; line-height: 1.6; }
+    .hos-overview-number { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #e7eee7; color: #3c664a; font-size: 11px; font-weight: 800; }
+    .hos-overview-arrow { color: #53745c; font-size: 19px; }
+    .hos-overview-empty { padding: 14px; border: 1px dashed #d4ddd5; border-radius: 10px; background: #fafbf9; color: #66756b; font-size: 13px; line-height: 1.8; }
+    .hos-module-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+    .hos-module-link { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid #dce4dd; border-radius: 9px; color: #355643; background: #fafcf9; text-align: start; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .hos-module-link:hover, .hos-module-link:focus-visible { border-color: #8fa594; background: #f0f5ef; }
     #health-os-app :is(a, button, input, select, textarea):focus-visible { outline: 3px solid #547b61; outline-offset: 3px; }
     @media (prefers-reduced-motion: reduce) { .hos-workspace-option { transition: none; } }
     @media (max-width: 760px) {
@@ -62,6 +81,8 @@
       .hos-head { align-items: flex-start; }
       .hos-context-actions { justify-content: flex-start; }
       .hos-grid { grid-template-columns: minmax(0, 1fr); }
+      .hos-overview-grid, .hos-module-links { grid-template-columns: minmax(0, 1fr); }
+      .hos-overview-heading { align-items: flex-start; }
       .hos-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; }
       .hos-tab { flex: 0 0 auto; }
     }
