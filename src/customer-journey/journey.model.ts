@@ -133,6 +133,17 @@ export const orderStatus = z.enum([
   'DELIVERED',
   'CANCELLED',
 ]);
+export const finalTermsSchema = z
+  .object({
+    version: version.min(1),
+    text: z.string().trim().min(20).max(10000),
+    sentAt: z.date(),
+    sentBy: id,
+    acceptedAt: z.date().nullable(),
+    acceptedBy: id.nullable(),
+    acceptedVersion: version.min(1).nullable(),
+  })
+  .strict();
 export const orderSchema = z
   .object({
     _id: id,
@@ -145,6 +156,7 @@ export const orderSchema = z
     requirements: z.array(requirement),
     termsVersion: version.min(1),
     termsText: z.string().min(20).max(10000),
+    finalTerms: finalTermsSchema.nullable().default(null),
     profile: profileSchema,
     status: orderStatus,
     open: z.boolean(),
@@ -239,24 +251,39 @@ export const customerActionSchema = z
   .object({
     ...command,
     version,
-    action: z.enum(['submit', 'cancel', 'acknowledge']),
+    action: z.enum(['submit', 'cancel', 'acknowledge', 'accept_final_terms']),
     reason: reason.optional(),
     acceptedTermsVersion: version.optional(),
+    acceptedFinalTermsVersion: version.optional(),
   })
   .strict();
 export const adminActionSchema = z
   .object({
     ...command,
     version,
-    action: z.enum(['claim', 'assign', 'request_changes', 'reject', 'approve', 'activate']),
+    action: z.enum([
+      'claim',
+      'assign',
+      'request_changes',
+      'reject',
+      'approve',
+      'activate',
+      'send_final_terms',
+    ]),
     reason,
     managerId: id.optional(),
     tenantId: id.optional(),
     subscriptionId: id.optional(),
+    finalTermsText: z.string().trim().min(20).max(10000).optional(),
   })
   .strict();
 export type Account = z.infer<typeof accountSchema>;
 export type Order = z.infer<typeof orderSchema>;
+export function finalTermsAccepted(order: Pick<Order, 'preliminary' | 'finalTerms'>): boolean {
+  if (!order.preliminary) return true;
+  const terms = order.finalTerms;
+  return Boolean(terms?.acceptedAt && terms.acceptedBy && terms.acceptedVersion === terms.version);
+}
 export type Catalog = z.infer<typeof catalogSchema>;
 export type CatalogData = z.infer<typeof catalogDataSchema>;
 export type CustomerDocument = z.infer<typeof documentSchema>;

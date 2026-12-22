@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { JourneyAdmin } from '../src/customer-journey/journey.admin';
 import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyOrders } from '../src/customer-journey/journey.orders';
-import { defaultCatalog, PRELIMINARY_ORDER_TERMS } from '../src/customer-journey/journey.model';
+import {
+  defaultCatalog,
+  finalTermsAccepted,
+  PRELIMINARY_ORDER_TERMS,
+} from '../src/customer-journey/journey.model';
 import type { JourneyStore } from '../src/customer-journey/journey.store';
 
 const profile = {
@@ -91,7 +95,7 @@ describe('preliminary customer order intake', () => {
     expect(h.ordersCollection.insertOne).not.toHaveBeenCalled();
   });
 
-  it('blocks activation of a preliminary request', async () => {
+  it('blocks activation of a preliminary request until final terms are accepted', async () => {
     const userId = randomUUID();
     const orderId = randomUUID();
     const account = {
@@ -142,7 +146,7 @@ describe('preliminary customer order intake', () => {
     ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_REQUIRED' });
   });
 
-  it('blocks invoice creation from a preliminary request', async () => {
+  it('blocks invoice creation from a preliminary request until final terms are accepted', async () => {
     const orderId = randomUUID();
     const store = {
       company: { require: vi.fn() },
@@ -167,5 +171,25 @@ describe('preliminary customer order intake', () => {
         dueDate: '2026-11-26',
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_PRELIMINARY_ORDER_NOT_BILLABLE' });
+  });
+
+  it('recognizes consent only for the exact current final-terms version', () => {
+    const terms = {
+      version: 2,
+      text: 'Synthetic final terms for model validation.',
+      sentAt: new Date(),
+      sentBy: randomUUID(),
+      acceptedAt: new Date(),
+      acceptedBy: randomUUID(),
+      acceptedVersion: 1,
+    };
+    expect(finalTermsAccepted({ preliminary: true, finalTerms: terms })).toBe(false);
+    expect(
+      finalTermsAccepted({
+        preliminary: true,
+        finalTerms: { ...terms, acceptedVersion: 2 },
+      }),
+    ).toBe(true);
+    expect(finalTermsAccepted({ preliminary: false, finalTerms: null })).toBe(true);
   });
 });

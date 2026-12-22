@@ -523,6 +523,23 @@
     'اختر موظفًا': 'Select staff member', 'العيادة المجهزة (عند التفعيل)': 'Prepared clinic (when activated)',
     'اختر عيادة': 'Select clinic', 'اشتراك مجهز مرتبط بالعيادة': 'Prepared subscription linked to clinic',
     'اختر اشتراكًا': 'Select subscription',
+     'إرسال الشروط النهائية للعميل': 'Send final terms to customer',
+     'الشروط النهائية للعميل': 'Final terms for the customer',
+     'وافق العميل على الإصدار الحالي؛ إعادة الإرسال ستطلب موافقته مجددًا.':
+       'The customer accepted the current version; resending will require consent again.',
+     'بانتظار موافقة العميل.': 'Waiting for customer consent.',
+     'اكتب السعر والمدة والخدمات والشروط المعتمدة لهذا الطلب':
+       'Enter the approved price, duration, services, and terms for this request',
+     'تظهر داخل حساب العميل فقط؛ لا يرسل النظام بريدًا أو واتساب تلقائيًا. راجع الباقة المنشورة وخطة المنصة المرتبطة بها، ولا تكتب شروطًا أو أسعارًا غير معتمدة.':
+       'Shown only in the customer account; no email or WhatsApp is sent automatically. Check the published package and linked platform plan; do not enter unapproved terms or prices.',
+     'الطلب أولي وينتظر الشروط النهائية.':
+       'This preliminary request is waiting for final terms.',
+     'اكتب الشروط المعتمدة واختر «إرسال الشروط النهائية للعميل». سيعود الطلب للمراجعة بعد موافقة العميل داخل حسابه.':
+       'Enter the approved terms and choose “Send final terms to customer.” The request returns to review after the customer consents in their account.',
+     'سيؤدي إرسال إصدار جديد إلى طلب موافقة العميل مرة أخرى. هل تريد المتابعة؟':
+       'Sending a new version will require customer consent again. Continue?',
+     'أرسل الشروط النهائية وانتظار موافقة العميل':
+       'Send final terms and wait for customer consent',
     'التفعيل يتحقق من عضوية OWNER النشطة، الخطة المطابقة، الاشتراك والتخزين الأساسي. عند غياب واتساب يظل التفعيل محجوبًا؛ لا يوجد تجاوز يدوي.':
       'Activation verifies an active OWNER membership, matching plan, subscription, and base storage. Activation remains blocked without WhatsApp; there is no manual bypass.',
     'لإعداد مستأجر واشتراك عبر المسارات القائمة:':

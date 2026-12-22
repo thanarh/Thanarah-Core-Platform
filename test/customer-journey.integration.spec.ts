@@ -224,6 +224,36 @@ async function submitted() {
   });
   return { account, order: current, doc };
 }
+async function preliminarySubmitted(publishCatalog = true) {
+  const account = await customer();
+  let order = await orders.create(account.userId, { ...op(), packageCode: 'Lite' });
+  const docs: Array<{ _id: string; version: number }> = [];
+  for (const requirement of order.requirements) {
+    docs.push(
+      await documents.upload(account.userId, order._id, file, {
+        ...op(),
+        key: requirement.key,
+        version: order.version,
+      }),
+    );
+    order = (await orders.get(account.userId, order._id)).order;
+  }
+  if (publishCatalog) await publish();
+  order = await admin.action(reviewer, order._id, {
+    ...op(),
+    version: order.version,
+    action: 'assign',
+    managerId,
+    reason: 'Synthetic preliminary request assignment',
+  });
+  order = await orders.action(account.userId, order._id, {
+    ...op(),
+    version: order.version,
+    action: 'submit',
+    acceptedTermsVersion: order.termsVersion,
+  });
+  return { account, order, docs };
+}
 async function approved() {
   const data = await submitted();
   await documents.review(reviewer, data.doc._id, {
@@ -599,6 +629,135 @@ suite('Customer journey isolated business acceptance', () => {
       version: c.version,
       reason: 'Independent synthetic approval',
     });
+  });
+  it('requires final-term consent before approving or activating a preliminary request', async () => {
+    const { account, order, docs } = await preliminarySubmitted();
+    await expect(
+      admin.action(reviewer, order._id, {
+        ...op(),
+        version: order.version,
+        action: 'approve',
+        reason: 'Synthetic approval without final terms',
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_REQUIRED' });
+
+    const termsText = 'Synthetic test-only final monthly terms; no real commercial offer.';
+    const sent = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'send_final_terms',
+      finalTermsText: termsText,
+      reason: 'Synthetic final terms for customer consent',
+    });
+    expect(sent).toMatchObject({
+      preliminary: true,
+      status: 'SUBMITTED',
+      finalTerms: { version: 1, text: termsText, sentBy: reviewer, acceptedAt: null },
+      packageSnapshot: { planId },
+    });
+
+    const accepted = await orders.action(account.userId, order._id, {
+      ...op(),
+      version: sent.version,
+      action: 'accept_final_terms',
+      acceptedFinalTermsVersion: sent.finalTerms!.version,
+    });
+    expect(accepted).toMatchObject({
+      preliminary: true,
+      finalTerms: { version: 1, acceptedBy: account.userId, acceptedVersion: 1 },
+    });
+    expect(accepted.finalTerms?.acceptedAt).toBeInstanceOf(Date);
+
+    for (const document of docs) {
+      await documents.review(reviewer, document._id, {
+        ...op(),
+        version: document.version,
+        decision: 'APPROVED',
+        reason: 'Synthetic document approval',
+      });
+    }
+    const approvedOrder = await admin.action(reviewer, accepted._id, {
+      ...op(),
+      version: accepted.version,
+      action: 'approve',
+      reason: 'Synthetic approval after consent',
+    });
+    const links = await prepared(account);
+    const activeOrder = await admin.action(reviewer, approvedOrder._id, {
+      ...op(),
+      version: approvedOrder.version,
+      action: 'activate',
+      reason: 'Synthetic activation after final terms consent',
+      tenantId: links.tenantId,
+      subscriptionId: links.subscriptionId,
+    });
+    expect(activeOrder).toMatchObject({
+      status: 'ACTIVE',
+      preliminary: true,
+      finalTerms: { acceptedBy: account.userId, acceptedVersion: 1 },
+    });
+  });
+  it('requires a published package linked to an active platform plan before sending final terms', async () => {
+    const { order } = await preliminarySubmitted(false);
+    await expect(
+      admin.action(reviewer, order._id, {
+        ...op(),
+        version: order.version,
+        action: 'send_final_terms',
+        finalTermsText: 'Synthetic terms cannot be sent without a published package.',
+        reason: 'Synthetic unpublished package guard',
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_CATALOG_UNPUBLISHED' });
+  });
+  it('invalidates prior consent and approval when revised terms are sent', async () => {
+    const { account, order, docs } = await preliminarySubmitted();
+    const firstTerms = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'send_final_terms',
+      finalTermsText: 'Synthetic first final terms version for consent.',
+      reason: 'Synthetic first terms',
+    });
+    const accepted = await orders.action(account.userId, order._id, {
+      ...op(),
+      version: firstTerms.version,
+      action: 'accept_final_terms',
+      acceptedFinalTermsVersion: firstTerms.finalTerms!.version,
+    });
+    for (const document of docs) {
+      await documents.review(reviewer, document._id, {
+        ...op(),
+        version: document.version,
+        decision: 'APPROVED',
+        reason: 'Synthetic document approval',
+      });
+    }
+    const approvedOrder = await admin.action(reviewer, accepted._id, {
+      ...op(),
+      version: accepted.version,
+      action: 'approve',
+      reason: 'Synthetic approval before terms revision',
+    });
+    const revised = await admin.action(reviewer, approvedOrder._id, {
+      ...op(),
+      version: approvedOrder.version,
+      action: 'send_final_terms',
+      finalTermsText: 'Synthetic revised final terms version for customer consent.',
+      reason: 'Synthetic revised terms',
+    });
+    expect(revised).toMatchObject({
+      status: 'SUBMITTED',
+      approvedBy: null,
+      finalTerms: { version: 2, acceptedAt: null, acceptedBy: null, acceptedVersion: null },
+    });
+    await expect(
+      orders.action(account.userId, revised._id, {
+        ...op(),
+        version: revised.version,
+        action: 'accept_final_terms',
+        acceptedFinalTermsVersion: firstTerms.finalTerms!.version,
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_VERSION_CONFLICT' });
   });
   it('blocks missing documents, duplicate open orders and missing explicit terms consent', async () => {
     const { account: a, order: o } = await draft();

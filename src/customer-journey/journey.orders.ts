@@ -11,6 +11,7 @@ import {
   reviewSchema,
   command,
   defaultCatalog,
+  finalTermsAccepted,
   PRELIMINARY_ORDER_TERMS,
   type Order,
 } from './journey.model';
@@ -142,7 +143,8 @@ export class JourneyOrders {
       { _id: 'default' },
       { session: tx.session },
     );
-    const transferVisible = ['APPROVED', 'ACTIVE'].includes(order.status);
+    const transferVisible =
+      ['APPROVED', 'ACTIVE'].includes(order.status) && finalTermsAccepted(order);
     const bankTransfer = !transferVisible
       ? { enabled: false, pendingApproval: true }
       : paymentSettingsRaw && paymentSettingsRaw.enabled === true
@@ -193,7 +195,8 @@ export class JourneyOrders {
         const account = await this.store.account(tx, userId);
         const order = await this.store.order(tx, id, account._id);
         expectVersion(order.version, data.version);
-        let status: Order['status'];
+        let status: Order['status'] = order.status;
+        let changes: Partial<Order> = {};
         if (data.action === 'submit') {
           if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))
             fail('CUSTOMER_TRANSITION_INVALID', 'لا يمكن إرسال الطلب من حالته الحالية.');
@@ -221,6 +224,32 @@ export class JourneyOrders {
           if (!['DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED'].includes(order.status))
             fail('CUSTOMER_TRANSITION_INVALID', 'لا يمكن إلغاء الطلب من حالته الحالية.');
           status = 'CANCELLED';
+        } else if (data.action === 'accept_final_terms') {
+          const terms = order.finalTerms;
+          if (!order.preliminary || order.status !== 'SUBMITTED' || !terms)
+            fail(
+              'CUSTOMER_FINAL_TERMS_NOT_AVAILABLE',
+              'الشروط النهائية غير متاحة لهذا الطلب حاليًا.',
+              409,
+            );
+          if (terms.acceptedAt)
+            fail('CUSTOMER_FINAL_TERMS_ALREADY_ACCEPTED', 'سبق تسجيل موافقتك على هذه الشروط.');
+          if (data.acceptedFinalTermsVersion !== terms.version)
+            fail(
+              'CUSTOMER_FINAL_TERMS_VERSION_CONFLICT',
+              'تغيرت الشروط النهائية؛ حدّث الطلب قبل الموافقة.',
+              409,
+            );
+          if (!account.profile || canonical(account.profile) !== canonical(order.profile))
+            fail('CUSTOMER_PROFILE_CHANGED', 'تغير ملف المنشأة؛ راجع بياناتك قبل الموافقة.');
+          changes = {
+            finalTerms: {
+              ...terms,
+              acceptedAt: new Date(),
+              acceptedBy: userId,
+              acceptedVersion: terms.version,
+            },
+          };
         } else {
           if (
             order.status !== 'ACTIVE' ||
@@ -240,13 +269,21 @@ export class JourneyOrders {
           status = 'DELIVERED';
         }
         const result = await this.store.save(tx, 'customer_orders', order, {
+          ...changes,
           status,
           open: !['DELIVERED', 'CANCELLED'].includes(status),
           ...(status === 'SUBMITTED' ? { profile: account.profile! } : {}),
           ...(status === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
-          reason: data.reason ?? null,
+          ...(data.action === 'accept_final_terms' ? {} : { reason: data.reason ?? null }),
         });
-        return { result, orderId: id, reason: data.reason };
+        return {
+          result,
+          orderId: id,
+          reason:
+            data.action === 'accept_final_terms'
+              ? `Customer accepted final terms version ${order.finalTerms?.version ?? ''}`
+              : data.reason,
+        };
       },
     );
   }

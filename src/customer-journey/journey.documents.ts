@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReceiptUpload } from '../common/receipt-upload';
 import { fail } from '../internal-operations/operations.errors';
-import { documentSchema, command, id, reason, version } from './journey.model';
+import { documentSchema, command, finalTermsAccepted, id, reason, version } from './journey.model';
 import {
   JourneyStore,
   canReadCustomerOrders,
@@ -48,6 +48,11 @@ export class JourneyDocuments {
             fail(
               'CUSTOMER_UPLOAD_NOT_ALLOWED',
               'يظهر رفع إيصال التحويل البنكي بعد اعتماد الطلب فقط.',
+            );
+          if (!finalTermsAccepted(order))
+            fail(
+              'CUSTOMER_FINAL_TERMS_REQUIRED',
+              'يظهر رفع إيصال التحويل بعد إرسال الشروط النهائية وموافقة العميل.',
             );
         } else {
           if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))

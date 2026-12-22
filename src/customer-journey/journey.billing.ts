@@ -3,7 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { fail } from '../internal-operations/operations.errors';
 import { mongoSubscriptionTransferSchema } from '../platform-mongo/mongo-subscription-payment.service';
-import { command, id, invoiceSchema, minor, reason, version } from './journey.model';
+import {
+  command,
+  finalTermsAccepted,
+  id,
+  invoiceSchema,
+  minor,
+  reason,
+  version,
+} from './journey.model';
 import { JourneyStore, collection, expectVersion, parse, stored } from './journey.store';
 @Injectable()
 export class JourneyBilling {
@@ -34,10 +42,10 @@ export class JourneyBilling {
       async (w) => {
         this.store.company.require(w.actor, 'customers.read');
         const order = await this.store.adminOrder(w, orderId);
-        if (order.preliminary)
+        if (!finalTermsAccepted(order))
           fail(
             'CUSTOMER_PRELIMINARY_ORDER_NOT_BILLABLE',
-            'لا يمكن إنشاء فاتورة من طلب أولي قبل اعتماد الشروط النهائية.',
+            'لا يمكن إنشاء فاتورة قبل إرسال الشروط النهائية وتسجيل موافقة العميل.',
           );
         if (!['SUBMITTED', 'APPROVED', 'ACTIVE', 'DELIVERED'].includes(order.status))
           fail('CUSTOMER_INVOICE_NOT_ALLOWED', 'حالة الطلب لا تسمح بإنشاء مسودة فاتورة.');

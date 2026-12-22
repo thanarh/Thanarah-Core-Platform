@@ -15,6 +15,7 @@ import {
   orderStatus,
   reason,
   version,
+  finalTermsAccepted,
   hasCatalogDraftCopy,
   type Order,
 } from './journey.model';
@@ -700,7 +701,9 @@ export class JourneyAdmin {
     const permission =
       data.action === 'activate'
         ? 'customers.activate'
-        : ['claim', 'approve', 'reject', 'request_changes'].includes(data.action)
+        : ['claim', 'approve', 'reject', 'request_changes', 'send_final_terms'].includes(
+              data.action,
+            )
           ? 'customers.review'
           : 'customers.manage';
     return this.store.adminCommand(
@@ -766,9 +769,78 @@ export class JourneyAdmin {
             open: data.action !== 'reject',
             approvedBy: null,
           };
+        } else if (data.action === 'send_final_terms') {
+          if (
+            !order.preliminary ||
+            !['SUBMITTED', 'APPROVED'].includes(order.status) ||
+            !order.open
+          )
+            fail(
+              'CUSTOMER_FINAL_TERMS_NOT_AVAILABLE',
+              'لا يمكن إرسال شروط نهائية من حالة الطلب الحالية.',
+              409,
+            );
+          if (!order.managerId)
+            fail('CUSTOMER_REVIEW_NOT_READY', 'استلم الطلب وعيّن مسؤولًا قبل إرسال الشروط.');
+          if (!data.finalTermsText)
+            fail('CUSTOMER_FINAL_TERMS_REQUIRED', 'أدخل الشروط النهائية كاملة قبل إرسالها.');
+          const catalog = await this.store.catalog(w);
+          if (
+            !catalog.live ||
+            !catalog.publishedBy ||
+            !catalog.publishedAt ||
+            catalog.liveVersion < 1
+          )
+            fail(
+              'CUSTOMER_CATALOG_UNPUBLISHED',
+              'انشر الكتالوج بمراجعة مستقلة قبل إرسال الشروط النهائية للعميل.',
+            );
+          const livePackage = catalog.live.packages.find(
+            (item) => item.code === order.packageCode && item.published,
+          );
+          if (!livePackage)
+            fail(
+              'CUSTOMER_PACKAGE_UNAVAILABLE',
+              'الباقة المحددة غير موجودة في الكتالوج المنشور؛ راجع الطلب قبل إرسال الشروط.',
+            );
+          if (!livePackage.planId)
+            fail(
+              'CUSTOMER_PACKAGE_PLAN_REQUIRED',
+              'اربط الباقة المنشورة بخطة منصة نشطة قبل إرسال الشروط النهائية.',
+            );
+          const linkedPlan = await collection(w, 'platform_plans').findOne(
+            { _id: livePackage.planId },
+            { session: w.session },
+          );
+          if (!linkedPlan || stored(platformPlanSchema, linkedPlan).status !== 'ACTIVE')
+            fail(
+              'CUSTOMER_PACKAGE_PLAN_REQUIRED',
+              'خطة الباقة المنشورة غير نشطة؛ فعّل الخطة قبل إرسال الشروط النهائية.',
+            );
+          const now = new Date();
+          changes = {
+            ...changes,
+            status: 'SUBMITTED',
+            approvedBy: null,
+            packageSnapshot: livePackage,
+            finalTerms: {
+              version: (order.finalTerms?.version ?? 0) + 1,
+              text: data.finalTermsText,
+              sentAt: now,
+              sentBy: userId,
+              acceptedAt: null,
+              acceptedBy: null,
+              acceptedVersion: null,
+            },
+          };
         } else if (data.action === 'approve') {
           if (order.status !== 'SUBMITTED' || !order.managerId)
             fail('CUSTOMER_REVIEW_NOT_READY', 'يلزم إرسال الطلب وتعيين مدير حساب أولًا.');
+          if (!finalTermsAccepted(order))
+            fail(
+              'CUSTOMER_FINAL_TERMS_REQUIRED',
+              'أرسل الشروط النهائية وانتظر موافقة العميل قبل اعتماد الطلب.',
+            );
           const docs = await collection(w, 'customer_documents')
             .find({ orderId, superseded: false }, { session: w.session })
             .toArray();
@@ -787,10 +859,10 @@ export class JourneyAdmin {
             fail('CUSTOMER_PROFILE_CHANGED', 'تغير ملف المنشأة؛ اطلب التعديل وإعادة الإرسال.');
           changes = { ...changes, status: 'APPROVED', approvedBy: userId };
         } else {
-          if (order.preliminary)
+          if (!finalTermsAccepted(order))
             fail(
               'CUSTOMER_FINAL_TERMS_REQUIRED',
-              'هذا طلب أولي للمراجعة؛ أرسل الشروط النهائية للعميل وخذ موافقته قبل التفعيل.',
+              'أرسل الشروط النهائية للعميل وخذ موافقته قبل التفعيل.',
             );
           if (order.status !== 'APPROVED' || !order.approvedBy)
             fail('CUSTOMER_REVIEW_NOT_READY', 'يلزم اعتماد الطلب أولًا.');

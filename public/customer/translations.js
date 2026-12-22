@@ -106,6 +106,18 @@
     'شروط تقديم الطلب': 'Request terms',
     'لا توجد شروط محفوظة مع هذا الطلب.': 'No terms were saved with this request.',
     'قرأت الشروط المحفوظة مع هذا الطلب وأوافق عليها عند إرساله.': 'I have read and agree to the terms saved with this request when submitting it.',
+    'الشروط النهائية': 'Final terms',
+    'هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لن يظهر التحويل أو التفعيل قبل موافقتك عليها.':
+      'This request is preliminary and non-binding. Thanarah has not sent the final terms yet; transfer and activation will remain unavailable until you accept them.',
+    'قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
+      'I have read and agree to the final terms above for this request.',
+    'أوافق على الشروط النهائية': 'I agree to the final terms',
+    'ضع علامة الموافقة بعد قراءة الشروط.': 'Check the box after reading the terms.',
+    'الشروط النهائية غير متاحة؛ حدّث الطلب.': 'Final terms are unavailable; refresh the request.',
+    'تم تسجيل موافقتك على الشروط النهائية.': 'Your agreement to the final terms has been recorded.',
+    'تعذر تسجيل الموافقة.': 'Could not record your agreement.',
+    'ستظهر لك الموافقة بعد إعادة الطلب إلى المراجعة.':
+      'The consent form will appear after the request returns to review.',
     'إرسال الطلب للمراجعة': 'Submit request for review',
     'إلغاء المسودة': 'Cancel draft',
     'اشتراك العيادة': 'Clinic subscription',

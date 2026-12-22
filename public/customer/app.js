@@ -61,10 +61,18 @@
   if(!configuredPackages(data).length)return 'لم تُنشر تفاصيل أي باقة بعد، لذلك لا يمكن اختيار باقة الآن.';
   return null;
  }
+ function finalTermsSectionMarkup(order){
+  if(!order.preliminary)return '';
+  const terms=order.finalTerms;
+  if(!terms)return `<section class="customer-document-checklist"><h3>الشروط النهائية</h3><p class="text-muted">هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لن يظهر التحويل أو التفعيل قبل موافقتك عليها.</p></section>`;
+  const accepted=Boolean(terms.acceptedAt&&terms.acceptedBy&&terms.acceptedVersion===terms.version);
+  return `<section class="customer-document-checklist"><h3>الشروط النهائية · الإصدار ${esc(terms.version)}</h3><div class="legal">${esc(terms.text)}</div>${accepted?`<p class="statusline" role="status">تم تسجيل موافقتك على هذا الإصدار في ${esc(new Date(terms.acceptedAt).toLocaleString('ar-SA'))}.</p>`:order.status==='SUBMITTED'?`<form id="accept-final-terms" class="stack"><label class="check"><input type="checkbox" name="accepted" required><span>قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.</span></label><div id="final-terms-status" role="alert" aria-live="polite"></div><button class="btn primary" type="submit">أوافق على الشروط النهائية</button></form>`:'<p class="text-muted">ستظهر لك الموافقة بعد إعادة الطلب إلى المراجعة.</p>'}</section>`;
+ }
  function documentRequirementsMarkup(order,documents){
   const requirements=Array.isArray(order.requirements)?order.requirements:[];
-  if(!requirements.length)return '';
-  return `<section class="customer-document-checklist"><h3>متطلبات مستندات العيادة</h3><p class="text-muted">تظهر حالة آخر نسخة رفعتها لكل مستند.</p><div class="customer-document-list">${requirements.map(requirement=>{
+  const finalTerms=finalTermsSectionMarkup(order);
+  if(!requirements.length)return finalTerms;
+  return `${finalTerms}<section class="customer-document-checklist"><h3>متطلبات مستندات العيادة</h3><p class="text-muted">تظهر حالة آخر نسخة رفعتها لكل مستند.</p><div class="customer-document-list">${requirements.map(requirement=>{
     const latest=(documents||[]).filter(document=>document.key===requirement.key).slice().sort((a,b)=>(Date.parse(b.createdAt||b.updatedAt||'')||0)-(Date.parse(a.createdAt||a.updatedAt||'')||0))[0];
     const status=latest?.status==='APPROVED'?'مقبول':latest?.status==='PENDING'?'بانتظار المراجعة':latest?.status==='REJECTED'?'مطلوب استكمال':latest?'حالة غير معروفة':requirement.required?'مطلوب رفعه':'اختياري — لم يُرفع';
     return `<div class="customer-document-item"><div><b>${esc(requirement.label||requirement.key)}</b><small>${requirement.required?'مطلوب':'اختياري'}${latest?.fileName?` · ${esc(latest.fileName)}`:''}</small>${latest?.reason?`<p class="text-muted">${esc(latest.reason)}</p>`:''}</div><span class="tag ${latest?.status==='REJECTED'?'warn':''}">${status}</span></div>`;
@@ -90,6 +98,23 @@
  });
  const toast=(msg,bad=false)=>{let e=document.createElement('div');e.className='toast'+(bad?' bad':'');e.setAttribute('role',bad?'alert':'status');e.setAttribute('aria-live',bad?'assertive':'polite');e.textContent=bad&&operation&&!msg.includes(operation.id)?`${msg} مرجع إعادة المحاولة: ${operation.id}`:msg;document.body.append(e);setTimeout(()=>e.remove(),6000)};
  function operationCall(key,fn){if(operation&&operation.key!==key)throw Object.assign(new Error('هناك عملية سابقة غير مؤكدة. أعد المحاولة بالبيانات نفسها أولًا.'),{status:503});if(!operation)operation={key,id:op()};const operationId=operation.id;return fn(operationId).then(result=>{if(operation?.id===operationId)operation=null;return result}).catch(e=>{if((e.status&&e.status<500)||e.code==='CUSTOMER_WHATSAPP_UNAVAILABLE')operation=null;throw e})}
+ app.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(!(form instanceof HTMLFormElement)||form.id!=='accept-final-terms')return;
+  event.preventDefault();
+  const checkbox=form.querySelector('[name="accepted"]'),button=form.querySelector('button[type="submit"]'),status=form.querySelector('#final-terms-status');
+  if(!checkbox?.checked){if(status)status.textContent='ضع علامة الموافقة بعد قراءة الشروط.';return}
+  if(!activeOrder?.finalTerms){if(status)status.textContent='الشروط النهائية غير متاحة؛ حدّث الطلب.';return}
+  if(!button)return;
+  button.disabled=true;
+  try{
+   await operationCall(`action:${detailId}:accept_final_terms`,id=>A.customerAction(detailId,{operationId:id,version:activeOrder.version,action:'accept_final_terms',acceptedFinalTermsVersion:activeOrder.finalTerms.version}));
+   toast('تم تسجيل موافقتك على الشروط النهائية.');
+   await openOrder(detailId);
+   await loadMe();
+  }catch(error){if(status)status.textContent=error.message||'تعذر تسجيل الموافقة.';toast(error.message||'تعذر تسجيل الموافقة.',true)}
+  finally{button.disabled=false}
+ });
   function appbar(){return `<header class="appbar"><div class="wrap appbar-inner"><a class="brand" href="/customer/"><img src="/assets/logo-mark.svg" alt=""><span>ثنارة<small>حساب العيادة</small></span></a><div class="customer-workspace-actions"><div class="customer-workspace-menu-wrap"><button class="customer-workspace-menu-toggle" type="button" data-customer-workspace-toggle aria-expanded="false" aria-controls="customer-workspace-menu" aria-label="فتح قائمة مساحة العميل"><span class="customer-workspace-menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span></button><nav class="customer-workspace-menu" id="customer-workspace-menu" aria-label="صفحات مساحة العميل" hidden><a href="#customer-overview">نظرة عامة</a><a href="#customer-orders">طلباتي</a><a class="customer-projects-shortcut" href="/projects/">مشاريعي والتعديلات التقنية</a><a href="#profile-panel">ملف المنشأة</a><a href="#customer-verification">حالة التحقق</a><button type="button" data-customer-workspace-action="primary-step">الخطوة التالية</button><a href="/services/">الخدمات</a><a href="/packages/">الباقات</a><a href="/contact/">الدعم والتواصل</a><a href="/welcome/">الرئيسية</a></nav></div><a class="btn outline small" href="/welcome/">العودة للخدمات</a> <button class="btn outline small" id="logout">خروج</button></div></div></header>`}
   function closeCustomerWorkspaceMenu(restoreFocus=false){const toggle=document.querySelector('[data-customer-workspace-toggle]'),menu=document.getElementById('customer-workspace-menu');if(!toggle||!menu||menu.hidden)return;menu.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','فتح قائمة مساحة العميل');if(restoreFocus)toggle.focus({preventScroll:true})}
   document.addEventListener('click',event=>{const target=event.target instanceof Element?event.target:null;if(!target)return;const toggle=target.closest('[data-customer-workspace-toggle]');if(toggle){const menu=document.getElementById('customer-workspace-menu'),open=toggle.getAttribute('aria-expanded')==='true';if(!menu)return;menu.hidden=open;toggle.setAttribute('aria-expanded',String(!open));toggle.setAttribute('aria-label',open?'فتح قائمة مساحة العميل':'إغلاق قائمة مساحة العميل');if(!open)menu.querySelector('a,button')?.focus({preventScroll:true});return}const action=target.closest('[data-customer-workspace-action="primary-step"]');if(action){closeCustomerWorkspaceMenu();document.querySelector('.page-title .btn.primary')?.click();return}if(target.closest('#customer-workspace-menu a')){closeCustomerWorkspaceMenu();return}if(!target.closest('.customer-workspace-menu-wrap'))closeCustomerWorkspaceMenu()});
