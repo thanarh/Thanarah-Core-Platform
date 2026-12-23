@@ -597,6 +597,18 @@ suite('Customer journey isolated business acceptance', () => {
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_CATALOG_DEMO_CONTENT' });
   });
+  it('refuses to publish catalog terms that still contain unresolved placeholders', async () => {
+    const data = defaultCatalog().draft;
+    data.termsText = 'الشروط التجارية المعتمدة [تُستكمل بعد المراجعة].';
+    const saved = await admin.saveCatalog(root, { ...op(), version: 0, data });
+    await expect(
+      admin.publish(reviewer, {
+        ...op(),
+        version: saved.version,
+        reason: 'Synthetic unresolved placeholder review',
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_CATALOG_DEMO_CONTENT' });
+  });
   it('requires legacy clinic profiles to add a tax number before opening an order', async () => {
     await publish();
     const account = await customer();

@@ -136,7 +136,7 @@
         <div class="form-grid">
           <label class="check"><input name="registrationOpen" type="checkbox" ${draft.registrationOpen ? 'checked' : ''} ${lock}> السماح بإنشاء حسابات العملاء</label>
           <label class="check"><input name="ordersOpen" type="checkbox" ${draft.ordersOpen ? 'checked' : ''} ${lock}> السماح باستقبال طلبات جديدة</label>
-          <label class="field span2"><span>شروط تقديم الطلب</span><textarea name="termsText" maxlength="10000" required ${lock}>${esc(draft.termsText)}</textarea><small class="platform-muted">يلزم نص معتمد بطول 20 حرفًا على الأقل قبل النشر.</small></label>
+          <div class="field span2"><label for="catalog-terms-text">شروط تقديم الطلب</label><textarea id="catalog-terms-text" name="termsText" maxlength="10000" required ${lock}>${esc(draft.termsText)}</textarea><button class="btn btn-secondary" type="button" data-action="catalog-insert-terms-draft" ${lock}>إدراج مسودة للمراجعة غير المنشورة</button><small class="platform-muted">المسودة تحتوي حقولًا غير محسومة وتُمنع من النشر حتى استكمالها ومراجعتها مستقلًا.</small></div>
         </div>
         <section class="platform-catalog-group">
           <div class="platform-card-head"><div><h3>الخدمات المنشورة</h3><p class="platform-muted">استبدل أي نص تجريبي بمحتوى صحيح قبل النشر.</p></div><button class="btn btn-secondary" type="button" data-action="catalog-add-service" ${lock}>إضافة خدمة</button></div>

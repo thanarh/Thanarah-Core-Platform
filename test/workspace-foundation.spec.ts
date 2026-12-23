@@ -100,6 +100,27 @@ describe('shared workspace visual foundation', () => {
     expect(customerAdmin).toContain('data-open-catalog');
   });
 
+  it('offers an explicitly unpublished terms draft in both catalog workspaces', () => {
+    const draft = readFileSync('public/assets/thanarah-catalog-terms-draft.js', 'utf8');
+    const customerAdmin = readFileSync('public/customer-admin/app.js', 'utf8');
+    const platformCatalog = readFileSync('public/platform-setup/catalog.js', 'utf8');
+    const platformApp = readFileSync('public/platform-setup/app.js', 'utf8');
+
+    for (const heading of [
+      'طبيعة الكتالوج والخدمات والباقات',
+      'التسجيل والتحقق من بيانات المنشأة',
+      'الأسعار والضريبة ومدة الاشتراك',
+      'حماية البيانات والسرية الطبية',
+      'حدود المسؤولية والتنبيه الطبي',
+      'الاختصاص القضائي والقانون واجب التطبيق',
+    ])
+      expect(draft).toContain(heading);
+    expect(draft).toContain('غير معتمدة وغير منشورة');
+    expect(customerAdmin).toContain('إدراج مسودة للمراجعة غير المنشورة');
+    expect(platformCatalog).toContain('catalog-insert-terms-draft');
+    expect(platformApp).toContain('ThanarahCatalogTermsDraft?.apply(textarea)');
+  });
+
   it('keeps AI workspace navigation role-filtered without duplicate mobile tabs', () => {
     const styles = readFileSync('public/assets/thanarah-workspace-foundation.css', 'utf8');
     const aiSidebar = createAiSidebar();

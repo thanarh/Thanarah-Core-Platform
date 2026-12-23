@@ -292,7 +292,7 @@ const catalogDraftCopyPattern =
   /مسودة|تجريبي|قبل النشر|راجع التفاصيل|غير معتمد|(?:مطلوب|بحاجة|يحتاج|تحتاج).{0,20}مراجع|\b(?:draft|demo|placeholder|unpublished|needs review|review required)\b|review before (?:publishing|publication)/iu;
 
 export function hasCatalogDraftCopy(text: string): boolean {
-  return catalogDraftCopyPattern.test(text);
+  return catalogDraftCopyPattern.test(text) || /\[[^\]\r\n]{2,}\]/u.test(text);
 }
 
 export function isPublicCatalogService(service: CatalogData['services'][number]): boolean {

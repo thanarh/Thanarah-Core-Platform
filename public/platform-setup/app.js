@@ -1464,6 +1464,13 @@
       await loadCustomerCatalog();
       return render();
     }
+    if (action === 'catalog-insert-terms-draft') {
+      const textarea = document.querySelector(
+        '#customer-catalog [name="termsText"]',
+      );
+      window.ThanarahCatalogTermsDraft?.apply(textarea);
+      return;
+    }
     if (action === 'catalog-add-service') {
       const container = document.getElementById('platform-catalog-services');
       if (container) {
