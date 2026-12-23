@@ -5,6 +5,8 @@ import { ConfigService } from '../config/config.service';
 import {
   buildCustomerFinalTermsEmail,
   THANARAH_EMAIL_LOGO_CID,
+  THANARAH_EMAIL_HERO_CID,
+  THANARAH_EMAIL_FOOTER_CID,
 } from './customer-final-terms.template';
 
 export interface CustomerFinalTermsEmail {
@@ -41,7 +43,10 @@ export class SmtpEmailService {
       tls: { minVersion: 'TLSv1.2' },
     });
 
-    const content = buildCustomerFinalTermsEmail(message);
+    const content = buildCustomerFinalTermsEmail({
+      ...message,
+      customerPortalUrl: this.config.thanarahPublicAppUrl,
+    });
 
     try {
       await transporter.sendMail({
@@ -55,6 +60,20 @@ export class SmtpEmailService {
             cid: THANARAH_EMAIL_LOGO_CID,
             contentDisposition: 'inline',
             contentType: 'image/png',
+          },
+          {
+            filename: 'thanarah-customer-journey.jpg',
+            path: resolve(process.cwd(), 'public/assets/email-header.jpg'),
+            cid: THANARAH_EMAIL_HERO_CID,
+            contentDisposition: 'inline',
+            contentType: 'image/jpeg',
+          },
+          {
+            filename: 'thanarah-clinic-space.jpg',
+            path: resolve(process.cwd(), 'public/assets/email-footer.jpg'),
+            cid: THANARAH_EMAIL_FOOTER_CID,
+            contentDisposition: 'inline',
+            contentType: 'image/jpeg',
           },
         ],
         messageId: `<customer-final-terms-${message.orderId}-v${message.termsVersion}@thanarah.com>`,

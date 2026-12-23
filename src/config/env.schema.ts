@@ -95,6 +95,7 @@ export const envSchema = z
     SMTP_USERNAME: z.string().trim().email().default('noreply@thanarah.com'),
     SMTP_PASSWORD: z.string().default(''),
     SMTP_FROM_NAME: z.string().trim().min(1).max(100).default('ثنارة'),
+    THANARAH_PUBLIC_APP_URL: z.string().url().default('https://thanarah.com'),
     AI_PATIENT_PORTAL_PRIVACY_APPROVED: z
       .enum(['true', 'false'])
       .default('false')

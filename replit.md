@@ -311,7 +311,10 @@ Thanarah's SMTP account using implicit TLS on port 465. `SMTP_ENABLED` defaults
 to false; the Replit workspace currently enables it with `SMTP_PASSWORD` stored
 only as a Replit Secret. A separate Render deployment must receive its own SMTP
 environment variables and secret before it can send email. Automated tests use
-a synthetic transport and never send customer messages.
+a synthetic transport and never send customer messages. The email embeds its
+brand and product images as inline CID attachments and links to `/customer/`
+under `THANARAH_PUBLIC_APP_URL` (default `https://thanarah.com`); set that
+non-secret variable to the deployed web origin when it differs.
 
 ### Optional GitHub project discovery
 

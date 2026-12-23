@@ -3,7 +3,11 @@ import * as nodemailer from 'nodemailer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import { SmtpEmailService } from '../src/email/smtp-email.service';
-import { THANARAH_EMAIL_LOGO_CID } from '../src/email/customer-final-terms.template';
+import {
+  THANARAH_EMAIL_FOOTER_CID,
+  THANARAH_EMAIL_HERO_CID,
+  THANARAH_EMAIL_LOGO_CID,
+} from '../src/email/customer-final-terms.template';
 
 vi.mock('nodemailer', () => ({
   createTransport: vi.fn(),
@@ -19,6 +23,7 @@ describe('SMTP customer email delivery', () => {
     smtpUsername: 'noreply@thanarah.com',
     smtpPassword: 'synthetic-secret-not-used-for-network',
     smtpFromName: 'ثنارة',
+    thanarahPublicAppUrl: 'https://thanarah.com',
   } as ConfigService;
 
   beforeEach(() => {
@@ -61,6 +66,9 @@ describe('SMTP customer email delivery', () => {
     );
     const sentMessage = sendMail.mock.calls[0]?.[0] as nodemailer.SendMailOptions | undefined;
     expect(sentMessage?.html).toContain(`src="cid:${THANARAH_EMAIL_LOGO_CID}"`);
+    expect(sentMessage?.html).toContain(`src="cid:${THANARAH_EMAIL_HERO_CID}"`);
+    expect(sentMessage?.html).toContain(`src="cid:${THANARAH_EMAIL_FOOTER_CID}"`);
+    expect(sentMessage?.html).toContain('href="https://thanarah.com/customer/"');
     expect(sentMessage?.html).toContain('Synthetic terms &lt;script&gt;alert(1)&lt;/script&gt;');
     expect(sentMessage?.attachments).toEqual([
       expect.objectContaining({
@@ -68,6 +76,18 @@ describe('SMTP customer email delivery', () => {
         cid: THANARAH_EMAIL_LOGO_CID,
         contentDisposition: 'inline',
         contentType: 'image/png',
+      }),
+      expect.objectContaining({
+        filename: 'thanarah-customer-journey.jpg',
+        cid: THANARAH_EMAIL_HERO_CID,
+        contentDisposition: 'inline',
+        contentType: 'image/jpeg',
+      }),
+      expect.objectContaining({
+        filename: 'thanarah-clinic-space.jpg',
+        cid: THANARAH_EMAIL_FOOTER_CID,
+        contentDisposition: 'inline',
+        contentType: 'image/jpeg',
       }),
     ]);
     expect(close).toHaveBeenCalledOnce();

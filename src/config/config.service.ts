@@ -174,6 +174,10 @@ export class ConfigService {
     return this.config.get('SMTP_FROM_NAME', { infer: true });
   }
 
+  get thanarahPublicAppUrl(): string {
+    return this.config.get('THANARAH_PUBLIC_APP_URL', { infer: true }).replace(/\/+$/u, '');
+  }
+
   get aiPatientPortalPrivacyApproved(): boolean {
     return this.config.get('AI_PATIENT_PORTAL_PRIVACY_APPROVED', { infer: true });
   }
