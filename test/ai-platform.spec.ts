@@ -319,15 +319,20 @@ describe('Thanarah tenant AI platform', () => {
     expect(clients.getDatabase).not.toHaveBeenCalled();
   });
 
-  it('keeps unapproved hosted providers disabled even when a legacy key exists', () => {
+  it('enables OpenAI only when the secret is configured', () => {
     const { service } = makeService({ hostedKeyConfigured: true });
     const hosted = service.listProviders().find(({ id }) => id === 'openai-compatible');
     expect(hosted).toEqual({
       id: 'openai-compatible',
-      label: 'OpenAI-compatible hosted model (not approved)',
-      configured: false,
-      enabled: false,
+      label: 'OpenAI (synthetic-hosted-model)',
+      configured: true,
+      enabled: true,
     });
+    const unavailable = makeService()
+      .service.listProviders()
+      .find(({ id }) => id === 'openai-compatible');
+    expect(unavailable?.configured).toBe(false);
+    expect(unavailable?.enabled).toBe(false);
   });
 
   it('rejects patient-like knowledge and accepts safe synthetic reference text', async () => {
@@ -516,7 +521,7 @@ describe('Thanarah tenant AI platform', () => {
     expect((await store.listUsage(context, 10))[0]?.status).toBe('FAILED');
   });
 
-  it('rejects an unapproved hosted provider before inference', async () => {
+  it('runs a synthetic prompt through the configured OpenAI adapter', async () => {
     const store = new InMemoryAiTenantStore();
     const context = tenantContext(TENANT_A);
     const agent = { ...activeAgent('openai-compatible'), model: 'synthetic-test-model' };
@@ -532,15 +537,14 @@ describe('Thanarah tenant AI platform', () => {
         .mockResolvedValue({ text: 'Synthetic answer', inputTokens: 5, outputTokens: 4 }),
     };
     const { service } = makeService({ store, runtime, hostedKeyConfigured: true });
-    await expect(
-      service.runAgent(
-        context,
-        agent.id,
-        { prompt: '[SYNTHETIC] do not send external request' },
-        context.platformUserId,
-      ),
-    ).rejects.toBeInstanceOf(AiProviderUnavailableError);
-    expect(runtime.generate).not.toHaveBeenCalled();
+    const result = await service.runAgent(
+      context,
+      agent.id,
+      { prompt: '[SYNTHETIC] do not send external request' },
+      context.platformUserId,
+    );
+    expect(result.text).toBe('Synthetic answer');
+    expect(runtime.generate).toHaveBeenCalledOnce();
   });
 
   it('never passes free-form database tools to an agent', async () => {

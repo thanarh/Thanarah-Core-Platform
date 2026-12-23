@@ -161,25 +161,25 @@ runtime is a separate process without database credentials or direct clinical
 repository access. See `docs/ai-platform-boundaries.md`.
 
 - Hosted and local model adapters remain disabled unless explicitly configured.
-- Thanarah AI is the intended provider. The current Thanarah API integration
-  only supports embedded-session bootstrap and WhatsApp messaging, not model
-  inference. Do not use OpenAI or reuse `THANARAH_API_KEY` /
-  `THANARAH_EMBED_KEY` for model calls.
-- The selected Thanarah AI source documents `POST /api/ai/chat` with a
-  tenant-bound `chat` API key, but it requires Thanarah AI conversation/user
-  identity. Do not call the unauthenticated internal FastAPI `/chat` route.
-  Model settings conflict across its local defaults, benchmark recommendation,
-  and Render manifest; the public service currently reports suspended. Verify
-  the live model, price, and data-retention terms before integration.
+- The user selected OpenAI for inference and authorized the existing
+  `OPENAI_API_KEY` secret. The default model is `gpt-6.1-sol`; set
+  `OPENAI_MODEL` to override it. Never expose the key to browser code, MongoDB,
+  audit data, or logs.
+- The Thanarah API integration remains for embedded-session bootstrap and
+  WhatsApp messaging only. Do not reuse `THANARAH_API_KEY` or
+  `THANARAH_EMBED_KEY` for model calls, and do not call Thanarah AI's
+  unauthenticated internal FastAPI `/chat` route.
 - The owner approved only a temporary local synthetic evaluation with
   `qwen2.5:1.5b` through the existing Ollama adapter. It passed one synthetic
   prompt, but this is not the hosted Thanarah service or production approval.
   Keep `AI_OLLAMA_ENABLED=false` outside isolated tests; the local path has no
   per-request model API fee, while production compute cost remains unpriced.
-- Keep hosted inference disabled until Thanarah AI's inference endpoint,
-  model, pricing, and retention/privacy terms are verified and approved. Store
-  any future inference credential only in Replit/runtime secrets. Synthetic-only
-  testing remains mandatory.
+- OpenAI inference is available only when `OPENAI_API_KEY` is configured.
+  Generic agent requests remain synthetic-only. Keep patient-portal inference
+  disabled unless its separate privacy approval is explicitly set; provider
+  selection alone does not authorize patient or other real personal data.
+  OpenAI API usage can incur charges; tenant token budgets do not establish a
+  monetary price limit.
 - Do not send patient data or secrets to an external model without explicit
   approval, secret-manager setup, and privacy/security review.
 - Tenant tools must be a fixed allowlist of authorized Thanarah service
@@ -204,9 +204,9 @@ repository access. See `docs/ai-platform-boundaries.md`.
   profile and Ollama `/api/chat` request shape through the existing isolated
   child process. It does not import the source FastAPI service, its database,
   web search, memory, voice, or Core adapter.
-- Keep hosted and local inference disabled by default. Requests must fail
-  closed until the Thanarah AI contract, privacy approval, explicit enablement,
-  and secret configuration are in place.
+- OpenAI hosted inference fails closed without its secret. The patient portal
+  still requires its separate privacy approval; selection of OpenAI does not
+  authorize clinical or personal-data processing.
 - `AI_OLLAMA_ENABLED` remains false unless an operator explicitly enables a
   local runtime. Ollama and a model are not installed in the current workspace,
   so this is an adapter integration, not proof of live inference.
@@ -307,6 +307,10 @@ in production. The current authentication foundation does not use
 | `PLATFORM_MONGO_URI` | Secret MongoDB connection URI with TLS validation |
 | `PLATFORM_MONGO_DATABASE` | Central platform database name |
 | `JWT_ACCESS_SECRET` | Secret signing key, at least 32 characters |
+
+`OPENAI_API_KEY` is an optional runtime secret that enables the hosted AI
+provider; `OPENAI_MODEL` optionally overrides the default `gpt-6.1-sol`.
+Configure these separately in each environment that should use OpenAI.
 
 ### Customer final-terms email
 

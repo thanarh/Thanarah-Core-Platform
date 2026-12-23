@@ -4,9 +4,9 @@ import { AiRuntimeClient } from '../src/ai-platform/ai-runtime.client';
 import { AiProviderUnavailableError } from '../src/ai-platform/ai-platform.errors';
 
 describe('AI runtime provider boundary', () => {
-  it('rejects the legacy hosted provider before starting an inference worker', async () => {
+  it('rejects OpenAI before starting a worker when its secret is missing', async () => {
     const client = new AiRuntimeClient({
-      openaiApiKey: 'synthetic-test-only-not-a-secret',
+      openaiApiKey: '',
       openaiModel: 'synthetic-model',
       aiOllamaEnabled: false,
     } as ConfigService);

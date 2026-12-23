@@ -1,5 +1,6 @@
 import type { AiInferenceResult, AiProviderId } from './ai-platform.types';
 import { requestThanarahLocalEngine } from './thanarah-local-engine';
+import { requestOpenAi } from './openai-inference';
 
 interface RuntimeMessage {
   id: string;
@@ -38,6 +39,17 @@ if (typeof process.send === 'function') {
 
 async function handle(message: RuntimeMessage): Promise<AiInferenceResult> {
   if (!message || message.type !== 'generate' || !message.input) throw new ProviderDisabledError();
+  if (message.input.provider === 'openai-compatible') {
+    const apiKey = (process.env.OPENAI_API_KEY || '').trim();
+    if (!apiKey) throw new ProviderDisabledError();
+    return requestOpenAi(
+      {
+        ...message.input,
+        model: message.input.model || process.env.OPENAI_MODEL || 'gpt-6.1-sol',
+      },
+      apiKey,
+    );
+  }
   if (message.input.provider === 'ollama') {
     if (process.env.AI_OLLAMA_ENABLED !== 'true') throw new ProviderDisabledError();
     return requestThanarahLocalEngine(message.input);
