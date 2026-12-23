@@ -150,6 +150,30 @@ export class ConfigService {
     return this.config.get('OPENAI_MODEL', { infer: true }).trim() || 'gpt-6.1-sol';
   }
 
+  get smtpEnabled(): boolean {
+    return this.config.get('SMTP_ENABLED', { infer: true });
+  }
+
+  get smtpHost(): string {
+    return this.config.get('SMTP_HOST', { infer: true });
+  }
+
+  get smtpPort(): number {
+    return this.config.get('SMTP_PORT', { infer: true });
+  }
+
+  get smtpUsername(): string {
+    return this.config.get('SMTP_USERNAME', { infer: true });
+  }
+
+  get smtpPassword(): string {
+    return this.config.get('SMTP_PASSWORD', { infer: true });
+  }
+
+  get smtpFromName(): string {
+    return this.config.get('SMTP_FROM_NAME', { infer: true });
+  }
+
   get aiPatientPortalPrivacyApproved(): boolean {
     return this.config.get('AI_PATIENT_PORTAL_PRIVACY_APPROVED', { infer: true });
   }

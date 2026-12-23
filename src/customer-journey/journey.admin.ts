@@ -35,6 +35,7 @@ import {
   tenantSchema,
 } from '../platform-mongo/platform-mongo.models';
 import { clinicWebsiteSlugSchema } from '../tenant/clinic-website.model';
+import { JourneyEmailDelivery } from './journey.email';
 
 const customerProjectFileSchema = z.object({
   _id: z.string().uuid(),
@@ -86,6 +87,7 @@ export class JourneyAdmin {
     readonly store: JourneyStore,
     readonly orders: JourneyOrders,
     readonly access: JourneyAccess,
+    readonly emailDelivery: JourneyEmailDelivery,
   ) {}
   private readCustomerOrders<T>(userId: string, run: (w: Work) => Promise<T>) {
     return this.store.company.read(userId, undefined, async (w) => {
@@ -152,7 +154,7 @@ export class JourneyAdmin {
   }
   async saveCatalog(userId: string, input: unknown) {
     const data = parse(z.object({ ...command, version, data: catalogDataSchema }).strict(), input);
-    return this.store.adminCommand(
+    const result = await this.store.adminCommand(
       userId,
       data.operationId,
       'customer.catalog.save',
@@ -958,9 +960,25 @@ export class JourneyAdmin {
           }
         }
         const result = await this.store.save(w, 'customer_orders', order, changes);
+        if (data.action === 'send_final_terms') {
+          const finalTerms = result.finalTerms;
+          if (!finalTerms)
+            fail('CUSTOMER_FINAL_TERMS_REQUIRED', 'تعذر تجهيز الشروط النهائية للإرسال.', 503);
+          await this.emailDelivery.queueFinalTerms(w, {
+            to: account.email,
+            customerName: account.fullName,
+            orderId: result._id,
+            termsVersion: finalTerms.version,
+            termsText: finalTerms.text,
+          });
+        }
         return { result, orderId, fromVersion: order.version, toVersion: result.version };
       },
     );
+    if (data.action === 'send_final_terms' && result.finalTerms) {
+      await this.emailDelivery.deliverFinalTerms(orderId, result.finalTerms.version);
+    }
+    return result;
   }
   async events(userId: string, input: unknown) {
     const data = parse(

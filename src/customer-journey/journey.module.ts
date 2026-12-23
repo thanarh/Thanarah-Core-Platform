@@ -13,6 +13,8 @@ import { JourneyBilling } from './journey.billing';
 import { JourneyAccess } from './journey.access';
 import { JourneyInquiries } from './journey.inquiries';
 import { JourneyIntegrations } from './journey.integrations';
+import { JourneyEmailDelivery } from './journey.email';
+import { SmtpEmailService } from '../email/smtp-email.service';
 import {
   JourneyAdminInquiryController,
   JourneyPublicInquiryController,
@@ -35,6 +37,8 @@ import { JourneyPlatformCatalogController } from './journey.platform-catalog.con
     JourneyAccess,
     JourneyInquiries,
     JourneyIntegrations,
+    JourneyEmailDelivery,
+    SmtpEmailService,
   ],
   controllers: [
     JourneyPublicController,

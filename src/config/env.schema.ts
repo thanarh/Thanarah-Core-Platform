@@ -86,6 +86,15 @@ export const envSchema = z
       .transform((value) => value === 'true'),
     OPENAI_API_KEY: z.string().default(''),
     OPENAI_MODEL: z.string().default('gpt-6.1-sol'),
+    SMTP_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    SMTP_HOST: z.string().trim().min(1).default('thanarah.com'),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+    SMTP_USERNAME: z.string().trim().email().default('noreply@thanarah.com'),
+    SMTP_PASSWORD: z.string().default(''),
+    SMTP_FROM_NAME: z.string().trim().min(1).max(100).default('ثنارة'),
     AI_PATIENT_PORTAL_PRIVACY_APPROVED: z
       .enum(['true', 'false'])
       .default('false')
@@ -209,6 +218,22 @@ export const envSchema = z
         path: ['AUTH_REFRESH_COOKIE_SECURE'],
         message: 'Secure refresh cookies are required in production',
       });
+    }
+    if (config.SMTP_ENABLED) {
+      if (config.SMTP_PORT !== 465) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SMTP_PORT'],
+          message: 'SMTP must use implicit TLS on port 465',
+        });
+      }
+      if (!config.SMTP_PASSWORD.trim()) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['SMTP_PASSWORD'],
+          message: 'SMTP_PASSWORD is required when SMTP is enabled',
+        });
+      }
     }
     if (config.AUTH_REFRESH_COOKIE_SAME_SITE === 'none' && !config.AUTH_REFRESH_COOKIE_SECURE) {
       context.addIssue({

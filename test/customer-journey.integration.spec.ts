@@ -34,6 +34,8 @@ import { JourneyDocuments } from '../src/customer-journey/journey.documents';
 import { JourneyAdmin } from '../src/customer-journey/journey.admin';
 import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
+import { JourneyEmailDelivery } from '../src/customer-journey/journey.email';
+import type { SmtpEmailService } from '../src/email/smtp-email.service';
 import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
 import type { PlatformWhatsAppBaileysService } from '../src/platform-whatsapp/platform-whatsapp-baileys.service';
 
@@ -100,7 +102,19 @@ const access = new JourneyAccess({
 } as unknown as TenantMongoClientManager);
 const orders = new JourneyOrders(store, access),
   documents = new JourneyDocuments(store);
-const admin = new JourneyAdmin(store, orders, access),
+const syntheticFinalTermsEmails: Array<{
+  to: string;
+  customerName: string;
+  orderId: string;
+  termsVersion: number;
+  termsText: string;
+}> = [];
+const emailDelivery = new JourneyEmailDelivery(store, {
+  sendCustomerFinalTerms: async (message) => {
+    syntheticFinalTermsEmails.push(message);
+  },
+} as SmtpEmailService);
+const admin = new JourneyAdmin(store, orders, access, emailDelivery),
   billing = new JourneyBilling(store);
 const root = randomUUID(),
   reviewer = randomUUID(),
@@ -661,6 +675,17 @@ suite('Customer journey isolated business acceptance', () => {
       finalTerms: { version: 1, text: termsText, sentBy: reviewer, acceptedAt: null },
       packageSnapshot: { planId },
     });
+    expect(syntheticFinalTermsEmails.at(-1)).toEqual({
+      to: account.email,
+      customerName: 'Synthetic customer',
+      orderId: order._id,
+      termsVersion: 1,
+      termsText,
+    });
+    const outbox = await db
+      .collection('customer_email_outbox')
+      .findOne({ _id: `customer-final-terms:${order._id}:v1` });
+    expect(outbox).toMatchObject({ status: 'SENT', attempts: 1 });
 
     const accepted = await orders.action(account.userId, order._id, {
       ...op(),
