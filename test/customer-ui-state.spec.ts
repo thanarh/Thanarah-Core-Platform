@@ -351,7 +351,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('مطلوب استكمال');
     expect(html).toContain('الصورة غير واضحة');
   });
-  it('puts a mandatory final-terms consent directly in the customer order detail', () => {
+  it('shows final terms as optional and keeps them out of the activation gate', () => {
     const render = ui().testRender;
     const order = {
       ...detail('SUBMITTED').order,
@@ -366,16 +366,34 @@ describe('Customer portal state and uncertain-operation regression', () => {
     };
     const html = render({ ...detail('SUBMITTED'), order, bankTransfer: { pendingApproval: true } });
     expect(html).toContain('id="accept-final-terms"');
-    expect(html).toContain('name="accepted" required');
-    expect(html).toContain('إجراء مطلوب منك');
+    expect(html).toContain('name="accepted"');
+    expect(html).not.toContain('name="accepted" required');
+    expect(html).toContain('اختياري — لا يوقف التفعيل');
+    expect(html).toContain('موافقتك على هذه الشروط اختيارية');
     expect(html.indexOf('id="accept-final-terms"')).toBeLessThan(
-      html.indexOf('الدفع بعد مراجعة الطلب'),
+      html.indexOf('بيانات الدفع غير متاحة بعد'),
     );
   });
-  it('explains that no consent is required until Thanarah sends actual final terms', () => {
+  it('does not show a waiting-for-terms blocker when the request has no final terms', () => {
     const html = ui().testFinalTerms({ preliminary: true, finalTerms: null });
-    expect(html).toContain('لا توجد موافقة مطلوبة منك الآن');
+    expect(html).toBe('');
+  });
+  it('does not ask for final-term acceptance after clinic activation', () => {
+    const order = {
+      ...detail('ACTIVE').order,
+      preliminary: true,
+      finalTerms: {
+        version: 1,
+        text: 'Synthetic final terms for this customer request.',
+        acceptedAt: null,
+        acceptedBy: null,
+        acceptedVersion: null,
+      },
+    };
+    const html = ui().testRender({ ...detail('ACTIVE'), order });
+    expect(html).toContain('اختياري — لا يوقف التفعيل');
     expect(html).not.toContain('id="accept-final-terms"');
+    expect(html).not.toContain('لن يمكن اعتماد الطلب قبل موافقتك');
   });
   it('marks the next customer action at each request stage', () => {
     const render = ui().testProgress;

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ReceiptUpload } from '../common/receipt-upload';
 import { fail } from '../internal-operations/operations.errors';
-import { documentSchema, command, finalTermsAccepted, id, reason, version } from './journey.model';
+import { documentSchema, command, id, reason, version } from './journey.model';
 import {
   JourneyStore,
   canReadCustomerOrders,
@@ -48,11 +48,6 @@ export class JourneyDocuments {
             fail(
               'CUSTOMER_UPLOAD_NOT_ALLOWED',
               'يظهر رفع إيصال التحويل البنكي بعد اعتماد الطلب فقط.',
-            );
-          if (!finalTermsAccepted(order))
-            fail(
-              'CUSTOMER_FINAL_TERMS_REQUIRED',
-              'يظهر رفع إيصال التحويل بعد إرسال الشروط النهائية وموافقة العميل.',
             );
         } else {
           if (!['DRAFT', 'CHANGES_REQUESTED'].includes(order.status))
@@ -156,13 +151,8 @@ export class JourneyDocuments {
         const order = await this.store.adminOrder(w, doc.orderId);
         expectVersion(doc.version, data.version);
         const isBankReceipt = doc.key === 'bank-transfer-receipt';
-        if (isBankReceipt && !finalTermsAccepted(order))
-          fail(
-            'CUSTOMER_FINAL_TERMS_REQUIRED',
-            'يلزم تسجيل موافقة العميل على الشروط النهائية قبل مراجعة إيصال التحويل.',
-          );
         const reviewable = isBankReceipt
-          ? ['APPROVED', 'ACTIVE'].includes(order.status) && finalTermsAccepted(order)
+          ? ['APPROVED', 'ACTIVE'].includes(order.status)
           : order.status === 'SUBMITTED';
         if (doc.superseded || !reviewable)
           fail('CUSTOMER_DOCUMENT_REVIEW_INVALID', 'الوثيقة أو الطلب ليسا متاحين للمراجعة.');

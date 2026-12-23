@@ -86,18 +86,17 @@ describe('shared workspace visual foundation', () => {
     expect(customerAdmin).toContain("const mayAssign=has('customers.manage_all')");
     expect(customerAdmin).toContain("const mayReview=has('customers.review')");
     expect(customerAdmin).toContain('Boolean(session.employeeId)');
-    expect(customerAdmin).toContain("approvalReady=order.status==='SUBMITTED'&&Boolean(order.managerId)");
+    expect(customerAdmin).toContain("if(!mayActivate||!order.managerId||!['SUBMITTED','APPROVED'].includes(order.status)");
     expect(customerAdmin).toContain('لا يوجد موظف نشط لتعيين الطلب.');
     expect(customerAdmin).toContain('إدارة حسابات العملاء');
   });
 
-  it('shows catalog publication as a separate prerequisite before final customer terms', () => {
+  it('offers direct activation after assigning an employee without extra approval gates', () => {
     const customerAdmin = readFileSync('public/customer-admin/app.js', 'utf8');
-    expect(customerAdmin).toContain("detail.catalogReadiness?.status==='READY'");
-    expect(customerAdmin).toContain('الشروط النهائية — تنتظر نشر الكتالوج وربط الخطة');
-    expect(customerAdmin).toContain('ينشرها مراجع مستقل');
-    expect(customerAdmin).toContain('بعد النشر وتفعيل خطة الباقة، ارجع إلى هذا الطلب');
-    expect(customerAdmin).toContain('data-open-catalog');
+    expect(customerAdmin).toContain('تفعيل العميل');
+    expect(customerAdmin).toContain('مراجعة المستندات وموافقة العميل على الشروط اختيارية للتفعيل');
+    expect(customerAdmin).toContain('data-activation-field');
+    expect(customerAdmin).not.toContain('send_final_terms');
   });
 
   it('offers an explicitly unpublished terms draft in both catalog workspaces', () => {

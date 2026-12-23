@@ -143,8 +143,7 @@ export class JourneyOrders {
       { _id: 'default' },
       { session: tx.session },
     );
-    const transferVisible =
-      ['APPROVED', 'ACTIVE'].includes(order.status) && finalTermsAccepted(order);
+    const transferVisible = ['APPROVED', 'ACTIVE'].includes(order.status);
     const bankTransfer = !transferVisible
       ? { enabled: false, pendingApproval: true }
       : paymentSettingsRaw && paymentSettingsRaw.enabled === true
@@ -258,12 +257,6 @@ export class JourneyOrders {
             canonical(account.profile) !== canonical(order.profile)
           )
             fail('CUSTOMER_DELIVERY_NOT_READY', 'الحساب غير جاهز للاستلام أو تغير ملف المنشأة.');
-          if (
-            account.phoneVerification.status !== 'VERIFIED' ||
-            account.phoneVerification.phoneE164 !== order.profile.phoneE164 ||
-            !account.phoneVerification.verifiedAt
-          )
-            fail('CUSTOMER_PHONE_NOT_VERIFIED', 'لم يكتمل تحقق WhatsApp للرقم الحالي.');
           if (!(await this.access.available(tx, account, order, true)))
             fail('CUSTOMER_DELIVERY_NOT_READY', 'الحساب غير متاح للاستلام.');
           status = 'DELIVERED';

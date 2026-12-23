@@ -78,17 +78,9 @@
   }
  async function refreshOrdersPreservingDetail(){await loadOrders()}
   async function loadDetail(id){selected=id;document.querySelectorAll('.queue-order-card').forEach(card=>card.classList.toggle('is-selected',card.querySelector('[data-id]')?.dataset.id===id));let slot=document.getElementById('admin-detail');slot.innerHTML='<section class="panel loading"><span class="skeleton"></span></section>';try{detail=await A.adminOrder(id);slot.innerHTML=detailHTML(detail);wireAdminDetail()}catch(e){slot.innerHTML=`<section class="panel error">تعذر تحميل الطلب: ${esc(e.message)} <button class="btn outline small" onclick="location.reload()">إعادة المحاولة</button></section>`}}
-  function catalogReadinessText(status){
-    return ({
-      CATALOG_NOT_PUBLISHED:'انشروا الكتالوج أولًا: يحفظ موظف المسودة، ثم ينشرها مراجع مستقل من صفحة «كتالوج الخدمات».',
-      PACKAGE_NOT_PUBLISHED:'الباقة المختارة غير منشورة. انشروا الباقة أولًا ثم عودوا لإرسال الشروط.',
-      PLAN_NOT_LINKED:'اربطوا الباقة بخطة اشتراك نشطة قبل إرسال الشروط النهائية.',
-      PLAN_NOT_ACTIVE:'خطة الباقة غير نشطة. فعّلوها قبل إرسال الشروط النهائية.'
-    })[status]||'تحققوا من نشر الباقة وربطها بخطة نشطة قبل إرسال الشروط النهائية.';
-  }
   function detailHTML(d){let o=d.order,p=d.account?.profile||o.profile,mayReview=has('customers.review'),mayActivate=has('customers.activate'),mayAssign=has('customers.manage_all'),mayAction=mayReview||mayActivate||mayAssign,employees=session.employees||[],tenants=session.tenants||[],subs=session.subscriptions||[],manager=employees.find(x=>x._id===o.managerId);
    return `<section class="panel"><div class="panel-head"><h2>مراجعة الطلب</h2><div class="customer-file-actions"><span class="tag">${labels[o.status]||esc(o.status)}</span><button class="btn outline small" type="button" data-customer-file="${esc(o.customerId)}">ملف العميل</button></div></div><div class="panel-body stack"><div><b>${esc(p?.displayName||'—')}</b><div class="text-muted">${esc(p?.legalName||'')} · ${esc(p?.city||'')} · ${esc(d.account?.email||'')}</div><div class="text-muted">السجل التجاري: ${esc(p?.registrationNumber||'—')} · الرقم الضريبي: ${esc(p?.taxNumber||'—')} · الجوال: ${esc(p?.phoneE164||'—')}</div><div class="text-muted">${o.purpose==='RENEWAL'?'طلب تجديد · دورة جديدة':'طلب جديد'} · ${esc(o.packageCode)} · الإصدار ${o.version}${o.preliminary?' · طلب أولي بلا التزام مالي':''}</div><div class="text-muted">مسؤول الحساب: ${esc(manager?.data?.name|| (o.managerId?'موظف معيّن':'غير معيّن'))}</div></div>${o.reason?`<div class="statusline">${esc(o.reason)}</div>`:''}
- ${mayAction?`<form id="action-form" class="stack"><div class="field"><label for="admin-action">الإجراء</label><select id="admin-action" class="select" name="action">${mayAssign?'<option value="assign">تعيين مسؤول</option>':''}${mayReview?'<option value="request_changes">طلب استكمال</option><option value="reject">رفض الطلب</option><option value="approve">اعتماد الطلب</option>':''}${mayActivate?'<option value="activate">ربط التهيئة الجاهزة وتفعيل</option>':''}</select></div><div class="field"><label for="admin-reason">سبب الإجراء / ملاحظة للعميل</label><textarea id="admin-reason" class="textarea" name="reason" required></textarea></div>${mayAssign?`<div class="field"><label for="admin-manager">مسؤول الحساب</label><select id="admin-manager" class="select" name="managerId"><option value="">اختر موظفًا</option>${employees.filter(e=>e.data?.status==='ACTIVE').map(e=>`<option value="${esc(e._id)}" ${o.managerId===e._id?'selected':''}>${esc(e.data?.name||e._id)}</option>`).join('')}</select></div>`:''}${mayActivate?`<div class="field"><label for="admin-tenant">العيادة المجهزة (عند التفعيل)</label><select id="admin-tenant" class="select" name="tenantId"><option value="">اختر عيادة</option>${tenants.map(t=>`<option value="${esc(t._id)}" ${o.tenantId===t._id?'selected':''}>${esc(t.displayName||t.legalName)} · ${esc(t.status)}</option>`).join('')}</select></div><div class="field"><label for="admin-subscription">اشتراك مجهز مرتبط بالعيادة</label><select id="admin-subscription" class="select" name="subscriptionId"><option value="">اختر اشتراكًا</option>${subs.map(s=>`<option value="${esc(s._id)}" ${o.subscriptionId===s._id?'selected':''}>${esc(s._id)} · ${esc(s.status)}</option>`).join('')}</select></div>`:''}<button class="btn primary">تنفيذ الإجراء</button>${mayActivate?'<p class="text-muted">التفعيل يتحقق من عضوية OWNER النشطة، الخطة المطابقة، الاشتراك والتخزين الأساسي. عند غياب واتساب يظل التفعيل محجوبًا؛ لا يوجد تجاوز يدوي.</p>':''}</form>`:''}
+  ${mayAction?`<form id="action-form" class="stack"><div class="field"><label for="admin-action">الإجراء</label><select id="admin-action" class="select" name="action">${mayAssign?`<option value="assign" ${!o.managerId?'selected':''}>تعيين مسؤول</option>`:''}${mayReview?'<option value="request_changes">طلب استكمال</option><option value="reject">رفض الطلب</option>':''}${mayActivate&&o.managerId&&['SUBMITTED','APPROVED'].includes(o.status)?`<option value="activate" ${o.managerId?'selected':''}>تفعيل العميل</option>`:''}</select></div><div class="field"><label for="admin-reason">ملاحظة داخلية <span class="text-muted">(اختيارية)</span></label><textarea id="admin-reason" class="textarea" name="reason" placeholder="تُطلب فقط عند رفض الطلب أو طلب استكمال"></textarea></div>${mayAssign?`<div class="field" data-assign-field><label for="admin-manager">مسؤول الحساب</label><select id="admin-manager" class="select" name="managerId"><option value="">اختر موظفًا</option>${employees.filter(e=>e.data?.status==='ACTIVE').map(e=>`<option value="${esc(e._id)}" ${o.managerId===e._id?'selected':''}>${esc(e.data?.name||e._id)}</option>`).join('')}</select></div>`:''}${mayActivate?`<div class="field" data-activation-field><label for="admin-tenant">العيادة</label><select id="admin-tenant" class="select" name="tenantId"><option value="">اختر عيادة</option>${tenants.map(t=>`<option value="${esc(t._id)}" ${o.tenantId===t._id?'selected':''}>${esc(t.displayName||t.legalName)} · ${esc(t.status)}</option>`).join('')}</select></div><div class="field" data-activation-field><label for="admin-subscription">الاشتراك المجهز</label><select id="admin-subscription" class="select" name="subscriptionId"><option value="">اختر اشتراكًا</option>${subs.map(s=>`<option value="${esc(s._id)}" ${o.subscriptionId===s._id?'selected':''}>${esc(s._id)} · ${esc(s.status)}</option>`).join('')}</select></div>`:''}<button class="btn primary" id="action-submit">تنفيذ الإجراء</button>${mayActivate?'<p class="text-muted">بعد تعيين الموظف، يمكن التفعيل مباشرة. مراجعة الملفات وموافقة العميل على الشروط لا توقفه. إثبات التحويل ومراجعته المالية يظلان منفصلين، ولا يُسجل المبلغ مدفوعًا تلقائيًا.</p>':''}</form>`:''}
  ${mayActivate?`<div class="notice">لإعداد مستأجر واشتراك عبر المسارات القائمة: <a href="/platform-setup/">إعداد المنصة</a> · <a href="/team-setup/">إعداد الفريق</a> · <a href="/platform-saas/">منصة الاشتراكات</a></div>`:''}
   <section><h3>مراجعة المستندات</h3>${(d.documents||[]).map(doc=>`<div class="row"><div><b>${esc(doc.fileName)}</b><div class="text-muted">${esc(doc.key)} · ${esc(documentStatus(doc.status))}${doc.reason?' · '+esc(doc.reason):''}</div></div><div><button class="btn outline small" data-dl="${esc(doc._id)}">تنزيل محمي</button>${mayReview&&doc.status==='PENDING'?` <button class="btn outline small" data-review="${esc(doc._id)}" data-decision="APPROVED">قبول</button> <button class="btn danger small" data-review="${esc(doc._id)}" data-decision="REJECTED">رفض</button>`:''}</div></div>`).join('')||'<p class="text-muted">لا توجد مستندات مرفوعة.</p>'}</section>
   ${has('finance.read')||has('finance.manage')||has('finance.post')?`<section class="panel"><div class="panel-head"><h3>الفاتورة</h3></div><div class="panel-body">${(d.invoices||[]).map(i=>`<div class="row"><div>${esc(i.number||'مسودة')} · ${esc(invoiceStatus(i.status))}<div class="text-muted">${esc(i.description)} · المجموع ${money(i.totalMinor)}${i.status==='DRAFT'?' · مسودة غير صادرة وليست إقرار امتثال ضريبي':''}</div></div><div>${i.status==='DRAFT'&&has('finance.post')?`<button class="btn outline small" data-invoice="${esc(i._id)}" data-invact="issue">إصدار</button>`:''}${i.status==='ISSUED'&&(has('finance.manage')||has('finance.post'))?`<button class="btn outline small" data-invoice="${esc(i._id)}" data-invact="link_payment">ربط تحويل معتمد</button>`:''}${i.status!=='VOID'&&i.status!=='PAID'&&(has('finance.manage')||has('finance.post'))?` <button class="btn danger small" data-invoice="${esc(i._id)}" data-invact="void">إبطال</button>`:''}</div></div>`).join('')||''}
@@ -111,44 +103,23 @@
         note.textContent='قبول المستند لا يثبت السداد ولا يفعّل الاشتراك.';
         row.querySelector(':scope > div')?.append(note);
       });
-      const requirements=Array.isArray(order.requirements)?order.requirements:[];
-      const missingRequired=requirements.filter(requirement=>requirement.required&&!documents.some(document=>document.key===requirement.key&&document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt));
-      const allDocumentsReviewed=documents.every(document=>document.status==='APPROVED'&&document.reviewedBy&&document.reviewedAt);
-      const finalTermsReady=!order.preliminary||Boolean(order.finalTerms?.acceptedAt&&order.finalTerms?.acceptedBy&&order.finalTerms?.acceptedVersion===order.finalTerms?.version);
-      const approvalReady=order.status==='SUBMITTED'&&Boolean(order.managerId)&&missingRequired.length===0&&allDocumentsReviewed&&finalTermsReady;
       const mayAssign=has('customers.manage_all');
       const mayReview=has('customers.review');
       const mayActivate=has('customers.activate');
-      const actionForm=document.getElementById('action-form');
-       const catalogReady=!order.preliminary||detail.catalogReadiness?.status==='READY';
-       if(order.preliminary&&mayReview&&actionForm){
-        if(['SUBMITTED','APPROVED'].includes(order.status)&&order.open&&order.managerId){
-          actionSelect?.insertAdjacentHTML('beforeend',`<option value="send_final_terms" ${catalogReady?'':'disabled'}>${catalogReady?'إرسال الشروط النهائية للعميل':'الشروط النهائية — تنتظر نشر الكتالوج وربط الخطة'}</option>`);
-        }
-        const termsField=document.createElement('div');
-        termsField.className='field';
-        termsField.id='final-terms-editor';
-        const priorTerms=order.finalTerms;
-         termsField.innerHTML=`${priorTerms?`<div class="statusline">${priorTerms.acceptedAt&&priorTerms.acceptedVersion===priorTerms.version?'وافق العميل على الإصدار الحالي؛ إعادة الإرسال ستطلب موافقته مجددًا.':`الإصدار الحالي ${esc(priorTerms.version)} · بانتظار موافقة العميل.`}</div>`:''}<label for="final-terms-text">الشروط النهائية للعميل</label><textarea class="textarea" id="final-terms-text" name="finalTermsText" minlength="20" maxlength="10000" placeholder="اكتب السعر والمدة والخدمات والشروط المعتمدة لهذا الطلب">${esc(priorTerms?.text||'')}</textarea><small class="text-muted">بعد اختيار «إرسال الشروط النهائية للعميل»، تظهر في حساب العميل ← طلباتي ← تفاصيل الطلب، أعلى الصفحة. يضع العميل علامة الموافقة المطلوبة هناك. لا يرسل النظام بريدًا أو واتساب تلقائيًا. استخدم شروطًا وأسعارًا معتمدة فقط.</small>`;
-        actionForm.querySelector('.field')?.insertAdjacentElement('afterend',termsField);
-      }
       const employeeDirectoryAction=has('people.manage')||session.isRoot
         ? '<a href="/company/">بوابة الشركة ← الموظفون والصلاحيات</a>'
         : '<p>اطلب من مسؤول مخوّل في بوابة الشركة إضافة موظف وربط حسابه.</p>';
       const canClaim=mayReview&&Boolean(session.employeeId)&&order.status==='SUBMITTED'&&!order.managerId;
       if(actionSelect){
-        if(order.preliminary&&!finalTermsReady&&catalogReady&&['SUBMITTED','APPROVED'].includes(order.status)&&order.managerId&&mayReview&&order.open!==false)
-          actionSelect.value='send_final_terms';
         if(!activeEmployees.length||!mayAssign||order.open===false)actionSelect.querySelector('[value="assign"]')?.remove();
         if(canClaim)actionSelect.insertAdjacentHTML('afterbegin','<option value="claim">استلام الطلب لنفسي</option>');
         else actionSelect.querySelector('[value="claim"]')?.remove();
-        if(!mayReview||!order.preliminary||!['SUBMITTED','APPROVED'].includes(order.status)||!order.managerId||order.open===false)actionSelect.querySelector('[value="send_final_terms"]')?.remove();
         if(!mayReview||!['SUBMITTED','APPROVED'].includes(order.status)){
           actionSelect.querySelector('[value="request_changes"]')?.remove();
           actionSelect.querySelector('[value="reject"]')?.remove();
         }
-        if(!mayReview||!approvalReady)actionSelect.querySelector('[value="approve"]')?.remove();
-        if(!mayActivate||order.status!=='APPROVED'||!finalTermsReady)actionSelect.querySelector('[value="activate"]')?.remove();
+        if(!mayActivate||!order.managerId||!['SUBMITTED','APPROVED'].includes(order.status)||order.open===false)
+          actionSelect.querySelector('[value="activate"]')?.remove();
         if(!actionSelect.options.length)document.getElementById('action-form')?.remove();
       }
       const managerSelect=document.getElementById('admin-manager');
@@ -158,27 +129,11 @@
       }
       let guidance='';
       if(order.status==='SUBMITTED'&&!order.managerId&&mayAssign&&!activeEmployees.length&&!canClaim){
-        guidance=`<aside class="admin-review-guide" role="note"><strong>لا يوجد موظف نشط لتعيين الطلب.</strong><p>أضف موظفًا نشطًا، واربط حسابه، ثم تأكد من منحه صلاحية إدارة حسابات العملاء. لن يتاح الاعتماد قبل تعيين مسؤول ومراجعة الملفات.</p>${employeeDirectoryAction}</aside>`;
+        guidance=`<aside class="admin-review-guide" role="note"><strong>لا يوجد موظف نشط لتعيين الطلب.</strong><p>أضف موظفًا نشطًا واربط حسابه بصلاحية إدارة العملاء.</p>${employeeDirectoryAction}</aside>`;
       }else if(order.status==='SUBMITTED'&&!order.managerId&&mayReview&&!session.employeeId&&!mayAssign){
         guidance='<aside class="admin-review-guide" role="note"><strong>هذا الحساب غير مربوط بملف موظف داخلي.</strong><p>لا يمكن استلام الطلب لنفسك من هذا الحساب. اطلب من مسؤول مخوّل تعيين موظف مسؤول عن الطلب.</p></aside>';
-      }else if(order.preliminary&&!finalTermsReady&&catalogReady===false&&['SUBMITTED','APPROVED'].includes(order.status)&&mayReview&&order.managerId){
-        const catalogAction=has('customers.catalog')
-          ? '<button class="btn outline small" type="button" data-open-catalog>فتح كتالوج الخدمات</button>'
-          : session.isRoot
-            ? '<a class="btn outline small" href="/platform-setup/#/catalog">فتح إعداد الكتالوج</a>'
-            : '<span>اطلب من مسؤول كتالوج ثنارة إكمال هذه الخطوة.</span>';
-        guidance=`<aside class="admin-review-guide" role="note"><strong>لا ترسل الشروط الآن.</strong><p>${esc(catalogReadinessText(detail.catalogReadiness?.status))}</p>${catalogAction}<p>بعد النشر وتفعيل خطة الباقة، ارجع إلى هذا الطلب لإرسال شروطه الخاصة. هذا إجراء مختلف عن نشر الكتالوج.</p></aside>`;
-      }else if(order.preliminary&&!finalTermsReady&&['SUBMITTED','APPROVED'].includes(order.status)&&mayReview&&order.managerId){
-        guidance='<aside class="admin-review-guide" role="note"><strong>الطلب أولي وينتظر الشروط النهائية.</strong><p>اكتب الشروط المعتمدة واختر «إرسال الشروط النهائية للعميل». سيعود الطلب للمراجعة بعد موافقة العميل داخل حسابه.</p></aside>';
-      }else if(order.status==='SUBMITTED'&&mayReview&&!approvalReady){
-        const reasons=[];
-        if(!order.managerId)reasons.push(canClaim?'استلام الطلب لنفسك أو تعيين مسؤول الحساب':'تعيين مسؤول الحساب');
-        if(missingRequired.length)reasons.push('اعتماد المستندات المطلوبة');
-        if(!allDocumentsReviewed)reasons.push('مراجعة كل الملفات المرفوعة');
-        if(order.preliminary&&!finalTermsReady)reasons.push('إرسال الشروط النهائية وانتظار موافقة العميل');
-        guidance=`<aside class="admin-review-guide" role="note"><strong>الاعتماد غير متاح بعد.</strong><p>أكمل أولًا: ${esc(reasons.join('، ')||'التحقق من شروط الطلب')}. يتحقق الخادم أيضًا من تطابق بيانات المنشأة قبل تسجيل الاعتماد.</p></aside>`;
-      }else if(order.status==='SUBMITTED'&&mayReview&&approvalReady){
-        guidance='<aside class="admin-review-guide is-ready" role="note"><strong>الطلب جاهز للمراجعة النهائية.</strong><p>تأكد من تطابق بيانات المنشأة مع ملف العميل قبل الاعتماد؛ يعيد الخادم التحقق من الشروط عند الحفظ.</p></aside>';
+      }else if(['SUBMITTED','APPROVED'].includes(order.status)&&order.managerId&&mayActivate){
+        guidance='<aside class="admin-review-guide is-ready" role="note"><strong>الموظف المسؤول معيّن.</strong><p>اختر العيادة والاشتراك ثم فعّل العميل مباشرة. مراجعة المستندات وموافقة العميل على الشروط اختيارية للتفعيل.</p></aside>';
       }
       const form=document.getElementById('action-form');
       const detailsSection=document.querySelector('#admin-detail .panel-body > section');
@@ -186,28 +141,30 @@
         if(form)form.insertAdjacentHTML('beforebegin',guidance);
         else detailsSection?.insertAdjacentHTML('beforebegin',guidance);
       }
-      document.querySelector('[data-open-catalog]')?.addEventListener('click',()=>{
-        tab='catalog';
-        layout();
-        loadTab();
-      });
-      const syncManagerField=()=>{
-        if(!managerSelect)return;
-        const assigning=actionSelect?.value==='assign';
-        managerSelect.disabled=!assigning;
-        managerSelect.required=Boolean(assigning);
-      };
-      const syncFinalTermsField=()=>{
-        const field=document.getElementById('final-terms-editor');
-        const textarea=document.getElementById('final-terms-text');
-        const sending=actionSelect?.value==='send_final_terms';
-        if(field)field.hidden=!sending;
-        if(textarea){textarea.disabled=!sending;textarea.required=Boolean(sending)}
-      };
-      actionSelect?.addEventListener('change',syncManagerField);
-      actionSelect?.addEventListener('change',syncFinalTermsField);
-      syncManagerField();
-      syncFinalTermsField();
+       const syncActionFields=()=>{
+         const action=actionSelect?.value;
+         const assigning=action==='assign';
+         const activating=action==='activate';
+         const reasonField=document.getElementById('admin-reason');
+         if(managerSelect?.isConnected){
+           const assignmentField=managerSelect.closest('[data-assign-field]');
+           if(assignmentField){
+             assignmentField.hidden=!assigning;
+             assignmentField.style.display=assigning?'':'none';
+           }
+           managerSelect.disabled=!assigning;
+           managerSelect.required=assigning;
+         }
+         document.querySelectorAll('[data-activation-field]').forEach(field=>{
+           field.hidden=!activating;
+           field.style.display=activating?'':'none';
+           const select=field.querySelector('select');
+           if(select){select.disabled=!activating;select.required=activating}
+         });
+         if(reasonField)reasonField.required=['request_changes','reject'].includes(action);
+       };
+       actionSelect?.addEventListener('change',syncActionFields);
+       syncActionFields();
     }
    document.querySelectorAll('[data-customer-file]').forEach(button=>button.addEventListener('click',()=>void loadCustomerFile(button.dataset.customerFile)));
   const freeze=form=>{form.querySelectorAll('input,textarea').forEach(el=>{el.readOnly=true;el.setAttribute('aria-readonly','true')});form.querySelectorAll('select').forEach(el=>{el.style.pointerEvents='none';el.tabIndex=-1;el.setAttribute('aria-disabled','true')});const b=form.querySelector('button[type=submit],button:not([type])');if(b)b.textContent='إعادة المحاولة بالبيانات نفسها'};
@@ -217,7 +174,6 @@
       e.preventDefault();
       const button=form.querySelector('button'),values=Object.fromEntries(new FormData(form));
       if(values.action==='assign'&&!values.managerId){toast('اختر موظفًا نشطًا قبل تعيين مسؤول الحساب.',true);return}
-      if(values.action==='send_final_terms'&&detail.order.finalTerms?.acceptedAt&&!window.confirm('سيؤدي إرسال إصدار جديد إلى طلب موافقة العميل مرة أخرى. هل تريد المتابعة؟'))return;
       const key='admin-action:'+detail.order._id+':'+values.action;
       button.disabled=true;
       try{
@@ -225,11 +181,10 @@
           operationId:id,
           version:detail.order.version,
           action:values.action,
-          reason:values.reason,
+          ...(values.reason?.trim()?{reason:values.reason.trim()}:{}),
           ...(values.action==='assign'&&values.managerId?{managerId:values.managerId}:{}),
           ...(values.tenantId?{tenantId:values.tenantId}:{}),
           ...(values.subscriptionId?{subscriptionId:values.subscriptionId}:{}),
-          ...(values.action==='send_final_terms'?{finalTermsText:values.finalTermsText}:{})
         }));
         operation=null;
         toast('تم تسجيل الإجراء.');
@@ -293,7 +248,7 @@
     finally{button.disabled=false}
    }));
   }
-    async function loadCatalog(){let w=document.getElementById('workspace');w.innerHTML='<section class="panel loading"><span class="skeleton"></span></section>';try{catalogRecord=await A.adminCatalog();let d=catalogRecord.draft;d.packages=normalizePackages(d.packages);packageCodes=d.packages.map(item=>item.code);let warnDemo=String(d.termsText||'').includes('مسودة تجريبية')||(d.services||[]).some(x=>String(x.description||'').includes('مسودة تجريبية'))||(d.packages||[]).some(x=>String(x.description||'').includes('مسودة تجريبية'));w.innerHTML=`<section class="panel"><div class="panel-head"><div><h2>تحرير مسودة الكتالوج</h2><span class="text-muted">الإصدار ${catalogRecord.version} · المنشور ${catalogRecord.liveVersion||0}</span></div><span class="tag">${catalogRecord.publishedAt?'يوجد إصدار منشور':'لا يوجد إصدار منشور'}</span></div><div class="panel-body stack">${warnDemo?`<div class="notice">الأوصاف والمزايا مسودة تجريبية قابلة للتعديل. الأسعار الحالية محفوظة كما اعتمدتها. ${d.ordersOpen?'الطلبات الأولية مفتوحة للمراجعة، دون اشتراك أو التزام مالي قبل اعتماد الشروط النهائية.':'استقبال الطلبات الأولية مغلق.'}</div>`:''}<div class="notice">التسجيل في الحساب واستقبال الطلبات إعدادان منفصلان. المسودة لا تظهر للعملاء حتى ينشرها مراجع مستقل.</div><div class="check"><input type="checkbox" id="reg-open" ${d.registrationOpen?'checked':''}><label for="reg-open">السماح بإنشاء حسابات العملاء</label></div><div class="check"><input type="checkbox" id="orders-open" ${d.ordersOpen?'checked':''}><label for="orders-open">السماح باستقبال طلبات جديدة</label></div><div class="field"><label>شروط تقديم الطلب والسياسات</label><button class="btn outline small" id="insert-terms-draft" type="button">إدراج مسودة للمراجعة غير المنشورة</button><textarea class="textarea" id="terms" required>${esc(d.termsText||'')}</textarea><span class="text-muted">المسودة تحتوي حقولًا غير محسومة وتُمنع من النشر حتى استكمالها ومراجعتها مستقلًا. لن تظهر للعملاء قبل النشر المستقل.</span></div>
+    async function loadCatalog(){let w=document.getElementById('workspace');w.innerHTML='<section class="panel loading"><span class="skeleton"></span></section>';try{catalogRecord=await A.adminCatalog();let d=catalogRecord.draft;d.packages=normalizePackages(d.packages);packageCodes=d.packages.map(item=>item.code);let warnDemo=String(d.termsText||'').includes('مسودة تجريبية')||(d.services||[]).some(x=>String(x.description||'').includes('مسودة تجريبية'))||(d.packages||[]).some(x=>String(x.description||'').includes('مسودة تجريبية'));w.innerHTML=`<section class="panel"><div class="panel-head"><div><h2>تحرير مسودة الكتالوج</h2><span class="text-muted">الإصدار ${catalogRecord.version} · المنشور ${catalogRecord.liveVersion||0}</span></div><span class="tag">${catalogRecord.publishedAt?'يوجد إصدار منشور':'لا يوجد إصدار منشور'}</span></div><div class="panel-body stack">${warnDemo?`<div class="notice">الأوصاف والمزايا مسودة تجريبية قابلة للتعديل. الطلب الأولي لا ينشئ التزامًا ماليًا عند الإرسال. يمكن تفعيل العيادة بعد تعيين مسؤول وربط متطلباتها التقنية، ويظل إثبات السداد منفصلًا بمراجعة مالية.</div>`:''}<div class="notice">التسجيل في الحساب واستقبال الطلبات إعدادان منفصلان. المسودة لا تظهر للعملاء حتى ينشرها مراجع مستقل.</div><div class="check"><input type="checkbox" id="reg-open" ${d.registrationOpen?'checked':''}><label for="reg-open">السماح بإنشاء حسابات العملاء</label></div><div class="check"><input type="checkbox" id="orders-open" ${d.ordersOpen?'checked':''}><label for="orders-open">السماح باستقبال طلبات جديدة</label></div><div class="field"><label>شروط تقديم الطلب والسياسات</label><button class="btn outline small" id="insert-terms-draft" type="button">إدراج مسودة للمراجعة غير المنشورة</button><textarea class="textarea" id="terms" required>${esc(d.termsText||'')}</textarea><span class="text-muted">المسودة تحتوي حقولًا غير محسومة وتُمنع من النشر حتى استكمالها ومراجعتها مستقلًا. لن تظهر للعملاء قبل النشر المستقل.</span></div>
  <div><h3>الخدمات</h3><div id="services-edit">${(d.services||[]).map((x,i)=>serviceEditor(x,i)).join('')}</div><button class="btn outline small" id="add-service">إضافة خدمة</button></div>
   <div><h3>الباقات المحددة</h3><div class="stack" id="packages-edit">${packageCodes.map(code=>packageEditor((d.packages||[]).find(x=>x.code===code)||{code,description:'',features:[],planId:null,priceMinor:null,published:false})).join('')}</div></div>
  <div><h3>متطلبات المستندات</h3><div id="docs-edit">${(d.documents||[]).map(docEditor).join('')}</div><button class="btn outline small" id="add-doc">إضافة متطلب</button></div>

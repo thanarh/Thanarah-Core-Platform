@@ -95,7 +95,7 @@ describe('preliminary customer order intake', () => {
     expect(h.ordersCollection.insertOne).not.toHaveBeenCalled();
   });
 
-  it('blocks activation of a preliminary request until final terms are accepted', async () => {
+  it('requires an assigned employee before activating a preliminary request', async () => {
     const userId = randomUUID();
     const orderId = randomUUID();
     const account = {
@@ -122,6 +122,7 @@ describe('preliminary customer order intake', () => {
         customerId: account._id,
         preliminary: true,
         status: 'APPROVED',
+        managerId: null,
       })),
       adminCommand: async (
         _userId: string,
@@ -143,14 +144,14 @@ describe('preliminary customer order intake', () => {
         tenantId: randomUUID(),
         subscriptionId: randomUUID(),
       }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_REQUIRED' });
+    ).rejects.toMatchObject({ code: 'CUSTOMER_MANAGER_REQUIRED' });
   });
 
-  it('blocks invoice creation from a preliminary request until final terms are accepted', async () => {
+  it('keeps draft invoices for unactivated preliminary requests behind customer terms', async () => {
     const orderId = randomUUID();
     const store = {
       company: { require: vi.fn() },
-      adminOrder: vi.fn(async () => ({ preliminary: true })),
+      adminOrder: vi.fn(async () => ({ preliminary: true, status: 'SUBMITTED' })),
       adminCommand: async (
         _userId: string,
         _operationId: string,

@@ -269,10 +269,10 @@ async function approved() {
   });
   return { ...data, order };
 }
-async function prepared(account: Account) {
+async function prepared(account: Account, verifyPhone = true) {
   // Queue through a synthetic loopback-free provider stub, then use the real
   // challenge verifier. Never write VERIFIED directly in a test fixture.
-  await verifySyntheticPhone(account);
+  if (verifyPhone) await verifySyntheticPhone(account);
   const tenantId = randomUUID(),
     membershipId = randomUUID(),
     roleId = randomUUID(),
@@ -641,19 +641,11 @@ suite('Customer journey isolated business acceptance', () => {
       reason: 'Independent synthetic approval',
     });
   });
-  it('requires final-term consent before approving or activating a preliminary request', async () => {
+  it('supports optional final terms before approving and activating a preliminary request', async () => {
     const { account, order, docs } = await preliminarySubmitted();
     expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
       status: 'READY',
     });
-    await expect(
-      admin.action(reviewer, order._id, {
-        ...op(),
-        version: order.version,
-        action: 'approve',
-        reason: 'Synthetic approval without final terms',
-      }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_REQUIRED' });
 
     const termsText = 'Synthetic test-only final monthly terms; no real commercial offer.';
     const sent = await admin.action(reviewer, order._id, {
@@ -720,6 +712,55 @@ suite('Customer journey isolated business acceptance', () => {
       version: receipt.version,
       decision: 'APPROVED',
       reason: 'Synthetic receipt file review after customer consent',
+    });
+    expect(reviewedReceipt.status).toBe('APPROVED');
+    expect(
+      await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
+    ).toBe(0);
+  });
+  it('activates with an assigned employee and prepared clinic links only', async () => {
+    const { account: a, order, docs } = await preliminarySubmitted(false);
+    expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
+      status: 'CATALOG_NOT_PUBLISHED',
+    });
+    const links = await prepared(a, false);
+    const activeOrder = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'activate',
+      tenantId: links.tenantId,
+      subscriptionId: links.subscriptionId,
+    });
+    const linkedSubscription = await db
+      .collection('subscriptions')
+      .findOne({ _id: links.subscriptionId } as never);
+    expect(activeOrder.packageSnapshot.planId).toBe(linkedSubscription?.planId);
+
+    expect(activeOrder).toMatchObject({
+      status: 'ACTIVE',
+      managerId,
+      approvedBy: reviewer,
+      activatedBy: reviewer,
+      finalTerms: null,
+      tenantId: links.tenantId,
+      subscriptionId: links.subscriptionId,
+    });
+    expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
+    const detail = await orders.get(a.userId, order._id);
+    expect(detail.delivery.available).toBe(true);
+    expect(detail.documents.every((document) => document.status === 'PENDING')).toBe(true);
+    expect(docs.length).toBeGreaterThan(0);
+
+    const receipt = await documents.upload(a.userId, activeOrder._id, file, {
+      ...op(),
+      key: 'bank-transfer-receipt',
+      version: activeOrder.version,
+    });
+    const reviewedReceipt = await documents.review(reviewer, receipt._id, {
+      ...op(),
+      version: receipt.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic financial receipt review',
     });
     expect(reviewedReceipt.status).toBe('APPROVED');
     expect(
@@ -906,34 +947,17 @@ suite('Customer journey isolated business acceptance', () => {
       .toArray();
     expect(clients[0].data.ownerId).toBe(managerId);
   });
-  it('requires review of current documents and returns rejection reasons for correction', async () => {
-    const { account: a, order: o, doc } = await submitted();
-    await expect(
-      admin.action(reviewer, o._id, {
-        ...op(),
-        version: o.version,
-        action: 'approve',
-        reason: 'Too early',
-      }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_DOCUMENT_REVIEW_REQUIRED' });
-    await documents.review(reviewer, doc._id, {
-      ...op(),
-      version: 1,
-      decision: 'REJECTED',
-      reason: 'Synthetic unclear document',
-    });
-    const changed = await admin.action(reviewer, o._id, {
+  it('does not require document review before approval', async () => {
+    const { account: a, order: o } = await submitted();
+    const approvedOrder = await admin.action(reviewer, o._id, {
       ...op(),
       version: o.version,
-      action: 'request_changes',
-      reason: 'Replace unclear document',
+      action: 'approve',
     });
-    expect((await orders.get(a.userId, o._id)).documents[0].reason).toBe(
-      'Synthetic unclear document',
-    );
-    expect(changed.status).toBe('CHANGES_REQUESTED');
+    expect(approvedOrder.status).toBe('APPROVED');
+    expect((await orders.get(a.userId, o._id)).documents[0].status).toBe('PENDING');
   });
-  it('does not send WhatsApp or allow activation without actual verification', async () => {
+  it('keeps WhatsApp sending unavailable until a real provider is configured', async () => {
     const { account: a, order: o } = await approved();
     await expect(
       accounts.sendWhatsApp(a.userId, {
@@ -941,18 +965,8 @@ suite('Customer journey isolated business acceptance', () => {
         consentAccepted: true,
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_WHATSAPP_UNAVAILABLE', status: 503 });
-    await expect(
-      admin.action(reviewer, o._id, {
-        ...op(),
-        version: o.version,
-        action: 'activate',
-        reason: 'Must not bypass verification',
-        tenantId: randomUUID(),
-        subscriptionId: randomUUID(),
-      }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_PHONE_NOT_VERIFIED' });
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
-    expect(await db.collection('tenants').countDocuments()).toBe(0);
+    expect(o.status).toBe('APPROVED');
   });
   it('rejects activation when the customer does not own the prepared tenant', async () => {
     const { account: a, order: o } = await approved(),

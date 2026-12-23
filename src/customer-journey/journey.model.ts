@@ -270,7 +270,7 @@ export const adminActionSchema = z
       'activate',
       'send_final_terms',
     ]),
-    reason,
+    reason: reason.optional(),
     managerId: id.optional(),
     tenantId: id.optional(),
     subscriptionId: id.optional(),
@@ -307,7 +307,7 @@ export function isPublicCatalogService(service: CatalogData['services'][number])
 
 export const WHATSAPP = { available: false, status: 'NOT_CONFIGURED' } as const;
 export const PRELIMINARY_ORDER_TERMS =
-  'هذا طلب أولي لمراجعة تأسيس العيادة. إرسال الطلب لا ينشئ اشتراكًا أو التزامًا ماليًا. بعد مراجعة البيانات ونطاق الباقة، يرسل فريق ثنارة السعر والشروط النهائية داخل حسابك لموافقتك قبل التفعيل أو الدفع.';
+  'هذا طلب أولي لمراجعة تأسيس العيادة ولا ينشئ اشتراكًا أو التزامًا ماليًا عند الإرسال. بعد تعيين مسؤول الحساب وربط العيادة والاشتراك قد يتم التفعيل مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.';
 export function defaultCatalog(): Catalog {
   return {
     _id: 'catalog',

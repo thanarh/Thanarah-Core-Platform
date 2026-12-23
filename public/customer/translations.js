@@ -107,27 +107,24 @@
     'لا توجد شروط محفوظة مع هذا الطلب.': 'No terms were saved with this request.',
     'قرأت الشروط المحفوظة مع هذا الطلب وأوافق عليها عند إرساله.': 'I have read and agree to the terms saved with this request when submitting it.',
     'الشروط النهائية': 'Final terms',
-    'بانتظار إجراء فريق ثنارة': 'Waiting for Thanarah team action',
-    'الشروط النهائية للطلب': 'Final terms for this request',
-    'هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لن يظهر التحويل أو التفعيل قبل موافقتك عليها.':
-      'This request is preliminary and non-binding. Thanarah has not sent the final terms yet; transfer and activation will remain unavailable until you accept them.',
-    'هذا الطلب أولي وغير ملزم. لم يرسل فريق ثنارة الشروط النهائية بعد؛ لذلك لا توجد موافقة مطلوبة منك الآن. ستظهر هنا بعد الإرسال، ولن يظهر التحويل أو التفعيل قبل موافقتك عليها.':
-      'This request is preliminary and non-binding. Thanarah has not sent final terms yet, so there is nothing for you to accept now. They will appear here after they are sent; transfer and activation remain unavailable until you consent.',
+    'هذا طلب أولي لمراجعة تأسيس العيادة ولا ينشئ اشتراكًا أو التزامًا ماليًا عند الإرسال. بعد تعيين مسؤول الحساب وربط العيادة والاشتراك قد يتم التفعيل مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.':
+      'This is a preliminary clinic setup request and creates no subscription or financial commitment when submitted. Once an account manager, clinic, and subscription are linked, activation may proceed without document review or final-terms acceptance. Transfers are not marked paid before financial review.',
     'تم تسجيل الموافقة': 'Consent recorded',
-    'إجراء مطلوب منك': 'Action required from you',
-    'مطلوب: قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
-      'Required: I have read and agree to the final terms above for this request.',
-    'قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
-      'I have read and agree to the final terms above for this request.',
+    'اختياري — لا يوقف التفعيل': 'Optional — does not block activation',
+    'موافقتك على هذه الشروط اختيارية ولا تمنع تجهيز أو تفعيل حساب العيادة.':
+      'Your acceptance of these terms is optional and does not block clinic setup or activation.',
+    'اختياري: قرأت الشروط النهائية أعلاه وأوافق عليها لهذا الطلب.':
+      'Optional: I have read and agree to the final terms above for this request.',
     'أوافق على الشروط النهائية': 'I agree to the final terms',
     'ضع علامة الموافقة بعد قراءة الشروط.': 'Check the box after reading the terms.',
     'الشروط النهائية غير متاحة؛ حدّث الطلب.': 'Final terms are unavailable; refresh the request.',
     'تم تسجيل موافقتك على الشروط النهائية.': 'Your agreement to the final terms has been recorded.',
     'تعذر تسجيل الموافقة.': 'Could not record your agreement.',
-    'ستظهر لك الموافقة بعد إعادة الطلب إلى المراجعة.':
-      'The consent form will appear after the request returns to review.',
-    'ستظهر خانة الموافقة بعد إعادة الطلب إلى المراجعة. لن يمكن اعتماد الطلب قبل موافقتك.':
-      'The consent checkbox will appear after the request returns to review. The request cannot be approved before you consent.',
+    'أنشئ مسودة الطلب وارفع المستندات ثم أرسلها؛ لن تصل إلى فريق المراجعة إلا بعد إرسالها. تظهر بيانات التحويل وإرفاق الإيصال بعد تجهيز العيادة واعتماد الطلب أو تفعيله.':
+      'Create a draft, upload documents, and submit it for review. Transfer details and receipt upload appear after the clinic is prepared and the request is approved or activated.',
+    'بيانات الدفع غير متاحة بعد': 'Payment details are not available yet',
+    'تظهر بيانات التحويل وإرفاق الإيصال بعد تجهيز العيادة واعتماد الطلب أو تفعيله.':
+      'Transfer details and receipt upload appear after the clinic is prepared and the request is approved or activated.',
     'إرسال الطلب للمراجعة': 'Submit request for review',
     'إلغاء المسودة': 'Cancel draft',
     'اشتراك العيادة': 'Clinic subscription',

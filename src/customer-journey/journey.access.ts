@@ -23,10 +23,7 @@ export class JourneyAccess {
   async available(tx: JourneyTx, account: Account, order: Order, lock = false): Promise<boolean> {
     if (
       !account.profile ||
-      canonical(account.profile) !== canonical(order.profile) ||
-      account.phoneVerification.status !== 'VERIFIED' ||
-      account.phoneVerification.phoneE164 !== order.profile.phoneE164 ||
-      !account.phoneVerification.verifiedAt
+      canonical(account.profile) !== canonical(order.profile)
     )
       return false;
     if (!order.tenantId || !order.subscriptionId) return false;

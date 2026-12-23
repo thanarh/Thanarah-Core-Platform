@@ -15,7 +15,6 @@ import {
   orderStatus,
   reason,
   version,
-  finalTermsAccepted,
   hasCatalogDraftCopy,
   type Order,
 } from './journey.model';
@@ -754,7 +753,16 @@ export class JourneyAdmin {
         );
         if (account.userId === userId)
           fail('CUSTOMER_INDEPENDENT_REVIEW_REQUIRED', 'لا يجوز إدارة أو اعتماد طلبك الشخصي.');
-        let changes: Partial<Order> = { reason: data.reason };
+        const actionReason =
+          data.reason ??
+          (data.action === 'assign'
+            ? 'تعيين مسؤول الحساب'
+            : data.action === 'approve'
+              ? 'اعتماد الطلب'
+              : data.action === 'activate'
+                ? 'تفعيل بعد تعيين مسؤول الحساب'
+                : 'إجراء إداري');
+        let changes: Partial<Order> = { reason: actionReason };
         if (data.action === 'claim') {
           if (!w.actor.permissions.includes('customers.review'))
             fail('CUSTOMER_ASSIGNMENT_DENIED', 'استلام الطلب يتطلب صلاحية مراجعة العملاء.', 403);
@@ -791,6 +799,8 @@ export class JourneyAdmin {
           }
           changes = { ...changes, managerId: employee._id, clientId };
         } else if (data.action === 'request_changes' || data.action === 'reject') {
+          if (!data.reason)
+            fail('CUSTOMER_REASON_REQUIRED', 'اكتب ملاحظة للعميل قبل طلب التعديل أو الرفض.');
           if (!['SUBMITTED', 'APPROVED'].includes(order.status))
             fail('CUSTOMER_TRANSITION_INVALID', 'الطلب ليس في حالة تسمح بهذا القرار.');
           changes = {
@@ -866,45 +876,26 @@ export class JourneyAdmin {
         } else if (data.action === 'approve') {
           if (order.status !== 'SUBMITTED' || !order.managerId)
             fail('CUSTOMER_REVIEW_NOT_READY', 'يلزم إرسال الطلب وتعيين مدير حساب أولًا.');
-          if (!finalTermsAccepted(order))
-            fail(
-              'CUSTOMER_FINAL_TERMS_REQUIRED',
-              'أرسل الشروط النهائية وانتظر موافقة العميل قبل اعتماد الطلب.',
-            );
-          const docs = await collection(w, 'customer_documents')
-            .find({ orderId, superseded: false }, { session: w.session })
-            .toArray();
-          const checked = docs.map((x) => stored(documentSchema, x));
-          if (
-            order.requirements.some(
-              (r) => r.required && !checked.some((d) => d.key === r.key && d.status === 'APPROVED'),
-            ) ||
-            checked.some((d) => d.status !== 'APPROVED' || !d.reviewedBy || !d.reviewedAt)
-          )
-            fail(
-              'CUSTOMER_DOCUMENT_REVIEW_REQUIRED',
-              'يلزم اعتماد الوثائق الحالية قبل اعتماد الطلب.',
-            );
           if (canonical(account.profile) !== canonical(order.profile))
             fail('CUSTOMER_PROFILE_CHANGED', 'تغير ملف المنشأة؛ اطلب التعديل وإعادة الإرسال.');
           changes = { ...changes, status: 'APPROVED', approvedBy: userId };
         } else {
-          if (!finalTermsAccepted(order))
-            fail(
-              'CUSTOMER_FINAL_TERMS_REQUIRED',
-              'أرسل الشروط النهائية للعميل وخذ موافقته قبل التفعيل.',
-            );
-          if (order.status !== 'APPROVED' || !order.approvedBy)
-            fail('CUSTOMER_REVIEW_NOT_READY', 'يلزم اعتماد الطلب أولًا.');
-          if (
-            account.phoneVerification.status !== 'VERIFIED' ||
-            account.phoneVerification.phoneE164 !== order.profile.phoneE164 ||
-            !account.phoneVerification.verifiedAt
-          )
-            fail(
-              'CUSTOMER_PHONE_NOT_VERIFIED',
-              'التفعيل متوقف: لم يكتمل تحقق WhatsApp للرقم الحالي.',
-            );
+          if (!['SUBMITTED', 'APPROVED'].includes(order.status))
+            fail('CUSTOMER_REVIEW_NOT_READY', 'أرسل الطلب أولًا قبل التفعيل.');
+          if (!order.managerId)
+            fail('CUSTOMER_MANAGER_REQUIRED', 'عيّن موظفًا مسؤولًا قبل التفعيل.');
+          if (order.status === 'APPROVED' && !order.approvedBy)
+            fail('CUSTOMER_REVIEW_NOT_READY', 'حالة الاعتماد غير مكتملة؛ حدّث الطلب وحاول مجددًا.');
+          const assignedEmployee = await this.store.company.get(w, 'employees', order.managerId);
+          if (assignedEmployee.data.status !== 'ACTIVE' || !assignedEmployee.data.userId)
+            fail('CUSTOMER_MANAGER_UNAVAILABLE', 'الموظف المسؤول لم يعد نشطًا؛ عيّن موظفًا آخر.');
+          const assignedManager = await this.store.company.context(
+            w.db,
+            assignedEmployee.data.userId,
+            w.session,
+          );
+          if (!assignedManager.permissions.includes('customers.manage'))
+            fail('CUSTOMER_MANAGER_UNAVAILABLE', 'الموظف المسؤول لا يملك صلاحية إدارة العملاء.');
           if (!account.profile || canonical(account.profile) !== canonical(order.profile))
             fail('CUSTOMER_PROFILE_CHANGED', 'تغير ملف المنشأة؛ أعد المراجعة.');
           if (!data.tenantId || !data.subscriptionId)
@@ -914,10 +905,26 @@ export class JourneyAdmin {
             );
           if (order.purpose === 'RENEWAL' && order.tenantId !== data.tenantId)
             fail('CUSTOMER_RENEWAL_TENANT_MISMATCH', 'التجديد يجب أن يبقى على حساب المنشأة نفسه.');
+          const selectedSubscriptionRaw = await collection(w, 'subscriptions').findOne(
+            { _id: data.subscriptionId, tenantId: data.tenantId },
+            { session: w.session },
+          );
+          if (!selectedSubscriptionRaw)
+            fail('CUSTOMER_TENANT_NOT_READY', 'الاشتراك المختار غير مرتبط بالعيادة.');
+          const selectedSubscription = stored(subscriptionSchema, selectedSubscriptionRaw);
+          if (
+            order.packageSnapshot.planId &&
+            order.packageSnapshot.planId !== selectedSubscription.planId
+          )
+            fail('CUSTOMER_PACKAGE_PLAN_MISMATCH', 'الاشتراك لا يطابق خطة الباقة المختارة.');
           const candidate = {
             ...order,
             tenantId: data.tenantId,
             subscriptionId: data.subscriptionId,
+            packageSnapshot: {
+              ...order.packageSnapshot,
+              planId: order.packageSnapshot.planId ?? selectedSubscription.planId,
+            },
           };
           if (!(await this.access.available(w, account, candidate, true)))
             fail(
@@ -940,7 +947,9 @@ export class JourneyAdmin {
             ...changes,
             tenantId: data.tenantId,
             subscriptionId: data.subscriptionId,
+            packageSnapshot: candidate.packageSnapshot,
             status: 'ACTIVE',
+            approvedBy: order.approvedBy ?? userId,
             activatedBy: userId,
           };
           if (order.clientId) {

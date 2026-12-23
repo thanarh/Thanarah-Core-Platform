@@ -154,18 +154,23 @@ subscriptions:[{_id,tenantId,planId,status,startsAt,endsAt}]}`.
 - `adminOrder(id)` -> same detail as customer + `account` and, for preliminary
   orders, `catalogReadiness.status` (`CATALOG_NOT_PUBLISHED`,
   `PACKAGE_NOT_PUBLISHED`, `PLAN_NOT_LINKED`, `PLAN_NOT_ACTIVE`, or `READY`).
-  This lets the reviewer see the exact next step before sending final terms.
+  It is informational; catalog publication does not block activation.
 - `adminAction(id,{operationId,version,action:"assign"|"request_changes"|
-"reject"|"approve"|"send_final_terms"|"activate",reason,finalTermsText?:string,
+"reject"|"approve"|"send_final_terms"|"activate",reason?,finalTermsText?:string,
 managerId?:uuid,tenantId?:uuid,subscriptionId?:uuid})` -> Order.
   Sending final terms requires an independently published catalog, the selected
   package to be published and linked to an active platform plan, and an assigned
-  account manager. The customer accepts those case-specific terms separately.
-  Activate validates a tenant/subscription PREPARED through existing platform
-  setup (links `/platform-setup/`, `/team-setup/`, `/platform-saas/`), exact
-  active OWNER membership for this customer, matching package plan, live
-  subscription, and active primary storage. No manual verify bypass; without
-  WhatsApp provider activation explicitly blocks, never simulates delivery.
+  account manager. This action is optional and is not required for activation.
+  Activation is allowed directly from a submitted request once an active account
+  manager is assigned. Customer final-term acceptance and document review are
+  optional; WhatsApp verification is not a precondition for staff activation.
+  Activate still validates a prepared clinic/subscription through existing
+  platform setup (links `/platform-setup/`, `/team-setup/`, `/platform-saas/`),
+  exact active OWNER membership for this customer, the live subscription plan,
+  and active primary storage. If the package already has a plan link, it must
+  match the selected subscription; if it has none, activation records the
+  selected subscription's plan in the order snapshot. Transfer receipt review
+  remains separate; activating an order never records payment as settled.
 - `reviewDocument(id,{operationId,version,decision:"APPROVED"|"REJECTED",reason})`
   -> Document.
 - `adminDownloadDocument(id)` -> authenticated browser download.

@@ -42,10 +42,13 @@ export class JourneyBilling {
       async (w) => {
         this.store.company.require(w.actor, 'customers.read');
         const order = await this.store.adminOrder(w, orderId);
-        if (!finalTermsAccepted(order))
+        if (
+          ['SUBMITTED', 'APPROVED'].includes(order.status) &&
+          !finalTermsAccepted(order)
+        )
           fail(
             'CUSTOMER_PRELIMINARY_ORDER_NOT_BILLABLE',
-            'لا يمكن إنشاء فاتورة قبل إرسال الشروط النهائية وتسجيل موافقة العميل.',
+            'لا يمكن إنشاء فاتورة لطلب غير مفعّل قبل قبول الشروط النهائية.',
           );
         if (!['SUBMITTED', 'APPROVED', 'ACTIVE', 'DELIVERED'].includes(order.status))
           fail('CUSTOMER_INVOICE_NOT_ALLOWED', 'حالة الطلب لا تسمح بإنشاء مسودة فاتورة.');
