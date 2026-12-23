@@ -3,6 +3,7 @@ import * as nodemailer from 'nodemailer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
 import { SmtpEmailService } from '../src/email/smtp-email.service';
+import { THANARAH_EMAIL_LOGO_CID } from '../src/email/customer-final-terms.template';
 
 vi.mock('nodemailer', () => ({
   createTransport: vi.fn(),
@@ -56,9 +57,19 @@ describe('SMTP customer email delivery', () => {
         to: 'customer@example.test',
         subject: expect.stringContaining('الإصدار 2'),
         text: expect.stringContaining('Synthetic terms <script>alert(1)</script>'),
-        html: expect.stringContaining('Synthetic terms &lt;script&gt;alert(1)&lt;/script&gt;'),
       }),
     );
+    const sentMessage = sendMail.mock.calls[0]?.[0] as nodemailer.SendMailOptions | undefined;
+    expect(sentMessage?.html).toContain(`src="cid:${THANARAH_EMAIL_LOGO_CID}"`);
+    expect(sentMessage?.html).toContain('Synthetic terms &lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(sentMessage?.attachments).toEqual([
+      expect.objectContaining({
+        filename: 'thanarah-logo.png',
+        cid: THANARAH_EMAIL_LOGO_CID,
+        contentDisposition: 'inline',
+        contentType: 'image/png',
+      }),
+    ]);
     expect(close).toHaveBeenCalledOnce();
   });
 
