@@ -6,6 +6,7 @@ import { isValidTenantMongoDatabaseName } from './tenant-mongo.constants';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type { TenantStorageTargetRecord } from './tenant-storage.registry.contract';
 
@@ -65,8 +66,8 @@ export class TenantMongoClientManager implements OnApplicationShutdown {
     const client = await this.getClient(target.connectionReference, uri);
     try {
       return client.db(databaseName);
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error, 'tenant_database_access');
     }
   }
 
@@ -138,17 +139,17 @@ export class TenantMongoClientManager implements OnApplicationShutdown {
           retryWrites: true,
           monitorCommands: false,
         });
-      } catch {
-        throw new TenantStorageUnavailableError();
+      } catch (error) {
+        throw toTenantStorageError(error, 'tenant_client_create');
       }
 
       clientPromise = client
         .connect()
         .then(() => client)
-        .catch(async () => {
+        .catch(async (error: unknown) => {
           if (this.clients.get(reference) === clientPromise) this.clients.delete(reference);
           await client.close(true).catch(() => undefined);
-          throw new TenantStorageUnavailableError();
+          throw toTenantStorageError(error, 'tenant_mongo_connect');
         });
       this.clients.set(reference, clientPromise);
     }

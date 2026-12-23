@@ -273,7 +273,7 @@ export class MongoTenantEncounterStorage implements EncounterStorage {
       }
       await this.assertRequiredIndexes(collection);
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'encounter_indexes');
     }
   }
 

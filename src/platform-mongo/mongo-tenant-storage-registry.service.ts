@@ -18,6 +18,7 @@ import type {
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from '../tenant/tenant-storage.errors';
 import { isValidTenantMongoDatabaseName } from '../tenant/tenant-mongo.constants';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
@@ -61,23 +62,28 @@ export class MongoTenantStorageRegistryService
     return this.read(async (db) => {
       const targets = await db
         .collection<MongoStorageTarget>('tenant_storage_targets')
-        .find(
-          { tenantId: context.tenantId, provider: 'MONGODB', status: 'ACTIVE', isPrimary: true },
-        )
+        .find({
+          tenantId: context.tenantId,
+          provider: 'MONGODB',
+          status: 'ACTIVE',
+          isPrimary: true,
+        })
         .sort({ createdAt: 1, _id: 1 })
         .limit(2)
         .toArray();
       if (targets.length > 1) throw new TenantStorageUnavailableError();
       const row = targets[0] ? parseMongoDocument(mongoStorageTargetSchema, targets[0]) : null;
       return row
-        ? [{
-            placementId: row._id as TenantStoragePlacementId,
-            resolvedTarget: {
-              ...storageTargetRecord(row),
-              status: 'ACTIVE',
-              isPrimary: true,
+        ? [
+            {
+              placementId: row._id as TenantStoragePlacementId,
+              resolvedTarget: {
+                ...storageTargetRecord(row),
+                status: 'ACTIVE',
+                isPrimary: true,
+              },
             },
-          }]
+          ]
         : [];
     });
   }
@@ -89,15 +95,13 @@ export class MongoTenantStorageRegistryService
     this.assertContext(context);
     if (!z.string().uuid().safeParse(placementId).success) return null;
     return this.read(async (db) => {
-      const row = await db.collection<MongoStorageTarget>('tenant_storage_targets').findOne(
-        {
-          _id: placementId,
-          tenantId: context.tenantId,
-          provider: 'MONGODB',
-          status: 'ACTIVE',
-          isPrimary: true,
-        },
-      );
+      const row = await db.collection<MongoStorageTarget>('tenant_storage_targets').findOne({
+        _id: placementId,
+        tenantId: context.tenantId,
+        provider: 'MONGODB',
+        status: 'ACTIVE',
+        isPrimary: true,
+      });
       return row ? storageTargetRecord(row) : null;
     });
   }
@@ -112,7 +116,7 @@ export class MongoTenantStorageRegistryService
         .sort({ createdAt: 1, _id: 1 })
         .toArray();
       return rows.map(storageTargetRecord);
-    });
+    }, 'storage_target_lookup');
   }
 
   async registerTarget(tenantId: string, databaseName: string): Promise<TenantStorageTargetRecord> {
@@ -136,19 +140,19 @@ export class MongoTenantStorageRegistryService
         .collection<MongoStorageTarget>('tenant_storage_targets')
         .insertOne(row, { session: tx.session });
       return storageTargetRecord(row);
-    });
+    }, 'storage_target_registration');
   }
 
-  private async run<T>(operation: (tx: Context) => Promise<T>): Promise<T> {
+  private async run<T>(operation: (tx: Context) => Promise<T>, stage: string): Promise<T> {
     try {
       return await mongoBusinessTransaction(this.manager, operation);
     } catch (error) {
-      if (error instanceof TenantStorageUnavailableError) throw error;
+      if (error instanceof TenantStorageUnavailableError) throw toTenantStorageError(error, stage);
       if (error instanceof TenantStorageNotConfiguredError) throw error;
       if (error instanceof PlatformMongoNotConfiguredError) {
         throw new TenantStorageNotConfiguredError();
       }
-      throw new TenantStorageUnavailableError();
+      throw toTenantStorageError(error, stage);
     }
   }
 

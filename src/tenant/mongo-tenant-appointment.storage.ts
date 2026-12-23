@@ -722,7 +722,7 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
       const resourceIndexes = await resourceCollection.indexes();
       if (!hasRequiredResourceIndexes(resourceIndexes)) throw new TenantStorageUnavailableError();
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'appointment_indexes');
     }
   }
 

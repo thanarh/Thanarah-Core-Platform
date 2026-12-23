@@ -175,6 +175,9 @@ describe('TenantMongoClientManager', () => {
     const error = await setup.manager.getDatabase(target).catch((value: unknown) => value);
 
     expect(error).toBeInstanceOf(TenantStorageUnavailableError);
+    expect(error).toMatchObject({
+      diagnostic: { stage: 'tenant_mongo_connect', errorType: 'Error' },
+    });
     expect(String(error)).not.toContain('sensitive.example');
     expect(setup.client.close).toHaveBeenCalledWith(true);
   });

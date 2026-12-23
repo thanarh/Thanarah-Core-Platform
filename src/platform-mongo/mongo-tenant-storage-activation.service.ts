@@ -12,6 +12,7 @@ import type { TenantStorageTargetRecord } from '../tenant/tenant-storage.registr
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from '../tenant/tenant-storage.errors';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
 import type { MongoStorageTarget } from './mongo-tenant-storage-registry.service';
@@ -55,21 +56,31 @@ export class MongoTenantStorageActivationService {
       throw new Error('Invalid tenant identifier');
     if (!z.string().uuid().safeParse(targetId).success)
       throw new Error('Invalid tenant storage target identifier');
+    let failureStage = 'storage_target_lookup';
     try {
+      failureStage = 'storage_target_verification';
       const verified =
         status === 'ACTIVE'
           ? await Context.run(this.manager, (tx) => this.find(tx, tenantId, targetId, primary))
           : null;
       if (status === 'ACTIVE' && !verified) return null;
       if (verified) {
+        failureStage = 'patient_indexes';
         await this.patientStorage.ensureIndexesForTarget(verified);
+        failureStage = 'appointment_indexes';
         await this.appointmentStorage.ensureIndexesForTarget(verified);
+        failureStage = 'encounter_indexes';
         await this.encounterStorage.ensureIndexesForTarget(verified);
+        failureStage = 'clinic_finance_indexes';
         await this.clinicFinanceStorage.ensureIndexesForTarget(verified);
+        failureStage = 'clinic_inventory_indexes';
         await this.clinicInventoryStorage.ensureIndexesForTarget(verified);
+        failureStage = 'clinical_workflow_indexes';
         await this.clinicalWorkflowStorage.ensureIndexesForTarget(verified);
+        failureStage = 'treatment_plan_indexes';
         await this.treatmentPlanStorage.ensureIndexesForTarget(verified);
       }
+      failureStage = 'storage_target_activation';
       return await mongoBusinessTransaction(this.manager, async (tx) => {
         if (!(await tx.touch('tenants', tenantId))) throw new TenantStorageUnavailableError();
         const current = await this.find(tx, tenantId, targetId, primary);
@@ -113,11 +124,12 @@ export class MongoTenantStorageActivationService {
         return updated ? storageTargetRecord(updated) : null;
       });
     } catch (error) {
-      if (error instanceof TenantStorageUnavailableError) throw error;
+      if (error instanceof TenantStorageUnavailableError)
+        throw toTenantStorageError(error, failureStage);
       if (error instanceof TenantStorageNotConfiguredError) throw error;
       if (error instanceof PlatformMongoNotConfiguredError)
         throw new TenantStorageNotConfiguredError();
-      throw new TenantStorageUnavailableError();
+      throw toTenantStorageError(error, failureStage);
     }
   }
 

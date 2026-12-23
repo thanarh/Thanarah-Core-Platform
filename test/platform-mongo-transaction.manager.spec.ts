@@ -85,9 +85,14 @@ describe('PlatformMongoClientManager transaction boundary', () => {
       new Error('sensitive driver details must not escape'),
     );
 
-    await expect(manager.withTransaction(async () => 'unreachable')).rejects.toBeInstanceOf(
-      PlatformMongoUnavailableError,
-    );
+    const error = await manager
+      .withTransaction(async () => 'unreachable')
+      .catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(PlatformMongoUnavailableError);
+    expect(error).toMatchObject({
+      diagnostic: { stage: 'platform_transaction', errorType: 'Error' },
+    });
+    expect(String(error)).not.toContain('sensitive driver details');
     expect(sessionStub.endSession).toHaveBeenCalledTimes(1);
   });
 

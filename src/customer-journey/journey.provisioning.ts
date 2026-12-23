@@ -7,7 +7,10 @@ import {
   TenantStorageProvisioningService,
   type TenantStorageProvisioningResult,
 } from '../tenant/tenant-storage-provisioning.service';
-import { TenantStorageNotConfiguredError } from '../tenant/tenant-storage.errors';
+import {
+  TenantStorageNotConfiguredError,
+  TenantStorageUnavailableError,
+} from '../tenant/tenant-storage.errors';
 import {
   documentTimestamps,
   newStableId,
@@ -358,7 +361,15 @@ export class JourneyProvisioning {
 function storageFailureDiagnostic(error: unknown): {
   errorType: string;
   errorCode?: string | number;
+  storageStage?: string;
 } {
+  if (error instanceof TenantStorageUnavailableError && error.diagnostic) {
+    return {
+      errorType: error.diagnostic.errorType,
+      errorCode: error.diagnostic.errorCode,
+      storageStage: error.diagnostic.stage,
+    };
+  }
   const errorType =
     error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/u.test(error.name)
       ? error.name

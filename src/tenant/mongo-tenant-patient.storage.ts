@@ -606,7 +606,7 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
         if (existingNames.has(legacyName)) await collection.dropIndex(legacyName);
       }
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'patient_indexes');
     }
   }
 

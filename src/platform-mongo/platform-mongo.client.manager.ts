@@ -13,6 +13,7 @@ import {
   PlatformMongoUnavailableError,
   PlatformDocumentConflictError,
   PlatformDocumentValidationError,
+  platformMongoFailureDiagnostic,
 } from './platform-mongo.errors';
 
 export const PLATFORM_MONGO_CLIENT_FACTORY = Symbol('PLATFORM_MONGO_CLIENT_FACTORY');
@@ -54,8 +55,10 @@ export class PlatformMongoClientManager implements OnApplicationShutdown {
     try {
       const client = await this.getClient();
       return client.db(this.config.platformMongoDatabase);
-    } catch {
-      throw new PlatformMongoUnavailableError();
+    } catch (error) {
+      throw new PlatformMongoUnavailableError(
+        platformMongoFailureDiagnostic(error, 'platform_database_access'),
+      );
     }
   }
 
@@ -83,8 +86,10 @@ export class PlatformMongoClientManager implements OnApplicationShutdown {
     let session: ClientSession;
     try {
       session = client.startSession();
-    } catch {
-      throw new PlatformMongoUnavailableError();
+    } catch (error) {
+      throw new PlatformMongoUnavailableError(
+        platformMongoFailureDiagnostic(error, 'platform_start_session'),
+      );
     }
 
     try {
@@ -96,7 +101,9 @@ export class PlatformMongoClientManager implements OnApplicationShutdown {
       ) {
         throw error;
       }
-      throw new PlatformMongoUnavailableError();
+      throw new PlatformMongoUnavailableError(
+        platformMongoFailureDiagnostic(error, 'platform_transaction'),
+      );
     } finally {
       await session.endSession().catch(() => undefined);
     }
@@ -128,15 +135,19 @@ export class PlatformMongoClientManager implements OnApplicationShutdown {
           retryWrites: true,
           monitorCommands: false,
         });
-      } catch {
-        throw new PlatformMongoUnavailableError();
+      } catch (error) {
+        throw new PlatformMongoUnavailableError(
+          platformMongoFailureDiagnostic(error, 'platform_client_create'),
+        );
       }
       this.clientPromise = client.connect().then(
         () => client,
-        async () => {
+        async (error: unknown) => {
           if (this.clientPromise) this.clientPromise = undefined;
           await client.close(true).catch(() => undefined);
-          throw new PlatformMongoUnavailableError();
+          throw new PlatformMongoUnavailableError(
+            platformMongoFailureDiagnostic(error, 'platform_mongo_connect'),
+          );
         },
       );
     }

@@ -117,7 +117,7 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
       }
       this.verifiedUntil.delete(target.id);
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'clinic_inventory_indexes');
     }
   }
 

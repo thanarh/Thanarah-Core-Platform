@@ -83,7 +83,10 @@ export class TenantStorageProvisioningService {
         // A retry may arrive after another request registered the same target.
         targets = await this.registry.listTargetsForTenant(tenantId);
         if (targets.length !== 1 || targets[0].databaseName !== databaseName) {
-          throw new TenantStorageUnavailableError();
+          throw new TenantStorageUnavailableError({
+            stage: 'storage_target_registration',
+            errorType: 'TargetRegistrationRejected',
+          });
         }
         target = targets[0];
       }
@@ -91,10 +94,20 @@ export class TenantStorageProvisioningService {
 
     if (target.status !== 'ACTIVE') {
       const activated = await this.activation.setTargetStatus(tenantId, target.id, 'ACTIVE');
-      if (!activated) throw new TenantStorageUnavailableError();
+      if (!activated) {
+        throw new TenantStorageUnavailableError({
+          stage: 'storage_target_activation',
+          errorType: 'TargetNotActivated',
+        });
+      }
     }
     const primary = await this.activation.setPrimaryTarget(tenantId, target.id);
-    if (!primary) throw new TenantStorageUnavailableError();
+    if (!primary) {
+      throw new TenantStorageUnavailableError({
+        stage: 'storage_target_primary',
+        errorType: 'PrimaryTargetNotSet',
+      });
+    }
 
     await this.audit.recordAudit({
       eventType: PlatformAuditEventType.TENANT_STORAGE_CONFIGURED,

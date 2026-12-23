@@ -1293,7 +1293,7 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         throw new TenantStorageUnavailableError();
       }
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'clinic_finance_indexes');
     }
   }
 

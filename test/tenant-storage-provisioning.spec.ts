@@ -4,6 +4,7 @@ import { REQUIRED_PERMISSIONS_KEY } from '../src/auth/auth.constants';
 import { TenantStorageAdminController } from '../src/tenant/tenant-storage-admin.controller';
 import { TenantNotFoundError } from '../src/tenant/tenant.errors';
 import { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
+import { PlatformMongoUnavailableError } from '../src/platform-mongo/platform-mongo.errors';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
@@ -70,9 +71,35 @@ describe('TenantStorageProvisioningService', () => {
   it('preserves missing configuration as distinct from an unavailable storage service', () => {
     const notConfigured = new TenantStorageNotConfiguredError();
     expect(toTenantStorageError(notConfigured)).toBe(notConfigured);
-    expect(toTenantStorageError(new Error('synthetic'))).toBeInstanceOf(
-      TenantStorageUnavailableError,
-    );
+    const mongoError = Object.assign(new Error('synthetic secret uri'), { code: 20 });
+    const unavailable = toTenantStorageError(mongoError, 'patient_indexes');
+    expect(unavailable).toBeInstanceOf(TenantStorageUnavailableError);
+    expect(unavailable).toMatchObject({
+      diagnostic: { stage: 'patient_indexes', errorType: 'Error', errorCode: 20 },
+    });
+    expect(JSON.stringify(unavailable)).not.toContain('synthetic secret uri');
+
+    const platformFailure = new PlatformMongoUnavailableError({
+      stage: 'platform_transaction',
+      errorType: 'MongoServerError',
+      errorCode: 20,
+    });
+    expect(toTenantStorageError(platformFailure, 'storage_target_lookup')).toMatchObject({
+      diagnostic: {
+        stage: 'platform_transaction',
+        errorType: 'MongoServerError',
+        errorCode: 20,
+      },
+    });
+  });
+
+  it('identifies when the target could not be activated', async () => {
+    const test = harness();
+    test.activation.setTargetStatus.mockResolvedValueOnce(null);
+
+    await expect(test.service.provision(tenantId, actor)).rejects.toMatchObject({
+      diagnostic: { stage: 'storage_target_activation', errorType: 'TargetNotActivated' },
+    });
   });
 
   it('reports an unconfigured clinic without creating storage', async () => {

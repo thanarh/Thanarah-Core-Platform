@@ -159,7 +159,7 @@ export class MongoTenantTreatmentPlanStorage implements TreatmentPlanStorage {
       }
       await this.assertRequiredIndexes(collection);
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'treatment_plan_indexes');
     }
   }
 

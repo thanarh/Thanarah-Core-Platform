@@ -171,7 +171,7 @@ export class MongoTenantClinicalWorkflowStorage implements ClinicalWorkStorage {
       }
       await this.assertRequiredIndexes(collection);
     } catch (error) {
-      throw toTenantStorageError(error);
+      throw toTenantStorageError(error, 'clinical_workflow_indexes');
     }
   }
 
