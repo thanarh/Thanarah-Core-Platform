@@ -979,7 +979,7 @@ function hasRequiredResourceIndexes(indexes: IndexDescription[]): boolean {
     indexes.some(
       (existing) =>
         existing.name === required.name &&
-        existing.unique === required.unique &&
+        Boolean(existing.unique) === required.unique &&
         existing.partialFilterExpression === undefined &&
         sameIndexKey(existing.key, required.key),
     ),
