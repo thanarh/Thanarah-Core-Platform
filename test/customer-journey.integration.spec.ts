@@ -767,6 +767,44 @@ suite('Customer journey isolated business acceptance', () => {
       await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
     ).toBe(0);
   });
+  it('allows transfer receipt review after handover without recording payment', async () => {
+    const { account: a, order } = await preliminarySubmitted(false);
+    const links = await prepared(a, false);
+    const activeOrder = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'activate',
+      tenantId: links.tenantId,
+      subscriptionId: links.subscriptionId,
+    });
+    const receipt = await documents.upload(a.userId, activeOrder._id, file, {
+      ...op(),
+      key: 'bank-transfer-receipt',
+      version: activeOrder.version,
+    });
+    const afterReceipt = await orders.get(a.userId, activeOrder._id);
+    const deliveredOrder = await orders.action(a.userId, activeOrder._id, {
+      ...op(),
+      version: afterReceipt.order.version,
+      action: 'acknowledge',
+    });
+    expect(deliveredOrder.status).toBe('DELIVERED');
+
+    const reviewedReceipt = await documents.review(reviewer, receipt._id, {
+      ...op(),
+      version: receipt.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic receipt evidence review after handover',
+    });
+    expect(reviewedReceipt.status).toBe('APPROVED');
+    expect(
+      await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
+    ).toBe(0);
+    const subscription = await db
+      .collection('subscriptions')
+      .findOne({ _id: links.subscriptionId } as never);
+    expect(subscription).toMatchObject({ status: 'ACTIVE' });
+  });
   it('requires a published package linked to an active platform plan before sending final terms', async () => {
     const { order } = await preliminarySubmitted(false);
     expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({

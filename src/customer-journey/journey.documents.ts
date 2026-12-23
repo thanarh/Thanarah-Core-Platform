@@ -152,10 +152,20 @@ export class JourneyDocuments {
         expectVersion(doc.version, data.version);
         const isBankReceipt = doc.key === 'bank-transfer-receipt';
         const reviewable = isBankReceipt
-          ? ['APPROVED', 'ACTIVE'].includes(order.status)
+          ? ['APPROVED', 'ACTIVE', 'DELIVERED'].includes(order.status)
           : order.status === 'SUBMITTED';
-        if (doc.superseded || !reviewable)
-          fail('CUSTOMER_DOCUMENT_REVIEW_INVALID', 'الوثيقة أو الطلب ليسا متاحين للمراجعة.');
+        if (doc.superseded)
+          fail(
+            'CUSTOMER_DOCUMENT_REVIEW_INVALID',
+            'استُبدل هذا المستند بملف أحدث؛ راجع أحدث ملف مرفوع.',
+          );
+        if (!reviewable)
+          fail(
+            'CUSTOMER_DOCUMENT_REVIEW_INVALID',
+            isBankReceipt
+              ? 'مراجعة إيصال التحويل متاحة بعد اعتماد الطلب أو تفعيله أو تسليمه.'
+              : 'مراجعة مستندات الطلب متاحة أثناء حالة انتظار المراجعة فقط.',
+          );
         const account = await collection(w, 'customer_accounts').findOne(
           { _id: order.customerId },
           { session: w.session },
