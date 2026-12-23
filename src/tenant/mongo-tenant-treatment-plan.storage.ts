@@ -9,6 +9,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type {
   TenantStorageTargetRecord,
@@ -157,8 +158,8 @@ export class MongoTenantTreatmentPlanStorage implements TreatmentPlanStorage {
         });
       }
       await this.assertRequiredIndexes(collection);
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

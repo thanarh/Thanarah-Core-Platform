@@ -28,6 +28,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type { TenantPatientList, TenantPatientStorage } from './tenant-patient.storage';
 import { TenantMongoClientManager } from './tenant-mongo-client.manager';
@@ -604,8 +605,8 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
       for (const legacyName of LEGACY_PATIENT_DUPLICATE_INDEX_NAMES) {
         if (existingNames.has(legacyName)) await collection.dropIndex(legacyName);
       }
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

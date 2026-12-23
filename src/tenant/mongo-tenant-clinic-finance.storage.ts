@@ -48,6 +48,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import { TenantMongoClientManager } from './tenant-mongo-client.manager';
 import { TENANT_STORAGE_TARGET_RESOLVER } from './tenant-storage.registry.contract';
@@ -1291,8 +1292,8 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
       ) {
         throw new TenantStorageUnavailableError();
       }
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

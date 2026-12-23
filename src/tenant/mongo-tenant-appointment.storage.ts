@@ -34,6 +34,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import {
   AppointmentScheduleLockConflictError,
@@ -720,8 +721,8 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
       }
       const resourceIndexes = await resourceCollection.indexes();
       if (!hasRequiredResourceIndexes(resourceIndexes)) throw new TenantStorageUnavailableError();
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

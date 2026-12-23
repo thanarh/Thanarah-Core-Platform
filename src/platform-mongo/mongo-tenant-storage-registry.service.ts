@@ -15,9 +15,13 @@ import type {
   TenantStorageTargetRecord,
   TenantStorageTargetResolver,
 } from '../tenant/tenant-storage.registry.contract';
-import { TenantStorageUnavailableError } from '../tenant/tenant-storage.errors';
+import {
+  TenantStorageNotConfiguredError,
+  TenantStorageUnavailableError,
+} from '../tenant/tenant-storage.errors';
 import { isValidTenantMongoDatabaseName } from '../tenant/tenant-mongo.constants';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
+import { PlatformMongoNotConfiguredError } from './platform-mongo.errors';
 import { newStableId, documentTimestamps } from './platform-mongo.models';
 import {
   MongoTenantAuthorizationContext as Context,
@@ -140,6 +144,10 @@ export class MongoTenantStorageRegistryService
       return await mongoBusinessTransaction(this.manager, operation);
     } catch (error) {
       if (error instanceof TenantStorageUnavailableError) throw error;
+      if (error instanceof TenantStorageNotConfiguredError) throw error;
+      if (error instanceof PlatformMongoNotConfiguredError) {
+        throw new TenantStorageNotConfiguredError();
+      }
       throw new TenantStorageUnavailableError();
     }
   }
@@ -155,6 +163,10 @@ export class MongoTenantStorageRegistryService
       return await operation(await this.manager.getDatabase());
     } catch (error) {
       if (error instanceof TenantStorageUnavailableError) throw error;
+      if (error instanceof TenantStorageNotConfiguredError) throw error;
+      if (error instanceof PlatformMongoNotConfiguredError) {
+        throw new TenantStorageNotConfiguredError();
+      }
       throw new TenantStorageUnavailableError();
     }
   }

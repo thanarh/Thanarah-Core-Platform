@@ -23,6 +23,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type { EncounterMutationPatch, EncounterStorage } from './tenant-encounter.storage';
 import { TenantMongoClientManager } from './tenant-mongo-client.manager';
@@ -271,8 +272,8 @@ export class MongoTenantEncounterStorage implements EncounterStorage {
         });
       }
       await this.assertRequiredIndexes(collection);
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

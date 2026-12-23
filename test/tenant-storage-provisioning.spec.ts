@@ -4,7 +4,11 @@ import { REQUIRED_PERMISSIONS_KEY } from '../src/auth/auth.constants';
 import { TenantStorageAdminController } from '../src/tenant/tenant-storage-admin.controller';
 import { TenantNotFoundError } from '../src/tenant/tenant.errors';
 import { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
-import { TenantStorageNotConfiguredError } from '../src/tenant/tenant-storage.errors';
+import {
+  TenantStorageNotConfiguredError,
+  TenantStorageUnavailableError,
+  toTenantStorageError,
+} from '../src/tenant/tenant-storage.errors';
 
 const tenantId = 'd21d5e87-23b9-4b78-9409-7a3f4fc22015';
 const actor = {
@@ -63,6 +67,14 @@ function harness(): TestHarness {
 }
 
 describe('TenantStorageProvisioningService', () => {
+  it('preserves missing configuration as distinct from an unavailable storage service', () => {
+    const notConfigured = new TenantStorageNotConfiguredError();
+    expect(toTenantStorageError(notConfigured)).toBe(notConfigured);
+    expect(toTenantStorageError(new Error('synthetic'))).toBeInstanceOf(
+      TenantStorageUnavailableError,
+    );
+  });
+
   it('reports an unconfigured clinic without creating storage', async () => {
     const test = harness();
 

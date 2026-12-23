@@ -7,6 +7,8 @@ import {
 import { DEFAULT_TENANT_ROLES } from '../src/tenant/tenant-authorization.constants';
 import { defaultCatalog, type Account, type Order } from '../src/customer-journey/journey.model';
 import { JourneyProvisioning } from '../src/customer-journey/journey.provisioning';
+import type { OperationsError } from '../src/internal-operations/operations.errors';
+import { TenantStorageNotConfiguredError } from '../src/tenant/tenant-storage.errors';
 import type { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
 
 function makeDb(planKey = 'PRO') {
@@ -154,7 +156,29 @@ describe('automatic clinic setup from a customer order', () => {
     expect(tables.customer_invoices).toBeUndefined();
     expect(storage.provision).not.toHaveBeenCalled();
 
-    await provisioning.provisionStorage(String(tenant._id), actor);
-    expect(storage.provision).toHaveBeenCalledOnce();
+    const requestId = randomUUID();
+    await provisioning.provisionStorage(String(tenant._id), actor, requestId);
+    expect(storage.provision).toHaveBeenCalledWith(String(tenant._id), actor, { requestId });
+  });
+
+  it('reports missing storage configuration separately from a retryable storage failure', async () => {
+    const storage = {
+      provision: vi.fn().mockRejectedValue(new TenantStorageNotConfiguredError()),
+    };
+    const provisioning = new JourneyProvisioning(
+      storage as unknown as TenantStorageProvisioningService,
+    );
+
+    await expect(
+      provisioning.provisionStorage(randomUUID(), {
+        userId: randomUUID(),
+        sessionId: randomUUID(),
+        tokenVersion: 0,
+        platformRoleIds: [],
+      }),
+    ).rejects.toMatchObject<Partial<OperationsError>>({
+      code: 'CUSTOMER_STORAGE_NOT_CONFIGURED',
+      status: 503,
+    });
   });
 });

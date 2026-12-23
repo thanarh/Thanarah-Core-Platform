@@ -189,6 +189,7 @@ export class JourneyOrders {
     actorInput: AuthenticatedPlatformUser | string,
     id: string,
     input: unknown,
+    requestId?: string,
   ): Promise<Order> {
     const actor =
       typeof actorInput === 'string'
@@ -304,7 +305,7 @@ export class JourneyOrders {
       },
     );
     if (data.action === 'submit' && result.tenantId && this.provisioning)
-      await this.provisioning.provisionStorage(result.tenantId, actor);
+      await this.provisioning.provisionStorage(result.tenantId, actor, requestId);
     return result;
   }
   async review(userId: string, orderId: string, input: unknown) {

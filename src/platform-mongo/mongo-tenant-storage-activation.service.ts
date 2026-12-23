@@ -9,12 +9,16 @@ import { MongoTenantClinicInventoryStorage } from '../tenant/mongo-tenant-clinic
 import { MongoTenantClinicalWorkflowStorage } from '../tenant/mongo-tenant-clinical-workflow.storage';
 import { MongoTenantTreatmentPlanStorage } from '../tenant/mongo-tenant-treatment-plan.storage';
 import type { TenantStorageTargetRecord } from '../tenant/tenant-storage.registry.contract';
-import { TenantStorageUnavailableError } from '../tenant/tenant-storage.errors';
+import {
+  TenantStorageNotConfiguredError,
+  TenantStorageUnavailableError,
+} from '../tenant/tenant-storage.errors';
 import { PlatformMongoClientManager } from './platform-mongo.client.manager';
 import type { MongoStorageTarget } from './mongo-tenant-storage-registry.service';
 import { storageTargetRecord } from './mongo-tenant-storage-registry.service';
 import { MongoTenantAuthorizationContext as Context } from './mongo-tenant-authorization.context';
 import { mongoBusinessTransaction } from './mongo-business-transaction';
+import { PlatformMongoNotConfiguredError } from './platform-mongo.errors';
 
 @Injectable()
 export class MongoTenantStorageActivationService {
@@ -110,6 +114,9 @@ export class MongoTenantStorageActivationService {
       });
     } catch (error) {
       if (error instanceof TenantStorageUnavailableError) throw error;
+      if (error instanceof TenantStorageNotConfiguredError) throw error;
+      if (error instanceof PlatformMongoNotConfiguredError)
+        throw new TenantStorageNotConfiguredError();
       throw new TenantStorageUnavailableError();
     }
   }

@@ -714,6 +714,7 @@ export class JourneyAdmin {
     actorInput: AuthenticatedPlatformUser | string,
     orderId: string,
     input: unknown,
+    requestId?: string,
   ): Promise<Order> {
     const actor =
       typeof actorInput === 'string'
@@ -789,7 +790,7 @@ export class JourneyAdmin {
           preparedVersion = order.version;
         }
         if (!order.tenantId) fail('CUSTOMER_TENANT_NOT_READY', 'تعذر تجهيز عيادة هذا الطلب.');
-        await this.provisioning.provisionStorage(order.tenantId, actor);
+        await this.provisioning.provisionStorage(order.tenantId, actor, requestId);
       }
     }
 

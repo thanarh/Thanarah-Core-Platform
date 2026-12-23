@@ -19,6 +19,7 @@ import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.de
 import { PlatformAuthGuard } from '../auth/guards/platform-auth.guard';
 import { OperationsError } from '../internal-operations/operations.errors';
 import { readReceiptMultipartForm } from '../common/receipt-upload';
+import { APP_CONSTANTS } from '../common/constants/app.constants';
 import { id } from './journey.model';
 import { parse } from './journey.store';
 import { JourneyAccounts } from './journey.accounts';
@@ -106,8 +107,11 @@ export class JourneyCustomerController {
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
     @Param('id') value: string,
     @Body() body: unknown,
+    @Req() request: FastifyRequest,
   ) {
-    return boundary(() => this.orders.action(actor, parse(id, value), body));
+    return boundary(() =>
+      this.orders.action(actor, parse(id, value), body, requestIdFrom(request)),
+    );
   }
   @Post('orders/:id/documents')
   upload(
@@ -202,8 +206,9 @@ export class JourneyAdminController {
     @CurrentPlatformUser() a: AuthenticatedPlatformUser,
     @Param('id') value: string,
     @Body() body: unknown,
+    @Req() request: FastifyRequest,
   ) {
-    return boundary(() => this.admin.action(a, parse(id, value), body));
+    return boundary(() => this.admin.action(a, parse(id, value), body, requestIdFrom(request)));
   }
   @Post('documents/:id/review')
   @HttpCode(200)
@@ -248,4 +253,12 @@ export class JourneyAdminController {
   ) {
     return boundary(() => this.admin.events(a.userId, query));
   }
+}
+
+function requestIdFrom(request: FastifyRequest): string | undefined {
+  const value = request.headers[APP_CONSTANTS.headers.requestId];
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value)
+    ? value
+    : undefined;
 }

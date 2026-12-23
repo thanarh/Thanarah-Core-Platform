@@ -17,3 +17,11 @@ export class TenantStorageUnavailableError extends ServiceUnavailableException {
     });
   }
 }
+
+export function toTenantStorageError(
+  error: unknown,
+): TenantStorageNotConfiguredError | TenantStorageUnavailableError {
+  return error instanceof TenantStorageNotConfiguredError
+    ? error
+    : new TenantStorageUnavailableError();
+}

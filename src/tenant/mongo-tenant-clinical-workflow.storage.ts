@@ -15,6 +15,7 @@ import type { TenantStorageRoute } from './tenant-storage.contract';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type { ClinicalWorkMutationPatch, ClinicalWorkStorage } from './clinical-workflow.storage';
 import { TenantMongoClientManager } from './tenant-mongo-client.manager';
@@ -169,8 +170,8 @@ export class MongoTenantClinicalWorkflowStorage implements ClinicalWorkStorage {
         });
       }
       await this.assertRequiredIndexes(collection);
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

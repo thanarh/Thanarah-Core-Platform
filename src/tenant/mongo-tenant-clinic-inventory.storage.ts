@@ -16,6 +16,7 @@ import { TenantMongoClientManager } from './tenant-mongo-client.manager';
 import {
   TenantStorageNotConfiguredError,
   TenantStorageUnavailableError,
+  toTenantStorageError,
 } from './tenant-storage.errors';
 import type {
   ClinicInventoryBatch,
@@ -115,8 +116,8 @@ export class MongoTenantClinicInventoryStorage implements ClinicInventoryStorage
         });
       }
       this.verifiedUntil.delete(target.id);
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error);
     }
   }
 

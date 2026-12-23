@@ -1,9 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { PlatformAuditEventType } from '../common/domain-enums';
 import { fail } from '../internal-operations/operations.errors';
 import { DEFAULT_TENANT_ROLES } from '../tenant/tenant-authorization.constants';
-import { TenantStorageProvisioningService } from '../tenant/tenant-storage-provisioning.service';
+import {
+  TenantStorageProvisioningService,
+  type TenantStorageProvisioningResult,
+} from '../tenant/tenant-storage-provisioning.service';
+import { TenantStorageNotConfiguredError } from '../tenant/tenant-storage.errors';
 import {
   documentTimestamps,
   newStableId,
@@ -23,6 +27,8 @@ import type { Account, Order } from './journey.model';
 
 @Injectable()
 export class JourneyProvisioning {
+  private readonly logger = new Logger(JourneyProvisioning.name);
+
   constructor(private readonly storage: TenantStorageProvisioningService) {}
 
   async createPendingClinic(
@@ -132,18 +138,51 @@ export class JourneyProvisioning {
     return { tenantId, subscriptionId, packageSnapshot };
   }
 
-  async provisionStorage(tenantId: string, actor: AuthenticatedPlatformUser): Promise<void> {
+  async provisionStorage(
+    tenantId: string,
+    actor: AuthenticatedPlatformUser,
+    requestId?: string,
+  ): Promise<void> {
+    let result: TenantStorageProvisioningResult;
     try {
-      const result = await this.storage.provision(tenantId, actor, {
-        requestId: `customer-order:${tenantId}`,
+      result = await this.storage.provision(tenantId, actor, {
+        requestId: requestId ?? `customer-order:${tenantId}`,
       });
-      if (result.status !== 'READY')
+    } catch (error) {
+      const diagnostic = storageFailureDiagnostic(error);
+      this.logger.error(
+        {
+          requestId: requestId ?? 'unknown',
+          failureStage: 'customer_clinic_storage',
+          ...diagnostic,
+        },
+        'Customer clinic storage provisioning failed',
+      );
+      if (error instanceof TenantStorageNotConfiguredError) {
         fail(
-          'CUSTOMER_STORAGE_PROVISIONING_FAILED',
-          'تعذر تجهيز تخزين العيادة؛ أعد المحاولة.',
+          'CUSTOMER_STORAGE_NOT_CONFIGURED',
+          'تخزين MongoDB غير مهيأ لهذه البيئة؛ راجع إعدادات التخزين ثم أعد المحاولة.',
           503,
         );
-    } catch {
+      }
+      if (error instanceof HttpException && error.getStatus() === 409) {
+        fail(
+          'CUSTOMER_STORAGE_REVIEW_REQUIRED',
+          'إعدادات تخزين العيادة تحتاج مراجعة مسؤول المنصة قبل المتابعة.',
+          409,
+        );
+      }
+      fail('CUSTOMER_STORAGE_PROVISIONING_FAILED', 'تعذر تجهيز تخزين العيادة؛ أعد المحاولة.', 503);
+    }
+    if (result.status !== 'READY') {
+      this.logger.warn(
+        {
+          requestId: requestId ?? 'unknown',
+          failureStage: 'customer_clinic_storage',
+          storageStatus: result.status,
+        },
+        'Customer clinic storage was not ready after provisioning',
+      );
       fail('CUSTOMER_STORAGE_PROVISIONING_FAILED', 'تعذر تجهيز تخزين العيادة؛ أعد المحاولة.', 503);
     }
   }
@@ -314,4 +353,36 @@ export class JourneyProvisioning {
     }) as PlatformAuditLogDocument;
     await collection(tx, 'platform_audit_logs').insertOne(record, { session: tx.session });
   }
+}
+
+function storageFailureDiagnostic(error: unknown): {
+  errorType: string;
+  errorCode?: string | number;
+} {
+  const errorType =
+    error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/u.test(error.name)
+      ? error.name
+      : 'UnknownError';
+  if (error instanceof HttpException) {
+    const response = error.getResponse();
+    if (
+      typeof response === 'object' &&
+      response !== null &&
+      'code' in response &&
+      typeof response.code === 'string' &&
+      /^[A-Z0-9_-]{1,64}$/u.test(response.code)
+    ) {
+      return { errorType, errorCode: response.code };
+    }
+  }
+  if (error instanceof Error && 'code' in error) {
+    const code = (error as Error & { code?: unknown }).code;
+    if (
+      (typeof code === 'string' && /^[A-Z0-9_-]{1,32}$/u.test(code)) ||
+      (typeof code === 'number' && Number.isSafeInteger(code))
+    ) {
+      return { errorType, errorCode: code };
+    }
+  }
+  return { errorType };
 }
