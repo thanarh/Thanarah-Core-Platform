@@ -57,6 +57,7 @@ function makeService(
     store?: InMemoryAiTenantStore;
     runtime?: AiInferenceRuntime;
     ollamaEnabled?: boolean;
+    hostedKeyConfigured?: boolean;
     patientPortalPrivacyApproved?: boolean;
     permissions?: string[];
   } = {},
@@ -69,6 +70,8 @@ function makeService(
   };
   const config = {
     aiOllamaEnabled: options.ollamaEnabled ?? false,
+    openaiApiKey: options.hostedKeyConfigured ? 'synthetic-test-only-not-a-secret' : '',
+    openaiModel: options.hostedKeyConfigured ? 'synthetic-hosted-model' : '',
     aiPatientPortalPrivacyApproved: options.patientPortalPrivacyApproved ?? false,
   } as ConfigService;
   const effectivePermissions = options.permissions ?? [
@@ -316,8 +319,8 @@ describe('Thanarah tenant AI platform', () => {
     expect(clients.getDatabase).not.toHaveBeenCalled();
   });
 
-  it('keeps unapproved hosted providers disabled', () => {
-    const { service } = makeService();
+  it('keeps unapproved hosted providers disabled even when a legacy key exists', () => {
+    const { service } = makeService({ hostedKeyConfigured: true });
     const hosted = service.listProviders().find(({ id }) => id === 'openai-compatible');
     expect(hosted).toEqual({
       id: 'openai-compatible',
@@ -528,7 +531,7 @@ describe('Thanarah tenant AI platform', () => {
         .fn()
         .mockResolvedValue({ text: 'Synthetic answer', inputTokens: 5, outputTokens: 4 }),
     };
-    const { service } = makeService({ store, runtime });
+    const { service } = makeService({ store, runtime, hostedKeyConfigured: true });
     await expect(
       service.runAgent(
         context,

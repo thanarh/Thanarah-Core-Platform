@@ -74,15 +74,12 @@ export class AiPlatformService {
   ) {}
 
   listProviders(): AiProviderStatus[] {
-    const openAiReady = Boolean(this.config.openaiApiKey);
     return [
       {
         id: 'openai-compatible',
-        label: openAiReady
-          ? `OpenAI (${this.config.openaiModel})`
-          : 'OpenAI-compatible hosted model (not approved)',
-        configured: openAiReady,
-        enabled: openAiReady,
+        label: 'OpenAI-compatible hosted model (not approved)',
+        configured: false,
+        enabled: false,
       },
       {
         id: 'ollama',

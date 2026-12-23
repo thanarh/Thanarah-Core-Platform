@@ -395,6 +395,24 @@ body.customer-admin-workspace .admin-review-guide.is-ready {
   border-inline-start-color: #477264;
   background: #eef4ec;
 }
+body.customer-admin-workspace .workflow-copilot {
+  border-color: #cbd9c8;
+  border-inline-start-color: #477264;
+  background: #eef4ec;
+}
+body.customer-admin-workspace .workflow-copilot ul {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+body.customer-admin-workspace .workflow-copilot li {
+  margin: 3px 0;
+}
+body.customer-admin-workspace .workflow-copilot .workflow-copilot-warning {
+  color: #805449;
+}
+body.customer-admin-workspace .workflow-copilot small {
+  color: #687469;
+}
 body.customer-admin-workspace .admin-review-help {
   display: block;
   margin-top: 5px;
