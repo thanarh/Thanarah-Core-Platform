@@ -77,12 +77,16 @@ const syntheticWhatsApp = {
 } as unknown as PlatformWhatsAppBaileysService;
 const integrations = new JourneyIntegrations(store, journeyConfig, disconnectedWhatsApp);
 const syntheticOtpSecret = 'synthetic-customer-journey-otp-secret-do-not-use-outside-tests';
-const syntheticGateway = new JourneyIntegrations(store, {
-  ...journeyConfig,
-  thanarahApiBaseUrl: 'https://whatsapp.synthetic.test',
-  thanarahApiKey: 'synthetic-test-only-api-key',
-  whatsappOtpHmacSecret: syntheticOtpSecret,
-} as ConfigService, syntheticWhatsApp);
+const syntheticGateway = new JourneyIntegrations(
+  store,
+  {
+    ...journeyConfig,
+    thanarahApiBaseUrl: 'https://whatsapp.synthetic.test',
+    thanarahApiKey: 'synthetic-test-only-api-key',
+    whatsappOtpHmacSecret: syntheticOtpSecret,
+  } as ConfigService,
+  syntheticWhatsApp,
+);
 const syntheticVerifiedAccounts = new JourneyAccounts(
   store,
   new PasswordHasherService(),
@@ -109,8 +113,13 @@ const syntheticFinalTermsEmails: Array<{
   termsVersion: number;
   termsText: string;
 }> = [];
+let failNextFinalTermsDelivery = false;
 const emailDelivery = new JourneyEmailDelivery(store, {
   sendCustomerFinalTerms: async (message) => {
+    if (failNextFinalTermsDelivery) {
+      failNextFinalTermsDelivery = false;
+      throw new Error('Synthetic SMTP failure');
+    }
     syntheticFinalTermsEmails.push(message);
   },
 } as SmtpEmailService);
@@ -742,6 +751,40 @@ suite('Customer journey isolated business acceptance', () => {
     expect(
       await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
     ).toBe(0);
+  });
+  it('retries failed final-terms email delivery with the same operation reference', async () => {
+    const { account, order } = await preliminarySubmitted();
+    const operation = op();
+    const input = {
+      ...operation,
+      version: order.version,
+      action: 'send_final_terms' as const,
+      finalTermsText: 'Synthetic retry-safe final terms for email delivery.',
+      reason: 'Synthetic delivery retry',
+    };
+    failNextFinalTermsDelivery = true;
+
+    await expect(admin.action(reviewer, order._id, input)).rejects.toThrow(
+      'Synthetic SMTP failure',
+    );
+    expect(
+      await db
+        .collection('customer_email_outbox')
+        .findOne({ _id: `customer-final-terms:${order._id}:v1` }),
+    ).toMatchObject({ status: 'FAILED', attempts: 1 });
+
+    const retried = await admin.action(reviewer, order._id, input);
+    expect(retried.finalTerms).toMatchObject({ version: 1, acceptedAt: null });
+    expect(
+      await db
+        .collection('customer_email_outbox')
+        .findOne({ _id: `customer-final-terms:${order._id}:v1` }),
+    ).toMatchObject({ status: 'SENT', attempts: 2 });
+    expect(syntheticFinalTermsEmails.at(-1)).toMatchObject({
+      to: account.email,
+      orderId: order._id,
+      termsVersion: 1,
+    });
   });
   it('activates with an assigned employee and prepared clinic links only', async () => {
     const { account: a, order, docs } = await preliminarySubmitted(false);

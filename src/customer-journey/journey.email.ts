@@ -36,7 +36,10 @@ export class JourneyEmailDelivery {
 
   async queueFinalTerms(
     tx: JourneyTx,
-    input: Omit<FinalTermsOutbox, '_id' | 'kind' | 'status' | 'attempts' | 'leaseUntil' | 'sentAt' | 'createdAt'>,
+    input: Omit<
+      FinalTermsOutbox,
+      '_id' | 'kind' | 'status' | 'attempts' | 'leaseUntil' | 'sentAt' | 'createdAt'
+    >,
   ): Promise<void> {
     const id = outboxId(input.orderId, input.termsVersion);
     await collection(tx, 'customer_email_outbox').updateOne(
@@ -76,7 +79,7 @@ export class JourneyEmailDelivery {
       {
         $set: { status: 'SENDING', leaseUntil: new Date(now.getTime() + 120_000) },
         $inc: { attempts: 1 },
-      },
+      } as never,
       { returnDocument: 'after' },
     );
     if (!claimed) {

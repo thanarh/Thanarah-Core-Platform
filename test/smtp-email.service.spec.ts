@@ -1,0 +1,101 @@
+import { ServiceUnavailableException } from '@nestjs/common';
+import * as nodemailer from 'nodemailer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ConfigService } from '../src/config/config.service';
+import { SmtpEmailService } from '../src/email/smtp-email.service';
+
+vi.mock('nodemailer', () => ({
+  createTransport: vi.fn(),
+}));
+
+describe('SMTP customer email delivery', () => {
+  const sendMail = vi.fn().mockResolvedValue({});
+  const close = vi.fn();
+  const config = {
+    smtpEnabled: true,
+    smtpHost: 'thanarah.com',
+    smtpPort: 465,
+    smtpUsername: 'noreply@thanarah.com',
+    smtpPassword: 'synthetic-secret-not-used-for-network',
+    smtpFromName: 'ثنارة',
+  } as ConfigService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(nodemailer.createTransport).mockReturnValue({
+      sendMail,
+      close,
+    } as unknown as ReturnType<typeof nodemailer.createTransport>);
+  });
+
+  it('sends the approved terms with implicit TLS and escaped HTML', async () => {
+    const email = new SmtpEmailService(config);
+
+    await email.sendCustomerFinalTerms({
+      to: 'customer@example.test',
+      customerName: 'Synthetic customer',
+      orderId: 'd3cc2cd2-a0bc-4798-8cc5-a95e1d490978',
+      termsVersion: 2,
+      termsText: 'Synthetic terms <script>alert(1)</script>',
+    });
+
+    expect(nodemailer.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: 'thanarah.com',
+        port: 465,
+        secure: true,
+        auth: {
+          user: 'noreply@thanarah.com',
+          pass: 'synthetic-secret-not-used-for-network',
+        },
+        tls: { minVersion: 'TLSv1.2' },
+      }),
+    );
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'customer@example.test',
+        subject: expect.stringContaining('الإصدار 2'),
+        text: expect.stringContaining('Synthetic terms <script>alert(1)</script>'),
+        html: expect.stringContaining('Synthetic terms &lt;script&gt;alert(1)&lt;/script&gt;'),
+      }),
+    );
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('does not create a transport while SMTP is disabled', async () => {
+    const email = new SmtpEmailService({ ...config, smtpEnabled: false } as ConfigService);
+
+    await expect(
+      email.sendCustomerFinalTerms({
+        to: 'customer@example.test',
+        customerName: 'Synthetic customer',
+        orderId: 'd3cc2cd2-a0bc-4798-8cc5-a95e1d490978',
+        termsVersion: 1,
+        termsText: 'Synthetic terms, no real customer data.',
+      }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    expect(nodemailer.createTransport).not.toHaveBeenCalled();
+  });
+
+  it('converts provider errors to a safe retryable error and closes the transport', async () => {
+    sendMail.mockRejectedValueOnce(new Error('synthetic provider failure'));
+    const email = new SmtpEmailService(config);
+
+    await expect(
+      email.sendCustomerFinalTerms({
+        to: 'customer@example.test',
+        customerName: 'Synthetic customer',
+        orderId: 'd3cc2cd2-a0bc-4798-8cc5-a95e1d490978',
+        termsVersion: 1,
+        termsText: 'Synthetic terms, no real customer data.',
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'CUSTOMER_EMAIL_TRANSPORT_FAILED',
+      },
+    });
+
+    expect(close).toHaveBeenCalledOnce();
+  });
+});

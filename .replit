@@ -11,6 +11,11 @@ expertMode = true
 PORT = "5000"
 THROTTLE_LIMIT = "100"
 THROTTLE_TTL = "60000"
+SMTP_ENABLED = "true"
+SMTP_FROM_NAME = "ثنارة"
+SMTP_HOST = "thanarah.com"
+SMTP_PORT = "465"
+SMTP_USERNAME = "noreply@thanarah.com"
 
 [userenv.development]
 TENANT_STORAGE_PROVIDER = "mongodb"

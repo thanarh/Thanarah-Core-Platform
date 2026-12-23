@@ -154,7 +154,7 @@ export class JourneyAdmin {
   }
   async saveCatalog(userId: string, input: unknown) {
     const data = parse(z.object({ ...command, version, data: catalogDataSchema }).strict(), input);
-    const result = await this.store.adminCommand(
+    return this.store.adminCommand(
       userId,
       data.operationId,
       'customer.catalog.save',
@@ -422,15 +422,17 @@ export class JourneyAdmin {
   private async catalogReadiness(
     w: Work,
     order: Order,
-  ): Promise<{ status: 'READY' | 'CATALOG_NOT_PUBLISHED' | 'PACKAGE_NOT_PUBLISHED' | 'PLAN_NOT_LINKED' | 'PLAN_NOT_ACTIVE' } | null> {
+  ): Promise<{
+    status:
+      | 'READY'
+      | 'CATALOG_NOT_PUBLISHED'
+      | 'PACKAGE_NOT_PUBLISHED'
+      | 'PLAN_NOT_LINKED'
+      | 'PLAN_NOT_ACTIVE';
+  } | null> {
     if (!order.preliminary) return null;
     const catalog = await this.store.catalog(w);
-    if (
-      !catalog.live ||
-      !catalog.publishedBy ||
-      !catalog.publishedAt ||
-      catalog.liveVersion < 1
-    )
+    if (!catalog.live || !catalog.publishedBy || !catalog.publishedAt || catalog.liveVersion < 1)
       return { status: 'CATALOG_NOT_PUBLISHED' };
     const packageRecord = catalog.live.packages.find(
       (item) => item.code === order.packageCode && item.published,
@@ -737,7 +739,7 @@ export class JourneyAdmin {
             )
           ? 'customers.review'
           : 'customers.manage';
-    return this.store.adminCommand(
+    const result = await this.store.adminCommand(
       userId,
       data.operationId,
       `customer.admin.${data.action}`,
@@ -884,8 +886,7 @@ export class JourneyAdmin {
         } else {
           if (!['SUBMITTED', 'APPROVED'].includes(order.status))
             fail('CUSTOMER_REVIEW_NOT_READY', 'أرسل الطلب أولًا قبل التفعيل.');
-          if (!order.managerId)
-            fail('CUSTOMER_MANAGER_REQUIRED', 'عيّن موظفًا مسؤولًا قبل التفعيل.');
+          if (!order.managerId) fail('CUSTOMER_MANAGER_REQUIRED', 'عيّن موظفًا مسؤولًا قبل التفعيل.');
           if (order.status === 'APPROVED' && !order.approvedBy)
             fail('CUSTOMER_REVIEW_NOT_READY', 'حالة الاعتماد غير مكتملة؛ حدّث الطلب وحاول مجددًا.');
           const assignedEmployee = await this.store.company.get(w, 'employees', order.managerId);

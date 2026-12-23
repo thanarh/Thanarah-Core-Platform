@@ -304,6 +304,15 @@ in production. The current authentication foundation does not use
 | `PLATFORM_MONGO_DATABASE` | Central platform database name |
 | `JWT_ACCESS_SECRET` | Secret signing key, at least 32 characters |
 
+### Customer final-terms email
+
+The customer-journey `send_final_terms` action sends the approved terms through
+Thanarah's SMTP account using implicit TLS on port 465. `SMTP_ENABLED` defaults
+to false; the Replit workspace currently enables it with `SMTP_PASSWORD` stored
+only as a Replit Secret. A separate Render deployment must receive its own SMTP
+environment variables and secret before it can send email. Automated tests use
+a synthetic transport and never send customer messages.
+
 ### Optional GitHub project discovery
 
 `GITHUB_PERSONAL_ACCESS_TOKEN` is an optional Replit Secret used by authenticated

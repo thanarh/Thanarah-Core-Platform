@@ -1,5 +1,5 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import nodemailer from 'nodemailer';
+import * as nodemailer from 'nodemailer';
 import { ConfigService } from '../config/config.service';
 
 export interface CustomerFinalTermsEmail {
@@ -37,7 +37,7 @@ export class SmtpEmailService {
 
     const transporter = nodemailer.createTransport({
       host: this.config.smtpHost,
-      port: 465,
+      port: this.config.smtpPort,
       secure: true,
       auth: {
         user: this.config.smtpUsername,
@@ -51,7 +51,7 @@ export class SmtpEmailService {
 
     const greeting = `مرحبًا ${message.customerName}،`;
     const instructions =
-      'أرسل فريق ثنارة الشروط النهائية لطلب العيادة الموضح أدناه. للموافقة، سجّل الدخول إلى حساب العميل في ثنارة، وافتح الطلب، ثم اختر «أوافق على الشروط النهائية». تسجيل الموافقة يتم داخل حسابك فقط.';
+      'أرسل فريق ثنارة الشروط النهائية لطلب العيادة الموضح أدناه. يمكنك، إن رغبت، تسجيل موافقتك الاختيارية داخل حساب العميل في ثنارة: افتح الطلب واختر «أوافق على الشروط النهائية». عدم الموافقة لا يوقف تجهيز العيادة أو تفعيلها.';
     const subject = `الشروط النهائية لطلب العيادة · الإصدار ${message.termsVersion}`;
     const text = [
       greeting,
