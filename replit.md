@@ -49,7 +49,7 @@ prices, legal policies, or tax rates.
 | Runtime | Node.js 22+ |
 | Framework | NestJS 11 + Fastify 5 |
 | Central persistence | MongoDB official driver; snapshot/majority transactions require a replica set or supported sharded deployment |
-| Tenant persistence | MongoDB Patient, Appointment, and Encounter adapters with a central registry; target provisioning/configuration remains explicit |
+| Tenant persistence | MongoDB Patient, Appointment, and Encounter adapters with a central registry; approved customer-order submissions provision the configured target automatically |
 | Language | TypeScript 5 (strict) |
 | Validation | Zod |
 | API Docs | Swagger / OpenAPI at `/docs` |
@@ -78,10 +78,13 @@ runtime selection requires `TENANT_STORAGE_PROVIDER=mongodb` and an active
 primary registry target. Shared layout uses the existing platform Mongo URI and
 database; isolated layout may use the optional `TENANT_STORAGE_MONGO_URI`
 runtime secret.
-Targets are registered inactive and must be provisioned and activated
-explicitly. The central Patient model remains as legacy schema for data
-preservation; the runtime repository does not use it. No Patient data is moved
-or deleted by this phase.
+Targets are registered inactive. When a customer submits a clinic request, the
+approved journey provisions the target through the existing storage service,
+ensures required indexes, and marks it active and primary. This follows the
+configured provider and layout; shared layout continues to use the central
+MongoDB database. Other storage changes remain operator-controlled. The central
+Patient model remains as legacy schema for data preservation; the runtime
+repository does not use it. No Patient data is moved or deleted by this phase.
 All tenant-scoped business decisions must be server-side:
 
 `Authenticated Platform Identity → Tenant Membership → Trusted Tenant Context → Tenant Authorization (where required) → Subscription Entitlement (where required) → Business Service → Tenant Storage Resolver → Tenant Database Registry → Storage Placement/Routing Policy → Tenant Repository → Tenant Data`
@@ -89,8 +92,9 @@ All tenant-scoped business decisions must be server-side:
 Clients must never provide a database name or connection string. Central
 registry rows store only a connection-reference alias and a database name;
 MongoDB URIs remain runtime secrets. Registry operations are internal and have
-no public CRUD endpoints. No automatic database provisioning or production
-migration is performed. `/health` is liveness-only and `/ready` checks only
+no public CRUD endpoints. Automatic storage provisioning is limited to the
+explicitly approved customer-request flow; no production migration is performed.
+`/health` is liveness-only and `/ready` checks only
 central MongoDB transaction/index readiness, never every tenant database.
 
 The `primary` connection reference fails closed for unknown aliases. In shared

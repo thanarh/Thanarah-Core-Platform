@@ -13,11 +13,6 @@ import {
   platformUserSchema,
   platformPlanSchema,
   stableAssignmentId,
-  tenantSchema,
-  tenantMembershipSchema,
-  tenantRoleSchema,
-  tenantMembershipRoleSchema,
-  subscriptionSchema,
 } from '../src/platform-mongo/platform-mongo.models';
 import { provisionOperationsIndexes } from '../src/internal-operations/operations.indexes';
 import { OperationsStore } from '../src/internal-operations/operations.store';
@@ -35,6 +30,8 @@ import { JourneyAdmin } from '../src/customer-journey/journey.admin';
 import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
 import { JourneyEmailDelivery } from '../src/customer-journey/journey.email';
+import { JourneyProvisioning } from '../src/customer-journey/journey.provisioning';
+import type { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
 import type { SmtpEmailService } from '../src/email/smtp-email.service';
 import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
 import type { PlatformWhatsAppBaileysService } from '../src/platform-whatsapp/platform-whatsapp-baileys.service';
@@ -67,32 +64,7 @@ const disconnectedWhatsApp = {
   isReadyToSend: () => false,
   sendTextMessage: async () => undefined,
 } as unknown as PlatformWhatsAppBaileysService;
-let syntheticSentText = '';
-const syntheticWhatsApp = {
-  isReadyToSend: () => true,
-  sendTextMessage: async (phone: string, text: string) => {
-    expect(phone).toBe(profile.phoneE164);
-    syntheticSentText = text;
-  },
-} as unknown as PlatformWhatsAppBaileysService;
 const integrations = new JourneyIntegrations(store, journeyConfig, disconnectedWhatsApp);
-const syntheticOtpSecret = 'synthetic-customer-journey-otp-secret-do-not-use-outside-tests';
-const syntheticGateway = new JourneyIntegrations(
-  store,
-  {
-    ...journeyConfig,
-    thanarahApiBaseUrl: 'https://whatsapp.synthetic.test',
-    thanarahApiKey: 'synthetic-test-only-api-key',
-    whatsappOtpHmacSecret: syntheticOtpSecret,
-  } as ConfigService,
-  syntheticWhatsApp,
-);
-const syntheticVerifiedAccounts = new JourneyAccounts(
-  store,
-  new PasswordHasherService(),
-  new PasswordPolicyService(),
-  syntheticGateway,
-);
 const accounts = new JourneyAccounts(
   store,
   new PasswordHasherService(),
@@ -104,7 +76,30 @@ const accounts = new JourneyAccounts(
 const access = new JourneyAccess({
   getDatabase: async () => ({ command: async () => ({ ok: 1 }) }),
 } as unknown as TenantMongoClientManager);
-const orders = new JourneyOrders(store, access),
+const storageProvisioning = {
+  provision: async (tenantId: string) => {
+    const existing = await db
+      .collection('tenant_storage_targets')
+      .findOne({ tenantId, status: 'ACTIVE', isPrimary: true });
+    if (!existing) {
+      const now = new Date();
+      await db.collection('tenant_storage_targets').insertOne({
+        _id: randomUUID(),
+        tenantId,
+        provider: 'MONGODB',
+        connectionReference: 'primary',
+        databaseName: `phase65_tenant_${tenantId.replaceAll('-', '').slice(0, 16)}`,
+        status: 'ACTIVE',
+        isPrimary: true,
+        createdAt: now,
+        updatedAt: now,
+      } as never);
+    }
+    return { status: 'READY' };
+  },
+} as unknown as TenantStorageProvisioningService;
+const provisioning = new JourneyProvisioning(storageProvisioning);
+const orders = new JourneyOrders(store, access, provisioning),
   documents = new JourneyDocuments(store);
 const syntheticFinalTermsEmails: Array<{
   to: string;
@@ -123,7 +118,7 @@ const emailDelivery = new JourneyEmailDelivery(store, {
     syntheticFinalTermsEmails.push(message);
   },
 } as SmtpEmailService);
-const admin = new JourneyAdmin(store, orders, access, emailDelivery),
+const admin = new JourneyAdmin(store, orders, access, emailDelivery, provisioning),
   billing = new JourneyBilling(store);
 const root = randomUUID(),
   reviewer = randomUUID(),
@@ -204,26 +199,6 @@ const file = {
   mimeType: 'application/pdf' as const,
   sha256: createHash('sha256').update(fileBytes).digest('hex'),
 };
-async function verifySyntheticPhone(account: Account) {
-  syntheticSentText = '';
-  const challenge = await syntheticVerifiedAccounts.sendWhatsApp(account.userId, {
-    operationId: randomUUID(),
-    consentAccepted: true,
-  });
-  const code = syntheticSentText.match(/\b\d{6}\b/u)?.[0];
-  expect(code).toBeDefined();
-  await expect(
-    syntheticVerifiedAccounts.verifyWhatsApp(account.userId, {
-      operationId: randomUUID(),
-      challengeId: challenge.challengeId,
-      code,
-    }),
-  ).resolves.toEqual({ verified: true });
-  expect((await accounts.me(account.userId)).account.phoneVerification).toMatchObject({
-    status: 'VERIFIED',
-    phoneE164: profile.phoneE164,
-  });
-}
 async function submitted() {
   const { account, order } = await draft();
   const doc = await documents.upload(account.userId, order._id, file, {
@@ -292,97 +267,18 @@ async function approved() {
   });
   return { ...data, order };
 }
-async function prepared(account: Account, verifyPhone = true) {
-  // Queue through a synthetic loopback-free provider stub, then use the real
-  // challenge verifier. Never write VERIFIED directly in a test fixture.
-  if (verifyPhone) await verifySyntheticPhone(account);
-  const tenantId = randomUUID(),
-    membershipId = randomUUID(),
-    roleId = randomUUID(),
-    subscriptionId = randomUUID();
-  const common = { ...documentTimestamps(), schemaVersion: 1 };
-  await db.collection('tenants').insertOne(
-    tenantSchema.parse({
-      _id: tenantId,
-      ...common,
-      slug: `synthetic-${randomUUID()}`,
-      legalName: profile.legalName,
-      displayName: profile.displayName,
-      status: 'ACTIVE',
-      statusChangedAt: new Date(),
-      suspendedAt: null,
-      deactivatedAt: null,
-    }) as never,
-  );
-  await db.collection('tenant_memberships').insertOne(
-    tenantMembershipSchema.parse({
-      _id: membershipId,
-      ...common,
-      tenantId,
-      platformUserId: account.userId,
-      status: 'ACTIVE',
-      statusChangedAt: new Date(),
-      activatedAt: new Date(),
-      suspendedAt: null,
-      removedAt: null,
-    }) as never,
-  );
-  await db.collection('tenant_roles').insertOne(
-    tenantRoleSchema.parse({
-      _id: roleId,
-      ...common,
-      tenantId,
-      code: 'OWNER',
-      name: 'Synthetic owner',
-      description: null,
-      isSystemRole: true,
-    }) as never,
-  );
-  await db.collection('tenant_membership_roles').insertOne(
-    tenantMembershipRoleSchema.parse({
-      _id: stableAssignmentId(membershipId, roleId),
-      tenantId,
-      membershipId,
-      tenantRoleId: roleId,
-      assignedAt: new Date(),
-    }) as never,
-  );
-  await db.collection('subscriptions').insertOne(
-    subscriptionSchema.parse({
-      _id: subscriptionId,
-      ...common,
-      tenantId,
-      planId,
-      status: 'ACTIVE',
-      startsAt: new Date(Date.now() - 60000),
-      endsAt: null,
-      cancelledAt: null,
-    }) as never,
-  );
-  await db.collection('tenant_storage_targets').insertOne({
-    _id: randomUUID(),
-    tenantId,
-    provider: 'MONGODB',
-    connectionReference: 'primary',
-    databaseName: 'phase65_tenant_synthetic',
-    status: 'ACTIVE',
-    isPrimary: true,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  } as never);
-  return { tenantId, subscriptionId, membershipId };
-}
 async function active() {
   const data = await approved();
-  const links = await prepared(data.account);
   const order = await admin.action(reviewer, data.order._id, {
     ...op(),
     version: data.order.version,
     action: 'activate',
     reason: 'Synthetic activation after guard fixture',
-    tenantId: links.tenantId,
-    subscriptionId: links.subscriptionId,
   });
+  const links = {
+    tenantId: order.tenantId!,
+    subscriptionId: order.subscriptionId!,
+  };
   return { ...data, order, links };
 }
 suite('Customer journey isolated business acceptance', () => {
@@ -450,18 +346,20 @@ suite('Customer journey isolated business acceptance', () => {
       });
       if (userId === accountManager) managerId = employee._id;
     }
-    const plan = platformPlanSchema.parse({
-      _id: randomUUID(),
-      ...documentTimestamps(),
-      schemaVersion: 1,
-      key: 'synthetic-plan',
-      name: 'Synthetic plan',
-      description: null,
-      status: 'ACTIVE',
-      statusChangedAt: new Date(),
-    });
-    await db.collection('platform_plans').insertOne(plan as never);
-    planId = plan._id;
+    for (const key of ['LITE', 'PRO']) {
+      const plan = platformPlanSchema.parse({
+        _id: randomUUID(),
+        ...documentTimestamps(),
+        schemaVersion: 1,
+        key,
+        name: `Synthetic ${key} plan`,
+        description: null,
+        status: 'ACTIVE',
+        statusChangedAt: new Date(),
+      });
+      await db.collection('platform_plans').insertOne(plan as never);
+      if (key === 'LITE') planId = plan._id;
+    }
   }, 30000);
   beforeEach(async () => {
     for (const name of [
@@ -480,8 +378,10 @@ suite('Customer journey isolated business acceptance', () => {
       'tenants',
       'tenant_memberships',
       'tenant_roles',
+      'tenant_role_permissions',
       'tenant_membership_roles',
       'tenant_storage_targets',
+      'platform_audit_logs',
     ])
       await db.collection(name).deleteMany({});
   });
@@ -555,7 +455,8 @@ suite('Customer journey isolated business acceptance', () => {
     expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', '53850']);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
     expect(c.services).toHaveLength(0);
-    expect(c.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(c.termsText).toContain('سجلات تجهيز غير مفعّلة');
+    expect(c.termsText).toContain('لا يصدر فاتورة');
     expect(c.ordersOpen).toBe(true);
     expect(c.documents.map((item) => item.key)).toEqual([
       'commercial-register',
@@ -647,7 +548,8 @@ suite('Customer journey isolated business acceptance', () => {
     const preliminary = await orders.create(a.userId, { ...op(), packageCode: 'Lite' });
     expect(preliminary.status).toBe('DRAFT');
     expect(preliminary.termsVersion).toBeGreaterThan(0);
-    expect(preliminary.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(preliminary.termsText).toContain('سجلات تجهيز غير مفعّلة');
+    expect(preliminary.termsText).toContain('لا يصدر فاتورة');
     expect(preliminary.requirements.map((item) => item.key)).toEqual([
       'commercial-register',
       'vat-certificate',
@@ -722,14 +624,11 @@ suite('Customer journey isolated business acceptance', () => {
       action: 'approve',
       reason: 'Synthetic approval after consent',
     });
-    const links = await prepared(account);
     const activeOrder = await admin.action(reviewer, approvedOrder._id, {
       ...op(),
       version: approvedOrder.version,
       action: 'activate',
       reason: 'Synthetic activation after final terms consent',
-      tenantId: links.tenantId,
-      subscriptionId: links.subscriptionId,
     });
     expect(activeOrder).toMatchObject({
       status: 'ACTIVE',
@@ -786,22 +685,27 @@ suite('Customer journey isolated business acceptance', () => {
       termsVersion: 1,
     });
   });
-  it('activates with an assigned employee and prepared clinic links only', async () => {
+  it('creates the clinic and suspended subscription at submission, then activates them', async () => {
     const { account: a, order, docs } = await preliminarySubmitted(false);
     expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
       status: 'CATALOG_NOT_PUBLISHED',
     });
-    const links = await prepared(a, false);
+    expect(order.tenantId).toBeTruthy();
+    expect(order.subscriptionId).toBeTruthy();
+    expect(
+      await db.collection('subscriptions').findOne({
+        _id: order.subscriptionId,
+        status: 'SUSPENDED',
+      } as never),
+    ).toBeTruthy();
     const activeOrder = await admin.action(reviewer, order._id, {
       ...op(),
       version: order.version,
       action: 'activate',
-      tenantId: links.tenantId,
-      subscriptionId: links.subscriptionId,
     });
     const linkedSubscription = await db
       .collection('subscriptions')
-      .findOne({ _id: links.subscriptionId } as never);
+      .findOne({ _id: order.subscriptionId } as never);
     expect(activeOrder.packageSnapshot.planId).toBe(linkedSubscription?.planId);
 
     expect(activeOrder).toMatchObject({
@@ -810,8 +714,8 @@ suite('Customer journey isolated business acceptance', () => {
       approvedBy: reviewer,
       activatedBy: reviewer,
       finalTerms: null,
-      tenantId: links.tenantId,
-      subscriptionId: links.subscriptionId,
+      tenantId: order.tenantId,
+      subscriptionId: order.subscriptionId,
     });
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
     const detail = await orders.get(a.userId, order._id);
@@ -835,15 +739,35 @@ suite('Customer journey isolated business acceptance', () => {
       await db.collection('customer_invoices').countDocuments({ orderId: activeOrder._id }),
     ).toBe(0);
   });
+  it('auto provisions an older submitted order when its activation is retried', async () => {
+    const { order } = await approved();
+    await db
+      .collection('customer_orders')
+      .updateOne({ _id: order._id }, { $set: { tenantId: null, subscriptionId: null } });
+
+    const activated = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'activate',
+    });
+
+    expect(activated.status).toBe('ACTIVE');
+    expect(activated.tenantId).toBeTruthy();
+    expect(activated.subscriptionId).toBeTruthy();
+    expect(
+      await db.collection('tenant_storage_targets').findOne({
+        tenantId: activated.tenantId,
+        status: 'ACTIVE',
+        isPrimary: true,
+      } as never),
+    ).toBeTruthy();
+  });
   it('allows transfer receipt review after handover without recording payment', async () => {
     const { account: a, order } = await preliminarySubmitted(false);
-    const links = await prepared(a, false);
     const activeOrder = await admin.action(reviewer, order._id, {
       ...op(),
       version: order.version,
       action: 'activate',
-      tenantId: links.tenantId,
-      subscriptionId: links.subscriptionId,
     });
     const receipt = await documents.upload(a.userId, activeOrder._id, file, {
       ...op(),
@@ -870,7 +794,7 @@ suite('Customer journey isolated business acceptance', () => {
     ).toBe(0);
     const subscription = await db
       .collection('subscriptions')
-      .findOne({ _id: links.subscriptionId } as never);
+      .findOne({ _id: order.subscriptionId } as never);
     expect(subscription).toMatchObject({ status: 'ACTIVE' });
   });
   it('requires a published package linked to an active platform plan before sending final terms', async () => {
@@ -1074,20 +998,19 @@ suite('Customer journey isolated business acceptance', () => {
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
     expect(o.status).toBe('APPROVED');
   });
-  it('rejects activation when the customer does not own the prepared tenant', async () => {
-    const { account: a, order: o } = await approved(),
-      links = await prepared(a, o);
+  it('rejects activation when the owner membership does not match the customer', async () => {
+    const { account: a, order: o } = await approved();
     await db
       .collection('tenant_memberships')
-      .updateOne({ _id: links.membershipId } as never, { $set: { platformUserId: randomUUID() } });
+      .updateOne({ tenantId: o.tenantId, platformUserId: a.userId } as never, {
+        $set: { platformUserId: randomUUID() },
+      });
     await expect(
       admin.action(reviewer, o._id, {
         ...op(),
         version: o.version,
         action: 'activate',
         reason: 'Wrong owner synthetic check',
-        tenantId: links.tenantId,
-        subscriptionId: links.subscriptionId,
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_TENANT_NOT_READY' });
   });

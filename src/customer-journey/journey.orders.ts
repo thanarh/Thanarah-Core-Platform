@@ -11,7 +11,6 @@ import {
   reviewSchema,
   command,
   defaultCatalog,
-  finalTermsAccepted,
   PRELIMINARY_ORDER_TERMS,
   type Order,
 } from './journey.model';
@@ -26,11 +25,14 @@ import {
 import { canonical } from '../internal-operations/operations.store';
 import { JourneyAccess } from './journey.access';
 import { accountSchema } from './journey.model';
+import type { AuthenticatedPlatformUser } from '../auth/auth.types';
+import { JourneyProvisioning } from './journey.provisioning';
 @Injectable()
 export class JourneyOrders {
   constructor(
     readonly store: JourneyStore,
     readonly access: JourneyAccess,
+    readonly provisioning?: JourneyProvisioning,
   ) {}
   async create(userId: string, input: unknown): Promise<Order> {
     const data = parse(createOrderSchema, input);
@@ -183,15 +185,28 @@ export class JourneyOrders {
       return this.detail(tx, await this.store.order(tx, id, account._id));
     });
   }
-  async action(userId: string, id: string, input: unknown): Promise<Order> {
+  async action(
+    actorInput: AuthenticatedPlatformUser | string,
+    id: string,
+    input: unknown,
+  ): Promise<Order> {
+    const actor =
+      typeof actorInput === 'string'
+        ? {
+            userId: actorInput,
+            sessionId: randomUUID(),
+            tokenVersion: 0,
+            platformRoleIds: [],
+          }
+        : actorInput;
     const data = parse(customerActionSchema, input);
-    return this.store.command(
-      userId,
+    const result = await this.store.command(
+      actor.userId,
       data.operationId,
       `customer.order.${data.action}`,
       { id, ...data },
       async (tx) => {
-        const account = await this.store.account(tx, userId);
+        const account = await this.store.account(tx, actor.userId);
         const order = await this.store.order(tx, id, account._id);
         expectVersion(order.version, data.version);
         let status: Order['status'] = order.status;
@@ -218,6 +233,15 @@ export class JourneyOrders {
               { session: tx.session },
             );
           }
+          if (!this.provisioning)
+            fail('CUSTOMER_PROVISIONING_UNAVAILABLE', 'تعذر تجهيز العيادة تلقائيًا.', 503);
+          const pending = await this.provisioning.createPendingClinic(tx, order, account, actor);
+          changes = {
+            ...changes,
+            tenantId: pending.tenantId,
+            subscriptionId: pending.subscriptionId,
+            packageSnapshot: pending.packageSnapshot,
+          };
           status = 'SUBMITTED';
         } else if (data.action === 'cancel') {
           if (!['DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED'].includes(order.status))
@@ -245,7 +269,7 @@ export class JourneyOrders {
             finalTerms: {
               ...terms,
               acceptedAt: new Date(),
-              acceptedBy: userId,
+              acceptedBy: actor.userId,
               acceptedVersion: terms.version,
             },
           };
@@ -279,6 +303,9 @@ export class JourneyOrders {
         };
       },
     );
+    if (data.action === 'submit' && result.tenantId && this.provisioning)
+      await this.provisioning.provisionStorage(result.tenantId, actor);
+    return result;
   }
   async review(userId: string, orderId: string, input: unknown) {
     const data = parse(

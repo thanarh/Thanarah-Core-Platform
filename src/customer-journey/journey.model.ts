@@ -272,8 +272,6 @@ export const adminActionSchema = z
     ]),
     reason: reason.optional(),
     managerId: id.optional(),
-    tenantId: id.optional(),
-    subscriptionId: id.optional(),
     finalTermsText: z.string().trim().min(20).max(10000).optional(),
   })
   .strict();
@@ -307,7 +305,7 @@ export function isPublicCatalogService(service: CatalogData['services'][number])
 
 export const WHATSAPP = { available: false, status: 'NOT_CONFIGURED' } as const;
 export const PRELIMINARY_ORDER_TERMS =
-  'هذا طلب أولي لمراجعة تأسيس العيادة ولا ينشئ اشتراكًا أو التزامًا ماليًا عند الإرسال. بعد تعيين مسؤول الحساب وربط العيادة والاشتراك قد يتم التفعيل مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.';
+  'هذا طلب أولي لتأسيس العيادة. عند الإرسال ينشئ النظام سجلات تجهيز غير مفعّلة للعيادة والاشتراك؛ لا يفتح ذلك وصول العميل ولا يصدر فاتورة أو يسجل دفعة. بعد تعيين مسؤول الحساب وتفعيل الطلب يمكن فتح الوصول مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.';
 export function defaultCatalog(): Catalog {
   return {
     _id: 'catalog',

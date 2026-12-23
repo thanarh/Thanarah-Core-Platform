@@ -43,7 +43,7 @@
 - [Mongo tenant event expiry](mongo-tenant-event-expiry.md) — TTL indexes require BSON dates; filter reads on the same expiry field because TTL cleanup is asynchronous.
 - [تشغيل ثنارة داخليًا](thanarah-internal-operations.md) — نطاق المرحلة الثانية؛ الإغلاق يتطلب صلاحيات دقيقة وتدقيقًا ومطابقة مالية.
 - [Strict shared-document fences](strict-document-fences.md) — reference locks must preserve owning schemas; sparse fixtures can miss a later authentication failure.
-- [رحلة العميل والباقات](thanarah-customer-journey.md) — المرحلة الثالثة تتطلب رحلة تسجيل وتسليم؛ اشتراك العيادة يحصّل شهريًا من سعر الطلب الموثق فقط.
+- [رحلة العميل والباقات](thanarah-customer-journey.md) — الطلب ينشئ العيادة والاشتراك والتخزين تلقائيًا؛ التفعيل يفتح الوصول بعد تعيين موظف فقط.
 - [صندوق خدمة العملاء](thanarah-customer-service-inbox.md) — فريق خدمة العملاء يستقبل الطلبات غير المعيّنة ويستلمها لنفسه؛ مسؤول المنصة لا يطّلع على طلبات العملاء.
 - [هوية بوابة المريض](thanarah-patient-portal-identity.md) — فواتير المريض تتطلب مطابقة بريد الحساب مع سجل العيادة ثم OTP إلى الجوال المحفوظ.
 - [نطاق Smart Clinic](thanarah-smart-clinic-scope.md) — المرحلة الرابعة؛ القبول بسيناريو عيادة اصطناعي من الحجز حتى إغلاق الزيارة واختبار واجهات الأدوار.

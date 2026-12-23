@@ -141,8 +141,6 @@ describe('preliminary customer order intake', () => {
         version: 1,
         action: 'activate',
         reason: 'Synthetic activation test',
-        tenantId: randomUUID(),
-        subscriptionId: randomUUID(),
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_MANAGER_REQUIRED' });
   });

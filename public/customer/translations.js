@@ -107,8 +107,8 @@
     'لا توجد شروط محفوظة مع هذا الطلب.': 'No terms were saved with this request.',
     'قرأت الشروط المحفوظة مع هذا الطلب وأوافق عليها عند إرساله.': 'I have read and agree to the terms saved with this request when submitting it.',
     'الشروط النهائية': 'Final terms',
-    'هذا طلب أولي لمراجعة تأسيس العيادة ولا ينشئ اشتراكًا أو التزامًا ماليًا عند الإرسال. بعد تعيين مسؤول الحساب وربط العيادة والاشتراك قد يتم التفعيل مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.':
-      'This is a preliminary clinic setup request and creates no subscription or financial commitment when submitted. Once an account manager, clinic, and subscription are linked, activation may proceed without document review or final-terms acceptance. Transfers are not marked paid before financial review.',
+    'هذا طلب أولي لتأسيس العيادة. عند الإرسال ينشئ النظام سجلات تجهيز غير مفعّلة للعيادة والاشتراك؛ لا يفتح ذلك وصول العميل ولا يصدر فاتورة أو يسجل دفعة. بعد تعيين مسؤول الحساب وتفعيل الطلب يمكن فتح الوصول مباشرة دون انتظار مراجعة المستندات أو قبول شروط نهائية. لا يُسجل أي تحويل مدفوعًا قبل مراجعته ماليًا.':
+      'This is a preliminary clinic setup request. Submission creates inactive setup records for the clinic and subscription; it does not grant customer access, issue an invoice, or record a payment. After assigning an account manager and activating the request, access can open without document review or final-terms acceptance. Transfers are not recorded as paid before financial review.',
     'تم تسجيل الموافقة': 'Consent recorded',
     'اختياري — لا يوقف التفعيل': 'Optional — does not block activation',
     'موافقتك على هذه الشروط اختيارية ولا تمنع تجهيز أو تفعيل حساب العيادة.':

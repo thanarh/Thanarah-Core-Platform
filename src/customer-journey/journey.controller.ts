@@ -107,7 +107,7 @@ export class JourneyCustomerController {
     @Param('id') value: string,
     @Body() body: unknown,
   ) {
-    return boundary(() => this.orders.action(actor.userId, parse(id, value), body));
+    return boundary(() => this.orders.action(actor, parse(id, value), body));
   }
   @Post('orders/:id/documents')
   upload(
@@ -203,7 +203,7 @@ export class JourneyAdminController {
     @Param('id') value: string,
     @Body() body: unknown,
   ) {
-    return boundary(() => this.admin.action(a.userId, parse(id, value), body));
+    return boundary(() => this.admin.action(a, parse(id, value), body));
   }
   @Post('documents/:id/review')
   @HttpCode(200)
