@@ -396,9 +396,7 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
     route: TenantStorageRoute,
     id: string,
     expectedVersion: number,
-    patch: Partial<
-      Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>
-    >,
+    patch: Partial<Pick<ClinicOperationalResource, 'name' | 'status' | 'updatedAt' | 'updatedBy'>>,
   ): Promise<ClinicOperationalResource | null> {
     const collection = await this.getResourceCollection(context, route);
     await this.assertRequiredResourceIndexes(collection);
@@ -688,41 +686,66 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
   }
 
   async ensureIndexesForTarget(target: TenantStorageTargetRecord): Promise<void> {
+    let failureStage = 'appointment_database_access';
     try {
       const database = await this.clients.getDatabase(target);
       const collection = database.collection<AppointmentMongoDocument>(APPOINTMENT_COLLECTION_NAME);
+      failureStage = 'appointment_indexes_create';
       for (const index of REQUIRED_APPOINTMENT_INDEXES) {
         await collection.createIndex(index.key, { name: index.name });
       }
+      failureStage = 'reception_indexes_create';
       for (const index of REQUIRED_RECEPTION_INDEXES) {
         await collection.createIndex(index.key, { name: index.name });
       }
+      failureStage = 'appointment_indexes_verify';
       const indexes = await collection.indexes();
-      if (!hasRequiredIndexes(indexes)) throw new TenantStorageUnavailableError();
-      if (!hasRequiredReceptionIndexes(indexes)) throw new TenantStorageUnavailableError();
+      if (!hasRequiredIndexes(indexes)) {
+        throw new TenantStorageUnavailableError({
+          stage: failureStage,
+          errorType: 'AppointmentIndexesMissing',
+        });
+      }
+      if (!hasRequiredReceptionIndexes(indexes)) {
+        throw new TenantStorageUnavailableError({
+          stage: 'reception_indexes_verify',
+          errorType: 'ReceptionIndexesMissing',
+        });
+      }
       const lockCollection = database.collection<ScheduleLockMongoDocument>(
         SCHEDULE_LOCK_COLLECTION_NAME,
       );
+      failureStage = 'schedule_lock_index_create';
       await lockCollection.createIndex(REQUIRED_SCHEDULE_LOCK_INDEX.key, {
         name: REQUIRED_SCHEDULE_LOCK_INDEX.name,
         unique: true,
       });
       if (!(await this.hasRequiredScheduleLockIndex(lockCollection))) {
-        throw new TenantStorageUnavailableError();
+        throw new TenantStorageUnavailableError({
+          stage: 'schedule_lock_index_verify',
+          errorType: 'ScheduleLockIndexMismatch',
+        });
       }
       const resourceCollection = database.collection<ClinicOperationalResourceMongoDocument>(
         CLINIC_RESOURCE_COLLECTION_NAME,
       );
+      failureStage = 'clinic_resource_indexes_create';
       for (const index of REQUIRED_CLINIC_RESOURCE_INDEXES) {
         await resourceCollection.createIndex(index.key, {
           name: index.name,
           unique: index.unique,
         });
       }
+      failureStage = 'clinic_resource_indexes_verify';
       const resourceIndexes = await resourceCollection.indexes();
-      if (!hasRequiredResourceIndexes(resourceIndexes)) throw new TenantStorageUnavailableError();
+      if (!hasRequiredResourceIndexes(resourceIndexes)) {
+        throw new TenantStorageUnavailableError({
+          stage: failureStage,
+          errorType: 'ClinicResourceIndexesMissing',
+        });
+      }
     } catch (error) {
-      throw toTenantStorageError(error, 'appointment_indexes');
+      throw toTenantStorageError(error, failureStage);
     }
   }
 
@@ -776,8 +799,8 @@ export class MongoTenantAppointmentStorage implements AppointmentStorage {
     let indexes: IndexDescription[];
     try {
       indexes = await collection.indexes();
-    } catch {
-      throw new TenantStorageUnavailableError();
+    } catch (error) {
+      throw toTenantStorageError(error, 'schedule_lock_index_read');
     }
     return indexes.some(
       (existing) =>
@@ -980,10 +1003,15 @@ function buildReceptionQueueFilter(
     { endsAt: { $gt: filter.from } },
   ];
   if (filter.branchId) clauses.push({ branchId: filter.branchId });
-  if (!filter.accessScope.unrestricted && !filter.accessScope.facilityIds.includes(filter.facilityId)) {
+  if (
+    !filter.accessScope.unrestricted &&
+    !filter.accessScope.facilityIds.includes(filter.facilityId)
+  ) {
     const allowedBranches = filter.accessScope.branchIds;
     clauses.push(
-      allowedBranches.length > 0 ? { branchId: { $in: [...allowedBranches] } } : { _id: { $exists: false } },
+      allowedBranches.length > 0
+        ? { branchId: { $in: [...allowedBranches] } }
+        : { _id: { $exists: false } },
     );
   }
   return { $and: clauses };
@@ -1000,7 +1028,10 @@ function buildOperationalResourceFilter(
   if (filter.branchId) {
     clauses.push({ $or: [{ branchId: null }, { branchId: filter.branchId }] });
   }
-  if (!filter.accessScope.unrestricted && !filter.accessScope.facilityIds.includes(filter.facilityId)) {
+  if (
+    !filter.accessScope.unrestricted &&
+    !filter.accessScope.facilityIds.includes(filter.facilityId)
+  ) {
     const allowedBranches = filter.accessScope.branchIds.filter(
       (branchId) => !filter.branchId || branchId === filter.branchId,
     );

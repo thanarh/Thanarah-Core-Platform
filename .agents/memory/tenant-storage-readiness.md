@@ -12,3 +12,9 @@ Recovery specifications must distinguish requirements from verified capabilities
 **Why:** Global probe cost and exposure should not scale with tenant count, and recovery claims require operational evidence rather than assumptions.
 
 **How to apply:** When adding a storage provider, implement the shared health contract in its adapter and test healthy, unavailable, and recovery behavior without changing tenant-target authorization semantics.
+
+Tenant-target provisioning diagnostics are separate from shared readiness. Preserve an allow-listed substage and safe driver error type/code across nested storage wrappers; do not replace a provider failure with a generic error before the correlated internal log can record it. Never include raw error messages, tenant identifiers, or connection details.
+
+**Why:** A healthy shared service can coexist with a tenant-specific index-provisioning failure, and early sanitization erases the evidence needed to identify it.
+
+**How to apply:** For tenant activation and index provisioning, test that nested driver error codes survive into internal diagnostics while public errors remain generic and safe.
