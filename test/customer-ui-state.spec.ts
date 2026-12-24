@@ -173,7 +173,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('Pro');
     expect(html).toContain('المدة المسجلة');
     expect(html).toContain('30 يوم');
-    expect(html).toContain('تم إثبات الملكية؛ الاستضافة وHTTPS لم يتأكدا بعد');
+    expect(html).toContain('ملكية النطاق مثبتة؛ جاهزية النشر غير مؤكدة');
     expect(html).toContain('فتح الموقع المنشور');
     expect(html).not.toContain('href="https://clinic.example.test"');
   });
@@ -469,7 +469,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
         verifiedAt: '2026-12-24T10:00:00.000Z',
       },
     });
-    expect(html).toContain('تم إثبات الملكية؛ إعداد الاستضافة وHTTPS لم يُثبت بعد');
+    expect(html).toContain('ملكية النطاق مثبتة؛ جاهزية النشر غير مؤكدة');
     expect(html).toContain('الموقع المنشور');
     expect(html).toContain('/clinic-sites/?slug=synthetic-clinic');
     expect(html).not.toContain('href="https://clinic.example.test"');

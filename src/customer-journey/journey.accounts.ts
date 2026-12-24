@@ -12,6 +12,7 @@ import {
 import { fail } from '../internal-operations/operations.errors';
 import { JourneyStore, collection, parse, stored, expectVersion } from './journey.store';
 import { JourneyIntegrations } from './journey.integrations';
+import { customerDomainProjectionSchema, toCustomerDomainStatus } from './journey-domain';
 import {
   accountSchema,
   command,
@@ -140,19 +141,19 @@ export class JourneyAccounts {
           { tenantId: order.tenantId },
           {
             session: tx.session,
-            projection: { _id: 0, tenantId: 1, customDomain: 1, status: 1, verifiedAt: 1 },
+            projection: {
+              _id: 0,
+              tenantId: 1,
+              customDomain: 1,
+              status: 1,
+              verifiedAt: 1,
+              renderStatus: 1,
+              renderServiceHostname: 1,
+            },
           },
         );
         const checkedDomain = rawDomain
-          ? z
-              .object({
-                tenantId: z.string().uuid(),
-                customDomain: z.string().min(4).max(253),
-                status: z.enum(['PENDING_DNS', 'VERIFIED']),
-                verifiedAt: z.string().datetime().nullable().optional(),
-              })
-              .strict()
-              .safeParse(rawDomain)
+          ? customerDomainProjectionSchema.safeParse(rawDomain)
           : null;
         if (checkedDomain && !checkedDomain.success)
           fail('CUSTOMER_DATA_INVALID', 'تعذر التحقق من حالة نطاق العيادة بأمان.', 503);
@@ -181,10 +182,13 @@ export class JourneyAccounts {
           domain: checkedDomain?.success
             ? {
                 hostname: checkedDomain.data.customDomain,
-                status:
-                  checkedDomain.data.status === 'VERIFIED' ? 'OWNERSHIP_VERIFIED' : 'PENDING_DNS',
+                status: toCustomerDomainStatus(
+                  checkedDomain.data.status,
+                  checkedDomain.data.renderStatus,
+                ),
+                dnsTarget: checkedDomain.data.renderServiceHostname ?? null,
               }
-            : { hostname: null, status: 'NOT_CONFIGURED' },
+            : { hostname: null, status: 'NOT_CONFIGURED', dnsTarget: null },
           website: {
             status: publishedSlug ? 'PUBLISHED' : rawWebsite ? 'DRAFT' : 'NOT_CREATED',
             publicPath: publishedSlug

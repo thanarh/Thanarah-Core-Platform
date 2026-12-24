@@ -74,6 +74,14 @@ export class ConfigService {
     return this.config.get('PLATFORM_MONGO_DATABASE', { infer: true });
   }
 
+  get renderApiKey(): string {
+    return this.config.get('RENDER_API_KEY', { infer: true });
+  }
+
+  get renderServiceId(): string {
+    return this.config.get('RENDER_SERVICE_ID', { infer: true });
+  }
+
   get jwtAccessSecret(): string {
     return this.config.get('JWT_ACCESS_SECRET', { infer: true });
   }

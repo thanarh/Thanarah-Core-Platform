@@ -67,6 +67,8 @@ export const envSchema = z
     TENANT_STORAGE_MONGO_URI: z.string().default(''),
     PLATFORM_MONGO_URI: z.string().default(''),
     PLATFORM_MONGO_DATABASE: z.string().default(''),
+    RENDER_API_KEY: z.string().trim().default(''),
+    RENDER_SERVICE_ID: z.string().trim().default(''),
     JWT_ACCESS_SECRET: z.string().default(''),
     GITHUB_PERSONAL_ACCESS_TOKEN: z.string().default(''),
     AUTH_ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().max(1440).default(15),
@@ -218,6 +220,22 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['AUTH_REFRESH_COOKIE_SECURE'],
         message: 'Secure refresh cookies are required in production',
+      });
+    }
+    const hasRenderApiKey = Boolean(config.RENDER_API_KEY);
+    const hasRenderServiceId = Boolean(config.RENDER_SERVICE_ID);
+    if (hasRenderApiKey !== hasRenderServiceId) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasRenderApiKey ? 'RENDER_SERVICE_ID' : 'RENDER_API_KEY'],
+        message: 'RENDER_API_KEY and RENDER_SERVICE_ID must be configured together',
+      });
+    }
+    if (hasRenderServiceId && !/^srv-[a-z0-9]+$/iu.test(config.RENDER_SERVICE_ID)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['RENDER_SERVICE_ID'],
+        message: 'RENDER_SERVICE_ID must be a Render service ID',
       });
     }
     if (config.SMTP_ENABLED) {

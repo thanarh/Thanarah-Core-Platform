@@ -81,6 +81,7 @@ import { ClinicInventoryController } from '../health-os/clinic-inventory.control
 import { ClinicInventoryService } from './clinic-inventory.service';
 import { TenantTreatmentPlanController } from './tenant-treatment-plan.controller';
 import { TreatmentPlanService } from './treatment-plan.service';
+import { RenderCustomDomainClient } from '../health-os/render-custom-domain.client';
 
 @Module({
   imports: [
@@ -165,6 +166,7 @@ import { TreatmentPlanService } from './treatment-plan.service';
     ClinicWebsiteService,
     ClinicMigrationService,
     ClinicLaunchService,
+    RenderCustomDomainClient,
     ClinicInventoryService,
   ],
   exports: [

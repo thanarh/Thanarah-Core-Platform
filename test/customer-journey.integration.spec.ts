@@ -1052,6 +1052,7 @@ suite('Customer journey isolated business acceptance', () => {
       hostname: 'clinic.example.test',
       status: 'OWNERSHIP_VERIFIED',
       verifiedAt: '2026-12-24T10:00:00.000Z',
+      dnsTarget: null,
     });
     expect(detail.website).toEqual({
       status: 'PUBLISHED',

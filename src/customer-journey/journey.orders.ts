@@ -28,6 +28,7 @@ import { accountSchema } from './journey.model';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { platformPlanSchema, subscriptionSchema } from '../platform-mongo/platform-mongo.models';
 import { JourneyProvisioning } from './journey.provisioning';
+import { customerDomainProjectionSchema, toCustomerDomainStatus } from './journey-domain';
 @Injectable()
 export class JourneyOrders {
   constructor(
@@ -154,9 +155,10 @@ export class JourneyOrders {
     };
     let domain: {
       hostname: string | null;
-      status: 'NOT_CONFIGURED' | 'PENDING_DNS' | 'OWNERSHIP_VERIFIED';
+      status: import('./journey-domain').CustomerDomainStatus;
       verifiedAt: string | null;
-    } = { hostname: null, status: 'NOT_CONFIGURED', verifiedAt: null };
+      dnsTarget: string | null;
+    } = { hostname: null, status: 'NOT_CONFIGURED', verifiedAt: null, dnsTarget: null };
     if (order.tenantId) {
       const rawWebsite = await collection(tx, 'clinic_website_sites').findOne(
         { _id: order.tenantId },
@@ -183,25 +185,29 @@ export class JourneyOrders {
         { tenantId: order.tenantId },
         {
           session: tx.session,
-          projection: { _id: 0, tenantId: 1, customDomain: 1, status: 1, verifiedAt: 1 },
+          projection: {
+            _id: 0,
+            tenantId: 1,
+            customDomain: 1,
+            status: 1,
+            verifiedAt: 1,
+            renderStatus: 1,
+            renderServiceHostname: 1,
+          },
         },
       );
       if (rawDomain) {
-        const checkedDomain = z
-          .object({
-            tenantId: z.string().uuid(),
-            customDomain: z.string().min(4).max(253),
-            status: z.enum(['PENDING_DNS', 'VERIFIED']),
-            verifiedAt: z.string().datetime().nullable().optional(),
-          })
-          .strict()
-          .safeParse(rawDomain);
+        const checkedDomain = customerDomainProjectionSchema.safeParse(rawDomain);
         if (!checkedDomain.success)
           fail('CUSTOMER_DATA_INVALID', 'تعذر التحقق من حالة نطاق العيادة بأمان.', 503);
         domain = {
           hostname: checkedDomain.data.customDomain,
-          status: checkedDomain.data.status === 'VERIFIED' ? 'OWNERSHIP_VERIFIED' : 'PENDING_DNS',
+          status: toCustomerDomainStatus(
+            checkedDomain.data.status,
+            checkedDomain.data.renderStatus,
+          ),
           verifiedAt: checkedDomain.data.verifiedAt ?? null,
+          dnsTarget: checkedDomain.data.renderServiceHostname ?? null,
         };
       }
     }

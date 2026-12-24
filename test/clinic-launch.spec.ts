@@ -202,6 +202,65 @@ describe('clinic standalone onboarding', () => {
     );
   });
 
+  it('adds a TXT-verified domain to Render and saves the DNS handoff state', async () => {
+    const binding = {
+      tenantId: 'tenant-1',
+      customDomain: 'clinic.example.sa',
+      status: 'PENDING_DNS' as const,
+      txtHost: '_thanarah-verify.clinic.example.sa',
+      txtToken: 'thanarah-verify=synthetic-token',
+    };
+    const updateOne = vi.fn().mockResolvedValue({ matchedCount: 1 });
+    const domains = {
+      findOne: vi.fn().mockResolvedValue(binding),
+      updateOne,
+    };
+    const mongo = {
+      getDatabase: vi.fn().mockResolvedValue({
+        collection: vi.fn(() => domains),
+      }),
+    };
+    const render = {
+      attachAndVerify: vi.fn().mockResolvedValue({
+        status: 'PENDING_DNS',
+        domainId: 'render-domain-1',
+        serviceHostname: 'thanarah-core.onrender.com',
+        errorCode: null,
+      }),
+    };
+    const service = new ClinicLaunchService(
+      mongo as any,
+      undefined,
+      undefined,
+      undefined,
+      render as any,
+    );
+    vi.mocked(resolveTxt).mockResolvedValueOnce([[binding.txtToken]]);
+
+    const result = await service.verifyCustomDomain(context);
+
+    expect(render.attachAndVerify).toHaveBeenCalledWith('clinic.example.sa');
+    expect(result).toMatchObject({
+      status: 'VERIFIED',
+      renderDomainStatus: 'PENDING_DNS',
+      renderDnsTarget: 'thanarah-core.onrender.com',
+    });
+    expect(updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: 'tenant-1', status: 'PENDING_DNS' }),
+      expect.objectContaining({ $unset: { txtToken: '' } }),
+    );
+    expect(updateOne).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', customDomain: 'clinic.example.sa', status: 'VERIFIED' },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          renderStatus: 'PENDING_DNS',
+          renderDomainId: 'render-domain-1',
+          renderServiceHostname: 'thanarah-core.onrender.com',
+        }),
+      }),
+    );
+  });
+
   it('leaves the clinic domain pending when its TXT value does not match', async () => {
     const binding = {
       tenantId: 'tenant-1',

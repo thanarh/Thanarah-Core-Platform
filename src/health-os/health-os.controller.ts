@@ -354,7 +354,9 @@ export class HealthOsController {
 
   @Get('clinic-launch/status')
   @RequireTenantPermissions('tenant.patients.read')
-  @ApiOperation({ summary: 'Get dedicated clinic URL, custom domain DNS status, and admin onboarding state' })
+  @ApiOperation({
+    summary: 'Get clinic hostname ownership, Render DNS verification, and admin onboarding state',
+  })
   getClinicLaunchStatus(@CurrentTenantContext() context: TrustedTenantContext) {
     return this.clinicLaunch.getLaunchStatus(context);
   }
@@ -376,7 +378,9 @@ export class HealthOsController {
   @Post('clinic-launch/custom-domain')
   @HttpCode(HttpStatus.OK)
   @RequireTenantPermissions('tenant.patients.manage')
-  @ApiOperation({ summary: 'Bind a clinic custom domain and generate DNS CNAME/TXT verification record' })
+  @ApiOperation({
+    summary: 'Save a clinic hostname and generate its TXT ownership challenge; DNS stays with its provider',
+  })
   bindCustomDomain(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Body(new ZodValidationPipe(bindCustomDomainSchema)) body: BindCustomDomainInput,
@@ -387,7 +391,9 @@ export class HealthOsController {
   @Post('clinic-launch/custom-domain/verify')
   @HttpCode(HttpStatus.OK)
   @RequireTenantPermissions('tenant.patients.manage')
-  @ApiOperation({ summary: 'Verify clinic domain ownership using the configured DNS TXT record' })
+  @ApiOperation({
+    summary: 'Verify the TXT ownership record, then attach and verify the hostname in the configured Render service',
+  })
   verifyClinicCustomDomain(@CurrentTenantContext() context: TrustedTenantContext) {
     return this.clinicLaunch.verifyCustomDomain(context);
   }

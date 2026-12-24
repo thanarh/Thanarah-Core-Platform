@@ -890,13 +890,28 @@
       ? `https://${ls.clinicSlug}.thanarah.com`
       : '';
     const proposedSubdomainNote = english()
-      ? 'Connect this hostname separately in Replit Publishing, then apply the DNS records shown there. The app cannot add a domain or DNS records automatically.'
-      : 'أضف هذا النطاق يدويًا وبشكل منفصل في Replit Publishing، ثم طبّق سجلات DNS التي يعرضها Replit. النظام لا يضيف النطاق أو السجلات تلقائيًا.';
+      ? 'This is a proposed address only. The hosting service and DNS provider must both route it before it works.'
+      : 'هذا عنوان مقترح فقط؛ يلزم ربطه بخدمة الاستضافة ومزود DNS قبل أن يعمل.';
     const domainStatusLabel = ls.customDomainStatus === 'PENDING_DNS'
       ? 'بانتظار إثبات ملكية DNS — لم يُفعّل التوجيه بعد'
       : ls.customDomainStatus === 'VERIFIED'
-        ? 'تم إثبات الملكية — أضف النطاق إلى إعدادات النشر لتوجيهه'
+        ? 'تم إثبات ملكية النطاق داخل ثنارة'
         : ls.customDomainStatus || 'غير مهيأ';
+    const renderStatusDetails = ls.renderDomainStatus === 'NOT_CONFIGURED'
+      ? 'إثبات الملكية اكتمل، لكن ربط Render غير مهيأ. أضف RENDER_API_KEY وRENDER_SERVICE_ID إلى إعدادات خدمة الإنتاج ثم أعد التحقق.'
+      : ls.renderDomainStatus === 'PENDING_DNS'
+        ? `أضيف النطاق إلى خدمة Render وينتظر توجيه DNS. استخدم هدف الخدمة ${esc(ls.renderDnsTarget || 'من إعدادات Render')}. أضف سجل التوجيه لدى مزود DNS؛ لا يعدّل النظام DNS تلقائيًا.`
+        : ls.renderDomainStatus === 'VERIFIED'
+          ? 'أكد Render إعداد DNS ويتولى إصدار شهادة HTTPS وتجديدها. افتح النطاق للتحقق من ظهور موقع العيادة المنشور.'
+          : ls.renderDomainStatus === 'ERROR'
+            ? ls.renderDomainErrorCode === 'RENDER_BILLING_REQUIRED'
+              ? 'رفض Render الإضافة بسبب الفوترة أو حد النطاقات. راجع حدّ الخطة قبل المحاولة مجددًا.'
+              : ls.renderDomainErrorCode === 'RENDER_RATE_LIMITED'
+                ? 'وصل Render إلى حد الطلبات مؤقتًا. انتظر قليلًا ثم أعد التحقق.'
+              : ls.renderDomainErrorCode === 'RENDER_AUTH_FAILED' || ls.renderDomainErrorCode === 'RENDER_ACCESS_DENIED'
+                ? 'تعذر الوصول إلى Render. راجع مفتاح API وصلاحيته لخدمة النشر.'
+                : 'تعذر إكمال الربط مع Render الآن. راجع إعداد الخدمة ثم أعد التحقق.'
+            : '';
     return `
       <div class="hos-grid">
         <section class="hos-card">
@@ -936,7 +951,7 @@
 
         <section class="hos-card">
           <h3>ربط نطاق العيادة الخاص (Custom Domain)</h3>
-          <p style="font-size:13px;color:#556">هناك خطوتان منفصلتان: أضف النطاق في إعدادات النشر لدى Replit واستخدم سجلات A وreplit-verify التي يعرضها Replit، ثم أثبت ملكية النطاق داخل ثنارة بسجل TXT أدناه. لا تستخدم CNAME أو هدف DNS ثابتًا من هذه الصفحة. Replit يدير شهادة TLS بعد ربط النطاق بالنشر.</p>
+          <p style="font-size:13px;color:#556">أثبت الملكية بسجل TXT أدناه. بعد نجاح التحقق، يضيف النظام النطاق إلى خدمة Render تلقائيًا عند تهيئة مفتاح الخدمة. يبقى توجيه DNS لدى مسجل النطاق خطوة يدوية؛ ويتولى Render شهادة HTTPS بعد قبول DNS.</p>
           ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-domain-form">
             <label>النطاق الخاص<input name="customDomain" dir="ltr" required value="${esc(ls.customDomain || '')}" placeholder="clinic.example.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>حفظ النطاق وتوليد رمز إثباته</button>
@@ -945,8 +960,9 @@
             ls.customDomain
               ? `<div class="hos-note">
                   <div><strong>النطاق:</strong> <code dir="ltr">${esc(ls.customDomain)}</code> (${esc(domainStatusLabel)})</div>
-                  ${ls.customDomainStatus === 'PENDING_DNS' && ls.txtToken ? `<div><strong>أضف سجل TXT:</strong> الاسم <code dir="ltr">${esc(ls.txtHost)}</code> · القيمة <code dir="ltr">${esc(ls.txtToken)}</code></div>${can('tenant.patients.manage') ? `<button class="hos-btn" type="button" data-action="verify-clinic-domain" ${state.busy ? 'disabled' : ''}>تحقق من سجل TXT</button>` : ''}` : ''}
-                  ${ls.customDomainStatus === 'VERIFIED' ? '<div>إثبات الملكية اكتمل. تأكد أيضًا من إضافة هذا النطاق إلى إعدادات النشر في Replit؛ التحقق هنا لا يضيفه إلى النشر تلقائيًا.</div>' : ''}
+                  ${ls.customDomainStatus === 'PENDING_DNS' && ls.txtToken ? `<div><strong>أضف سجل TXT:</strong> الاسم <code dir="ltr">${esc(ls.txtHost)}</code> · القيمة <code dir="ltr">${esc(ls.txtToken)}</code></div>` : ''}
+                  ${ls.customDomainStatus === 'VERIFIED' && renderStatusDetails ? `<div>${renderStatusDetails}</div>` : ''}
+                  ${ls.customDomainStatus !== 'UNCONFIGURED' && can('tenant.patients.manage') ? `<button class="hos-btn" type="button" data-action="verify-clinic-domain" ${state.busy ? 'disabled' : ''}>${ls.customDomainStatus === 'PENDING_DNS' ? 'تحقق من الملكية وربط Render' : 'أعد التحقق من Render'}</button>` : ''}
                 </div>`
               : ''
           }
@@ -1759,7 +1775,7 @@
         try {
           await api.bindClinicCustomDomain(state.tenantId, String(fd.get('customDomain') || ''));
           state.launchStatus = await api.getClinicLaunchStatus(state.tenantId);
-          state.message = 'تم حفظ النطاق. أضفه إلى إعدادات النشر في Replit، ثم أضف سجل TXT الظاهر واضغط تحقق.';
+          state.message = 'تم حفظ النطاق. أضف سجل TXT الظاهر ثم تحقق من الملكية؛ سيضيفه النظام إلى Render تلقائيًا إذا كانت الخدمة مهيأة.';
         } catch (err) {
           state.error = err.message || 'تعذر ربط النطاق.';
         } finally {
