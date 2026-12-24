@@ -56,7 +56,7 @@ function ui(api: Record<string, ReturnType<typeof vi.fn>> = {}) {
   runInNewContext(
     source.replace(
       ending,
-      '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testFinalTerms=(order)=>finalTermsSectionMarkup(order);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();',
+      '\n globalThis.testRender=renderDetail;globalThis.testOperation=operationCall;globalThis.testJourney=(data)=>customerJourneyMarkup(data);globalThis.testDashboard=(data)=>customerDashboardMarkup(data);globalThis.testClinicAccounts=(data)=>customerClinicAccountsMarkup(data);globalThis.testFilterOrders=filterCustomerOrders;globalThis.testDocuments=(order,documents)=>documentRequirementsMarkup(order,documents);globalThis.testFinalTerms=(order)=>finalTermsSectionMarkup(order);globalThis.testProgress=(order)=>orderProgressMarkup(order);globalThis.testCatalogIssue=catalogOrderIssue;globalThis.testConfiguredPackages=configuredPackages;globalThis.testRestoreError=sessionRestoreError;globalThis.testPrimaryOrderAction=primaryOrderAction;globalThis.testTogglePassword=toggleCustomerPassword;globalThis.testLoadPortalData=loadPortalData;globalThis.testNewOrder=newOrder;\n})();',
     ),
     context,
   );
@@ -81,6 +81,8 @@ function detail(status: string, available = false) {
     invoices: [],
     review: null,
     delivery: { available, url: available ? '/clinic-setup/' : null },
+    website: { status: 'NOT_CREATED', publicPath: null },
+    domain: { hostname: null, status: 'NOT_CONFIGURED', verifiedAt: null },
   };
 }
 describe('Customer portal state and uncertain-operation regression', () => {
@@ -148,6 +150,32 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('<span>قيد المتابعة</span><strong>1</strong>');
     expect(html).not.toContain('عيادات مفعّلة');
     expect(html.match(/class="customer-summary-card/g) || []).toHaveLength(3);
+  });
+  it('shows real subscription dates and distinguishes verified ownership from a live domain', () => {
+    const html = ui().testClinicAccounts({
+      clinicAccounts: [
+        {
+          orderId: 'synthetic-order',
+          clinicName: 'عيادة اختبار',
+          packageName: 'باقة الاختبار',
+          subscription: {
+            status: 'ACTIVE',
+            planName: 'Pro',
+            startsAt: '2026-01-01T00:00:00.000Z',
+            endsAt: '2026-01-31T00:00:00.000Z',
+          },
+          domain: { hostname: 'clinic.example.test', status: 'OWNERSHIP_VERIFIED' },
+          website: { status: 'PUBLISHED', publicPath: '/clinic-sites/?slug=synthetic-clinic' },
+        },
+      ],
+    });
+    expect(html).toContain('مرحبًا بك في مساحات عياداتك');
+    expect(html).toContain('Pro');
+    expect(html).toContain('المدة المسجلة');
+    expect(html).toContain('30 يوم');
+    expect(html).toContain('تم إثبات الملكية؛ الاستضافة وHTTPS لم يتأكدا بعد');
+    expect(html).toContain('فتح الموقع المنشور');
+    expect(html).not.toContain('href="https://clinic.example.test"');
   });
   it('reveals and re-masks the customer password without submitting the form', () => {
     const h = ui();
@@ -429,6 +457,22 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).not.toContain('id="acknowledge"');
     expect(render(detail('REJECTED'))).not.toContain('id="renew"');
     expect(render(detail('CANCELLED'))).not.toContain('id="renew"');
+  });
+  it('shows a published site link but never presents TXT ownership as a live custom domain', () => {
+    const deliveredDetail = detail('DELIVERED', true);
+    const html = ui().testRender({
+      ...deliveredDetail,
+      website: { status: 'PUBLISHED', publicPath: '/clinic-sites/?slug=synthetic-clinic' },
+      domain: {
+        hostname: 'clinic.example.test',
+        status: 'OWNERSHIP_VERIFIED',
+        verifiedAt: '2026-12-24T10:00:00.000Z',
+      },
+    });
+    expect(html).toContain('تم إثبات الملكية؛ إعداد الاستضافة وHTTPS لم يُثبت بعد');
+    expect(html).toContain('الموقع المنشور');
+    expect(html).toContain('/clinic-sites/?slug=synthetic-clinic');
+    expect(html).not.toContain('href="https://clinic.example.test"');
   });
   it('shows invoice drafts before activation without presenting them as issued', () => {
     const d = {

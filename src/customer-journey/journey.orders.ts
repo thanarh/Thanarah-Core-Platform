@@ -148,6 +148,63 @@ export class JourneyOrders {
       startsAt: Date;
       endsAt: Date | null;
     } | null = null;
+    let website: { status: 'NOT_CREATED' | 'DRAFT' | 'PUBLISHED'; publicPath: string | null } = {
+      status: 'NOT_CREATED',
+      publicPath: null,
+    };
+    let domain: {
+      hostname: string | null;
+      status: 'NOT_CONFIGURED' | 'PENDING_DNS' | 'OWNERSHIP_VERIFIED';
+      verifiedAt: string | null;
+    } = { hostname: null, status: 'NOT_CONFIGURED', verifiedAt: null };
+    if (order.tenantId) {
+      const rawWebsite = await collection(tx, 'clinic_website_sites').findOne(
+        { _id: order.tenantId },
+        {
+          session: tx.session,
+          projection: { _id: 1, 'draft.slug': 1, 'published.slug': 1 },
+        },
+      );
+      const publishedSlug =
+        typeof rawWebsite?.published === 'object' &&
+        rawWebsite.published !== null &&
+        typeof rawWebsite.published.slug === 'string' &&
+        /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/u.test(rawWebsite.published.slug)
+          ? rawWebsite.published.slug
+          : null;
+      website = {
+        status: publishedSlug ? 'PUBLISHED' : rawWebsite ? 'DRAFT' : 'NOT_CREATED',
+        publicPath: publishedSlug
+          ? `/clinic-sites/?slug=${encodeURIComponent(publishedSlug)}`
+          : null,
+      };
+
+      const rawDomain = await collection(tx, 'tenant_custom_domains').findOne(
+        { tenantId: order.tenantId },
+        {
+          session: tx.session,
+          projection: { _id: 0, tenantId: 1, customDomain: 1, status: 1, verifiedAt: 1 },
+        },
+      );
+      if (rawDomain) {
+        const checkedDomain = z
+          .object({
+            tenantId: z.string().uuid(),
+            customDomain: z.string().min(4).max(253),
+            status: z.enum(['PENDING_DNS', 'VERIFIED']),
+            verifiedAt: z.string().datetime().nullable().optional(),
+          })
+          .strict()
+          .safeParse(rawDomain);
+        if (!checkedDomain.success)
+          fail('CUSTOMER_DATA_INVALID', 'تعذر التحقق من حالة نطاق العيادة بأمان.', 503);
+        domain = {
+          hostname: checkedDomain.data.customDomain,
+          status: checkedDomain.data.status === 'VERIFIED' ? 'OWNERSHIP_VERIFIED' : 'PENDING_DNS',
+          verifiedAt: checkedDomain.data.verifiedAt ?? null,
+        };
+      }
+    }
     if (order.tenantId && order.subscriptionId) {
       const rawSubscription = await collection(tx, 'subscriptions').findOne(
         { _id: order.subscriptionId, tenantId: order.tenantId },
@@ -202,6 +259,8 @@ export class JourneyOrders {
       invoices: invoices.map((x) => stored(invoiceSchema, x)),
       review: review ? stored(reviewSchema, review) : null,
       subscription,
+      website,
+      domain,
       bankTransfer,
       delivery: { available: deliveryAvailable, url: deliveryAvailable ? '/clinic-setup/' : null },
     };

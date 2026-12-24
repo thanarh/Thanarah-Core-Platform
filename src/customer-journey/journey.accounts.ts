@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import { PasswordPolicyService } from '../auth/security/password-policy.service';
-import { platformUserSchema, documentTimestamps } from '../platform-mongo/platform-mongo.models';
+import {
+  platformUserSchema,
+  documentTimestamps,
+  subscriptionSchema,
+  platformPlanSchema,
+} from '../platform-mongo/platform-mongo.models';
 import { fail } from '../internal-operations/operations.errors';
 import { JourneyStore, collection, parse, stored, expectVersion } from './journey.store';
 import { JourneyIntegrations } from './journey.integrations';
@@ -112,7 +117,88 @@ export class JourneyAccounts {
         .sort({ createdAt: -1 })
         .limit(100)
         .toArray();
-      return { account, orders: orders.map((x) => stored(orderSchema, x)), whatsapp: WHATSAPP };
+      const savedOrders = orders.map((x) => stored(orderSchema, x));
+      const clinicAccounts = [];
+      for (const order of savedOrders) {
+        if (
+          !order.tenantId ||
+          !order.subscriptionId ||
+          !['ACTIVE', 'DELIVERED'].includes(order.status)
+        )
+          continue;
+        const rawSubscription = await collection(tx, 'subscriptions').findOne(
+          { _id: order.subscriptionId, tenantId: order.tenantId },
+          { session: tx.session },
+        );
+        if (!rawSubscription) continue;
+        const subscription = stored(subscriptionSchema, rawSubscription);
+        const rawPlan = await collection(tx, 'platform_plans').findOne(
+          { _id: subscription.planId },
+          { session: tx.session },
+        );
+        const rawDomain = await collection(tx, 'tenant_custom_domains').findOne(
+          { tenantId: order.tenantId },
+          {
+            session: tx.session,
+            projection: { _id: 0, tenantId: 1, customDomain: 1, status: 1, verifiedAt: 1 },
+          },
+        );
+        const checkedDomain = rawDomain
+          ? z
+              .object({
+                tenantId: z.string().uuid(),
+                customDomain: z.string().min(4).max(253),
+                status: z.enum(['PENDING_DNS', 'VERIFIED']),
+                verifiedAt: z.string().datetime().nullable().optional(),
+              })
+              .strict()
+              .safeParse(rawDomain)
+          : null;
+        if (checkedDomain && !checkedDomain.success)
+          fail('CUSTOMER_DATA_INVALID', 'تعذر التحقق من حالة نطاق العيادة بأمان.', 503);
+        const rawWebsite = await collection(tx, 'clinic_website_sites').findOne(
+          { _id: order.tenantId },
+          { session: tx.session, projection: { _id: 1, 'published.slug': 1 } },
+        );
+        const publishedSlug =
+          typeof rawWebsite?.published === 'object' &&
+          rawWebsite.published !== null &&
+          typeof rawWebsite.published.slug === 'string' &&
+          /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/u.test(rawWebsite.published.slug)
+            ? rawWebsite.published.slug
+            : null;
+        clinicAccounts.push({
+          orderId: order._id,
+          clinicName: order.profile.displayName || order.profile.legalName,
+          orderStatus: order.status,
+          packageName: order.packageSnapshot.nameAr || order.packageCode,
+          subscription: {
+            status: subscription.status,
+            planName: rawPlan ? stored(platformPlanSchema, rawPlan).name : null,
+            startsAt: subscription.startsAt,
+            endsAt: subscription.endsAt,
+          },
+          domain: checkedDomain?.success
+            ? {
+                hostname: checkedDomain.data.customDomain,
+                status:
+                  checkedDomain.data.status === 'VERIFIED' ? 'OWNERSHIP_VERIFIED' : 'PENDING_DNS',
+              }
+            : { hostname: null, status: 'NOT_CONFIGURED' },
+          website: {
+            status: publishedSlug ? 'PUBLISHED' : rawWebsite ? 'DRAFT' : 'NOT_CREATED',
+            publicPath: publishedSlug
+              ? `/clinic-sites/?slug=${encodeURIComponent(publishedSlug)}`
+              : null,
+          },
+        });
+      }
+      return {
+        account,
+        orders: savedOrders,
+        clinicAccounts,
+        whatsapp: WHATSAPP,
+      };
     });
   }
   async profile(userId: string, input: unknown) {

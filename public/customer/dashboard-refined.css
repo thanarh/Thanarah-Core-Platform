@@ -627,6 +627,85 @@ body.customer-portal .appbar-inner .btn { min-height: 38px; font-size: 12px; }
   body.customer-portal .customer-journey-steps li:last-child { grid-column: 1 / -1; }
 }
 
+body.customer-portal .customer-clinic-accounts {
+  margin: 0 0 22px;
+  padding: 20px;
+  border: 1px solid #d8e3d9;
+  border-radius: 14px;
+  background: linear-gradient(140deg, #f2f7f0, #fffefa 72%);
+}
+body.customer-portal .customer-clinic-accounts-heading h2 {
+  margin: 3px 0 6px;
+  color: #244e42;
+  font-size: 20px;
+}
+body.customer-portal .customer-clinic-accounts-heading p {
+  margin: 0 0 16px;
+  color: #708077;
+  font-size: 13px;
+}
+body.customer-portal .customer-clinic-accounts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+body.customer-portal .customer-clinic-account {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e0e5dc;
+  border-radius: 12px;
+  background: #fffefa;
+}
+body.customer-portal .customer-clinic-account-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eceee7;
+}
+body.customer-portal .customer-clinic-account-head h3 {
+  margin: 3px 0 0;
+  color: #263c32;
+  font-size: 17px;
+}
+body.customer-portal .customer-clinic-account-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+body.customer-portal .customer-clinic-account-details > div {
+  min-width: 0;
+}
+body.customer-portal .customer-clinic-account-details dt {
+  color: #718078;
+  font-size: 11px;
+}
+body.customer-portal .customer-clinic-account-details dd {
+  margin: 3px 0 0;
+  color: #33483d;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+body.customer-portal .customer-clinic-account-details dd small {
+  display: block;
+  margin-top: 4px;
+  color: #718078;
+  font-size: 11px;
+}
+body.customer-portal .customer-clinic-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  body.customer-portal .customer-clinic-accounts { padding: 14px; }
+  body.customer-portal .customer-clinic-account { padding: 13px; }
+  body.customer-portal .customer-clinic-account-details { gap: 10px; }
+}
+
 body.customer-portal .customer-workspace-actions {
   position: relative;
   display: flex;

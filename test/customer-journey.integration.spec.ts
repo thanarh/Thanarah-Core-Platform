@@ -1030,6 +1030,46 @@ suite('Customer journey isolated business acceptance', () => {
       orders.review(a.userId, o._id, { ...op(), rating: 4, comment: 'Duplicate' }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_REVIEW_EXISTS' });
   });
+  it('returns verified domain ownership without exposing TXT credentials or claiming HTTPS readiness', async () => {
+    const { account: a, order: o } = await active();
+    await db.collection('tenant_custom_domains').insertOne({
+      tenantId: o.tenantId,
+      customDomain: 'clinic.example.test',
+      status: 'VERIFIED',
+      txtHost: '_thanarah-verify.clinic.example.test',
+      txtToken: 'secret-synthetic-verification-token',
+      verifiedAt: '2026-12-24T10:00:00.000Z',
+    });
+    await db.collection('clinic_website_sites').insertOne({
+      _id: o.tenantId!,
+      draft: { slug: 'synthetic-draft' },
+      published: { slug: 'synthetic-clinic' },
+    });
+
+    const detail = await orders.get(a.userId, o._id);
+
+    expect(detail.domain).toEqual({
+      hostname: 'clinic.example.test',
+      status: 'OWNERSHIP_VERIFIED',
+      verifiedAt: '2026-12-24T10:00:00.000Z',
+    });
+    expect(detail.website).toEqual({
+      status: 'PUBLISHED',
+      publicPath: '/clinic-sites/?slug=synthetic-clinic',
+    });
+    expect(JSON.stringify(detail)).not.toContain('secret-synthetic-verification-token');
+    const dashboard = await accounts.me(a.userId);
+    expect(dashboard.clinicAccounts).toHaveLength(1);
+    expect(dashboard.clinicAccounts[0]).toMatchObject({
+      clinicName: 'Synthetic Clinic Display',
+      orderStatus: 'DELIVERED',
+      packageName: 'Lite',
+      subscription: { status: 'ACTIVE', planName: 'Synthetic LITE plan' },
+      domain: { hostname: 'clinic.example.test', status: 'OWNERSHIP_VERIFIED' },
+      website: { status: 'PUBLISHED', publicPath: '/clinic-sites/?slug=synthetic-clinic' },
+    });
+    expect(JSON.stringify(dashboard)).not.toContain('secret-synthetic-verification-token');
+  });
   it('removes delivery availability after subscription suspension', async () => {
     const { account: a, order: o } = await active();
     await db
