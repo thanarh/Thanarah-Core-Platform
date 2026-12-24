@@ -227,10 +227,7 @@ export class ClinicLaunchService {
         clinicSiteStatus === 'PUBLISHED'
           ? `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}`
           : null,
-      clinicAdminLoginUrl:
-        clinicSiteStatus === 'PUBLISHED'
-          ? `/clinic-sites/?slug=${encodeURIComponent(input.clinicSlug)}&admin=1`
-          : null,
+      clinicAdminLoginUrl: '/appointments/',
       clinicSiteStatus,
       customDomain: null,
       dnsVerificationRecord: null,
@@ -326,10 +323,7 @@ export class ClinicLaunchService {
         clinicSiteStatus === 'PUBLISHED' && slug
           ? `/clinic-sites/?slug=${encodeURIComponent(slug)}`
           : null,
-      clinicAdminLoginUrl:
-        clinicSiteStatus === 'PUBLISHED' && slug
-          ? `/clinic-sites/?slug=${encodeURIComponent(slug)}&admin=1`
-          : null,
+      clinicAdminLoginUrl: slug ? '/appointments/' : null,
       clinicSiteStatus,
       customDomain: domainDoc?.customDomain ?? null,
       customDomainStatus: domainDoc?.status ?? 'UNCONFIGURED',
@@ -521,10 +515,7 @@ export class ClinicLaunchService {
         clinicSiteStatus === 'PUBLISHED'
           ? `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}`
           : null,
-      clinicAdminLoginUrl:
-        clinicSiteStatus === 'PUBLISHED'
-          ? `/clinic-sites/?slug=${encodeURIComponent(clinicSlug)}&admin=1`
-          : null,
+      clinicAdminLoginUrl: '/appointments/',
       clinicSiteStatus,
       customDomain: null,
       dnsVerificationRecord: null,

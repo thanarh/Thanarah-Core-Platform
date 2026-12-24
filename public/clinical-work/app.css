@@ -50,3 +50,102 @@
 @keyframes cw-shimmer{to{background-position:-200% 0}}@keyframes cw-fade{from{opacity:0}to{opacity:1}}@keyframes cw-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:760px){.cw-heading{align-items:flex-start;flex-direction:column}.cw-item{grid-template-columns:1fr}.cw-row-actions{justify-content:flex-start}.cw-form-grid{grid-template-columns:1fr}.cw-field.full{grid-column:auto}.cw-result-line{grid-template-columns:1fr 1fr}.cw-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cw-tab{padding-inline:8px}}
 @media(prefers-reduced-motion:reduce){.clinical-app *{animation:none!important;transition:none!important}}
+
+/* Keep clinical operations on the same clinic workspace palette as Appointments. */
+.clinical-app {
+  --cw-paper: var(--paper, #fffefa);
+  --cw-line: var(--line, #e0ded5);
+  --cw-ink: var(--ink, #283c33);
+  --cw-muted: var(--ink-soft, #5e6d64);
+  --cw-green: var(--green, #28584d);
+  --cw-green-deep: var(--green-deep, #183c2b);
+  --cw-green-pale: var(--green-pale, #e7eee7);
+  --cw-red: var(--red, #a34439);
+  --cw-red-pale: var(--red-pale, #f5e5e1);
+}
+.clinical-app .cw-heading h1,
+.clinical-app .cw-card h2,
+.clinical-app .cw-card h3,
+.clinical-app .cw-dialog-head h2,
+.clinical-app .cw-screen h1 { color: var(--cw-green-deep); }
+.clinical-app .cw-eyebrow,
+.clinical-app .cw-subtitle,
+.clinical-app .cw-space,
+.clinical-app .cw-card p,
+.clinical-app .cw-field label,
+.clinical-app .cw-item small,
+.clinical-app .cw-loading p,
+.clinical-app .cw-screen p { color: var(--cw-muted); }
+.clinical-app .cw-tabs {
+  border-color: var(--cw-line);
+  background: var(--cw-paper);
+}
+.clinical-app .cw-tab { color: var(--cw-muted); }
+.clinical-app .cw-tab[aria-current="page"] {
+  background: var(--cw-green);
+  color: #fffefa;
+}
+.clinical-app .cw-card,
+.clinical-app .cw-dialog,
+.clinical-app .cw-screen {
+  border-color: var(--cw-line);
+  background: var(--cw-paper);
+}
+.clinical-app .cw-item,
+.clinical-app .cw-workspace-choice {
+  border-color: var(--cw-line);
+  background: var(--cw-paper);
+  color: var(--cw-ink);
+}
+.clinical-app .cw-item:hover,
+.clinical-app .cw-workspace-choice:hover { border-color: var(--cw-green); }
+.clinical-app .cw-btn {
+  border-color: var(--cw-line);
+  background: var(--cw-paper);
+  color: var(--cw-ink);
+}
+.clinical-app .cw-btn:hover:not(:disabled) {
+  border-color: var(--cw-green);
+  background: var(--cw-green-pale);
+}
+.clinical-app .cw-btn.primary,
+.clinical-app .cw-toast {
+  border-color: var(--cw-green-deep);
+  background: var(--cw-green-deep);
+  color: #fffefa;
+}
+.clinical-app .cw-btn.primary:hover:not(:disabled) { background: var(--cw-green); }
+.clinical-app .cw-field input,
+.clinical-app .cw-field select,
+.clinical-app .cw-field textarea {
+  border-color: var(--cw-line);
+  background: var(--cw-paper);
+  color: var(--cw-ink);
+}
+.clinical-app .cw-field input:focus,
+.clinical-app .cw-field select:focus,
+.clinical-app .cw-field textarea:focus,
+.clinical-app .cw-tab:focus-visible,
+.clinical-app .cw-btn:focus-visible {
+  outline-color: var(--cw-green);
+  border-color: var(--cw-green);
+}
+.clinical-app .cw-note {
+  border-color: var(--cw-line);
+  background: var(--paper-deep, #efeee6);
+  color: var(--cw-muted);
+}
+.clinical-app .cw-error {
+  border-color: var(--cw-red);
+  background: var(--cw-red-pale);
+  color: var(--cw-red);
+}
+.clinical-app .cw-empty-mark {
+  border-color: var(--cw-line);
+  background: var(--cw-green-pale);
+  color: var(--cw-green);
+}
+.clinical-app .cw-skeleton {
+  background: linear-gradient(90deg, #e7eee7 25%, #f5f7f3 50%, #e7eee7 75%);
+  background-size: 200% 100%;
+}

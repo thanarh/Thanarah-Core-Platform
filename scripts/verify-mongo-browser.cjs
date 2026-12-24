@@ -74,7 +74,7 @@ module.exports = async function verifyMongoBrowser({
     }
   }
   if (mode === 'clinic-admin-onboarding') {
-    assert.ok(clinicAdminLoginPath?.startsWith('/clinic-sites/?slug='));
+    assert.equal(clinicAdminLoginPath, '/appointments/');
     assert.ok(clinicAdminPhone?.startsWith('+9665'));
     assert.ok(clinicAdminTemporaryPassword?.length >= 12);
     assert.ok(clinicAdminNewPassword?.length >= 12);
@@ -1210,13 +1210,13 @@ module.exports = async function verifyMongoBrowser({
         assert.equal(created, true, 'Platform clinic creation form must submit synthetic data');
         await waitFor(
           `Array.from(document.querySelectorAll('.platform-page h2'))
-            .some(heading => heading.textContent.includes('تم إنشاء موقع العيادة وحساب المسؤول'))`,
+            .some(heading => heading.textContent.includes('تم تجهيز حساب المسؤول ومسودة الموقع'))`,
           'Platform setup did not show the one-time clinic administrator credentials',
         );
         browserResult = await evaluate(`(() => {
           const launchCard = Array.from(document.querySelectorAll('.platform-card'))
             .find(card => Array.from(card.querySelectorAll('h2'))
-              .some(heading => heading.textContent.includes('تم إنشاء موقع العيادة وحساب المسؤول')));
+              .some(heading => heading.textContent.includes('تم تجهيز حساب المسؤول ومسودة الموقع')));
           if (!launchCard) return null;
           const value = label => {
             const row = Array.from(launchCard.querySelectorAll('p'))
@@ -1224,23 +1224,22 @@ module.exports = async function verifyMongoBrowser({
             return row?.querySelector('code')?.textContent.trim() || '';
           };
           const links = Array.from(launchCard.querySelectorAll('a'));
+          const siteLink = links.find(link => new URL(link.href).pathname === '/clinic-sites/');
+          const adminLink = links.find(link => new URL(link.href).pathname === '/appointments/');
           const detailParts = location.hash.split('/');
           return {
             tenantId: decodeURIComponent(detailParts[2] || ''),
             clinicPhone: value('الجوال:'),
             temporaryPassword: value('كلمة المرور المؤقتة:'),
-            siteUrl: links[0]?.href || '',
-            adminLoginUrl: links[1]?.href || ''
+            siteUrl: siteLink?.href || '',
+            adminLoginUrl: adminLink?.href || ''
           };
         })()`);
         assert.ok(browserResult?.tenantId, 'Created clinic identifier must be present in the detail route');
         assert.equal(browserResult.clinicPhone, createClinicFixture.clinicAdminPhone);
         assert.ok(browserResult.temporaryPassword.length >= 12);
-        assert.ok(new URL(browserResult.siteUrl).pathname.endsWith('/clinic-sites/'));
-        const loginUrl = new URL(browserResult.adminLoginUrl);
-        assert.equal(loginUrl.pathname, '/clinic-sites/');
-        assert.equal(loginUrl.searchParams.get('slug'), createClinicFixture.slug);
-        assert.equal(loginUrl.searchParams.get('admin'), '1');
+        assert.equal(browserResult.siteUrl, '');
+        assert.equal(new URL(browserResult.adminLoginUrl).pathname, '/appointments/');
         try {
           await waitFor(
             `!!document.querySelector('.platform-storage-card [data-action="provision-storage"]')`,
@@ -2120,6 +2119,34 @@ module.exports = async function verifyMongoBrowser({
           !document.querySelector(${JSON.stringify(reviewSelector)})`,
         'Approved insurance request must leave the pending review action',
       );
+
+      await evaluate('window.ThanarahApi.clearSession()');
+      await send('Page.navigate', { url: 'about:blank' });
+      await waitFor(
+        `location.href === "about:blank" && document.readyState === "complete"`,
+        'Clinical role review page did not unload before opening Smart Clinic',
+      );
+      await send('Network.clearBrowserCookies');
+      await installRefreshCookie(clinicalWorkActors.DOCTOR.refreshCookie);
+      await navigate('/encounters/');
+      await waitFor(
+        `document.querySelector('.encounter-frame') &&
+          document.querySelector('[data-action="view-worklist"][aria-current="page"]')`,
+        'Authorized doctor did not reach the Smart Clinic encounter workspace',
+      );
+      const encounterMobileLayout = await evaluate(`({
+        width: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        worklistVisible: !!document.querySelector('[data-action="view-worklist"][aria-current="page"]'),
+        clinicFrameVisible: !!document.querySelector('.encounter-frame .sidebar')
+      })`);
+      assert.equal(encounterMobileLayout.width, 390);
+      assert.ok(
+        encounterMobileLayout.documentWidth <= encounterMobileLayout.width,
+        `Smart Clinic mobile workspace must not overflow horizontally: ${encounterMobileLayout.documentWidth}px > ${encounterMobileLayout.width}px`,
+      );
+      assert.equal(encounterMobileLayout.worklistVisible, true);
+      assert.equal(encounterMobileLayout.clinicFrameVisible, true);
     } else {
       await send('Page.navigate', { url: `${origin}/appointments/` });
       await waitFor("!!document.querySelector('#signin-form')", 'Sign-in form did not load');

@@ -922,12 +922,12 @@
               ? `<div class="hos-note">
                   ${clinicSubdomainUrl ? `<div><strong>${english() ? 'Clinic subdomain (proposed)' : 'النطاق الفرعي المقترح'}:</strong> <a href="${esc(clinicSubdomainUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(clinicSubdomainUrl)}</a></div><div style="margin-top:4px">${esc(proposedSubdomainNote)}</div>` : ''}
                   <div style="margin-top:8px"><strong>رابط الموقع الداخلي:</strong> <a href="${esc(ls.clinicSiteUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(origin + ls.clinicSiteUrl)}</a></div>
-                  <div style="margin-top:4px"><strong>رابط دخول الأدمن من الموقع:</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>
                 </div>`
-              : ls.clinicSiteStatus === 'DRAFT'
+                : ls.clinicSiteStatus === 'DRAFT'
                 ? `<div class="hos-note">${clinicSubdomainUrl ? `<div><strong>${english() ? 'Clinic subdomain (proposed)' : 'النطاق الفرعي المقترح'}:</strong> <code dir="ltr">${esc(clinicSubdomainUrl)}</code></div><div style="margin-top:4px">${esc(proposedSubdomainNote)}</div>` : ''}<div style="margin-top:6px">${english() ? 'The clinic website is still a draft. The public site becomes available only after the clinic publishes it.' : 'موقع العيادة ما زال مسودة؛ لن يظهر للزوار إلا بعد أن تراجعه العيادة وتنشره.'}</div></div>`
                 : ''
           }
+          ${ls.clinicAdminLoginUrl ? `<div class="hos-note" style="margin-top:8px"><strong>${english() ? 'Clinic workspace:' : 'لوحة العيادة:'}</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>` : ''}
           ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-launch-form" style="margin-top:12px">
             <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
             <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>

@@ -470,6 +470,19 @@ html[dir="ltr"] .encounter-frame .nav-item { text-align: start; }
   max-width: 1280px;
   padding-top: 30px;
 }
+.encounter-frame .encounter-tabs {
+  border-color: var(--encounter-line);
+  border-radius: 8px;
+  background: var(--encounter-paper);
+}
+.encounter-frame .encounter-tab {
+  border-radius: 7px;
+  color: var(--encounter-muted);
+}
+.encounter-frame .encounter-tab[aria-current="page"] {
+  background: var(--encounter-green-pale);
+  color: var(--encounter-green);
+}
 .encounter-frame .breadcrumbs { display: flex; align-items: center; gap: 7px; }
 .encounter-frame .breadcrumbs strong { color: var(--encounter-ink); }
 .encounter-frame .top-actions { flex-wrap: wrap; }

@@ -89,7 +89,7 @@ describe('clinic standalone onboarding', () => {
     expect(result).toMatchObject({
       clinicSlug: 'north-clinic',
       clinicSiteUrl: null,
-      clinicAdminLoginUrl: null,
+      clinicAdminLoginUrl: '/appointments/',
       clinicSiteStatus: 'DRAFT',
       adminCredentials: {
         email: 'clinic-admin@example.test',
@@ -130,6 +130,7 @@ describe('clinic standalone onboarding', () => {
 
     expect(result.clinicSiteStatus).toBe('PUBLISHED');
     expect(result.clinicSiteUrl).toBe('/clinic-sites/?slug=north-clinic');
+    expect(result.clinicAdminLoginUrl).toBe('/appointments/');
     expect(h.websites.saveDraft).not.toHaveBeenCalled();
     expect(h.websites.publish).not.toHaveBeenCalled();
   });
@@ -150,6 +151,7 @@ describe('clinic standalone onboarding', () => {
     } as any);
 
     expect(result.clinicSiteUrl).toBeNull();
+    expect(result.clinicAdminLoginUrl).toBe('/appointments/');
     expect(result.clinicSiteStatus).toBe('DRAFT');
     expect(result.adminCredentials.mustChangePassword).toBe(true);
     expect(h.tenantRoles.bootstrapInitialOwner).toHaveBeenCalledWith(
