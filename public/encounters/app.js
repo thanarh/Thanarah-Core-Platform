@@ -1,7 +1,7 @@
 (function startEncounterWorkspace() {
   'use strict';
 
-  const app = document.getElementById('encounter-app');
+  const app = document.getElementById('app');
   const toast = document.getElementById('encounter-toast');
   const api = window.ThanarahApi;
   window.addEventListener('thanarah:authenticated', event => {
@@ -379,7 +379,7 @@
           <p>تحتاج إلى صلاحية سريرية محددة. صلاحية المواعيد وحدها لا تمنح الوصول إلى السجلات الطبية.</p>
           ${workspacePickerButton()}
         </section>
-      </div>`;
+      </div></section></div>`;
       return;
     }
     app.innerHTML =
@@ -391,17 +391,17 @@
           : state.view === 'create'
             ? renderCreateOnly()
             : renderWorklist()) +
-      '</div>';
+      '</div></section></div>';
   }
 
   function renderSignIn() {
     app.innerHTML = `
-      <section class="encounter-screen">
+      <section class="workspace-screen"><div class="workspace-card encounter-auth-card">
         <a class="encounter-brand" href="/appointments/" aria-label="ثنارة — المواعيد">
           <img src="/assets/logo-transparent.png" alt="">
           <span><strong>ثنارة</strong><small>THANARAH</small></span>
         </a>
-        <h1 style="margin-top:22px">تسجيل الدخول إلى السجلات الطبية</h1>
+        <h1>تسجيل الدخول إلى السجلات الطبية</h1>
         <p>استخدم حساب ثنارة للوصول إلى مساحة العمل المصرح بها.</p>
         ${state.screenError ? notice(state.screenError, true) : ''}
         <form data-form="signin" class="encounter-form-grid" autocomplete="off">
@@ -418,17 +418,17 @@
           </div>
         </form>
         <p class="form-note">تظل الجلسة محمية بالمصادقة الحالية. لا تحفظ هذه الصفحة بيانات سريرية على الجهاز.</p>
-      </section>`;
+      </div></section>`;
   }
 
   function renderWorkspaceSelect() {
     app.innerHTML = `
-      <section class="encounter-screen">
+      <section class="workspace-screen"><div class="workspace-card encounter-auth-card">
         <a class="encounter-brand" href="/appointments/">
           <img src="/assets/logo-transparent.png" alt="">
           <span><strong>ثنارة</strong><small>THANARAH</small></span>
         </a>
-        <h1 style="margin-top:22px">اختر مساحة العمل</h1>
+        <h1>اختر مساحة العمل</h1>
         <p>تُعرض المساحات المرتبطة بعضويتك النشطة فقط.</p>
         <div class="encounter-list">${state.workspaces
           .map(
@@ -440,27 +440,41 @@
           )
           .join('')}</div>
         <button class="btn btn-quiet" type="button" data-action="logout">تسجيل الخروج</button>
-      </section>`;
+      </div></section>`;
   }
 
   function shellStart() {
     return `
-      <div class="encounter-shell">
-        <header class="encounter-header">
-          <a class="encounter-brand" href="/appointments/" aria-label="العودة إلى المواعيد">
+      <div class="app-frame encounter-frame">
+        <aside class="sidebar" aria-label="التنقل الرئيسي">
+          <a class="brand" href="/appointments/" aria-label="ثنارة — مساحة العيادة">
             <img src="/assets/logo-transparent.png" alt="">
-            <span><strong>ثنارة</strong><small>THANARAH</small></span>
+            <span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span>
           </a>
-          <div class="encounter-actions">
-            <span class="encounter-workspace-name">${escapeHtml(state.workspace.displayName || 'مساحة العمل')}</span>
-            <button class="btn btn-quiet btn-small" type="button" data-action="logout">تسجيل الخروج</button>
+          <div class="side-kicker">مساحة العمل السريرية</div>
+          <nav class="side-nav" aria-label="أدوات السجلات الطبية">
+            <section class="side-nav-local-group">
+              <span class="side-nav-group-title">السجلات الطبية</span>
+              ${can(PERMISSIONS.encounterRead) ? `<button class="nav-item ${state.view === 'worklist' || state.view === 'detail' ? 'active' : ''}" type="button" data-action="view-worklist" data-workspace-path="/encounters" ${state.view === 'worklist' || state.view === 'detail' ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 9h8M8 12h8M8 15h5"/></svg></span><span>قائمة اللقاءات</span></button>` : ''}
+              ${can(PERMISSIONS.patientHistoryRead) ? `<button class="nav-item ${state.view === 'patient-history' ? 'active' : ''}" type="button" data-action="view-patient-history" data-workspace-path="/encounters" ${state.view === 'patient-history' ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><path d="M5 20c.5-4 2.8-6 7-6s6.5 2 7 6M4 4v4M2 6h4"/></svg></span><span>تاريخ المريض السريري</span></button>` : ''}
+              ${can(PERMISSIONS.encounterCreate) && (can(PERMISSIONS.directCreate) || can(PERMISSIONS.appointmentsRead)) ? `<button class="nav-item ${state.view === 'create' ? 'active' : ''}" type="button" data-action="view-create" data-workspace-path="/encounters" ${state.view === 'create' ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>إنشاء لقاء</span></button>` : ''}
+            </section>
+          </nav>
+          <div class="side-bottom">
+            <div class="scope-note"><span class="scope-dot"></span>مساحة نشطة<span class="workspace-name">${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span></div>
+            <div class="side-actions"><button type="button" data-action="logout">تسجيل الخروج</button></div>
           </div>
-        </header>
-        <nav class="encounter-tabs" aria-label="التنقل في السجلات الطبية">
-          ${can(PERMISSIONS.encounterRead) ? `<button class="encounter-tab" type="button" data-action="view-worklist" ${state.view === 'worklist' || state.view === 'detail' ? 'aria-current="page"' : ''}>قائمة اللقاءات</button>` : ''}
-          ${can(PERMISSIONS.patientHistoryRead) ? `<button class="encounter-tab" type="button" data-action="view-patient-history" ${state.view === 'patient-history' ? 'aria-current="page"' : ''}>تاريخ المريض السريري</button>` : ''}
-          ${can(PERMISSIONS.encounterCreate) && (can(PERMISSIONS.directCreate) || can(PERMISSIONS.appointmentsRead)) ? `<button class="encounter-tab" type="button" data-action="view-create" ${state.view === 'create' ? 'aria-current="page"' : ''}>إنشاء لقاء</button>` : ''}
-        </nav>`;
+        </aside>
+        <section class="main-area">
+          <header class="topbar encounter-header">
+            <div class="breadcrumbs"><span>الرعاية والمرضى</span><span aria-hidden="true"> / </span><strong>السجلات الطبية</strong></div>
+            <div class="top-actions encounter-actions">
+              <span class="user-chip">${escapeHtml(state.workspace.displayName || state.workspace.slug || 'مساحة العمل')}</span>
+              <button class="btn btn-quiet btn-small encounter-desktop-logout" type="button" data-action="logout">تسجيل الخروج</button>
+              <div class="mobile-session-actions"><button type="button" data-action="logout">خروج</button></div>
+            </div>
+          </header>
+          <div class="page-content encounter-shell">`;
   }
 
   function renderWorklist() {
@@ -2226,16 +2240,16 @@
 
   function screenCard(title, message, loading, retry) {
     return `
-      <section class="encounter-screen">
-        <a class="encounter-brand" href="/appointments/">
+      <section class="workspace-screen"><div class="workspace-card encounter-auth-card">
+        <div class="auth-brand">
           <img src="/assets/logo-transparent.png" alt="">
-          <span><strong>ثنارة</strong><small>THANARAH</small></span>
-        </a>
-        <h1 style="margin-top:22px">${escapeHtml(title)}</h1>
+          <div><strong>ثنارة</strong><span>THANARAH · WORKSPACE</span></div>
+        </div>
+        <h1>${escapeHtml(title)}</h1>
         <p>${escapeHtml(message)}</p>
-        ${loading ? '<div class="skeleton-row" aria-hidden="true"></div>' : ''}
-        ${retry ? '<button class="btn btn-primary" type="button" data-action="retry-workspaces">إعادة المحاولة</button>' : ''}
-      </section>`;
+        ${loading ? '<div class="loading-state" style="margin:0"><div class="skeleton-row" aria-hidden="true"></div></div>' : ''}
+        ${retry ? `<button class="btn btn-primary" type="button" data-action="retry-workspaces">إعادة المحاولة</button>` : ''}
+      </div></section>`;
   }
 
   function statusOptions(selected) {

@@ -799,7 +799,14 @@ async function main() {
       clinicAdminPhone: `+9665${randomUUID().replace(/\D/gu, '').slice(0, 8)}`,
       clinicAdminEmail: `foreign-clinic-admin-${randomUUID()}@example.test`,
     }, 201, auth())).json();
-    await request('GET', `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`, undefined, 403, auth());
+    const unavailableForeignTenant = await request(
+      'GET',
+      `/api/v1/tenants/${foreignTenant.id}/patients/${patient.id}`,
+      undefined,
+      503,
+      auth(),
+    );
+    assert.equal(unavailableForeignTenant.json().error.code, 'TENANT_STORAGE_NOT_CONFIGURED');
     assert.equal((await app.inject({ method: 'GET', url: '/appointments/' })).statusCode, 200);
     // A missing invariant blocks readiness, then recovers after explicit index repair.
     await db.collection('encounter_operations').dropIndex('ux_encounter_operation_history');

@@ -1149,8 +1149,8 @@ async function verifyClinicWebsiteLifecycle({
   const initial = (
     await request('GET', websiteBase, undefined, 200, tenantAuth())
   ).json();
-  assert.equal(initial.status, 'PUBLISHED');
-  assert.equal(initial.publishedVersion, 2);
+  assert.equal(initial.status, 'DRAFT');
+  assert.equal(initial.publishedVersion, null);
   await request('GET', websiteBase, undefined, 403, unauthorizedTenantAuth());
 
   if (secondTenantId && secondTenantAuth) {

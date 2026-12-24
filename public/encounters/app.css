@@ -436,3 +436,184 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Encounter workspace skin: retain its clinical forms and workflows while
+   using the same clinic frame, navigation, and state language as Appointments. */
+body.clinic-workspace {
+  --encounter-canvas: #f2f0e9;
+  --encounter-paper: #fffefa;
+  --encounter-line: #e0ded5;
+  --encounter-ink: #283c33;
+  --encounter-muted: #5e6d64;
+  --encounter-green: #28584d;
+  --encounter-green-deep: #183c2b;
+  --encounter-green-pale: #e7eee7;
+  min-height: 100dvh;
+  background: var(--encounter-canvas);
+  color: var(--encounter-ink);
+}
+
+.encounter-app { min-height: 100dvh; padding: 0; color: var(--encounter-ink); }
+.encounter-frame { min-height: 100dvh; }
+html[dir="ltr"] .encounter-frame { direction: ltr; }
+html[dir="ltr"] .encounter-frame .nav-item { text-align: start; }
+.encounter-frame > .sidebar { background: var(--encounter-green-deep); }
+.encounter-frame .brand img { filter: brightness(0) invert(1); }
+.encounter-frame .brand-copy small { color: #a9bcae; }
+.encounter-frame .main-area { min-width: 0; }
+.encounter-frame .encounter-header {
+  justify-content: space-between;
+  margin: 0;
+}
+.encounter-frame .encounter-shell {
+  width: min(1280px, 100%);
+  max-width: 1280px;
+  padding-top: 30px;
+}
+.encounter-frame .breadcrumbs { display: flex; align-items: center; gap: 7px; }
+.encounter-frame .breadcrumbs strong { color: var(--encounter-ink); }
+.encounter-frame .top-actions { flex-wrap: wrap; }
+.encounter-desktop-logout { min-height: 36px; }
+
+.encounter-frame .side-nav-local-group { display: grid; gap: 5px; }
+.encounter-frame .side-nav-group-title { color: #93aa99; }
+.encounter-frame .nav-item { min-height: 44px; }
+.encounter-frame .nav-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.encounter-frame .nav-item.active {
+  background: #315f46;
+  box-shadow: inset -3px 0 #d9e8a6;
+}
+
+.encounter-frame .encounter-card {
+  padding: clamp(18px, 2.2vw, 26px);
+  margin-bottom: 16px;
+  border-color: var(--encounter-line);
+  border-radius: 11px;
+  background: var(--encounter-paper);
+  box-shadow: 0 4px 15px rgba(35, 53, 44, .045);
+}
+.encounter-frame .encounter-card h1,
+.encounter-frame .encounter-card h2,
+.encounter-frame .encounter-card h3 { color: var(--encounter-ink); }
+.encounter-frame .encounter-card h1 { font-size: clamp(25px, 3vw, 36px); line-height: 1.25; }
+.encounter-frame .encounter-card h2 { font-size: 19px; }
+.encounter-frame .encounter-card p { color: var(--encounter-muted); }
+.encounter-frame .encounter-card > h1 { margin: 5px 0 9px; }
+.encounter-frame .encounter-toolbar { margin: 0 0 20px; }
+.encounter-frame .encounter-section-heading {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--encounter-line);
+}
+.encounter-frame .encounter-section-heading h2 { color: var(--encounter-ink); }
+.encounter-frame .encounter-workspace-name { color: var(--encounter-muted); }
+.encounter-frame .encounter-field > label,
+.encounter-frame .encounter-label { color: var(--encounter-muted); }
+.encounter-frame .encounter-field input,
+.encounter-frame .encounter-field select,
+.encounter-frame .encounter-field textarea {
+  border-color: #d7dfd5;
+  border-radius: 7px;
+  background: #f8f9f4;
+  color: var(--encounter-ink);
+}
+.encounter-frame .encounter-field input:focus,
+.encounter-frame .encounter-field select:focus,
+.encounter-frame .encounter-field textarea:focus,
+.encounter-frame .encounter-tab:focus-visible,
+.encounter-frame button:focus-visible,
+.encounter-frame a:focus-visible {
+  outline: 3px solid #8cae7c;
+  outline-offset: 3px;
+  border-color: #8cae7c;
+}
+.encounter-frame .encounter-list-item,
+.encounter-frame .encounter-record-row {
+  border-color: #e3e9e2;
+  border-radius: 9px;
+  background: #fbfcf9;
+}
+.encounter-frame .encounter-list-item:hover { background: #f6f8f3; }
+.encounter-frame .encounter-list-item small,
+.encounter-frame .encounter-history-item small { color: var(--encounter-muted); }
+.encounter-frame .encounter-status {
+  background: #edf0eb;
+  color: #536258;
+}
+.encounter-frame .encounter-status[data-status="DRAFT"] {
+  background: #f5e8d9;
+  color: #8a542b;
+}
+.encounter-frame .encounter-status[data-status="COMPLETED"] {
+  background: var(--encounter-green-pale);
+  color: var(--encounter-green);
+}
+.encounter-frame .encounter-status[data-status="CANCELLED"] {
+  background: #f5e5e1;
+  color: #a34439;
+}
+.encounter-frame .encounter-detail { background: #f4f6f0; }
+.encounter-frame .encounter-detail strong { color: var(--encounter-muted); }
+.encounter-frame .encounter-notice {
+  border-color: #d8e3d8;
+  background: #f1f5ef;
+  color: var(--encounter-muted);
+}
+.encounter-frame .encounter-error {
+  border-color: #e4bdb5;
+  background: #fff7f4;
+  color: #8f4036;
+}
+.encounter-frame .encounter-empty,
+.encounter-frame .encounter-loading {
+  border: 1px dashed #cdd8cc;
+  border-radius: 10px;
+  background: #f8faf5;
+  color: var(--encounter-muted);
+}
+.encounter-frame .encounter-empty h3 { margin-bottom: 7px; }
+.encounter-frame .encounter-empty p { margin-bottom: 0; }
+.encounter-frame .skeleton-row::after {
+  background: linear-gradient(90deg, #edf1e9 25%, #e4eae1 45%, #edf1e9 65%);
+}
+.encounter-frame .encounter-toast {
+  border-color: #d6e2d7;
+  border-radius: 8px;
+  background: var(--encounter-green-deep);
+  color: #f2f6ed;
+  box-shadow: 0 4px 15px rgba(35, 53, 44, .12);
+}
+
+.encounter-screen { text-align: start; }
+.encounter-auth-card { text-align: start; }
+.encounter-auth-card .encounter-brand { margin-bottom: 26px; }
+.encounter-auth-card .encounter-brand img { width: 50px; height: 50px; }
+.encounter-auth-card h1 { margin: 0 0 10px; color: var(--encounter-ink); font-size: 29px; }
+.encounter-auth-card > p { color: var(--encounter-muted); line-height: 1.8; }
+.encounter-auth-card .encounter-form-grid { grid-template-columns: 1fr; }
+.encounter-auth-card .encounter-field.full { grid-column: auto; }
+.encounter-auth-card .encounter-field button { width: 100%; }
+
+@media (max-width: 760px) {
+  .encounter-frame .main-area { padding-bottom: 104px; }
+  .encounter-frame .topbar { min-height: 66px; }
+  .encounter-frame .encounter-header { flex-direction: row; align-items: center; }
+  .encounter-frame .encounter-shell { padding-top: 23px; }
+  .encounter-frame .encounter-card { padding: 17px; }
+  .encounter-frame .encounter-toolbar { align-items: flex-start; }
+  .encounter-frame .encounter-actions .btn { min-height: 42px; }
+}
+
+@media (max-width: 430px) {
+  .encounter-frame .user-chip { max-width: 110px; }
+  .encounter-frame .encounter-desktop-logout { display: none; }
+  .encounter-auth-card { padding: 23px; }
+}
