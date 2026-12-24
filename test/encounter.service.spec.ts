@@ -197,6 +197,69 @@ describe('EncounterService', () => {
     expect(JSON.stringify(auditInput)).not.toContain('medicalHistory');
   });
 
+  it('creates an empty visit draft from reception after the patient enters the room', async () => {
+    harness.appointment.findById.mockResolvedValue({
+      id: appointmentId,
+      patientId,
+      doctorId,
+      facilityId,
+      branchId: null,
+      startsAt: new Date('2026-10-17T09:00:00.000Z'),
+      status: 'SCHEDULED',
+      reception: { status: 'IN_ROOM' },
+    });
+
+    const created = await harness.service.createFromReception(context, { appointmentId }, actor);
+
+    expect(created).toMatchObject({
+      appointmentId,
+      patientId,
+      doctorId,
+      facilityId,
+      status: 'DRAFT',
+      clinical: {},
+      diagnoses: [],
+      serviceRecords: [],
+    });
+    expect(harness.authorization.authorize).toHaveBeenCalledWith(
+      context,
+      'tenant.appointments.update',
+    );
+    expect(harness.authorization.authorize).not.toHaveBeenCalledWith(
+      context,
+      'tenant.encounters.create',
+    );
+    expect(harness.repository.create).toHaveBeenCalledOnce();
+  });
+
+  it('reuses the linked visit draft when reception retries the room transition', async () => {
+    const existing = record();
+    harness.appointment.findById.mockResolvedValue({
+      id: appointmentId,
+      patientId,
+      doctorId,
+      facilityId,
+      branchId: null,
+      startsAt: new Date('2026-10-17T09:00:00.000Z'),
+      status: 'SCHEDULED',
+      reception: { status: 'IN_ROOM' },
+    });
+    harness.repository.findActiveByAppointment.mockResolvedValue(existing);
+
+    const created = await harness.service.createFromReception(context, { appointmentId }, actor);
+
+    expect(created.id).toBe(existing.id);
+    expect(harness.repository.create).not.toHaveBeenCalled();
+  });
+
+  it('does not create an encounter from reception until the appointment is in the room', async () => {
+    await expect(
+      harness.service.createFromReception(context, { appointmentId }, actor),
+    ).rejects.toBeInstanceOf(EncounterStateConflictError);
+
+    expect(harness.repository.create).not.toHaveBeenCalled();
+  });
+
   it('rejects unauthorized direct creation before reading or writing clinical references', async () => {
     harness.authorization.authorize.mockImplementation(async (_context, permission) => {
       if (permission === 'tenant.encounters.create.direct') throw new ForbiddenException();

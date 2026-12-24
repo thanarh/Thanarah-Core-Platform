@@ -72,6 +72,7 @@ import type {
   UpdateOperationalResourceInput,
 } from './clinic-reception.dto';
 import { AppointmentService } from './appointment.service';
+import { EncounterService } from './encounter.service';
 import { AppointmentInputValidationError } from './appointment.errors';
 import {
   AppointmentErrorResponseDto,
@@ -95,6 +96,7 @@ import {
 export class TenantAppointmentController {
   constructor(
     @Inject(AppointmentService) private readonly appointments: AppointmentService,
+    @Inject(EncounterService) private readonly encounters: EncounterService,
     @Inject(PlatformAuditService) private readonly audit: PlatformAuditService,
   ) {}
 
@@ -157,7 +159,9 @@ export class TenantAppointmentController {
   @Patch('appointments/:appointmentId/reception')
   @RequireTenantPermissions('tenant.appointments.update')
   @ApiOperation({
-    summary: 'Update the clinic queue status or assign a room, chair, or equipment',
+    summary: 'Update the clinic queue or assign a room, chair, or equipment',
+    description:
+      'Setting reception status to IN_ROOM also creates or reuses one empty draft encounter for the appointment. The draft contains no clinical content; repeating the request is safe.',
   })
   @ApiParam({ name: 'appointmentId', type: String, format: 'uuid' })
   @ApiBody({ type: UpdateAppointmentReceptionRequestDto })
@@ -165,21 +169,30 @@ export class TenantAppointmentController {
   @ApiBadRequestResponse({ type: AppointmentErrorResponseDto })
   @ApiNotFoundResponse({ type: AppointmentErrorResponseDto })
   @ApiConflictResponse({ type: AppointmentErrorResponseDto })
-  updateReception(
+  async updateReception(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('appointmentId', new ZodValidationPipe(appointmentIdSchema)) appointmentId: string,
     @Body(new ZodValidationPipe(updateAppointmentReceptionSchema))
     body: UpdateAppointmentReceptionInput,
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
     @Req() request: FastifyRequest,
-  ): ReturnType<AppointmentService['updateReception']> {
-    return this.appointments.updateReception(
+  ): Promise<Awaited<ReturnType<AppointmentService['updateReception']>>> {
+    const updated = await this.appointments.updateReception(
       context,
       appointmentId,
       body,
       actor,
       this.requestContext(request),
     );
+    if (body.status === 'IN_ROOM') {
+      await this.encounters.createFromReception(
+        context,
+        { appointmentId },
+        actor,
+        this.requestContext(request),
+      );
+    }
+    return updated;
   }
 
   @Get('operational-resources')

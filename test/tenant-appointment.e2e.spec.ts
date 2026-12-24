@@ -21,6 +21,7 @@ import { TenantContextGuard } from '../src/tenant/tenant-context.guard';
 import type { TenantMembershipValidatorService } from '../src/tenant/tenant-context.service';
 import { TrustedTenantContextFactoryService } from '../src/tenant/tenant-context.service';
 import { AppointmentService } from '../src/tenant/appointment.service';
+import { EncounterService } from '../src/tenant/encounter.service';
 import { FacilitySchedulingPolicyService } from '../src/tenant/appointment-scheduling-policy.service';
 import { AppointmentNotFoundError } from '../src/tenant/appointment.errors';
 import { TenantAppointmentController } from '../src/tenant/tenant-appointment.controller';
@@ -95,6 +96,9 @@ describe('Tenant appointment HTTP authorization and routing', () => {
     reschedule: vi.fn(),
     cancel: vi.fn(),
   };
+  const encounters = {
+    createFromReception: vi.fn(),
+  };
   const policyResponse = {
     id: policyId,
     facilityId: policyFacilityId,
@@ -164,6 +168,7 @@ describe('Tenant appointment HTTP authorization and routing', () => {
     appointments.listOperationalResources.mockResolvedValue({ items: [] });
     appointments.checkIn.mockResolvedValue(appointmentResponse);
     appointments.updateReception.mockResolvedValue(appointmentResponse);
+    encounters.createFromReception.mockResolvedValue({ status: 'DRAFT' });
     appointments.createOperationalResource.mockResolvedValue({
       id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       facilityId: appointmentResponse.facilityId,
@@ -222,9 +227,8 @@ describe('Tenant appointment HTTP authorization and routing', () => {
     const module = await Test.createTestingModule({
       controllers: [TenantAppointmentController, FacilitySchedulingPolicyController],
       providers: [
-        TenantContextGuard,
-        TenantAuthorizationGuard,
         AppointmentService,
+        { provide: EncounterService, useValue: encounters },
         FacilitySchedulingPolicyService,
         {
           provide: PlatformAuditService,
@@ -304,6 +308,45 @@ describe('Tenant appointment HTTP authorization and routing', () => {
     });
     expect(forbiddenResourceCreate.statusCode).toBe(403);
     expect(appointments.createOperationalResource).not.toHaveBeenCalled();
+  });
+
+  it('starts a blank encounter after reception moves a patient into the room', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${root}/appointments/${appointmentId}/reception`,
+      headers,
+      payload: { status: 'IN_ROOM' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(appointments.updateReception).toHaveBeenCalledWith(
+      expect.anything(),
+      appointmentId,
+      { status: 'IN_ROOM' },
+      authenticatedUser,
+      expect.objectContaining({ requestId: expect.any(String) }),
+    );
+    expect(encounters.createFromReception).toHaveBeenCalledWith(
+      expect.anything(),
+      { appointmentId },
+      authenticatedUser,
+      expect.objectContaining({ requestId: expect.any(String) }),
+    );
+    expect(appointments.updateReception.mock.invocationCallOrder[0]).toBeLessThan(
+      encounters.createFromReception.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('does not start an encounter for other reception status changes', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${root}/appointments/${appointmentId}/reception`,
+      headers,
+      payload: { status: 'CALLED' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(encounters.createFromReception).not.toHaveBeenCalled();
   });
 
   it('requires separate permissions for reading, creating, updating, rescheduling, and cancelling', async () => {

@@ -144,11 +144,49 @@ export class EncounterService {
     const parsed = createEncounterFromAppointmentSchema.safeParse(input);
     if (!parsed.success) throw new EncounterInputValidationError();
 
+    return this.createAppointmentEncounter(
+      context,
+      parsed.data.appointmentId,
+      actor,
+      requestContext,
+    );
+  }
+
+  async createFromReception(
+    context: TrustedTenantContext,
+    input: CreateEncounterFromAppointmentInput,
+    actor: AuthenticatedPlatformUser,
+    requestContext: EncounterAuditRequestContext = {},
+  ): Promise<EncounterResponse> {
+    this.assertActor(context, actor);
+    await this.authorization.authorize(context, 'tenant.appointments.update');
+    const parsed = createEncounterFromAppointmentSchema.safeParse(input);
+    if (!parsed.success) throw new EncounterInputValidationError();
+
+    return this.createAppointmentEncounter(
+      context,
+      parsed.data.appointmentId,
+      actor,
+      requestContext,
+      true,
+    );
+  }
+
+  private async createAppointmentEncounter(
+    context: TrustedTenantContext,
+    appointmentId: string,
+    actor: AuthenticatedPlatformUser,
+    requestContext: EncounterAuditRequestContext,
+    fromReception = false,
+  ): Promise<EncounterResponse> {
     const appointment = await this.reference(() =>
-      this.appointments.findById(context, parsed.data.appointmentId),
+      this.appointments.findById(context, appointmentId),
     );
     if (appointment.status !== AppointmentStatus.SCHEDULED) {
       throw new EncounterReferenceInvalidError();
+    }
+    if (fromReception && appointment.reception?.status !== 'IN_ROOM') {
+      throw new EncounterStateConflictError();
     }
     await this.assertLocationScope(context, appointment.facilityId, appointment.branchId);
     await this.validateReferences(context, {
@@ -192,7 +230,9 @@ export class EncounterService {
         return this.present(existing);
       }
     }
-    if (await this.encounters.findActiveByAppointment(context, appointment.id)) {
+    const linkedEncounter = await this.encounters.findActiveByAppointment(context, appointment.id);
+    if (linkedEncounter) {
+      if (fromReception) return this.present(linkedEncounter);
       throw new EncounterAppointmentConflictError();
     }
 
@@ -218,7 +258,19 @@ export class EncounterService {
       ['appointmentId', 'patientId', 'doctorId', 'facilityId', 'branchId'],
       idempotency ?? undefined,
     );
-    const created = await this.encounters.create(context, record);
+    let created: EncounterRecord;
+    try {
+      created = await this.encounters.create(context, record);
+    } catch (error) {
+      if (fromReception && error instanceof EncounterAppointmentConflictError) {
+        const concurrentEncounter = await this.encounters.findActiveByAppointment(
+          context,
+          appointment.id,
+        );
+        if (concurrentEncounter) return this.present(concurrentEncounter);
+      }
+      throw error;
+    }
     await this.recordAudit(
       context,
       actor,

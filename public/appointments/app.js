@@ -1489,8 +1489,16 @@
     const status = appointment.reception && appointment.reception.status;
     const actions = {
       WAITING: [['CALLED', 'نداء المريض'], ['LEFT', 'تسجيل المغادرة']],
-      CALLED: [['WAITING', 'إعادة للانتظار'], ['IN_ROOM', 'دخول الغرفة'], ['LEFT', 'تسجيل المغادرة']],
-      IN_ROOM: [['COMPLETED', 'إنهاء الاستقبال'], ['LEFT', 'تسجيل المغادرة']],
+      CALLED: [
+        ['WAITING', 'إعادة للانتظار'],
+        ['IN_ROOM', 'دخول الغرفة وبدء الزيارة'],
+        ['LEFT', 'تسجيل المغادرة'],
+      ],
+      IN_ROOM: [
+        ['IN_ROOM', 'استكمال أو فتح الزيارة'],
+        ['COMPLETED', 'إنهاء الاستقبال'],
+        ['LEFT', 'تسجيل المغادرة'],
+      ],
       COMPLETED: [],
       LEFT: [],
     }[status] || [];
@@ -2534,11 +2542,18 @@
         await api.updateAppointmentReception(state.workspace.tenantId, button.dataset.id, {
           status: button.dataset.status,
         });
-        toast('تم تحديث حالة الاستقبال.');
+        toast(
+          button.dataset.status === 'IN_ROOM'
+            ? 'تم تسجيل دخول المريض وبدء مسودة الزيارة للطبيب.'
+            : 'تم تحديث حالة الاستقبال.',
+        );
         await loadReception();
       } catch (error) {
         if (error.status === 401) expireSession();
-        else toast(apiMessage(error), true);
+        else {
+          toast(apiMessage(error), true);
+          if (button.dataset.status === 'IN_ROOM') await loadReception();
+        }
       }
     } else if (action === 'toggle-reception-resource') {
       if (!permission(PERMISSIONS.policyManage)) return;
