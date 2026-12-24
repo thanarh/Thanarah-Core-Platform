@@ -10,12 +10,27 @@ describe('Render custom-domain configuration', () => {
   });
 
   it('requires the API key and service ID together', () => {
-    expect(() => validateEnv({ RENDER_API_KEY: 'synthetic-api-key' })).toThrow(
-      'RENDER_API_KEY and RENDER_SERVICE_ID must be configured together',
-    );
-    expect(() => validateEnv({ RENDER_SERVICE_ID: 'srv-synthetic' })).toThrow(
-      'RENDER_API_KEY and RENDER_SERVICE_ID must be configured together',
-    );
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'staging',
+        RENDER_API_KEY: 'synthetic-api-key',
+      }),
+    ).toThrow('RENDER_API_KEY and RENDER_SERVICE_ID must be configured together');
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        RENDER_SERVICE_ID: 'srv-synthetic',
+      }),
+    ).toThrow('RENDER_API_KEY and RENDER_SERVICE_ID must be configured together');
+  });
+
+  it('does not activate an incomplete Render setup in development', () => {
+    expect(
+      validateEnv({
+        NODE_ENV: 'development',
+        RENDER_API_KEY: 'synthetic-api-key',
+      }),
+    ).toMatchObject({ RENDER_SERVICE_ID: '' });
   });
 
   it('validates the Render service identifier before making provider calls', () => {

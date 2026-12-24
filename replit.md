@@ -329,9 +329,10 @@ non-secret variable to the deployed web origin when it differs.
 The clinic-launch flow verifies the tenant TXT challenge, then attaches the
 verified hostname to the configured Render service and asks Render to verify its
 DNS. Configure both `RENDER_API_KEY` (secret) and `RENDER_SERVICE_ID` in the
-production Render service; keep both unset in this workspace. The API key must
-allow reading the service and adding/verifying its custom domains. Thanarah does
-not edit the customer's DNS provider. Show the returned `onrender.com` service
+production Render service; do not use a Replit workspace key for production.
+Incomplete Render configuration is ignored in development and fails startup in
+staging or production. The API key must allow reading the service and
+adding/verifying its custom domains. Thanarah does not edit the customer's DNS provider. Show the returned `onrender.com` service
 hostname for a subdomain CNAME, and require the exact Render instructions for
 apex domains. Do not delete or replace a verified Render domain automatically:
 it may be live and may have a recurring domain charge.

@@ -224,7 +224,7 @@ export const envSchema = z
     }
     const hasRenderApiKey = Boolean(config.RENDER_API_KEY);
     const hasRenderServiceId = Boolean(config.RENDER_SERVICE_ID);
-    if (hasRenderApiKey !== hasRenderServiceId) {
+    if (config.NODE_ENV !== 'development' && hasRenderApiKey !== hasRenderServiceId) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: [hasRenderApiKey ? 'RENDER_SERVICE_ID' : 'RENDER_API_KEY'],
