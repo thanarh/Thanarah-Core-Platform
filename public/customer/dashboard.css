@@ -270,5 +270,37 @@ body.customer-portal .customer-summary-card strong { color: #28584d; font: 700 2
 body.customer-portal .customer-summary-card small { color: #75837b; font-size: 11px; line-height: 1.6; }
 body.customer-portal .customer-summary-card.needs-action { border-color: #e5d7a9; background: #fbf8eb; }
 body.customer-portal .customer-summary-card.needs-action strong { color: #81642d; }
+body.customer-portal .customer-delivery-welcome {
+  display: grid;
+  gap: 11px;
+  border: 1px solid #d6e2d5;
+  border-inline-start: 4px solid #28584d;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #eef4eb, #fffefa);
+  padding: 18px;
+  color: #304b42;
+}
+body.customer-portal .customer-delivery-welcome h3,
+body.customer-portal .customer-delivery-welcome h4,
+body.customer-portal .customer-delivery-welcome p { margin: 0; }
+body.customer-portal .customer-delivery-welcome .eyebrow { color: #8b754e; font-size: 12px; }
+body.customer-portal .customer-delivery-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 9px;
+}
+body.customer-portal .customer-delivery-summary > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid #e0e6dc;
+  border-radius: 8px;
+  background: rgba(255, 254, 250, .86);
+  padding: 10px;
+}
+body.customer-portal .customer-delivery-summary small { color: #71817a; }
+body.customer-portal .customer-delivery-summary strong { overflow-wrap: anywhere; font-size: 13px; }
+body.customer-portal .customer-delivery-links { display: flex; flex-wrap: wrap; gap: 8px; }
+body.customer-portal .customer-delivery-links .btn { text-decoration: none; }
 @media (max-width: 760px) { body.customer-portal .customer-dashboard-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 15px; } body.customer-portal .customer-summary-card { padding: 13px; } }
 @media (max-width: 430px) { body.customer-portal .customer-dashboard-summary { gap: 8px; } body.customer-portal .customer-summary-card { padding: 11px; } body.customer-portal .customer-summary-card strong { font-size: 23px; } body.customer-portal .customer-summary-card small { font-size: 10px; } }

@@ -295,7 +295,7 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(html).toContain('لا يلزمك إجراء الآن');
     expect(html).toContain('إجراء العميل');
     expect(html).toContain('إجراء الفريق');
-    expect(html).toContain('لا ينشئ فاتورة أو اشتراكًا');
+    expect(html).toContain('ينشئ النظام العيادة والاشتراك بحالة تجهيز');
   });
   it('routes the main action to an existing open order instead of creating a duplicate', () => {
     const action = ui().testPrimaryOrderAction([
@@ -404,11 +404,29 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(render({ status: 'ACTIVE' })).toContain('استلام حساب العيادة');
     expect(render({ status: 'DELIVERED' }).match(/class="is-complete[^"]*"/gu)).toHaveLength(5);
   });
-  it('offers feedback and renewal only after the customer has acknowledged delivery', () => {
+  it('shows the welcome dashboard and feedback after automatic delivery', () => {
     const render = ui().testRender;
-    expect(render(detail('DELIVERED', true))).toContain('id="review-form"');
-    expect(render(detail('DELIVERED', true))).not.toContain('id="acknowledge"');
-    expect(render(detail('DELIVERED', true))).toContain('id="renew"');
+    const deliveredDetail = detail('DELIVERED', true);
+    const html = render({
+      ...deliveredDetail,
+      order: { ...deliveredDetail.order, packageSnapshot: { code: 'Pro', nameAr: 'برو' } },
+      subscription: {
+        status: 'ACTIVE',
+        planName: 'Pro',
+        startsAt: '2026-12-01T00:00:00.000Z',
+        endsAt: '2027-12-01T00:00:00.000Z',
+      },
+    });
+    expect(html).toContain('مرحبًا بك في ثنارة');
+    expect(html).toContain('حساب عيادتك جاهز');
+    expect(html).toContain('إغلاق الطلب تلقائيًا');
+    expect(html).toContain('لوحة العيادة');
+    expect(html).toContain('محرر موقع العيادة');
+    expect(html).toContain('بداية الاشتراك');
+    expect(html).toContain('نهاية الاشتراك');
+    expect(html).toContain('365 يوم');
+    expect(html).toContain('id="review-form"');
+    expect(html).not.toContain('id="acknowledge"');
     expect(render(detail('REJECTED'))).not.toContain('id="renew"');
     expect(render(detail('CANCELLED'))).not.toContain('id="renew"');
   });

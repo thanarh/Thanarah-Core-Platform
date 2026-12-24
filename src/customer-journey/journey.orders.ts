@@ -26,6 +26,7 @@ import { canonical } from '../internal-operations/operations.store';
 import { JourneyAccess } from './journey.access';
 import { accountSchema } from './journey.model';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
+import { platformPlanSchema, subscriptionSchema } from '../platform-mongo/platform-mongo.models';
 import { JourneyProvisioning } from './journey.provisioning';
 @Injectable()
 export class JourneyOrders {
@@ -141,6 +142,31 @@ export class JourneyOrders {
       { orderId: order._id },
       { session: tx.session },
     );
+    let subscription: {
+      status: string;
+      planName: string | null;
+      startsAt: Date;
+      endsAt: Date | null;
+    } | null = null;
+    if (order.tenantId && order.subscriptionId) {
+      const rawSubscription = await collection(tx, 'subscriptions').findOne(
+        { _id: order.subscriptionId, tenantId: order.tenantId },
+        { session: tx.session },
+      );
+      if (rawSubscription) {
+        const savedSubscription = stored(subscriptionSchema, rawSubscription);
+        const rawPlan = await collection(tx, 'platform_plans').findOne(
+          { _id: savedSubscription.planId },
+          { session: tx.session },
+        );
+        subscription = {
+          status: savedSubscription.status,
+          planName: rawPlan ? stored(platformPlanSchema, rawPlan).name : null,
+          startsAt: savedSubscription.startsAt,
+          endsAt: savedSubscription.endsAt,
+        };
+      }
+    }
     const paymentSettingsRaw = await collection(tx, 'subscription_payment_settings').findOne(
       { _id: 'default' },
       { session: tx.session },
@@ -175,6 +201,7 @@ export class JourneyOrders {
       events,
       invoices: invoices.map((x) => stored(invoiceSchema, x)),
       review: review ? stored(reviewSchema, review) : null,
+      subscription,
       bankTransfer,
       delivery: { available: deliveryAvailable, url: deliveryAvailable ? '/clinic-setup/' : null },
     };

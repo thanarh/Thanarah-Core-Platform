@@ -631,7 +631,7 @@ suite('Customer journey isolated business acceptance', () => {
       reason: 'Synthetic activation after final terms consent',
     });
     expect(activeOrder).toMatchObject({
-      status: 'ACTIVE',
+      status: 'DELIVERED',
       preliminary: true,
       finalTerms: { acceptedBy: account.userId, acceptedVersion: 1 },
     });
@@ -709,7 +709,8 @@ suite('Customer journey isolated business acceptance', () => {
     expect(activeOrder.packageSnapshot.planId).toBe(linkedSubscription?.planId);
 
     expect(activeOrder).toMatchObject({
-      status: 'ACTIVE',
+      status: 'DELIVERED',
+      open: false,
       managerId,
       approvedBy: reviewer,
       activatedBy: reviewer,
@@ -717,6 +718,7 @@ suite('Customer journey isolated business acceptance', () => {
       tenantId: order.tenantId,
       subscriptionId: order.subscriptionId,
     });
+    expect(activeOrder.deliveredAt).toBeInstanceOf(Date);
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
     const detail = await orders.get(a.userId, order._id);
     expect(detail.delivery.available).toBe(true);
@@ -751,7 +753,8 @@ suite('Customer journey isolated business acceptance', () => {
       action: 'activate',
     });
 
-    expect(activated.status).toBe('ACTIVE');
+    expect(activated.status).toBe('DELIVERED');
+    expect(activated.open).toBe(false);
     expect(activated.tenantId).toBeTruthy();
     expect(activated.subscriptionId).toBeTruthy();
     expect(
@@ -775,12 +778,7 @@ suite('Customer journey isolated business acceptance', () => {
       version: activeOrder.version,
     });
     const afterReceipt = await orders.get(a.userId, activeOrder._id);
-    const deliveredOrder = await orders.action(a.userId, activeOrder._id, {
-      ...op(),
-      version: afterReceipt.order.version,
-      action: 'acknowledge',
-    });
-    expect(deliveredOrder.status).toBe('DELIVERED');
+    expect(afterReceipt.order).toMatchObject({ status: 'DELIVERED', open: false });
 
     const reviewedReceipt = await documents.review(reviewer, receipt._id, {
       ...op(),
@@ -1014,16 +1012,11 @@ suite('Customer journey isolated business acceptance', () => {
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_TENANT_NOT_READY' });
   });
-  it('acknowledges a genuinely prepared synthetic account and accepts feedback only afterward', async () => {
+  it('automatically closes a prepared account and allows feedback without a receipt step', async () => {
     const { account: a, order: o } = await active();
-    await expect(
-      orders.review(a.userId, o._id, { ...op(), rating: 5, comment: 'Too early' }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_DELIVERY_REQUIRED' });
-    const input = { ...op(), version: o.version, action: 'acknowledge' };
-    const delivered = await orders.action(a.userId, o._id, input);
-    expect(delivered.status).toBe('DELIVERED');
-    expect(delivered.open).toBe(false);
-    expect((await orders.action(a.userId, o._id, input)).version).toBe(delivered.version);
+    expect(o).toMatchObject({ status: 'DELIVERED', open: false });
+    expect(o.deliveredAt).toBeInstanceOf(Date);
+    expect((await orders.get(a.userId, o._id)).delivery.available).toBe(true);
     expect(
       (
         await orders.review(a.userId, o._id, {
@@ -1043,27 +1036,19 @@ suite('Customer journey isolated business acceptance', () => {
       .collection('subscriptions')
       .updateOne({ _id: o.subscriptionId } as never, { $set: { status: 'SUSPENDED' } });
     expect((await orders.get(a.userId, o._id)).delivery.available).toBe(false);
-    await expect(
-      orders.action(a.userId, o._id, { ...op(), version: o.version, action: 'acknowledge' }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_DELIVERY_NOT_READY' });
   });
   it('starts renewal as a fresh review without automatically extending the old subscription', async () => {
     const { account: a, order: o } = await active();
-    const delivered = await orders.action(a.userId, o._id, {
-      ...op(),
-      version: o.version,
-      action: 'acknowledge',
-    });
     await expect(orders.create(a.userId, { ...op(), packageCode: 'Lite' })).rejects.toMatchObject({
       code: 'CUSTOMER_RENEWAL_REQUIRED',
     });
     const renewal = await orders.create(a.userId, {
       ...op(),
       packageCode: 'Lite',
-      parentOrderId: delivered._id,
+      parentOrderId: o._id,
     });
     expect(renewal.purpose).toBe('RENEWAL');
-    expect(renewal.tenantId).toBe(delivered.tenantId);
+    expect(renewal.tenantId).toBe(o.tenantId);
     expect(renewal.subscriptionId).toBeNull();
     expect(renewal.status).toBe('DRAFT');
   });

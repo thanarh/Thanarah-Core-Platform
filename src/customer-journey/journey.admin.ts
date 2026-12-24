@@ -1074,9 +1074,11 @@ export class JourneyAdmin {
           changes = {
             ...changes,
             packageSnapshot: candidate.packageSnapshot,
-            status: 'ACTIVE',
+            status: 'DELIVERED',
+            open: false,
             approvedBy: order.approvedBy ?? userId,
             activatedBy: userId,
+            deliveredAt: now,
           };
           await this.provisioning?.recordActivationAudits(
             w,
