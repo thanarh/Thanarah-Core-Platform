@@ -150,6 +150,18 @@ export class ConfigService {
     return this.config.get('AI_OLLAMA_ENABLED', { infer: true });
   }
 
+  get twilioAuthToken(): string {
+    return this.config.get('TWILIO_AUTH_TOKEN', { infer: true });
+  }
+
+  get twilioVoiceWebhookUrl(): string {
+    return this.config.get('TWILIO_VOICE_WEBHOOK_URL', { infer: true });
+  }
+
+  get voiceWebhookSecret(): string {
+    return this.config.get('VOICE_WEBHOOK_SECRET', { infer: true });
+  }
+
   get openaiApiKey(): string {
     return this.config.get('OPENAI_API_KEY', { infer: true }).trim();
   }

@@ -225,13 +225,21 @@ export class VoiceReceptionistService {
     context: TrustedTenantContext,
     input: SimulateVoiceCallInput,
   ): Promise<VoiceCallSimulationResult> {
+    return this.respondToCall(context, input, false);
+  }
+
+  private async respondToCall(
+    context: TrustedTenantContext,
+    input: SimulateVoiceCallInput,
+    live: boolean,
+  ): Promise<VoiceCallSimulationResult> {
     const config = await this.getConfig(context);
     const detectedIntent = classifyVoiceIntent(input.callerUtterance);
     const withinBusinessHours = !input.simulateAfterHours;
     const isEnglish = !/[\u0600-\u06FF]/u.test(input.callerUtterance);
 
     let matchedCallerName: string | null = null;
-    if (input.callerPhone && this.mongo) {
+    if (!live && input.callerPhone && this.mongo) {
       try {
         const suffix = extractPhoneMatchSuffix(input.callerPhone);
         if (suffix.length >= 7) {
@@ -274,7 +282,7 @@ export class VoiceReceptionistService {
         : isEnglish
           ? 'This request requires direct review by clinic staff. Please contact our reception desk.'
           : 'هذا الطلب يحتاج متابعة مباشرة من فريق الاستقبال في العيادة.';
-    } else if (this.appConfig?.openaiApiKey) {
+    } else if (!live && this.appConfig?.openaiApiKey) {
       try {
         const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
@@ -368,22 +376,17 @@ export class VoiceReceptionistService {
     speechResult?: string;
     actionUrl: string;
   }): Promise<{
-    matchedTenantId: string | null;
-    matchedCallerName: string | null;
     replyText: string;
     handoffTriggered: boolean;
     handoffTarget: string | null;
     twiml: string;
   }> {
     const toSuffix = extractPhoneMatchSuffix(input.toPhone || '');
-    const fromSuffix = extractPhoneMatchSuffix(input.fromPhone || '');
     const callSid = (input.callSid || randomUUID()).trim();
 
     if (!this.mongo || toSuffix.length < 7) {
       const msg = 'عذرًا، الرقم غير مرتبط بعيادة مفعّلة في منصة ثنارة حاليًا.';
       return {
-        matchedTenantId: null,
-        matchedCallerName: null,
         replyText: msg,
         handoffTriggered: false,
         handoffTarget: null,
@@ -404,8 +407,6 @@ export class VoiceReceptionistService {
     if (!matched) {
       const msg = 'عذرًا، هذا الرقم غير مفعّل للاستقبال الصوتي في عيادات ثنارة حاليًا.';
       return {
-        matchedTenantId: null,
-        matchedCallerName: null,
         replyText: msg,
         handoffTriggered: false,
         handoffTarget: null,
@@ -414,31 +415,15 @@ export class VoiceReceptionistService {
     }
 
     const tenantId = matched.tenantId || matched._id;
-    let matchedCallerName: string | null = null;
-    if (fromSuffix.length >= 7) {
-      const escaped = fromSuffix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-      const pat = await db
-        .collection<{ firstName?: string; preferredName?: string }>('patients')
-        .findOne({ _tenantId: tenantId, phone: { $regex: new RegExp(`${escaped}$`, 'u') } });
-      if (pat) matchedCallerName = (pat.preferredName || pat.firstName || '').trim() || null;
-    }
-
+    // A provider signature authenticates the gateway, not the caller's identity.
     const utterance = (input.speechResult || '').trim();
     const lang = matched.language === 'en' ? 'en-US' : 'ar-SA';
 
     if (!utterance) {
-      const greeting = matchedCallerName
-        ? lang === 'en-US'
-          ? `Hello ${matchedCallerName}! ${matched.greetingEn || matched.greetingAr}`
-          : `هلا ${matchedCallerName}! ${matched.greetingAr}`
-        : lang === 'en-US'
-          ? matched.greetingEn || matched.greetingAr
-          : matched.greetingAr;
+      const greeting = lang === 'en-US' ? matched.greetingEn || matched.greetingAr : matched.greetingAr;
 
       const twiml = `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(greeting)}</Say></Gather><Say language="${lang}">${escapeXml('لم أسمع ردك، يسعدنا تواصلك معنا في أي وقت.')}</Say></Response>`;
       return {
-        matchedTenantId: tenantId,
-        matchedCallerName,
         replyText: greeting,
         handoffTriggered: false,
         handoffTarget: null,
@@ -446,14 +431,15 @@ export class VoiceReceptionistService {
       };
     }
 
-    const sim = await this.simulateCall(
+    const sim = await this.respondToCall(
       { tenantId, platformUserId: 'telephony-gateway', membershipId: 'telephony-gateway' } as TrustedTenantContext,
       {
         callerUtterance: utterance,
-        callerPhone: input.fromPhone,
+        callerPhone: '',
         callerRef: callSid.slice(0, 64),
         simulateAfterHours: false,
       },
+      true,
     );
 
     const replyText = sim.transcript[sim.transcript.length - 1]?.text || matched.greetingAr;
@@ -480,8 +466,6 @@ export class VoiceReceptionistService {
         : `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(replyText)}</Say></Gather></Response>`;
 
     return {
-      matchedTenantId: tenantId,
-      matchedCallerName: sim.matchedCallerName,
       replyText,
       handoffTriggered: sim.handoffTriggered,
       handoffTarget: sim.handoffTarget,

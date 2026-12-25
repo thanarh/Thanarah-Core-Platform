@@ -180,6 +180,25 @@ repository access. See `docs/ai-platform-boundaries.md`.
   selection alone does not authorize patient or other real personal data.
   OpenAI API usage can incur charges; tenant token budgets do not establish a
   monetary price limit.
+- Clinical copilot is **local structured only**, including when portal inference
+  is approved. No external clinical processor, region or retention period is
+  approved; no summary prompts/completions are generated or retained externally.
+  Before any future external processing, record audited clinical and tenant
+  approval, processor and region, retention/deletion terms and patient notice
+  (and consent where required). Require the central AI controls, de-identification,
+  tenant budgets, bounded requests and content-free logs/audits.
+- Live voice callbacks never use caller ID for patient identification or send
+  speech to the model. Both routes reject missing provider configuration (503)
+  and invalid signatures (401). Store tokens and signing keys in secret storage.
+  - Twilio: configure `TWILIO_AUTH_TOKEN` and `TWILIO_VOICE_WEBHOOK_URL` with
+    the exact canonical HTTPS URL ending in `/api/v1/public/voice/twilio/incoming`
+    (no query). Configure Twilio to POST signed URL-encoded forms to this URL.
+  - JSON: share a dedicated random `VOICE_WEBHOOK_SECRET` (at least 32 characters)
+    with the gateway. POST JSON to `/api/v1/public/voice/webhook/incoming` with
+    `X-Voice-Timestamp` (Unix seconds, within 300 seconds) and `X-Voice-Signature`
+    (lowercase hex HMAC-SHA-384 of the timestamp, a literal period, then exact
+    raw body bytes). Never log signatures or bodies. Freshness limits replay;
+    it does not deduplicate retries within that interval.
 - Do not send patient data or secrets to an external model without explicit
   approval, secret-manager setup, and privacy/security review.
 - Tenant tools must be a fixed allowlist of authorized Thanarah service

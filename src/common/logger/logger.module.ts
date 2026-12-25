@@ -20,7 +20,13 @@ import { AppLoggerService } from './logger.service';
             : undefined,
           customProps: (): Record<string, string> => ({ service: 'thanarah' }),
           redact: {
-            paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+            paths: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'req.headers["x-twilio-signature"]',
+              'req.headers["x-voice-signature"]',
+              'res.headers["set-cookie"]',
+            ],
             remove: true,
           },
         },

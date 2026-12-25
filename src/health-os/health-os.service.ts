@@ -1,7 +1,6 @@
 import {
   Inject,
   Injectable,
-  Logger,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
@@ -425,7 +424,6 @@ export function analyzeLabResultItems(
 
 @Injectable()
 export class HealthOsService {
-  private readonly logger = new Logger(HealthOsService.name);
 
   constructor(
     @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
@@ -752,82 +750,28 @@ export class HealthOsService {
 
   async generateCopilotSummary(context: TrustedTenantContext, patientId: string): Promise<{
     patientId: string;
-    mode: 'LIVE_OPENAI' | 'LOCAL_STRUCTURED';
+    mode: 'LOCAL_STRUCTURED';
     summaryAr: string;
     checklistAr: string[];
     disclaimerAr: string;
     generatedAt: string;
   }> {
-    const data = await this.getPatientTimeline(context, patientId);
+    // No external clinical processor is approved. Read only the local summary fields.
+    const allergies = await this.listAllergies(context, patientId);
+    const [latestVitals] = await this.listVitals(context, patientId, 1);
     const disclaimerAr = 'ملخص مساعد للتحضير قبل الزيارة فقط، وليس تشخيصاً طبياً؛ المراجعة والاعتماد للطبيب المختص.';
 
-    const allergyText = data.allergies.length
-      ? data.allergies.map((a) => `${a.allergen} (${a.severity})`).join('، ')
+    const allergyText = allergies.length
+      ? allergies.map((a) => `${a.allergen} (${a.severity})`).join('، ')
       : 'لا توجد حساسيات مسجلة';
-    const vitalsText = data.latestVitals
-      ? `ضغط ${data.latestVitals.systolicBp ?? '—'}/${data.latestVitals.diastolicBp ?? '—'}، نبض ${data.latestVitals.heartRate ?? '—'}، حرارة ${data.latestVitals.temperatureC ?? '—'}، أكسجين ${data.latestVitals.spo2 ?? '—'}%`
+    const vitalsText = latestVitals
+      ? `ضغط ${latestVitals.systolicBp ?? '—'}/${latestVitals.diastolicBp ?? '—'}، نبض ${latestVitals.heartRate ?? '—'}، حرارة ${latestVitals.temperatureC ?? '—'}، أكسجين ${latestVitals.spo2 ?? '—'}%`
       : 'لا توجد قياسات حيوية مسجلة بعد';
-
-    const apiKey = this.config?.openaiApiKey;
-    if (apiKey) {
-      try {
-        const model = this.config?.openaiModel || 'gpt-6.1-sol';
-        const baseUrl = 'https://api.openai.com/v1';
-        const resp = await fetch(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            temperature: 0.2,
-            max_tokens: 320,
-            messages: [
-              {
-                role: 'system',
-                content:
-                  'أنت مساعد سريري تحضيري للطبيب داخل منصة ثنارة Health OS. قدّم ملخصاً مقتضباً بالعربية من 3 جمل فقط حول حالة الملف (دون إعطاء تشخيص قاطع) وقائمة تحقق من 3 نقاط للطبيب قبل بدء الزيارة.',
-              },
-              {
-                role: 'user',
-                content: `الحساسيات: ${allergyText}\nآخر القياسات الحيوية: ${vitalsText}\nعدد أحداث الخط الزمني: ${data.timeline.length}\nأحدث الأحداث: ${data.timeline
-                  .slice(0, 6)
-                  .map((t) => `${t.category}: ${t.title} (${t.summary})`)
-                  .join(' | ')}`,
-              },
-            ],
-          }),
-        });
-        if (resp.ok) {
-          const json = (await resp.json()) as {
-            choices?: Array<{ message?: { content?: string } }>;
-          };
-          const content = json.choices?.[0]?.message?.content?.trim();
-          if (content) {
-            return {
-              patientId,
-              mode: 'LIVE_OPENAI',
-              summaryAr: content,
-              checklistAr: [
-                'مراجعة الحساسية المسجلة قبل وصف أي دواء جديد',
-                'التحقق من أحدث القياسات الحيوية والتنبيهات السريرية',
-                'متابعة أي نتائج مختبر أو أشعة غير معتمدة',
-              ],
-              disclaimerAr,
-              generatedAt: new Date().toISOString(),
-            };
-          }
-        }
-      } catch (err) {
-        this.logger.warn(`Copilot OpenAI fallback: ${String(err)}`);
-      }
-    }
 
     return {
       patientId,
       mode: 'LOCAL_STRUCTURED',
-      summaryAr: `ملخص تحضيري للملف: الحساسيات المسجلة (${allergyText}) · آخر القياسات (${vitalsText}) · إجمالي الأحداث في الخط الزمني: ${data.timeline.length}.`,
+      summaryAr: `ملخص تحضيري للملف: الحساسيات المسجلة (${allergyText}) · آخر القياسات (${vitalsText}).`,
       checklistAr: [
         'التحقق من الحساسيات الدوائية قبل تحرير أي وصفة',
         'مراجعة العلامات الحيوية المسجلة وتحديثها عند الحاجة',

@@ -137,7 +137,7 @@ export class HealthOsController {
   @Post('patients/:patientId/copilot-summary')
   @HttpCode(HttpStatus.OK)
   @RequireTenantPermissions('tenant.patients.read')
-  @ApiOperation({ summary: 'Generate pre-visit AI Clinical Copilot summary for clinician review' })
+  @ApiOperation({ summary: 'Generate local structured pre-visit summary for clinician review' })
   generateCopilotSummary(
     @CurrentTenantContext() context: TrustedTenantContext,
     @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,

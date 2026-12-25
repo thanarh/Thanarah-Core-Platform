@@ -1,3 +1,5 @@
+import { ConfigService } from '../config/config.service';
+import { verifyTwilio, verifyVoiceJson } from './voice-webhook-auth';
 import {
   Body,
   Controller,
@@ -336,7 +338,10 @@ export class CommunicationsWebhookController {
 @ApiTags('Public Per-Clinic Voice Telephony Gateway')
 @Controller(`${APP_CONSTANTS.apiVersion}/public/voice`)
 export class VoiceTelephonyGatewayController {
-  constructor(private readonly voiceReceptionist: VoiceReceptionistService) {}
+  constructor(
+    private readonly voiceReceptionist: VoiceReceptionistService,
+    private readonly config: ConfigService,
+  ) {}
 
   @Post('twilio/incoming')
   @Public()
@@ -351,11 +356,7 @@ export class VoiceTelephonyGatewayController {
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) response: FastifyReply,
   ): Promise<string> {
-    const proto = String(request.headers['x-forwarded-proto'] || 'https');
-    const host = String(request.headers['x-forwarded-host'] || request.headers.host || '');
-    const actionUrl = host
-      ? `${proto}://${host}/api/${APP_CONSTANTS.apiVersion}/public/voice/twilio/incoming`
-      : `/api/${APP_CONSTANTS.apiVersion}/public/voice/twilio/incoming`;
+    const actionUrl = verifyTwilio(this.config, request, body);
     const result = await this.voiceReceptionist.handleLiveTelephonyCall({
       toPhone: String(body?.To ?? body?.to ?? ''),
       fromPhone: String(body?.From ?? body?.from ?? ''),
@@ -375,7 +376,11 @@ export class VoiceTelephonyGatewayController {
     summary:
       'Provider-neutral JSON webhook for Unifonic / SIP / custom telephony gateways routing by per-clinic phone number',
   })
-  async handleGenericIncoming(@Body() body: Record<string, unknown>) {
+  async handleGenericIncoming(
+    @Body() body: Record<string, unknown>,
+    @Req() request: RawBodyRequest<FastifyRequest>,
+  ) {
+    verifyVoiceJson(this.config, request);
     const result = await this.voiceReceptionist.handleLiveTelephonyCall({
       toPhone: String(body?.to ?? body?.To ?? ''),
       fromPhone: String(body?.from ?? body?.From ?? ''),
@@ -384,8 +389,6 @@ export class VoiceTelephonyGatewayController {
       actionUrl: `/api/${APP_CONSTANTS.apiVersion}/public/voice/webhook/incoming`,
     });
     return {
-      matchedTenantId: result.matchedTenantId,
-      matchedCallerName: result.matchedCallerName,
       replyText: result.replyText,
       handoffTriggered: result.handoffTriggered,
       handoffTarget: result.handoffTarget,

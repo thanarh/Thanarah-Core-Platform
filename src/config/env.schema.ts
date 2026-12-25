@@ -86,6 +86,9 @@ export const envSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    TWILIO_AUTH_TOKEN: z.string().trim().default(''),
+    TWILIO_VOICE_WEBHOOK_URL: z.string().trim().default(''),
+    VOICE_WEBHOOK_SECRET: z.string().trim().default(''),
     OPENAI_API_KEY: z.string().default(''),
     OPENAI_MODEL: z.string().default('gpt-6.1-sol'),
     SMTP_ENABLED: z
