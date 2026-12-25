@@ -97,51 +97,29 @@ describe('patient portal AI boundary', () => {
         maxOutputTokens: 100,
       });
     }
+    const findPatientAgent = vi.spyOn(store, 'findPatientAgent');
+    const searchPatientKnowledge = vi.spyOn(store, 'searchPatientKnowledge');
 
-    const question = { prompt: 'What are the opening hours?' };
-    const first = await service.runPatientPortalAssistant(
-      patientContext(TENANT_A, PATIENT_A1),
-      question,
-      PATIENT_A1,
-    );
-    const second = await service.runPatientPortalAssistant(
-      patientContext(TENANT_A, PATIENT_A2),
-      question,
-      PATIENT_A2,
-    );
-    const otherClinic = await service.runPatientPortalAssistant(
-      patientContext(TENANT_B, PATIENT_B1),
-      question,
-      PATIENT_B1,
-    );
-
-    expect(first.sources[0]?.title).toBe('Clinic A opening hours');
-    expect(second.sources).toEqual(first.sources);
-    expect(otherClinic.sources[0]?.title).toBe('Clinic B opening hours');
-    expect(first.sources).not.toEqual(otherClinic.sources);
-    for (const [index, patientId] of [PATIENT_A1, PATIENT_A2, PATIENT_B1].entries()) {
-      const prompt = runtime.generate.mock.calls[index]?.[0]?.prompt ?? '';
-      const clinicLabel = index === 2 ? 'Clinic B' : 'Clinic A';
-      const otherClinicLabel = index === 2 ? 'Clinic A' : 'Clinic B';
-      expect(prompt).not.toContain(patientId);
-      expect(prompt).not.toContain('private staff note');
-      expect(prompt).toContain(`${clinicLabel} opens`);
-      expect(prompt).not.toContain(otherClinicLabel);
+    for (const [tenantId, patientId] of [
+      [TENANT_A, PATIENT_A1],
+      [TENANT_A, PATIENT_A2],
+      [TENANT_B, PATIENT_B1],
+    ]) {
+      await expect(
+        service.runPatientPortalAssistant(
+          patientContext(tenantId, patientId),
+          { prompt: 'What are the opening hours?' },
+          patientId,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'AI_PROVIDER_UNAVAILABLE' } });
     }
+    expect(runtime.generate).not.toHaveBeenCalled();
+    expect(findPatientAgent).not.toHaveBeenCalled();
+    expect(searchPatientKnowledge).not.toHaveBeenCalled();
     expect(authorization.getEffectivePermissionCodes).not.toHaveBeenCalled();
     expect(authorization.authorize).not.toHaveBeenCalled();
-
-    vi.mocked(runtime.generate).mockResolvedValueOnce({
-      text: 'Take medicine for your symptoms.',
-      inputTokens: 20,
-      outputTokens: 8,
-    });
-    const unsafeOutput = await service.runPatientPortalAssistant(
-      patientContext(TENANT_A, PATIENT_A1),
-      question,
-      PATIENT_A1,
-    );
-    expect(unsafeOutput.text).toBe('لا أستطيع تقديم معلومات طبية. يرجى التواصل مباشرة مع العيادة.');
+    expect(await store.listUsage(tenantContext(TENANT_A), 10)).toEqual([]);
+    expect(await store.listAudit(tenantContext(TENANT_A), 10)).toEqual([]);
   });
 
   it('rejects clinical content from knowledge assigned to the patient audience', async () => {
@@ -160,7 +138,7 @@ describe('patient portal AI boundary', () => {
     ).rejects.toBeInstanceOf(AiKnowledgeSafetyError);
   });
 
-  it('keeps inference disabled until privacy approval and rejects clinical or personal questions', async () => {
+  it('keeps inference disabled regardless of the privacy flag or prompt contents', async () => {
     const closed = makeService(false);
     await expect(
       closed.service.runPatientPortalAssistant(
@@ -184,7 +162,7 @@ describe('patient portal AI boundary', () => {
           { prompt },
           PATIENT_A1,
         ),
-      ).rejects.toBeDefined();
+      ).rejects.toMatchObject({ response: { code: 'AI_PROVIDER_UNAVAILABLE' } });
     }
     expect(approved.runtime.generate).not.toHaveBeenCalled();
   });

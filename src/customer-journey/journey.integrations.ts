@@ -48,81 +48,15 @@ export class JourneyIntegrations {
     private readonly whatsapp: PlatformWhatsAppBaileysService,
   ) {}
 
-  async embedBootstrap(userId: string, requestedOrigin: string | undefined) {
-    const origin = exactOrigin(requestedOrigin);
-    if (!origin || !this.config.thanarahEmbedAllowedOrigins.includes(origin)) {
-      fail('CUSTOMER_AI_EMBED_ORIGIN_DENIED', 'مصدر تضمين المساعد غير معتمد.', 403);
-    }
-    if (!this.config.thanarahEmbedKey.trim()) {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'تضمين المساعد غير مهيأ حاليًا.', 503);
-    }
-
-    const endpoint = new URL(
-      `/api/embedded/${encodeURIComponent(this.config.thanarahEmbedIntegrationId)}/bootstrap`,
-      this.config.thanarahApiBaseUrl,
+  async embedBootstrap(_userId: string, _requestedOrigin: string | undefined): Promise<never> {
+    // Keep the remote assistant closed regardless of integration keys or flags.
+    // It can be reconsidered only after the service contract, privacy, retention,
+    // and cost review has independent approval.
+    fail(
+      'CUSTOMER_AI_EMBED_UNAVAILABLE',
+      'المساعد الخارجي متوقف حتى اعتماد عقد الخدمة والخصوصية والاحتفاظ والتكلفة.',
+      503,
     );
-    let response: Response;
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-thanarah-integration-key': this.config.thanarahEmbedKey,
-        },
-        body: JSON.stringify({ externalUserId: userId, origin }),
-        signal: AbortSignal.timeout(5000),
-      });
-    } catch {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'تعذر بدء جلسة المساعد. حاول لاحقًا.', 503);
-    }
-    if (!response.ok) {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'تعذر بدء جلسة المساعد. حاول لاحقًا.', 503);
-    }
-
-    const raw: unknown = await response.json().catch(() => null);
-    const parsed = z
-      .object({
-        framePath: z.string().min(1).max(2048),
-        code: z.string().min(16).max(2048),
-        nonce: z.string().min(16).max(256),
-      })
-      .safeParse(raw);
-    if (!parsed.success) {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'استجابة بدء جلسة المساعد غير صالحة.', 503);
-    }
-
-    const base = new URL(this.config.thanarahApiBaseUrl);
-    let frame: URL;
-    try {
-      if (!parsed.data.framePath.startsWith('/embed/') || parsed.data.framePath.startsWith('//')) {
-        throw new Error('Invalid frame path');
-      }
-      frame = new URL(parsed.data.framePath, base);
-    } catch {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'مسار المساعد غير صالح.', 503);
-    }
-    const frameQueryKeys = [...frame.searchParams.keys()];
-    const safeFrameQuery =
-      frameQueryKeys.length === 0 ||
-      (frameQueryKeys.length === 1 &&
-        frameQueryKeys[0] === 'origin' &&
-        frame.searchParams.get('origin') === origin);
-    if (
-      frame.origin !== base.origin ||
-      !safeFrameQuery ||
-      frame.hash ||
-      frame.username ||
-      frame.password
-    ) {
-      fail('CUSTOMER_AI_EMBED_UNAVAILABLE', 'مسار المساعد غير صالح.', 503);
-    }
-    return {
-      frameUrl: frame.toString(),
-      frameOrigin: base.origin,
-      integrationId: this.config.thanarahEmbedIntegrationId,
-      code: parsed.data.code,
-      nonce: parsed.data.nonce,
-    };
   }
 
   async sendWhatsApp(userId: string, input: unknown) {
@@ -375,16 +309,6 @@ export class JourneyIntegrations {
     ) {
       fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'تخزين التحقق غير مهيأ بأمان.', 503);
     }
-  }
-}
-
-function exactOrigin(value: string | undefined): string | null {
-  if (!value) return null;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' && parsed.origin === value ? value : null;
-  } catch {
-    return null;
   }
 }
 

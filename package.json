@@ -34,6 +34,7 @@
     "test:customer-journey:integration": "bash scripts/test-customer-journey.sh --integration-only",
     "test:customer-journey:browser": "bash scripts/test-customer-journey.sh --browser-only",
     "test:patient-portal": "bash scripts/test-customer-journey.sh --patient-portal-only",
+    "evaluate:ai-workflows": "node scripts/evaluate-ai-workflows.cjs",
     "test:website-builder": "bash scripts/test-customer-journey.sh --website-builder-only",
     "test:customer-projects": "bash scripts/test-customer-projects.sh",
     "test:customer-projects:browser": "npm run build && bash scripts/test-customer-projects.sh --browser",

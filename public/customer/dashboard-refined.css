@@ -455,6 +455,38 @@ body.customer-portal .customer-ai-dialog::backdrop { background: rgb(31 47 37 / 
 body.customer-portal .customer-ai-dialog-head { border-color: #e5e3d8; }
 body.customer-portal .customer-ai-dialog iframe { background: #f8f7f1; }
 
+body.customer-portal .customer-workflow-assistant {
+  border-color: #cfded1;
+  background: linear-gradient(145deg, #fff, #f4f8f1);
+}
+body.customer-portal .customer-assistant-controls {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+body.customer-portal .customer-assistant-controls .field {
+  grid-column: 1 / -1;
+  margin-bottom: -4px;
+}
+body.customer-portal .customer-assistant-answer {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #dce6dc;
+  border-radius: 12px;
+  background: #fff;
+}
+body.customer-portal .customer-assistant-answer:empty { display: none; }
+body.customer-portal .customer-assistant-answer ul {
+  margin: 8px 0;
+  padding-inline-start: 22px;
+}
+body.customer-portal .customer-assistant-answer li + li { margin-top: 6px; }
+@media (max-width: 560px) {
+  body.customer-portal .customer-assistant-controls { grid-template-columns: 1fr; }
+  body.customer-portal .customer-assistant-controls .field { grid-column: auto; }
+}
+
 @media (max-width: 900px) {
   body.customer-portal .grid-main {
     grid-template-columns: minmax(0, 1.15fr) minmax(255px, .85fr);

@@ -267,7 +267,7 @@
   }
 
   function overviewMarkup() {
-    return `<div class="ai-notice"><div><strong>حماية البيانات أولًا</strong>تُقبل للاختبار فقط المطالبات الاصطناعية التي تبدأ حرفيًا بـ <bdi dir="ltr">[SYNTHETIC]</bdi>. لا تُدخل بيانات مرضى أو بيانات شخصية في مصادر المعرفة، ولا تستخدم هذه المساحة ضمن سير العمل السريري.</div></div><div class="ai-overview">${usagePanel()}${providersPanel()}</div><div class="ai-data-grid"><section class="ai-section">${agentListPanel(true)}</section><section class="ai-section">${knowledgeListPanel(true)}</section></div>`;
+    return `<div class="ai-notice"><div><strong>حماية البيانات أولًا</strong>تُقبل للاختبار فقط المطالبات الاصطناعية التي تبدأ حرفيًا بـ <bdi dir="ltr">[SYNTHETIC]</bdi>. لا تُدخل بيانات مرضى أو بيانات شخصية في مصادر المعرفة، ولا تستخدم هذه المساحة ضمن سير العمل السريري.</div></div><div class="ai-alert warning"><strong>الاستدلال الحي متوقف.</strong> لا تستخدم OpenAI كبديل عن اعتماد عقد الخدمة والخصوصية والاحتفاظ والتكلفة. حالة المزوّد لا تسمح باستخدام بيانات العملاء أو الموظفين الحقيقية.</div><div class="ai-overview">${usagePanel()}${providersPanel()}</div><div class="ai-data-grid"><section class="ai-section">${agentListPanel(true)}</section><section class="ai-section">${knowledgeListPanel(true)}</section></div>`;
   }
 
   function sectionError(key, title) {

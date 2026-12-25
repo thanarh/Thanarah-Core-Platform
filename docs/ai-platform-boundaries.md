@@ -107,9 +107,9 @@ contracts.
   to approve AI processing of health data.
 - The hosted OpenAI adapter is enabled only when the secret is configured.
   Generic agent inference accepts synthetic test prompts only. Patient-portal
-  inference remains separately disabled by default and requires the existing
-  privacy approval flag. Selecting OpenAI does not authorize processing
-  patient, clinical, or other real personal data.
+  inference is hard-disabled even if its legacy privacy flag is true; a flag is
+  not a substitute for an approved provider contract, privacy, retention, and
+  cost review. Selecting OpenAI does not authorize live customer or staff work.
 - OpenAI API usage may incur charges. The platform's token budgets are not a
   monetary spending cap, and this application does not calculate provider
   charges. Configure provider limits and budgets before broader use.
@@ -171,3 +171,32 @@ The tenant communications foundation supports consent, retention, synthetic
 simulation, normalized status storage, and a fail-closed webhook adapter
 contract, but it does not send messages, place calls, run retries, or perform
 handoff actions. See `docs/communications-boundaries.md` for its release gates.
+
+## Customer and staff workflow assistance
+
+- Customer guidance runs as deterministic browser-side rules over the signed-in
+  account response, the current order detail, and the public catalog. Package
+  comparisons reject demo/request-only catalogs; profile gaps, required
+  documents, and order status come from the existing account/order contracts.
+  It does not send prompts, account fields, or documents to a model.
+- Staff guidance uses order and inquiry record fields. Order summaries include
+  the business name, package, required-document approval count, status, and
+  assignment. Inquiry triage uses its recorded topic, status, package, and
+  assignment; it does not analyze the free-text message. Neither helper reads
+  clinical records or writes to a database.
+- The staff queue uses status/assignment-based sorting only. Claim suggestions
+  require the authenticated employee's explicit click and confirmation, then
+  use the existing permission-checked, audited, idempotent customer service.
+  Assignment, activation, legal terms, invoices, transfers, and other sensitive
+  changes remain in their existing employee-reviewed forms.
+- Customer remote-assistant bootstrap and patient-portal model inference fail
+  closed regardless of configured embed keys or the legacy privacy flag.
+  Customer assistance is available only through the deterministic workflow
+  guide until independent approval reopens a specific model-backed contract.
+- `npm run evaluate:ai-workflows` runs ten synthetic acceptance cases without
+  model calls. The measured local run completed 10/10 cases (100% completion
+  and 100% exact expected-output correctness), with zero failures, 0.246 ms p95 rule
+  evaluation latency, zero external inference calls, and SAR 0 estimated paid
+  inference cost. Hosting and engineering costs are not measured. This small
+  synthetic suite is not an operational baseline, does not measure end-to-end
+  user time, and does not establish a 90% production achievement.

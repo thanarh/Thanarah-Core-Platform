@@ -166,23 +166,6 @@
    status.textContent=(error.message||'تعذر طلب رمز التحقق.')+(operation?.id?` مرجع إعادة المحاولة: ${operation.id}`:'');
   }finally{button.disabled=Boolean(consent&&!consent.checked)}
  }
- async function openAiAssistant(){
-  const button=document.getElementById('ai-open'), status=document.getElementById('ai-status'), dialog=document.getElementById('ai-dialog'), frame=document.getElementById('ai-frame');
-  if(!button||!dialog||!frame)return;
-  button.disabled=true;status.textContent='جارٍ التحقق من الجلسة وبدء المساعد…';
-  try{
-   const bootstrap=await A.aiBootstrap(), frameUrl=new URL(bootstrap.frameUrl);
-   if(frameUrl.origin!==bootstrap.frameOrigin||frameUrl.searchParams.has('code')||frameUrl.searchParams.has('token'))throw new Error('مسار المساعد غير آمن.');
-   frame.addEventListener('load',()=>{
-    if(frame.contentWindow)frame.contentWindow.postMessage({
-     type:'thanarah:bootstrap',integrationId:bootstrap.integrationId,code:bootstrap.code,nonce:bootstrap.nonce
-    },bootstrap.frameOrigin);
-   },{once:true});
-   frame.src=bootstrap.frameUrl;status.textContent='';
-   if(!dialog.open)dialog.showModal();
-  }catch(error){status.textContent=error.message||'المساعد غير متاح حاليًا.'}
-  finally{button.disabled=false}
- }
    function customerJourneyMarkup(data=meData){
     const account=data?.account||{},profile=account.profile||{},orders=Array.isArray(data?.orders)?data.orders:[];
     const required=['legalName','displayName','registrationNumber','taxNumber','city','address','contactName','phoneE164'];
@@ -264,15 +247,56 @@
     }
     return '<div class="notice customer-payment-note" role="note"><b>الدفع في هذه الخطوة</b><p>التحويل البنكي غير مفعّل حاليًا في إعدادات المنصة.</p></div>';
    }
-  function portal(preloadedWorkspaces){let a=meData.account,orders=meData.orders||[];const profileFields=['legalName','displayName','registrationNumber','taxNumber','city','address','contactName','phoneE164'],profileCount=profileFields.filter(key=>String(a.profile?.[key]||'').trim()).length;app.innerHTML=`${appbar()}<main class="wrap app-main"><div class="page-title"><div><span class="eyebrow">مساحة العميل</span><h1>مرحبًا، ${esc(a.fullName)}</h1><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><button class="btn primary" id="new-order">طلب جديد</button></div>${customerDashboardMarkup(meData)}${customerClinicAccountsMarkup(meData)}<div class="grid-main"><div class="stack"><section class="panel"><div class="panel-head"><h2>طلباتك</h2><span class="tag">${orders.length} طلب</span></div><div class="panel-body"><div class="field customer-order-filter"><label for="order-filter">تصفية الطلبات</label><select id="order-filter" class="select"><option value="all">كل الطلبات</option><option value="action">تحتاج إلى إجراء</option><option value="review">قيد المراجعة</option><option value="active">عيادات مفعّلة أو مستلمة</option><option value="closed">مرفوضة أو ملغاة</option></select></div><div id="customer-orders-list">${customerOrderRows(orders)}</div></div></section><section id="order-view"></section></div><aside class="stack"><details class="panel customer-profile-panel" id="profile-panel"><summary class="panel-head"><div><h2>ملف المنشأة</h2><span class="text-muted">اكتمال الملف</span></div><span class="tag">${profileCount} / ${profileFields.length}</span></summary><div class="panel-body">${profileForm(a.profile)}</div></details><section class="panel"><div class="panel-head"><h2>حالة التحقق</h2></div><div class="panel-body"><span class="tag ${a.phoneVerification?.status==='VERIFIED'?'':'warn'}">${a.phoneVerification?.status==='VERIFIED'?'تم التحقق':'غير متحقق'}</span>${a.phoneVerification?.status==='VERIFIED'?'<p class="text-muted">تم التحقق من رقم الجوال الحالي.</p>':`<p class="text-muted">سنرسل رمز تحقق إلى رقم ملف المنشأة. قبول الإرسال لا يؤكد وصول الرسالة.</p><label class="check"><input id="wa-consent" type="checkbox"><span>أوافق على إرسال رسالة WhatsApp واحدة إلى رقم الجوال المسجل لغرض التحقق.</span></label><button class="btn outline small" id="whatsapp" type="button" disabled>إرسال رمز التحقق</button>`}<div id="wa-msg" aria-live="polite"></div></div></section></aside></div></main><dialog id="ai-dialog" class="customer-ai-dialog" aria-labelledby="ai-title"><div class="customer-ai-dialog-head"><h2 id="ai-title">مساعد ثنارة</h2><button class="btn outline small" id="ai-close" type="button">إغلاق</button></div><iframe id="ai-frame" title="مساعد ثنارة الذكي" sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups" referrerpolicy="no-referrer"></iframe></dialog>`;
+  function customerWorkflowAssistantMarkup(){
+   return '<section class="panel customer-workflow-assistant" aria-labelledby="customer-assistant-heading"><div class="panel-head"><div><h2 id="customer-assistant-heading">مساعد الطلب</h2><span class="tag">إرشاد آمن</span></div></div><div class="panel-body"><p class="text-muted">يعرض خطوات محددة من بيانات حسابك والكتالوج المنشور فقط. لا يرسلها إلى نموذج خارجي ولا يختار باقة أو يرسل طلبًا نيابةً عنك.</p><form id="customer-assistant-form" class="customer-assistant-controls"><label class="field" for="customer-assistant-topic">ما الذي تريد معرفته؟</label><select id="customer-assistant-topic" class="select" name="topic"><option value="packages">مقارنة الباقات المنشورة</option><option value="profile">البيانات الناقصة في الملف</option><option value="documents">المستندات المطلوبة</option><option value="status">حالة الطلب والخطوة التالية</option></select><button class="btn outline" type="submit">عرض الإرشاد</button></form><div id="customer-assistant-answer" class="customer-assistant-answer" aria-live="polite" role="status"></div></div></section>';
+  }
+  function wireCustomerWorkflowAssistant(){
+   const form=document.getElementById('customer-assistant-form');
+   const answerBox=document.getElementById('customer-assistant-answer');
+   if(!form||!answerBox)return;
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=form.querySelector('button[type="submit"]');
+    const topic=form.elements.topic.value;
+    button.disabled=true;
+    answerBox.textContent='جارٍ إعداد الإرشاد من بيانات الحساب…';
+    try{
+     if(topic==='packages')catalog=await A.catalog();
+     if(topic==='documents'){
+      const orders=Array.isArray(meData?.orders)?meData.orders:[];
+      const latest=orders.find(isOpenOrder)||orders[0];
+      if(latest&&detail?.order?._id!==latest._id)detail=await A.order(latest._id);
+     }
+     const result=window.ThanarahCustomerWorkflowAssistant.answer(topic,{
+      account:meData?.account,orders:meData?.orders,catalog,detail,
+     });
+     answerBox.innerHTML=`<strong>${esc(result.title)}</strong><ul>${result.lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>${result.action?`<button class="btn outline small" type="button" data-assistant-action="${esc(result.action)}" ${result.orderId?`data-order-id="${esc(result.orderId)}"`:''} ${result.fieldKey?`data-field-key="${esc(result.fieldKey)}"`:''}>${esc(result.actionLabel||'متابعة')}</button>`:''}`;
+    }catch(error){
+     answerBox.textContent=error?.message||'تعذر إعداد الإرشاد من البيانات المتاحة. أعد المحاولة.';
+    }finally{button.disabled=false}
+   });
+   answerBox.addEventListener('click',event=>{
+    const button=event.target.closest('[data-assistant-action]');
+    if(!button)return;
+    if(button.dataset.assistantAction==='profile'){
+     const panel=document.getElementById('profile-panel');
+     if(panel)panel.open=true;
+     const form=document.getElementById('profile-form');
+     form?.scrollIntoView({behavior:'smooth',block:'center'});
+     const fieldKey=button.dataset.fieldKey;
+     if(fieldKey)Array.from(form?.querySelectorAll('[name]')||[])
+      .find(field=>field.name===fieldKey)?.focus({preventScroll:true});
+    }else if(button.dataset.assistantAction==='new-order')void newOrder();
+    else if(button.dataset.assistantAction==='open-order'&&button.dataset.orderId)void openOrder(button.dataset.orderId);
+   });
+  }
+  function portal(preloadedWorkspaces){let a=meData.account,orders=meData.orders||[];const profileFields=['legalName','displayName','registrationNumber','taxNumber','city','address','contactName','phoneE164'],profileCount=profileFields.filter(key=>String(a.profile?.[key]||'').trim()).length;app.innerHTML=`${appbar()}<main class="wrap app-main"><div class="page-title"><div><span class="eyebrow">مساحة العميل</span><h1>مرحبًا، ${esc(a.fullName)}</h1><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><button class="btn primary" id="new-order">طلب جديد</button></div>${customerDashboardMarkup(meData)}${customerClinicAccountsMarkup(meData)}<div class="grid-main"><div class="stack"><section class="panel"><div class="panel-head"><h2>طلباتك</h2><span class="tag">${orders.length} طلب</span></div><div class="panel-body"><div class="field customer-order-filter"><label for="order-filter">تصفية الطلبات</label><select id="order-filter" class="select"><option value="all">كل الطلبات</option><option value="action">تحتاج إلى إجراء</option><option value="review">قيد المراجعة</option><option value="active">عيادات مفعّلة أو مستلمة</option><option value="closed">مرفوضة أو ملغاة</option></select></div><div id="customer-orders-list">${customerOrderRows(orders)}</div></div></section><section id="order-view"></section></div><aside class="stack"><details class="panel customer-profile-panel" id="profile-panel"><summary class="panel-head"><div><h2>ملف المنشأة</h2><span class="text-muted">اكتمال الملف</span></div><span class="tag">${profileCount} / ${profileFields.length}</span></summary><div class="panel-body">${profileForm(a.profile)}</div></details><section class="panel"><div class="panel-head"><h2>حالة التحقق</h2></div><div class="panel-body"><span class="tag ${a.phoneVerification?.status==='VERIFIED'?'':'warn'}">${a.phoneVerification?.status==='VERIFIED'?'تم التحقق':'غير متحقق'}</span>${a.phoneVerification?.status==='VERIFIED'?'<p class="text-muted">تم التحقق من رقم الجوال الحالي.</p>':`<p class="text-muted">سنرسل رمز تحقق إلى رقم ملف المنشأة. قبول الإرسال لا يؤكد وصول الرسالة.</p><label class="check"><input id="wa-consent" type="checkbox"><span>أوافق على إرسال رسالة WhatsApp واحدة إلى رقم الجوال المسجل لغرض التحقق.</span></label><button class="btn outline small" id="whatsapp" type="button" disabled>إرسال رمز التحقق</button>`}<div id="wa-msg" aria-live="polite"></div></div></section></aside></div></main>`;
     setupCustomerNavigation();
     configurePrimaryOrderButton(orders);
   const pageTitle=app.querySelector('.page-title');
-    if(pageTitle)pageTitle.insertAdjacentHTML('afterend','<div id="customer-systems-mount"></div>'+customerJourneyMarkup());
+    if(pageTitle)pageTitle.insertAdjacentHTML('afterend','<div id="customer-systems-mount"></div>'+customerJourneyMarkup()+customerWorkflowAssistantMarkup());
     window.ThanarahCustomerSystems?.mount(document.getElementById('customer-systems-mount'),preloadedWorkspaces);
     app.querySelector('.customer-clinic-accounts')?.addEventListener('click',event=>{const button=event.target.closest('[data-open-clinic-order]');if(button)void openOrder(button.dataset.openClinicOrder)});
-    const customerAside=app.querySelector('.grid-main aside.stack');
-    customerAside?.insertAdjacentHTML('beforeend','<details class="panel customer-ai-card"><summary class="panel-head"><h2>مساعد ثنارة الذكي</h2><span class="tag">اختياري</span></summary><div class="panel-body"><p class="text-muted">جلسة المساعد تبدأ بعد التحقق من حسابك. لا تشارك بيانات مرضى أو معلومات صحية حساسة.</p><button class="btn outline small" id="ai-open" type="button">فتح المساعد</button><p id="ai-status" class="text-muted" role="status" aria-live="polite"></p></div></details>');
   document.getElementById('customer-journey-next').onclick=()=>{
     const button=document.getElementById('customer-journey-next');
      if(button.dataset.journeyAction==='profile'){
@@ -294,9 +318,7 @@
    const waConsent=document.getElementById('wa-consent');
    if(waConsent)waConsent.onchange=()=>{document.getElementById('whatsapp').disabled=!waConsent.checked};
    document.getElementById('whatsapp')?.addEventListener('click',()=>void sendWhatsAppCode());
-   document.getElementById('ai-open')?.addEventListener('click',()=>void openAiAssistant());
-   document.getElementById('ai-close')?.addEventListener('click',()=>document.getElementById('ai-dialog').close());
-   document.getElementById('ai-dialog')?.addEventListener('close',()=>{document.getElementById('ai-frame').src='about:blank'});
+   wireCustomerWorkflowAssistant();
  const requested=new URLSearchParams(location.search).get('package');if(requested)newOrder(requested);
  }
   async function saveProfile(e){e.preventDefault();let f=e.currentTarget,b=f.querySelector('button'),profile=Object.fromEntries(new FormData(f));b.disabled=true;try{await operationCall('profile',id=>A.profile({operationId:id,version:meData.account.version,profile}));operation=null;toast('تم حفظ بيانات المنشأة.');await loadPortal()}catch(x){const msg=x.message||'تعذر حفظ البيانات.';f.querySelector('#profile-error').textContent=msg;if(!x.status||x.status>=500){f.querySelectorAll('input').forEach(i=>i.readOnly=true);b.textContent='إعادة المحاولة بالبيانات نفسها';f.querySelector('.retry-ref').textContent='مرجع العملية: '+(operation?.id||'')}else{f.querySelectorAll('input').forEach(i=>i.readOnly=false);b.textContent='حفظ بيانات المنشأة';f.querySelector('.retry-ref').textContent=''}toast(msg,true)}finally{b.disabled=false}}

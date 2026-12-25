@@ -178,32 +178,16 @@ describe('customer Thanarah integrations', () => {
     expect(h.documents.size).toBe(0);
   });
 
-  it('bootstraps only an authenticated subject with an exact approved origin', async () => {
+  it('keeps customer AI inference disabled even when a remote embed is configured', async () => {
     const h = harness();
-    const remote = vi.fn(async (_url: URL, init?: RequestInit) => {
-      expect(init?.headers).toMatchObject({ 'x-thanarah-integration-key': EMBED_KEY });
-      expect(JSON.parse(String(init?.body))).toEqual({
-        externalUserId: h.userId,
-        origin: 'https://thanarah.com',
-      });
-      return new Response(
-        JSON.stringify({
-          framePath: '/embed/6afa6048869da5a0dc6f4c21?origin=https%3A%2F%2Fthanarah.com',
-          code: 'synthetic-one-time-code-123456',
-          nonce: 'synthetic-nonce-123456',
-        }),
-        { status: 200 },
-      );
-    });
+    const remote = vi.fn();
     vi.stubGlobal('fetch', remote);
 
-    const result = await h.service.embedBootstrap(h.userId, 'https://thanarah.com');
-    expect(result.frameUrl).toBe(
-      'https://ai.thanarah.com/embed/6afa6048869da5a0dc6f4c21?origin=https%3A%2F%2Fthanarah.com',
-    );
-    expect(result.frameOrigin).toBe('https://ai.thanarah.com');
-    expect(result.integrationId).toBe('6afa6048869da5a0dc6f4c21');
-    expect(remote).toHaveBeenCalledTimes(1);
+    await expect(h.service.embedBootstrap(h.userId, 'https://thanarah.com')).rejects.toMatchObject({
+      code: 'CUSTOMER_AI_EMBED_UNAVAILABLE',
+      status: 503,
+    });
+    expect(remote).not.toHaveBeenCalled();
   });
 
   it('rejects unapproved origins before calling the remote embed service', async () => {
@@ -211,8 +195,8 @@ describe('customer Thanarah integrations', () => {
     const remote = vi.fn();
     vi.stubGlobal('fetch', remote);
     await expect(h.service.embedBootstrap(h.userId, 'https://evil.example')).rejects.toMatchObject({
-      code: 'CUSTOMER_AI_EMBED_ORIGIN_DENIED',
-      status: 403,
+      code: 'CUSTOMER_AI_EMBED_UNAVAILABLE',
+      status: 503,
     });
     expect(remote).not.toHaveBeenCalled();
   });
