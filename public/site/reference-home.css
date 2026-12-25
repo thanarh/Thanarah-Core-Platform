@@ -424,30 +424,28 @@
   .rh-principles strong { font-size: 9px; }
 }
 
-/* Keep mobile content readable while retaining the side-by-side image order. */
+/* Preserve desktop row counts as well as the side-by-side image order. */
 @media (max-width: 720px) {
-  .rh-benefit-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rh-benefit-item { flex-direction: row; padding: 7px 8px; gap: 6px; border-bottom: 1px solid var(--rh-line); border-inline-end: 1px solid var(--rh-line); }
-  .rh-benefit-item:nth-child(2) { border-inline-end: 0; }
-  .rh-benefit-item:nth-child(n+3) { border-bottom: 0; }
-  .rh-benefit-item:last-child { border-inline-end: 0; }
+  .rh-benefit-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+   .rh-benefit-item { flex-direction: row; padding: 7px 4px; gap: 4px; border-bottom: 0; border-inline-end: 1px solid var(--rh-line); }
+   .rh-benefit-item:nth-child(2) { border-inline-end: 1px solid var(--rh-line); }
+  .rh-benefit-item:last-child { border: 0; }
   .rh-benefit-item strong { font-size: 10px; }
   .rh-benefit-item svg { width: 17px; height: 17px; }
   .rh-clinic-features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .rh-clinic-features span { align-items: flex-start; font-size: 11px; }
   .rh-clinic-features svg { width: 15px; height: 15px; }
-  .rh-solution-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-  .rh-solution-card { display: grid; grid-template-columns: 26px minmax(0, 1fr); flex-direction: initial; padding: 12px; min-height: 145px; }
-  .rh-solution-icon { grid-column: 1; grid-row: 1 / span 3; }
-  .rh-solution-title { grid-column: 2; margin-top: 0; font-size: 13px; line-height: 1.5; }
-  .rh-solution-description, .rh-status { grid-column: 2; min-width: 0; font-size: 10px; line-height: 1.5; }
-  .rh-package-grid { grid-template-columns: 1fr; width: min(360px, 100%); gap: 10px; }
-  .rh-package-card { min-width: 0; padding: 12px; }
+  .rh-solution-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .rh-solution-card { display: flex; flex-direction: column; padding: 10px 7px; min-height: 170px; }
+  .rh-solution-title { font-size: 12px; line-height: 1.6; }
+  .rh-solution-description, .rh-status { font-size: 10px; line-height: 1.6; }
+  .rh-package-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 7px; }
+  .rh-package-card { min-width: 0; padding: 13px 7px; }
   .rh-package-card h3 { font-size: 20px; }
   .rh-package-code { font-size: 15px; }
-  .rh-package-card a { padding-inline: 10px; font-size: 10px; }
-  .rh-principles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .rh-why { grid-template-columns: minmax(0, .55fr) minmax(0, 1.45fr); }
+  .rh-package-card a { padding-inline: 6px; font-size: 10px; }
+  .rh-principles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .rh-why { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Keep the reception image alongside the copy, with non-overlapping columns. */
@@ -471,4 +469,9 @@
   .rh-hero-copy h1 { font-size: clamp(28px, 8vw, 32px); }
   .rh-hero-copy h2 { font-size: clamp(19px, 5.7vw, 22px); }
   .rh-hero-copy p { font-size: 13px; line-height: 1.6; }
+}
+
+/* The arrow sits below the status line instead of covering it on narrow cards. */
+@media (max-width: 720px) {
+  .rh-solution-card { padding-bottom: 36px; }
 }
