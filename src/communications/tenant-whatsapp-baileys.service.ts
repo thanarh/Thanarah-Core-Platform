@@ -1,5 +1,8 @@
+import { SocketWorker } from '../platform-whatsapp/socket-worker';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { BadRequestException } from '@nestjs/common';
+import { ClinicWebsiteService } from '../tenant/clinic-website.service';
+import { DAY, HOUR, prepareLimits, take, requireBudget, duplicate } from './channel-limits';
 import * as QRCode from 'qrcode';
 import { z } from 'zod';
 import { ConfigService } from '../config/config.service';
@@ -16,11 +19,7 @@ export const TENANT_WA_CONFIG_COLLECTION = 'tenant_whatsapp_baileys_configs';
 export const TENANT_WA_CONVERSATIONS_COLLECTION = 'tenant_whatsapp_baileys_conversations';
 
 export type TenantWhatsAppState =
-  | 'DISABLED'
-  | 'DISCONNECTED'
-  | 'CONNECTING'
-  | 'QR_READY'
-  | 'CONNECTED';
+  'DISABLED' | 'DISCONNECTED' | 'CONNECTING' | 'QR_READY' | 'CONNECTED';
 
 export const saveTenantWhatsAppConfigSchema = z.object({
   enabled: z.boolean(),
@@ -230,7 +229,8 @@ function formatDisplayPhone(raw: string): string {
 function normalizePhoneToJid(phone: string): string {
   const digits = extractPhoneDigits(phone);
   if (digits.length === 9 && digits.startsWith('5')) return `966${digits}@s.whatsapp.net`;
-  if (digits.length === 10 && digits.startsWith('05')) return `966${digits.slice(1)}@s.whatsapp.net`;
+  if (digits.length === 10 && digits.startsWith('05'))
+    return `966${digits.slice(1)}@s.whatsapp.net`;
   if (digits.length < 8 || digits.length > 15) {
     throw new Error('رقم الجوال غير صالح.');
   }
@@ -262,10 +262,10 @@ async function useTenantMongoAuthState(
   bufferJson: BaileysBufferJson,
   initAuthCreds: () => Record<string, unknown>,
   proto: BaileysProto,
+  writable: () => boolean = () => true,
 ) {
-  const col: Collection<TenantWhatsAppAuthDoc> = db.collection<TenantWhatsAppAuthDoc>(
-    TENANT_WA_AUTH_COLLECTION,
-  );
+  const col: Collection<TenantWhatsAppAuthDoc> =
+    db.collection<TenantWhatsAppAuthDoc>(TENANT_WA_AUTH_COLLECTION);
   const keyPrefix = `${tenantId}:`;
 
   const readData = async (id: string): Promise<unknown> => {
@@ -279,6 +279,7 @@ async function useTenantMongoAuthState(
   };
 
   const writeData = async (id: string, data: unknown): Promise<void> => {
+    if (!writable()) throw new Error('Inactive WhatsApp socket');
     const payload = JSON.stringify(data, bufferJson.replacer);
     await col.updateOne(
       { _id: `${keyPrefix}${id}` },
@@ -288,6 +289,7 @@ async function useTenantMongoAuthState(
   };
 
   const removeData = async (id: string): Promise<void> => {
+    if (!writable()) throw new Error('Inactive WhatsApp socket');
     await col.deleteOne({ _id: `${keyPrefix}${id}` });
   };
 
@@ -340,35 +342,50 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
   private readonly logger = new Logger(TenantWhatsAppBaileysService.name);
   private readonly sessions = new Map<string, TenantSessionRuntime>();
   private destroyed = false;
+  private readonly inbound = new Map<string, number>();
 
   constructor(
     private readonly mongo: PlatformMongoClientManager,
     private readonly config: ConfigService,
+    private readonly websites: ClinicWebsiteService,
   ) {}
 
+  private worker?: SocketWorker;
   async onModuleInit(): Promise<void> {
     if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') return;
-    try {
-      const db = await this.mongo.getDatabase();
-      const enabledConfigs = await db
-        .collection<TenantWhatsAppConfigDoc>(TENANT_WA_CONFIG_COLLECTION)
-        .find({ enabled: true })
-        .toArray();
-      for (const cfg of enabledConfigs) {
-        void this.startConnection(cfg.tenantId);
-      }
-    } catch {
-      // Fail closed cleanly if MongoDB is not yet reachable at boot.
-    }
+    this.worker = new SocketWorker(
+      this.mongo,
+      'tenant',
+      this.config?.jwtAccessSecret ?? '',
+      async () => {
+        const db = await this.mongo.getDatabase();
+        const enabled = await db
+          .collection<TenantWhatsAppConfigDoc>(TENANT_WA_CONFIG_COLLECTION)
+          .find({ enabled: true })
+          .toArray();
+        for (const cfg of enabled)
+          void this.startConnection(cfg.tenantId).catch(() => this.scheduleReconnect(cfg.tenantId));
+      },
+      () => {
+        for (const runtime of this.sessions.values()) {
+          this.clearReconnectTimer(runtime);
+          this.closeSocket(runtime);
+        }
+        this.sessions.clear();
+      },
+      new Map<string, (...args: never[]) => Promise<unknown>>([
+        ['getStatus', this.getStatus.bind(this)],
+        ['saveConfig', this.saveConfig.bind(this)],
+        ['reconnect', this.reconnect.bind(this)],
+        ['logout', this.logout.bind(this)],
+        ['sendManualMessage', this.sendManualMessage.bind(this)],
+      ]),
+    );
+    await this.worker.start();
   }
-
   async onModuleDestroy(): Promise<void> {
     this.destroyed = true;
-    for (const runtime of this.sessions.values()) {
-      this.clearReconnectTimer(runtime);
-      this.closeSocket(runtime);
-    }
-    this.sessions.clear();
+    this.worker?.stop();
   }
 
   private getOrCreateRuntime(tenantId: string): TenantSessionRuntime {
@@ -411,6 +428,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
   }
 
   async getStatus(context: TrustedTenantContext): Promise<TenantWhatsAppStatus> {
+    if (this.worker && !this.worker.active) return this.worker.request('getStatus', context);
     const cfg = await this.readConfig(context.tenantId);
     const runtime = this.getOrCreateRuntime(context.tenantId);
     if (!cfg.enabled) {
@@ -425,6 +443,8 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     input: SaveTenantWhatsAppConfigInput,
     actorUserId: string,
   ): Promise<TenantWhatsAppStatus> {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('saveConfig', context, input, actorUserId);
     const now = new Date();
     const db = await this.mongo.getDatabase();
     const doc: TenantWhatsAppConfigDoc = {
@@ -466,6 +486,8 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     context: TrustedTenantContext,
     actorUserId: string,
   ): Promise<TenantWhatsAppStatus> {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('reconnect', context, actorUserId);
     const cfg = await this.readConfig(context.tenantId);
     if (!cfg.enabled) {
       return this.saveConfig(
@@ -491,10 +513,9 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     return this.buildStatusSnapshot(cfg, runtime);
   }
 
-  async logout(
-    context: TrustedTenantContext,
-    actorUserId: string,
-  ): Promise<TenantWhatsAppStatus> {
+  async logout(context: TrustedTenantContext, actorUserId: string): Promise<TenantWhatsAppStatus> {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('logout', context, actorUserId);
     const runtime = this.getOrCreateRuntime(context.tenantId);
     this.clearReconnectTimer(runtime);
     const active = runtime.socket;
@@ -563,10 +584,21 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     }));
   }
 
+  private async conversationId(db: Db, tenantId: string, phone: string, suffix: string) {
+    // Keep a legacy thread only if the full stored number matches the sender.
+    const legacy = `${tenantId}:${suffix}`;
+    const existing = await db
+      .collection<TenantWhatsAppConversationDoc>(TENANT_WA_CONVERSATIONS_COLLECTION)
+      .findOne({ _id: legacy, tenantId, phoneDisplay: phone }, { projection: { _id: 1 } });
+    return existing ? legacy : `${tenantId}:${phone}`;
+  }
+
   async sendManualMessage(
     context: TrustedTenantContext,
     input: SendTenantWhatsAppInput,
   ): Promise<{ sent: boolean; phoneDisplay: string }> {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('sendManualMessage', context, input);
     const runtime = this.getOrCreateRuntime(context.tenantId);
     if (runtime.state !== 'CONNECTED' || !runtime.socket) {
       throw new Error('واتساب العيادة غير متصل حاليًا. امسح رمز QR أولًا.');
@@ -577,7 +609,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     const phoneDisplay = formatDisplayPhone(input.phone);
     const db = await this.mongo.getDatabase();
     const now = new Date();
-    const convId = `${context.tenantId}:${phoneSuffix}`;
+    const convId = await this.conversationId(db, context.tenantId, phoneDisplay, phoneSuffix);
     await db
       .collection<TenantWhatsAppConversationDoc>(TENANT_WA_CONVERSATIONS_COLLECTION)
       .updateOne(
@@ -633,61 +665,71 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     model: string;
     deliveredViaWhatsApp: boolean;
   }> {
+    if (!messageText.trim() || messageText.length > 1000 || rawPhoneOrJid.length > 64)
+      throw new BadRequestException();
     const db = await this.mongo.getDatabase();
+    await prepareLimits(db);
     const phoneSuffix = extractPhoneMatchSuffix(rawPhoneOrJid);
+    await requireBudget(db, ['wa-sender', tenantId, formatDisplayPhone(rawPhoneOrJid)], 12, HOUR);
+    await requireBudget(db, ['wa-tenant', tenantId], 60, 60000);
+    await requireBudget(db, ['wa-ai', tenantId], 300);
     const phoneDisplay = formatDisplayPhone(rawPhoneOrJid);
     const remoteJid = rawPhoneOrJid.includes('@')
       ? rawPhoneOrJid
       : normalizePhoneToJid(rawPhoneOrJid);
-    const convId = `${tenantId}:${phoneSuffix}`;
+    const convId = await this.conversationId(db, tenantId, phoneDisplay, phoneSuffix);
 
-    const [waConfig, tenantDoc, websiteDoc, voiceDoc, patient, doctors, facilities, knowledgeDocs, existingConv] =
-      await Promise.all([
-        this.readConfig(tenantId),
-        db
-          .collection<{ _id: string; displayName?: string; legalName?: string }>('tenants')
-          .findOne({ _id: tenantId }),
-        db
-          .collection<{
-            tenantId?: string;
-            _id?: string;
-            published?: { clinicName?: string; tagline?: string; address?: string; services?: Array<{ name?: string; title?: string }> };
-            draft?: { clinicName?: string; tagline?: string; address?: string; services?: Array<{ name?: string; title?: string }> };
-          }>('clinic_website_sites')
-          .findOne({ $or: [{ tenantId }, { _id: tenantId }] }),
-        db
-          .collection<{
-            _id: string;
-            clinicAddress?: string;
-            servicesSummary?: string;
-            businessHours?: { openDays?: string[]; startTime?: string; endTime?: string };
-          }>('tenant_voice_receptionist_configs')
-          .findOne({ _id: tenantId }),
-        this.findPatientByPhone(db, tenantId, phoneSuffix),
-        db
-          .collection<{
-            _id: string;
-            professionalDisplayName?: string;
-            professionalTitle?: string;
-            status?: string;
-          }>('doctors')
-          .find({ tenantId, status: 'ACTIVE' })
-          .limit(10)
-          .toArray(),
-        db
-          .collection<{ _id: string; name?: string; status?: string }>('facilities')
-          .find({ tenantId, status: 'ACTIVE' })
-          .limit(5)
-          .toArray(),
-        db
-          .collection<{ title?: string; content?: string; status?: string }>('tenant_ai_knowledge')
-          .find({ tenantId, status: 'ACTIVE' })
-          .limit(8)
-          .toArray(),
-        db
-          .collection<TenantWhatsAppConversationDoc>(TENANT_WA_CONVERSATIONS_COLLECTION)
-          .findOne({ _id: convId }),
-      ]);
+    const [
+      waConfig,
+      tenantDoc,
+      websiteDoc,
+      voiceDoc,
+      patient,
+      catalog,
+      knowledgeDocs,
+      existingConv,
+    ] = await Promise.all([
+      this.readConfig(tenantId),
+      db
+        .collection<{ _id: string; displayName?: string; legalName?: string }>('tenants')
+        .findOne({ _id: tenantId }),
+      db
+        .collection<{
+          tenantId?: string;
+          _id?: string;
+          published?: {
+            clinicName?: string;
+            tagline?: string;
+            address?: string;
+            services?: Array<{ name?: string; title?: string }>;
+          };
+          draft?: {
+            clinicName?: string;
+            tagline?: string;
+            address?: string;
+            services?: Array<{ name?: string; title?: string }>;
+          };
+        }>('clinic_website_sites')
+        .findOne({ $or: [{ tenantId }, { _id: tenantId }] }),
+      db
+        .collection<{
+          _id: string;
+          clinicAddress?: string;
+          servicesSummary?: string;
+          businessHours?: { openDays?: string[]; startTime?: string; endTime?: string };
+        }>('tenant_voice_receptionist_configs')
+        .findOne({ _id: tenantId }),
+      this.findPatientByPhone(db, tenantId, phoneSuffix),
+      this.websites.whatsAppCatalog(tenantId).catch(() => ({ doctorNames: [], serviceNames: [] })),
+      db
+        .collection<{ title?: string; content?: string; status?: string }>('tenant_ai_knowledge')
+        .find({ tenantId, status: 'ACTIVE' })
+        .limit(8)
+        .toArray(),
+      db
+        .collection<TenantWhatsAppConversationDoc>(TENANT_WA_CONVERSATIONS_COLLECTION)
+        .findOne({ _id: convId }),
+    ]);
 
     const upcomingAppointments = patient
       ? await db
@@ -725,10 +767,6 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       ? `${voiceDoc.businessHours.startTime || '09:00'} - ${voiceDoc.businessHours.endTime || '21:00'}`
       : '09:00 - 21:00 (الأحد إلى الخميس)';
 
-    const doctorNames = doctors
-      .map((d) => [d.professionalTitle, d.professionalDisplayName].filter(Boolean).join(' ').trim())
-      .filter(Boolean);
-
     const history = (existingConv?.messages ?? []).slice(-10);
     const aiResult = await this.generateConciergeReply({
       clinicName,
@@ -736,7 +774,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       clinicAddress,
       businessHoursText,
       welcomeGreeting: waConfig.welcomeGreeting,
-      doctorNames,
+      ...catalog,
       knowledgeSnippets: knowledgeDocs
         .map((k) => `${k.title || ''}: ${(k.content || '').slice(0, 260)}`.trim())
         .filter(Boolean),
@@ -757,22 +795,45 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       summary: string;
     } | null = null;
 
-    if (
-      waConfig.bookingAutoCreate &&
-      aiResult.parsed.booking?.confirmed &&
-      aiResult.parsed.booking.date &&
-      aiResult.parsed.booking.time
-    ) {
-      bookingCreated = await this.tryCreateAutomaticBooking(db, {
-        tenantId,
-        patient,
-        phoneDisplay,
-        doctors,
-        facilities,
-        booking: aiResult.parsed.booking,
-      });
-      if (bookingCreated) {
-        finalReply = `${finalReply}\n\n✅ ${bookingCreated.summary}`;
+    if (aiResult.parsed.booking?.confirmed) {
+      finalReply = 'لم يتم حجز موعد. يرجى التواصل مع الاستقبال لمراجعة الوقت وتأكيد التوافر.';
+      const parsed = z
+        .object({
+          confirmed: z.literal(true),
+          date: z.string().date(),
+          time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u),
+          doctorName: z.string().max(120).optional(),
+          serviceName: z.string().max(120).optional(),
+          visitorName: z.string().max(100).optional(),
+        })
+        .safeParse(aiResult.parsed.booking);
+      if (
+        this.worker?.active &&
+        waConfig.bookingAutoCreate &&
+        options.sendViaSocket &&
+        parsed.success &&
+        /^\+[1-9]\d{7,14}$/u.test(phoneDisplay)
+      ) {
+        try {
+          const request = await this.websites.requestWhatsAppSlot(tenantId, {
+            ...parsed.data,
+            phone: phoneDisplay,
+            fullName: patient?.fullName || parsed.data.visitorName || 'عميل واتساب',
+          });
+          if (request && 'needsDoctor' in request) {
+            finalReply = 'من الطبيب الذي تود الحجز معه؟ يرجى تحديد اسمه الكامل حتى نراجع التوافر.';
+          } else if (request) {
+            finalReply = `تم تسجيل طلبك ليوم ${parsed.data.date} الساعة ${parsed.data.time}. الموعد غير مؤكد حتى يراجعه موظف الاستقبال.`;
+            bookingCreated = {
+              kind: 'BOOKING_REQUEST',
+              id: request.reference,
+              summary: finalReply,
+            };
+          }
+        } catch (error) {
+          if (duplicate(error)) finalReply = 'لديك طلب مفتوح بالفعل. يرجى انتظار تأكيد الاستقبال.';
+          else this.logger.warn('WhatsApp slot unavailable or intake rejected');
+        }
       }
     }
 
@@ -811,7 +872,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     let deliveredViaWhatsApp = false;
     if (options.sendViaSocket) {
       const runtime = this.sessions.get(tenantId);
-      if (runtime?.state === 'CONNECTED' && runtime.socket) {
+      if (this.worker?.active && runtime?.state === 'CONNECTED' && runtime.socket) {
         try {
           await runtime.socket.sendMessage(remoteJid, { text: finalReply });
           deliveredViaWhatsApp = true;
@@ -872,102 +933,6 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     };
   }
 
-  private async tryCreateAutomaticBooking(
-    db: Db,
-    params: {
-      tenantId: string;
-      patient: PatientLookupResult | null;
-      phoneDisplay: string;
-      doctors: Array<{ _id: string; professionalDisplayName?: string; professionalTitle?: string }>;
-      facilities: Array<{ _id: string; name?: string }>;
-      booking: NonNullable<ParsedAiAction['booking']>;
-    },
-  ): Promise<{ kind: 'APPOINTMENT' | 'BOOKING_REQUEST'; id: string; summary: string } | null> {
-    const { tenantId, patient, phoneDisplay, doctors, facilities, booking } = params;
-    const dateStr = booking.date?.trim();
-    const timeStr = booking.time?.trim();
-    if (!dateStr || !timeStr || !/^\d{4}-\d{2}-\d{2}$/u.test(dateStr) || !/^\d{2}:\d{2}$/u.test(timeStr)) {
-      return null;
-    }
-
-    // Riyadh UTC+3
-    const startsAt = new Date(`${dateStr}T${timeStr}:00+03:00`);
-    if (Number.isNaN(startsAt.getTime())) return null;
-    const endsAt = new Date(startsAt.getTime() + 30 * 60 * 1000);
-
-    const chosenDoctor =
-      doctors.find(
-        (d) =>
-          booking.doctorName &&
-          (d.professionalDisplayName || '').toLowerCase().includes(booking.doctorName.toLowerCase()),
-      ) ?? doctors[0];
-    const chosenFacility = facilities[0];
-
-    if (patient && chosenDoctor && chosenFacility) {
-      const overlap = await db.collection('appointments').findOne({
-        _tenantId: tenantId,
-        doctorId: chosenDoctor._id,
-        status: { $in: ['SCHEDULED', 'CONFIRMED'] },
-        startsAt: { $lt: endsAt },
-        endsAt: { $gt: startsAt },
-      });
-      if (overlap) {
-        return {
-          kind: 'BOOKING_REQUEST',
-          id: 'CONFLICT',
-          summary: `الموعد المطلوب (${dateStr} الساعة ${timeStr}) محجوز لدى ${chosenDoctor.professionalDisplayName || 'الطبيب'}. اختر وقتًا آخر وسأحجزه لك فورًا.`,
-        };
-      }
-      const appointmentId = randomUUID();
-      const now = new Date();
-      await db.collection<{ _id: string; [key: string]: unknown }>('appointments').insertOne({
-        _id: appointmentId,
-        _tenantId: tenantId,
-        patientId: patient.id,
-        doctorId: chosenDoctor._id,
-        facilityId: chosenFacility._id,
-        branchId: null,
-        departmentId: null,
-        specialtyId: null,
-        startsAt,
-        endsAt,
-        status: 'SCHEDULED',
-        reason: booking.serviceName || booking.notes || 'حجز تلقائي عبر واتساب العيادة',
-        notes: `حجز آلي عبر مساعد واتساب (${phoneDisplay})`,
-        createdAt: now,
-        updatedAt: now,
-      });
-      return {
-        kind: 'APPOINTMENT',
-        id: appointmentId,
-        summary: `تم تأكيد حجز موعدك رسميًا يوم ${dateStr} الساعة ${timeStr} بتوقيت الرياض مع ${chosenDoctor.professionalDisplayName || 'الطبيب المختص'}.`,
-      };
-    }
-
-    const requestId = randomUUID();
-    await db
-      .collection<{ _id: string; [key: string]: unknown }>('clinic_website_booking_requests')
-      .insertOne({
-        _id: requestId,
-      tenantId,
-      patientName: patient?.fullName || booking.visitorName || 'عميل واتساب',
-      patientPhone: phoneDisplay,
-      serviceName: booking.serviceName || 'استشارة عامة',
-      preferredDate: dateStr,
-      preferredTime: timeStr,
-      notes: booking.notes || 'طلب حجز تلقائي عبر واتساب العيادة',
-      status: 'NEW',
-      source: 'WHATSAPP_AI',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    return {
-      kind: 'BOOKING_REQUEST',
-      id: requestId,
-      summary: `تم تسجيل طلب حجزك يوم ${dateStr} الساعة ${timeStr} وسيتواصل معك الاستقبال لتأكيد ملفك فورًا.`,
-    };
-  }
-
   private async generateConciergeReply(input: {
     clinicName: string;
     clinicSpecialty: string;
@@ -975,6 +940,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     businessHoursText: string;
     welcomeGreeting: string;
     doctorNames: string[];
+    serviceNames: string[];
     knowledgeSnippets: string[];
     patient: PatientLookupResult | null;
     upcomingAppointments: Array<{ startsAt: string; status: string; reason: string }>;
@@ -1006,6 +972,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       `تحدّث بلهجة سعودية لطيفة ومختصرة وواضحة إذا كتب العميل بالعربية، أو بالإنجليزية إذا كتب بالإنجليزية.`,
       `الوقت والتاريخ الحالي في الرياض: ${nowRiyadh}.`,
       `معلومات العيادة: العنوان: ${input.clinicAddress} | أوقات الدوام: ${input.businessHoursText} | الأطباء المتاحون: ${input.doctorNames.join('، ') || 'أطباء العيادة'}.`,
+      `خدمات الدليل: ${input.serviceNames.join('، ')}. استخدم الأسماء كما هي من الدليل في doctorName و serviceName. إذا تعدد الأطباء ولم يتضح الطبيب فاسأل العميل عن اسمه. احتفظ بوصف الخدمة عند عدم وجود تطابق.`,
       input.welcomeGreeting ? `رسالة ترحيب العيادة: ${input.welcomeGreeting}` : '',
       input.knowledgeSnippets.length
         ? `قاعدة المعرفة المعتمدة للعيادة:\n${input.knowledgeSnippets.join('\n')}`
@@ -1019,16 +986,17 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       `مهم جداً: لا تقدم تشخيصًا طبيًا أو وصف أدوية. ساعد في التعريف بالعيادة والخدمات والأطباء وأوقات الدوام وحجز المواعيد.`,
       `أعد الإجابة بصيغة JSON صالحة فقط بهذا الشكل دون أي نص خارج JSON:`,
       `{"reply":"نص الرد الطبيعي للعميل","booking":{"confirmed":false,"date":"YYYY-MM-DD","time":"HH:MM","doctorName":"","serviceName":"","visitorName":"","notes":""}}`,
+      `لا تؤكد حجزًا أبدًا؛ الطلب للمراجعة من الاستقبال فقط.`,
       `ضع booking.confirmed=true فقط عندما يحدد العميل بوضوح اليوم والساعة المطلوبة للحجز (وحوّل أي تعبير مثل «بكرا الساعة 5 العصر» إلى YYYY-MM-DD و HH:MM بتوقيت 24 ساعة مثل 17:00). غير ذلك ضع confirmed=false واسأله بلطف عن اليوم والوقت المناسب.`,
     ]
       .filter(Boolean)
       .join('\n');
 
     const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: systemPrompt.slice(0, 8000) },
       ...input.history.map((item) => ({
         role: (item.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-        content: item.text,
+        content: item.text.slice(0, 1000),
       })),
       { role: 'user', content: input.userMessage },
     ];
@@ -1050,14 +1018,22 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       });
       if (!response.ok) {
         this.logger.warn(`OpenAI WhatsApp concierge returned HTTP ${response.status}`);
-        return { parsed: this.localFallbackReply(input), aiPowered: false, model: 'local-fallback' };
+        return {
+          parsed: this.localFallbackReply(input),
+          aiPowered: false,
+          model: 'local-fallback',
+        };
       }
       const payload = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const raw = payload.choices?.[0]?.message?.content?.trim();
       if (!raw) {
-        return { parsed: this.localFallbackReply(input), aiPowered: false, model: 'local-fallback' };
+        return {
+          parsed: this.localFallbackReply(input),
+          aiPowered: false,
+          model: 'local-fallback',
+        };
       }
       const parsed = JSON.parse(raw) as ParsedAiAction;
       if (typeof parsed.reply === 'string' && parsed.reply.trim()) {
@@ -1140,13 +1116,15 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
 
   private async startConnection(tenantId: string): Promise<void> {
     const runtime = this.getOrCreateRuntime(tenantId);
-    if (this.destroyed || runtime.connecting) return;
+    if (!this.worker?.active || this.destroyed || runtime.connecting) return;
     const cfg = await this.readConfig(tenantId);
     if (!cfg.enabled) {
       runtime.state = 'DISABLED';
       return;
     }
 
+    if (runtime.connecting || !this.worker.active || runtime !== this.sessions.get(tenantId))
+      return;
     runtime.connecting = true;
     runtime.state = 'CONNECTING';
     runtime.lastError = null;
@@ -1161,12 +1139,14 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
       }
 
       const db = await this.mongo.getDatabase();
+      let currentSocket: BaileysSocket | null = null;
       const { state, saveCreds } = await useTenantMongoAuthState(
         db,
         tenantId,
         baileys.BufferJSON,
         baileys.initAuthCreds,
         baileys.proto,
+        () => Boolean(this.worker?.active && runtime.socket === currentSocket && currentSocket),
       );
 
       let version: [number, number, number] | undefined;
@@ -1177,20 +1157,27 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
         // Fallback to bundled Baileys version.
       }
 
-      if (this.destroyed) return;
+      if (
+        !(await this.readConfig(tenantId)).enabled ||
+        !this.worker.active ||
+        this.destroyed ||
+        this.sessions.get(tenantId) !== runtime
+      )
+        return;
 
-      const sock = makeSocket({
+      const sock = (currentSocket = makeSocket({
         auth: state,
         ...(version ? { version } : {}),
         logger: createSilentLogger(),
         browser: ['Thanarah Clinic', 'Chrome', '1.0.0'],
         markOnlineOnConnect: false,
         syncFullHistory: false,
-      });
+      }));
 
       runtime.socket = sock;
 
       sock.ev.on('creds.update', () => {
+        if (!(this.worker?.active && runtime.socket === sock)) return;
         void saveCreds().catch((err: unknown) => {
           this.logger.warn(
             `Failed to persist tenant Baileys creds (${tenantId}): ${err instanceof Error ? err.message : 'unknown'}`,
@@ -1208,14 +1195,15 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
             qr?: string;
             lastDisconnect?: { error?: { output?: { statusCode?: number }; message?: string } };
           },
-        );
+        ).catch(() => this.logger.warn('WhatsApp event processing failed'));
       });
 
       sock.ev.on('messages.upsert', (rawEvent: unknown) => {
+        if (!(this.worker?.active && runtime.socket === sock)) return;
         void this.handleMessagesUpsert(
           tenantId,
           rawEvent as { type?: string; messages?: Array<Record<string, unknown>> },
-        );
+        ).catch(() => this.logger.warn('WhatsApp event processing failed'));
       });
     } catch (err: unknown) {
       runtime.state = 'DISCONNECTED';
@@ -1230,27 +1218,61 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     tenantId: string,
     event: { type?: string; messages?: Array<Record<string, unknown>> },
   ): Promise<void> {
-    if (event.type && event.type !== 'notify') return;
-    const items = Array.isArray(event.messages) ? event.messages : [];
-    if (!items.length) return;
-    const cfg = await this.readConfig(tenantId);
-    if (!cfg.enabled || !cfg.autoReplyEnabled) return;
+    if (event.type !== 'notify' || !this.worker?.active) return;
+    const count = this.inbound.get(tenantId) ?? 0;
+    if (count >= 4) return;
+    this.inbound.set(tenantId, count + 1);
+    try {
+      const items = Array.isArray(event.messages) ? event.messages : [];
+      if (!items.length) return;
+      const cfg = await this.readConfig(tenantId);
+      if (!cfg.enabled || !cfg.autoReplyEnabled) return;
 
-    for (const msg of items) {
-      const key = msg.key as { remoteJid?: string; fromMe?: boolean } | undefined;
-      const remoteJid = key?.remoteJid ?? '';
-      if (!remoteJid || key?.fromMe) continue;
-      if (remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
-      const text = extractIncomingText(msg);
-      if (!text) continue;
+      for (const msg of items) {
+        if (!this.worker?.active) return;
+        const key = msg.key as
+          { id?: string; remoteJidAlt?: string; remoteJid?: string; fromMe?: boolean } | undefined;
+        const remoteJid =
+          (key?.remoteJid?.endsWith('@lid') ? key.remoteJidAlt : key?.remoteJid) ?? '';
+        if (!remoteJid || key?.fromMe) continue;
+        if (remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
+        const text = extractIncomingText(msg);
+        if (
+          !text ||
+          text.length > 1000 ||
+          typeof key?.id !== 'string' ||
+          !key.id ||
+          key.id.length > 128 ||
+          !/^\d{8,15}@s\.whatsapp\.net$/u.test(remoteJid)
+        )
+          continue;
 
-      try {
-        await this.processIncomingMessage(tenantId, remoteJid, text, { sendViaSocket: true });
-      } catch (err: unknown) {
-        this.logger.warn(
-          `Incoming WhatsApp processing error for tenant ${tenantId}: ${err instanceof Error ? err.message : 'unknown'}`,
-        );
+        try {
+          const db = await this.mongo.getDatabase();
+          await prepareLimits(db);
+          if (!(await take(db, ['wa-inbound', tenantId], 1000, DAY))) return;
+          if (
+            !(await take(
+              db,
+              ['wa-message', tenantId, remoteJid, key.id],
+              1,
+              7 * DAY,
+              undefined,
+              true,
+            ))
+          )
+            continue;
+          await this.processIncomingMessage(tenantId, remoteJid, text, { sendViaSocket: true });
+        } catch (err: unknown) {
+          this.logger.warn(
+            `Incoming WhatsApp processing error for tenant ${tenantId}: ${err instanceof Error ? err.message : 'unknown'}`,
+          );
+        }
       }
+    } finally {
+      const remaining = (this.inbound.get(tenantId) ?? 1) - 1;
+      if (remaining) this.inbound.set(tenantId, remaining);
+      else this.inbound.delete(tenantId);
     }
   }
 
@@ -1298,6 +1320,18 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
         return;
       }
 
+      if (statusCode === 440) {
+        this.clearReconnectTimer(runtime);
+        runtime.state = 'DISCONNECTED';
+        runtime.qrDataUrl = null;
+        runtime.lastError = 'استُبدل اتصال واتساب. أعد الاتصال يدويًا.';
+        await (
+          await this.mongo.getDatabase()
+        )
+          .collection<TenantWhatsAppConfigDoc>(TENANT_WA_CONFIG_COLLECTION)
+          .updateOne({ _id: tenantId }, { $set: { enabled: false } });
+        return;
+      }
       if (statusCode === loggedOutCode) {
         runtime.qrDataUrl = null;
         runtime.state = 'DISCONNECTED';
@@ -1326,7 +1360,7 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
     runtime.reconnectAttempt += 1;
     runtime.reconnectTimer = setTimeout(() => {
       runtime.reconnectTimer = null;
-      void this.startConnection(tenantId);
+      void this.startConnection(tenantId).catch(() => this.scheduleReconnect(tenantId));
     }, delayMs);
   }
 }

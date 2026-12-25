@@ -1,3 +1,5 @@
+import { prepareLimits } from '../communications/channel-limits';
+import { reserveSend } from './journey.send-limits';
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -20,7 +22,8 @@ export class JourneyEmailVerification {
     private readonly email: SmtpEmailService,
   ) {}
 
-  async send(userId: string) {
+  async send(userId: string, ip = 'unknown') {
+    await prepareLimits(await this.store.manager.getDatabase());
     const code = randomBytes(8).toString('hex');
     const to = await this.store.run(async (tx) => {
       await this.store.fence(tx);
@@ -31,6 +34,7 @@ export class JourneyEmailVerification {
       const previous = await challenges.findOne({ _id: account._id }, { session: tx.session });
       if (previous?.retryAt instanceof Date && previous.retryAt.getTime() > now)
         fail('CUSTOMER_EMAIL_WAIT', 'انتظر دقيقة قبل طلب رمز جديد.', 429);
+      await reserveSend(tx, 'email', account.email.toLowerCase(), ip);
       await challenges.replaceOne(
         { _id: account._id },
         {

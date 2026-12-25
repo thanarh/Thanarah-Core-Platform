@@ -11,7 +11,7 @@ const config = {
   openaiApiKey: 'synthetic',
   aiPatientPortalPrivacyApproved: true,
 };
-const form = { To: '+966500000001', From: '+966500000002' };
+const form = { CallSid: 'CA123', To: '+966500000001', From: '+966500000002' };
 const rawBody = Buffer.from(JSON.stringify(form));
 const reply = { type: vi.fn() } as never;
 function twilioRequest(signature = '') {
@@ -64,7 +64,7 @@ describe('Patient data boundaries', () => {
       config as never,
     );
     const signature = createHmac('sha1', config.twilioAuthToken)
-      .update(`${config.twilioVoiceWebhookUrl}From${form.From}To${form.To}`)
+      .update(`${config.twilioVoiceWebhookUrl}CallSid${form.CallSid}From${form.From}To${form.To}`)
       .digest('base64');
     await expect(api.handleTwilioIncoming(form, twilioRequest(), reply)).rejects.toMatchObject({
       status: 401,
@@ -81,15 +81,13 @@ describe('Patient data boundaries', () => {
     );
   });
   it('requires a fresh signed raw JSON body and limits response fields', async () => {
-    const handleLiveTelephonyCall = vi
-      .fn()
-      .mockResolvedValue({
-        matchedCallerName: 'Patient',
-        matchedTenantId: 't',
-        replyText: 'Welcome',
-        handoffTriggered: false,
-        handoffTarget: null,
-      });
+    const handleLiveTelephonyCall = vi.fn().mockResolvedValue({
+      matchedCallerName: 'Patient',
+      matchedTenantId: 't',
+      replyText: 'Welcome',
+      handoffTriggered: false,
+      handoffTarget: null,
+    });
     const api = new VoiceTelephonyGatewayController(
       { handleLiveTelephonyCall } as never,
       config as never,
@@ -112,7 +110,15 @@ describe('Patient data boundaries', () => {
   it('never matches caller ID to patients or exports live speech, including after greeting', async () => {
     vi.stubGlobal('fetch', vi.fn());
     const clinic = {
-      _id: 't',
+      _id: '0cb421cb-f1b0-46ec-ab2e-b5b8e4e40000',
+      tenantId: '0cb421cb-f1b0-46ec-ab2e-b5b8e4e40000',
+      allowedActions: ['HOURS_LOCATION'],
+      businessHours: {
+        openDays: ['SUN'],
+        timeZone: 'Asia/Riyadh',
+        startTime: '09:00',
+        endTime: '17:00',
+      },
       enabled: true,
       displayPhoneNumber: form.To,
       language: 'en',
@@ -120,15 +126,18 @@ describe('Patient data boundaries', () => {
     };
     const insertOne = vi.fn();
     const collection = vi.fn(() => ({
-      find: () => ({ toArray: async () => [clinic] }),
+      createIndex: vi.fn(),
+      updateOne: vi.fn(),
       findOne: async () => clinic,
       insertOne,
     }));
     const service = new VoiceReceptionistService(
       { getDatabase: async () => ({ collection }) } as never,
       config as never,
+      { getPolicy: async () => ({ retentionDays: 1 }) } as never,
     );
     const call = {
+      callSid: form.CallSid,
       fromPhone: form.From,
       toPhone: form.To,
       actionUrl: config.twilioVoiceWebhookUrl,

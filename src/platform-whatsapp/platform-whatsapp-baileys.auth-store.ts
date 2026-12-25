@@ -31,6 +31,7 @@ export async function useMongoAuthState(
   bufferJson: BaileysBufferJson,
   initAuthCreds: () => Record<string, unknown>,
   proto: BaileysProto,
+  writable: () => boolean = () => true,
 ) {
   const col: Collection<BaileysAuthDocument> = db.collection<BaileysAuthDocument>(
     WHATSAPP_BAILEYS_AUTH_COLLECTION,
@@ -47,6 +48,7 @@ export async function useMongoAuthState(
   };
 
   const writeData = async (id: string, data: unknown): Promise<void> => {
+    if (!writable()) throw new Error('Inactive WhatsApp socket');
     const payload = JSON.stringify(data, bufferJson.replacer);
     await col.updateOne(
       { _id: id },
@@ -56,6 +58,7 @@ export async function useMongoAuthState(
   };
 
   const removeData = async (id: string): Promise<void> => {
+    if (!writable()) throw new Error('Inactive WhatsApp socket');
     await col.deleteOne({ _id: id });
   };
 

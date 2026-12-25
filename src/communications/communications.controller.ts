@@ -1,5 +1,4 @@
 import { ConfigService } from '../config/config.service';
-import { verifyTwilio, verifyVoiceJson } from './voice-webhook-auth';
 import {
   Body,
   Controller,
@@ -70,6 +69,8 @@ import {
   type SendTenantWhatsAppInput,
   type TestIncomingWhatsAppInput,
 } from './tenant-whatsapp-baileys.service';
+
+import { verifyIncoming } from './voice-gateway';
 
 @ApiTags('Tenant Communications')
 @ApiBearerAuth()
@@ -349,17 +350,12 @@ export class VoiceTelephonyGatewayController {
   })
   async handleTwilioIncoming(
     @Body() body: Record<string, unknown>,
-    @Req() request: FastifyRequest,
+    @Req() request: RawBodyRequest<FastifyRequest>,
     @Res({ passthrough: true }) response: FastifyReply,
   ): Promise<string> {
-    const actionUrl = verifyTwilio(this.config, request, body);
-    const result = await this.voiceReceptionist.handleLiveTelephonyCall({
-      toPhone: String(body?.To ?? body?.to ?? ''),
-      fromPhone: String(body?.From ?? body?.from ?? ''),
-      callSid: String(body?.CallSid ?? body?.callSid ?? ''),
-      speechResult: String(body?.SpeechResult ?? body?.speechResult ?? body?.utterance ?? ''),
-      actionUrl,
-    });
+    const result = await this.voiceReceptionist.handleLiveTelephonyCall(
+      verifyIncoming(request, 'twilio', this.config, body),
+    );
     response.type('application/xml; charset=utf-8');
     return result.twiml;
   }
@@ -376,14 +372,9 @@ export class VoiceTelephonyGatewayController {
     @Body() body: Record<string, unknown>,
     @Req() request: RawBodyRequest<FastifyRequest>,
   ) {
-    verifyVoiceJson(this.config, request);
-    const result = await this.voiceReceptionist.handleLiveTelephonyCall({
-      toPhone: String(body?.to ?? body?.To ?? ''),
-      fromPhone: String(body?.from ?? body?.From ?? ''),
-      callSid: String(body?.callSid ?? body?.CallSid ?? ''),
-      speechResult: String(body?.utterance ?? body?.SpeechResult ?? body?.speechResult ?? ''),
-      actionUrl: `/api/${APP_CONSTANTS.apiVersion}/public/voice/webhook/incoming`,
-    });
+    const result = await this.voiceReceptionist.handleLiveTelephonyCall(
+      verifyIncoming(request, 'webhook', this.config, body),
+    );
     return {
       replyText: result.replyText,
       handoffTriggered: result.handoffTriggered,

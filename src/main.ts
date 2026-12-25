@@ -27,6 +27,19 @@ export async function createApplication(): Promise<NestFastifyApplication> {
     bodyLimit: 5 * 1024 * 1024,
   });
 
+  adapter.getInstance().addHook('onRoute', (route) => {
+    if (route.url.includes('/public/voice/')) route.bodyLimit = 8192;
+  });
+
+  adapter.getInstance().addHook('onRequest', async (request, reply) => {
+    if (request.routeOptions.url?.includes('/public/voice/') && request.method === 'POST') {
+      const expected = request.routeOptions.url.includes('/twilio/')
+        ? 'application/x-www-form-urlencoded'
+        : 'application/json';
+      if (request.headers['content-type']?.split(';')[0] !== expected)
+        return reply.code(415).send();
+    }
+  });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
     rawBody: true,
@@ -61,7 +74,8 @@ export async function createApplication(): Promise<NestFastifyApplication> {
     readFile(join(process.cwd(), 'public', 'index.html')),
     readFile(join(process.cwd(), 'public', 'clinic-sites', 'index.html')),
   ]);
-  app.getHttpAdapter()
+  app
+    .getHttpAdapter()
     .getInstance()
     .get('/', (request, reply) => {
       const isClinicSubdomain = clinicSubdomainFromHost(request.headers.host || '') !== null;

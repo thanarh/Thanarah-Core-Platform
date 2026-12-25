@@ -290,7 +290,7 @@
     else if(button.dataset.assistantAction==='open-order'&&button.dataset.orderId)void openOrder(button.dataset.orderId);
    });
   }
-  function portal(preloadedWorkspaces){let a=meData.account,orders=meData.orders||[];const profileFields=['legalName','displayName','registrationNumber','taxNumber','city','address','contactName','phoneE164'],profileCount=profileFields.filter(key=>String(a.profile?.[key]||'').trim()).length;app.innerHTML=`${appbar()}<main class="wrap app-main"><div class="page-title"><div><span class="eyebrow">مساحة العميل</span><h1>مرحبًا، ${esc(a.fullName)}</h1><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><button class="btn primary" id="new-order">طلب جديد</button></div>${customerDashboardMarkup(meData)}${customerClinicAccountsMarkup(meData)}<div class="grid-main"><div class="stack"><section class="panel"><div class="panel-head"><h2>طلباتك</h2><span class="tag">${orders.length} طلب</span></div><div class="panel-body"><div class="field customer-order-filter"><label for="order-filter">تصفية الطلبات</label><select id="order-filter" class="select"><option value="all">كل الطلبات</option><option value="action">تحتاج إلى إجراء</option><option value="review">قيد المراجعة</option><option value="active">عيادات مفعّلة أو مستلمة</option><option value="closed">مرفوضة أو ملغاة</option></select></div><div id="customer-orders-list">${customerOrderRows(orders)}</div></div></section><section id="order-view"></section></div><aside class="stack"><details class="panel customer-profile-panel" id="profile-panel"><summary class="panel-head"><div><h2>ملف المنشأة</h2><span class="text-muted">اكتمال الملف</span></div><span class="tag">${profileCount} / ${profileFields.length}</span></summary><div class="panel-body">${profileForm(a.profile)}</div></details><section class="panel"><div class="panel-head"><h2>حالة التحقق</h2></div><div class="panel-body"><span class="tag ${a.phoneVerification?.status==='VERIFIED'?'':'warn'}">${a.phoneVerification?.status==='VERIFIED'?'تم التحقق':'غير متحقق'}</span>${a.phoneVerification?.status==='VERIFIED'?'<p class="text-muted">تم التحقق من رقم الجوال الحالي.</p>':`<p class="text-muted">سنرسل رمز تحقق إلى رقم ملف المنشأة. قبول الإرسال لا يؤكد وصول الرسالة.</p><label class="check"><input id="wa-consent" type="checkbox"><span>أوافق على إرسال رسالة WhatsApp واحدة إلى رقم الجوال المسجل لغرض التحقق.</span></label><button class="btn outline small" id="whatsapp" type="button" disabled>إرسال رمز التحقق</button>`}<div id="wa-msg" aria-live="polite"></div></div></section></aside></div></main>`;
+  function portal(preloadedWorkspaces){let a=meData.account,orders=meData.orders||[];const profileFields=['legalName','displayName','registrationNumber','taxNumber','city','address','contactName','phoneE164'],profileCount=profileFields.filter(key=>String(a.profile?.[key]||'').trim()).length;app.innerHTML=`${appbar()}<main class="wrap app-main"><div class="page-title"><div><span class="eyebrow">مساحة العميل</span><h1>مرحبًا، ${esc(a.fullName)}</h1><p>تابع بيانات المنشأة والطلبات وسجل المراجعة من هنا.</p></div><button class="btn primary" id="new-order">طلب جديد</button></div>${customerDashboardMarkup(meData)}${customerClinicAccountsMarkup(meData)}<div class="grid-main"><div class="stack"><section class="panel"><div class="panel-head"><h2>طلباتك</h2><span class="tag">${orders.length} طلب</span></div><div class="panel-body"><div class="field customer-order-filter"><label for="order-filter">تصفية الطلبات</label><select id="order-filter" class="select"><option value="all">كل الطلبات</option><option value="action">تحتاج إلى إجراء</option><option value="review">قيد المراجعة</option><option value="active">عيادات مفعّلة أو مستلمة</option><option value="closed">مرفوضة أو ملغاة</option></select></div><div id="customer-orders-list">${customerOrderRows(orders)}</div></div></section><section id="order-view"></section></div><aside class="stack"><details class="panel customer-profile-panel" id="profile-panel"><summary class="panel-head"><div><h2>ملف المنشأة</h2><span class="text-muted">اكتمال الملف</span></div><span class="tag">${profileCount} / ${profileFields.length}</span></summary><div class="panel-body">${profileForm(a.profile)}</div></details><section class="panel"><div class="panel-head"><h2>حالة التحقق</h2></div><div class="panel-body"><span class="tag ${a.phoneVerification?.status==='VERIFIED'?'':'warn'}">${a.phoneVerification?.status==='VERIFIED'?'تم التحقق':'غير متحقق'}</span>${a.phoneVerification?.status==='VERIFIED'?'<p class="text-muted">تم التحقق من رقم الجوال الحالي.</p>':a.verifiedEmail!==a.email?emailCheckMarkup(null):`<p class="text-muted">سنرسل رمز تحقق إلى رقم ملف المنشأة. قبول الإرسال لا يؤكد وصول الرسالة.</p><label class="check"><input id="wa-consent" type="checkbox"><span>أوافق على إرسال رسالة WhatsApp واحدة إلى رقم الجوال المسجل لغرض التحقق.</span></label><button class="btn outline small" id="whatsapp" type="button" disabled>إرسال رمز التحقق</button>`}<div id="wa-msg" aria-live="polite"></div></div></section></aside></div></main>`;
     setupCustomerNavigation();
     configurePrimaryOrderButton(orders);
   const pageTitle=app.querySelector('.page-title');
@@ -315,6 +315,7 @@
   const orderList=document.getElementById('customer-orders-list');
   orderList.onclick=event=>{const button=event.target.closest('[data-open]');if(button)void openOrder(button.dataset.open)};
   document.getElementById('order-filter').onchange=event=>{orderList.innerHTML=customerOrderRows(orders,event.target.value)};
+   wireEmailCheck(true);
    const waConsent=document.getElementById('wa-consent');
    if(waConsent)waConsent.onchange=()=>{document.getElementById('whatsapp').disabled=!waConsent.checked};
    document.getElementById('whatsapp')?.addEventListener('click',()=>void sendWhatsAppCode());
@@ -372,14 +373,14 @@
   }
  function emailCheckMarkup(order){
   const account=meData?.account;
-  if(!account?.email||account.verifiedEmail===account.email||!['DRAFT','CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED'].includes(order.status))return '';
+  if(!account?.email||account.verifiedEmail===account.email||(order&&!['DRAFT','CHANGES_REQUESTED','APPROVED','ACTIVE','DELIVERED'].includes(order.status)))return '';
   return `<section class="panel"><div class="panel-body stack"><h3>تأكيد البريد الإلكتروني</h3>
-   <p>أكّد بريدك <bdi>${esc(account.email)}</bdi> قبل رفع المرفقات أو إرسال الطلب.</p>
+   <p>أكّد بريدك <bdi>${esc(account.email)}</bdi> ${order?'قبل رفع المرفقات أو إرسال الطلب.':'قبل طلب رمز واتساب.'}</p>
    <form id="email-check" class="stack"><div><button type="button" class="btn outline small" id="email-send">إرسال رمز التأكيد</button></div>
    <div class="field"><label for="email-code">رمز التأكيد المكوّن من 16 حرفًا ورقمًا</label><input class="input" id="email-code" autocomplete="one-time-code" dir="ltr" required maxlength="16" pattern="[0-9a-fA-F]{16}"></div>
    <div><button class="btn primary" type="submit">تأكيد البريد</button></div><p id="email-status" role="status"></p></form></div></section>`;
  }
- function wireEmailCheck(){
+ function wireEmailCheck(forWhatsApp=false){
   const form=document.getElementById('email-check');if(!form)return;
   document.querySelectorAll('#upload-doc button,#upload-bank-receipt button,#submit-order').forEach(b=>b.disabled=true);
   const status=document.getElementById('email-status');
@@ -389,7 +390,7 @@
    try{
     const result=send?await A.sendEmailCode():await A.verifyEmail(document.getElementById('email-code').value);
     if(!result.verified){status.textContent='تحقّق من بريدك. الرمز صالح لعشر دقائق ويمكن طلب رمز جديد بعد دقيقة.';return}
-    await loadMe();await openOrder(detailId);toast('تم تأكيد البريد الإلكتروني.');
+    if(forWhatsApp)await loadPortal();else{await loadMe();await openOrder(detailId)}toast('تم تأكيد البريد الإلكتروني.');
    }catch(error){status.textContent=error.message||'تعذر تأكيد البريد. أعد المحاولة.'}
    finally{buttons.forEach(b=>b.disabled=false)}
   }

@@ -85,8 +85,8 @@ export class JourneyCustomerController {
   @Post('email/send')
   @HttpCode(200)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
-  sendEmail(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
-    return boundary(() => this.verification.send(actor.userId));
+  sendEmail(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Req() req: FastifyRequest) {
+    return boundary(() => this.verification.send(actor.userId, req.ip));
   }
   @Post('email/verify')
   @HttpCode(200)
@@ -97,8 +97,12 @@ export class JourneyCustomerController {
   @Post('whatsapp/send')
   @HttpCode(200)
   @Throttle({ default: { limit: 3, ttl: 60000 } })
-  whatsapp(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
-    return boundary(() => this.accounts.sendWhatsApp(actor.userId, body));
+  whatsapp(
+    @Req() req: FastifyRequest,
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Body() body: unknown,
+  ) {
+    return boundary(() => this.accounts.sendWhatsApp(actor.userId, body, req.ip));
   }
   @Post('whatsapp/verify')
   @HttpCode(200)

@@ -1,3 +1,5 @@
+import { ConfigService } from '../config/config.service';
+import { SocketWorker } from '../platform-whatsapp/socket-worker';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as QRCode from 'qrcode';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
@@ -109,37 +111,58 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   private connecting = false;
   private destroyed = false;
 
-  constructor(private readonly mongo: PlatformMongoClientManager) {}
+  constructor(
+    private readonly mongo: PlatformMongoClientManager,
+    private readonly config?: ConfigService,
+  ) {}
 
+  private worker?: SocketWorker;
   async onModuleInit(): Promise<void> {
     if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') return;
-    try {
-      const settings = await this.readSettings();
-      this.enabled = settings.enabled;
-      this.updatedAt = settings.updatedAt;
-      if (this.enabled) {
-        void this.startConnection();
-      } else {
-        this.state = 'DISABLED';
-      }
-    } catch {
-      // Fail closed cleanly if MongoDB is unavailable at boot.
-      this.enabled = false;
-      this.state = 'DISABLED';
-    }
+    this.worker = new SocketWorker(
+      this.mongo,
+      'platform',
+      this.config?.jwtAccessSecret ?? '',
+      async () => {
+        const settings = await this.readSettings();
+        this.enabled = settings.enabled;
+        this.updatedAt = settings.updatedAt;
+        if (this.enabled) void this.startConnection();
+      },
+      () => {
+        this.clearReconnectTimer();
+        this.closeSocket();
+        this.enabled = false;
+        this.state = 'DISCONNECTED';
+        this.qrDataUrl = null;
+        this.connectedPhone = null;
+      },
+      new Map<string, (...args: never[]) => Promise<unknown>>([
+        ['getStatus', this.getStatus.bind(this)],
+        ['setEnabled', this.setEnabled.bind(this)],
+        ['reconnect', this.reconnect.bind(this)],
+        ['logout', this.logout.bind(this)],
+        ['sendTextMessage', this.sendTextMessage.bind(this)],
+      ]),
+    );
+    await this.worker.start();
   }
-
   async onModuleDestroy(): Promise<void> {
     this.destroyed = true;
-    this.clearReconnectTimer();
-    this.closeSocket();
+    this.worker?.stop();
   }
 
-  isReadyToSend(): boolean {
+  isReadyToSend(): boolean | Promise<boolean> {
+    if (this.worker && !this.worker.active)
+      return this.getStatus().then(
+        (s) => s.enabled && s.state === 'CONNECTED',
+        () => false,
+      );
     return this.enabled && this.state === 'CONNECTED' && this.socket !== null;
   }
 
   async getStatus(): Promise<WhatsAppBaileysStatus> {
+    if (this.worker && !this.worker.active) return this.worker.request('getStatus');
     try {
       const settings = await this.readSettings();
       this.enabled = settings.enabled;
@@ -155,6 +178,8 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   }
 
   async setEnabled(enabled: boolean, actorUserId: string): Promise<WhatsAppBaileysStatus> {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('setEnabled', enabled, actorUserId);
     const now = new Date();
     const db = await this.mongo.getDatabase();
     await db
@@ -182,6 +207,7 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   }
 
   async reconnect(actorUserId: string): Promise<WhatsAppBaileysStatus> {
+    if (this.worker && !this.worker.active) return this.worker.request('reconnect', actorUserId);
     const settings = await this.readSettings();
     this.enabled = settings.enabled;
     this.updatedAt = settings.updatedAt;
@@ -198,6 +224,7 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   }
 
   async logout(actorUserId: string): Promise<WhatsAppBaileysStatus> {
+    if (this.worker && !this.worker.active) return this.worker.request('logout', actorUserId);
     this.clearReconnectTimer();
     const active = this.socket;
     this.socket = null;
@@ -238,7 +265,9 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   }
 
   async sendTextMessage(phoneE164: string, message: string): Promise<void> {
-    if (!this.isReadyToSend() || !this.socket) {
+    if (this.worker && !this.worker.active)
+      return this.worker.request('sendTextMessage', phoneE164, message);
+    if (!this.enabled || this.state !== 'CONNECTED' || !this.socket) {
       throw new Error('WhatsApp Baileys channel is not connected');
     }
     const jid = normalizePhoneToJid(phoneE164);
@@ -293,7 +322,7 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
   }
 
   private async startConnection(): Promise<void> {
-    if (this.destroyed || !this.enabled || this.connecting) return;
+    if (!this.worker?.active || this.destroyed || !this.enabled || this.connecting) return;
     this.connecting = true;
     this.state = 'CONNECTING';
     this.lastError = null;
@@ -308,11 +337,13 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
       }
 
       const db = await this.mongo.getDatabase();
+      let currentSocket: BaileysSocket | null = null;
       const { state, saveCreds } = await useMongoAuthState(
         db,
         baileys.BufferJSON,
         baileys.initAuthCreds,
         baileys.proto,
+        () => Boolean(this.worker?.active && this.socket === currentSocket && currentSocket),
       );
 
       let version: [number, number, number] | undefined;
@@ -323,20 +354,21 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
         // Fall back to Baileys default version when offline or throttled.
       }
 
-      if (this.destroyed || !this.enabled) return;
+      if (!this.worker.active || this.destroyed || !this.enabled) return;
 
-      const sock = makeSocket({
+      const sock = (currentSocket = makeSocket({
         auth: state,
         ...(version ? { version } : {}),
         logger: createSilentLogger(),
         browser: ['Thanarah', 'Chrome', '1.0.0'],
         markOnlineOnConnect: false,
         syncFullHistory: false,
-      });
+      }));
 
       this.socket = sock;
 
       sock.ev.on('creds.update', () => {
+        if (!(this.worker?.active && this.socket === sock)) return;
         void saveCreds().catch((err: unknown) => {
           this.logger.warn(
             `Failed to persist Baileys credentials: ${err instanceof Error ? err.message : 'unknown'}`,
@@ -353,7 +385,7 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
             qr?: string;
             lastDisconnect?: { error?: { output?: { statusCode?: number }; message?: string } };
           },
-        );
+        ).catch(() => this.logger.warn('WhatsApp event processing failed'));
       });
     } catch (err: unknown) {
       this.state = 'DISCONNECTED';
@@ -405,6 +437,19 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
         return;
       }
 
+      if (statusCode === 440) {
+        this.clearReconnectTimer();
+        this.enabled = false;
+        this.state = 'DISCONNECTED';
+        this.qrDataUrl = null;
+        this.lastError = 'استُبدل اتصال واتساب. أعد الاتصال يدويًا.';
+        await (
+          await this.mongo.getDatabase()
+        )
+          .collection<WhatsAppBaileysSettingsDoc>(WHATSAPP_BAILEYS_SETTINGS_COLLECTION)
+          .updateOne({ _id: 'default' }, { $set: { enabled: false } });
+        return;
+      }
       if (statusCode === loggedOutCode) {
         this.qrDataUrl = null;
         this.state = 'DISCONNECTED';

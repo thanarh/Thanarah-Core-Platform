@@ -1,3 +1,4 @@
+import { JourneyEmailVerification } from '../src/customer-journey/journey.email-verification';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '../src/config/config.service';
@@ -17,6 +18,7 @@ function harness(ttlIndexAvailable = true, whatsappReady = true) {
     _id: randomUUID(),
     userId,
     email: 'customer@example.test',
+    verifiedEmail: 'customer@example.test',
     fullName: 'Synthetic Customer',
     profile: {
       legalName: 'Synthetic Clinic',
@@ -47,8 +49,27 @@ function harness(ttlIndexAvailable = true, whatsappReady = true) {
       }
       return actual === expected;
     });
+  const counts = new Map<string, number>();
+  let pending: Record<string, unknown> | undefined;
   const db = {
-    collection: () => ({
+    collection: (name: string) => ({
+      replaceOne: async (_filter: unknown, record: Record<string, unknown>) => {
+        pending = record;
+      },
+      findOneAndUpdate: async (filter: { email: string; attempts: { $lt: number } }) => {
+        if (
+          !pending ||
+          pending.email !== filter.email ||
+          Number(pending.attempts) >= filter.attempts.$lt
+        )
+          return null;
+        pending.attempts = Number(pending.attempts) + 1;
+        return pending;
+      },
+      deleteOne: async () => {
+        pending = undefined;
+      },
+      createIndex: async () => undefined,
       listIndexes: () => ({
         toArray: async () =>
           ttlIndexAvailable
@@ -75,6 +96,13 @@ function harness(ttlIndexAvailable = true, whatsappReady = true) {
         return { acknowledged: true };
       },
       updateOne: async (filter: Record<string, unknown>, update: Record<string, unknown>) => {
+        if (name === 'communication_limits') {
+          const id = String(filter._id),
+            count = counts.get(id) ?? 0;
+          if (count >= (filter.count as { $lt: number }).$lt) throw { code: 11000 };
+          counts.set(id, count + 1);
+          return { matchedCount: 1 };
+        }
         const document = [...documents.values()].find((item) => matches(item, filter));
         if (!document) return { matchedCount: 0 };
         Object.assign(document, update.$set ?? {});
@@ -120,8 +148,13 @@ function harness(ttlIndexAvailable = true, whatsappReady = true) {
       sentMessages.push({ phone, text });
     }),
   } as unknown as PlatformWhatsAppBaileysService;
+  const mail = {
+    sendCustomerVerification: vi.fn(async (_email: string, _code: string) => undefined),
+  };
   return {
+    mail,
     service: new JourneyIntegrations(store, config, whatsapp),
+    verification: new JourneyEmailVerification(store, mail as never),
     whatsapp,
     sentMessages,
     userId,
@@ -135,6 +168,49 @@ function harness(ttlIndexAvailable = true, whatsappReady = true) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('customer Thanarah integrations', () => {
+  it('requires a single-use email code before a new WhatsApp send', async () => {
+    const h = harness();
+    delete h.account.verifiedEmail;
+    const send = () =>
+      h.service.sendWhatsApp(
+        h.userId,
+        { operationId: randomUUID(), consentAccepted: true },
+        '192.0.2.10',
+      );
+    await expect(send()).rejects.toMatchObject({ status: 403 });
+    await h.verification.send(h.userId, '192.0.2.10');
+    const [to, code] = h.mail.sendCustomerVerification.mock.calls[0];
+    expect(to).toBe(h.account.email);
+    await expect(
+      h.verification.verify(h.userId, { code: '0000000000000000' }),
+    ).rejects.toMatchObject({
+      status: 400,
+    });
+    expect(h.sentMessages).toHaveLength(0);
+    await h.verification.verify(h.userId, { code });
+    expect(h.account.verifiedEmail).toBe(to);
+    await send();
+    expect(h.sentMessages).toHaveLength(1);
+  });
+  it('limits the destination even when account challenges are no longer present', async () => {
+    const h = harness();
+    for (let i = 0; i < 3; i++) {
+      await h.service.sendWhatsApp(
+        h.userId,
+        { operationId: randomUUID(), consentAccepted: true },
+        '192.0.2.' + i,
+      );
+      h.documents.clear();
+    }
+    await expect(
+      h.service.sendWhatsApp(
+        h.userId,
+        { operationId: randomUUID(), consentAccepted: true },
+        '192.0.2.10',
+      ),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(h.sentMessages).toHaveLength(3);
+  });
   it('keeps integrations disabled by default and requires strong OTP signing material', () => {
     expect(validateEnv({})).toMatchObject({
       THANARAH_API_BASE_URL: 'https://ai.thanarah.com',

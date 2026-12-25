@@ -284,6 +284,79 @@ export class ClinicWebsiteService {
     });
   }
 
+  async whatsAppCatalog(tenantId: string) {
+    const catalog = await this.loadCatalog(tenantId);
+    return {
+      doctorNames: catalog.doctors.slice(0, 15).map((d) => d.displayName),
+      serviceNames: catalog.services.slice(0, 15).map((s) => s.name),
+    };
+  }
+
+  // Intake only. A staff user must book via the normal atomic appointment command.
+  async requestWhatsAppSlot(
+    tenantId: string,
+    input: {
+      date: string;
+      time: string;
+      phone: string;
+      fullName: string;
+      doctorName?: string;
+      serviceName?: string;
+    },
+  ) {
+    const catalog = await this.loadCatalog(tenantId);
+    const normalize = (name: string) =>
+      name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
+    const requestedDoctor = normalize(input.doctorName || '');
+    const doctors = catalog.doctors.filter(
+      (d) =>
+        !requestedDoctor ||
+        [d.displayName, `${d.title || ''} ${d.displayName}`].some(
+          (name) => normalize(name) === requestedDoctor,
+        ),
+    );
+    if (doctors.length !== 1) return { needsDoctor: true as const };
+    const requestedService = input.serviceName?.trim();
+    const services = catalog.services.filter(
+      (s) => requestedService && normalize(s.name) === normalize(requestedService),
+    );
+    const doctor = doctors[0],
+      service = services.length === 1 ? services[0] : undefined;
+    const { facilities, branches } = await this.availability.editorLocations(tenantId);
+    if (facilities.length !== 1 || branches.length > 1) return null;
+    const branch = branches[0];
+    const availability = await this.availability.slots(this.publicContext(tenantId, 'whatsapp'), {
+      facilityId: facilities[0].id,
+      branchId: branch?.id ?? null,
+      doctorId: doctor.id,
+      serviceId: service?.id ?? null,
+      date: input.date,
+      allowedDoctorIds: new Set([doctor.id]),
+      allowedServiceIds: new Set(service ? [service.id] : []),
+    });
+    const slot = availability.slots.find(
+      (x) => x.localStart === input.time && Date.parse(x.startsAt) > Date.now(),
+    );
+    if (!slot) return null;
+    return this.bookingRequests.create(tenantId, 'whatsapp', {
+      source: 'WHATSAPP_AI',
+      fullName: input.fullName,
+      phone: input.phone,
+      doctorId: doctor.id,
+      doctorName: doctor.displayName,
+      serviceId: service?.id ?? null,
+      serviceName: service?.name ?? (requestedService || null),
+      branchId: branch?.id ?? null,
+      branchName: branch?.name ?? null,
+      requestedDate: input.date,
+      requestedStartsAt: new Date(slot.startsAt),
+      requestedEndsAt: new Date(slot.endsAt),
+      requestedTimeZone: availability.timeZone,
+      requestedLocalStart: slot.localStart,
+      requestedLocalEnd: slot.localEnd,
+    });
+  }
+
   listBookingRequests(context: TrustedTenantContext): Promise<ClinicWebsiteBookingRequest[]> {
     return this.bookingRequests.list(context.tenantId);
   }

@@ -1,3 +1,12 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { liveCall, phone } from './voice-gateway';
+import { DAY, prepareLimits, requireBudget, take } from './channel-limits';
+import { MongoCommunicationsStorage } from './communications.storage';
+import { createTrustedPublicClinicWebsiteContext } from '../tenant/tenant-context.contract';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -16,11 +25,7 @@ export const VOICE_ALLOWED_ACTIONS = [
 
 export type VoiceAllowedAction = (typeof VOICE_ALLOWED_ACTIONS)[number];
 
-export const VOICE_STYLES = [
-  'SAUDI_CALM',
-  'FORMAL_ARABIC',
-  'ENGLISH_PROFESSIONAL',
-] as const;
+export const VOICE_STYLES = ['SAUDI_CALM', 'FORMAL_ARABIC', 'ENGLISH_PROFESSIONAL'] as const;
 
 export type VoiceStyle = (typeof VOICE_STYLES)[number];
 
@@ -117,7 +122,7 @@ function defaultVoiceConfig(tenantId: string): VoiceReceptionistConfig {
     tenantId,
     enabled: false,
     providerMode: 'SIMULATOR_ONLY',
-    displayPhoneNumber: '+966 11 000 0000',
+    displayPhoneNumber: '',
     language: 'ar-SA',
     voiceStyle: 'SAUDI_CALM',
     greetingAr: 'حياك الله في عيادتنا عبر ثنارة كولينج، كيف أقدر أخدمك اليوم؟',
@@ -132,8 +137,14 @@ function defaultVoiceConfig(tenantId: string): VoiceReceptionistConfig {
       afterHoursMessage:
         'نعتذر منك، العيادة خارج أوقات الدوام حالياً. تم تسجيل طلبك وسيتواصل معك فريق الاستقبال في أقرب وقت عمل.',
     },
-    allowedActions: ['CLINIC_INFO', 'HOURS_LOCATION', 'SERVICES_PRICING', 'BOOKING_INTAKE', 'HUMAN_HANDOFF'],
-    handoffTargetPhone: '+966 50 000 0000',
+    allowedActions: [
+      'CLINIC_INFO',
+      'HOURS_LOCATION',
+      'SERVICES_PRICING',
+      'BOOKING_INTAKE',
+      'HUMAN_HANDOFF',
+    ],
+    handoffTargetPhone: '',
     handoffMessage: 'أبشر، جاري تحويل مكالمتك الآن إلى موظف الاستقبال لمساعدتك مباشرة.',
     updatedBy: null,
     updatedAt: null,
@@ -148,16 +159,30 @@ export function classifyVoiceIntent(utterance: string): VoiceDetectedIntent {
     .replace(/ة/gu, 'ه')
     .replace(/ى/gu, 'ي');
 
-  if (/(موظف|بشري|انسان|حولني|تحويل|مدير|شكوى|agent|human|representative|transfer|operator)/u.test(norm)) {
+  if (
+    /(موظف|بشري|انسان|حولني|تحويل|مدير|شكوى|agent|human|representative|transfer|operator)/u.test(
+      norm,
+    )
+  ) {
     return 'HUMAN_HANDOFF';
   }
-  if (/(احجز|حجز|موعد|مواعيد|الغي|تاجيل|اعاده جدوله|book|appointment|schedule|reschedule|cancel)/u.test(norm)) {
+  if (
+    /(احجز|حجز|موعد|مواعيد|الغي|تاجيل|اعاده جدوله|book|appointment|schedule|reschedule|cancel)/u.test(
+      norm,
+    )
+  ) {
     return 'BOOKING_INTAKE';
   }
-  if (/(دوام|ساعات|مفتوح|تسكرون|تفتحون|موقع|عنوان|وينكم|فرع|hours|open|close|location|address|where)/u.test(norm)) {
+  if (
+    /(دوام|ساعات|مفتوح|تسكرون|تفتحون|موقع|عنوان|وينكم|فرع|hours|open|close|location|address|where)/u.test(
+      norm,
+    )
+  ) {
     return 'HOURS_LOCATION';
   }
-  if (/(سعر|اسعار|بكم|تكلفه|خدمات|تخصص|اسنان|جلديه|ليزر|price|cost|service|specialty)/u.test(norm)) {
+  if (
+    /(سعر|اسعار|بكم|تكلفه|خدمات|تخصص|اسنان|جلديه|ليزر|price|cost|service|specialty)/u.test(norm)
+  ) {
     return 'SERVICES_PRICING';
   }
   if (/(معلومات|عياده|مرحبا|السلام|اهلا|hello|hi|info|clinic)/u.test(norm)) {
@@ -171,29 +196,32 @@ export class VoiceReceptionistService {
   private readonly memoryConfigs = new Map<string, VoiceReceptionistConfig>();
 
   constructor(
-    @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
+    @Optional()
+    @Inject(PlatformMongoClientManager)
+    private readonly mongo?: PlatformMongoClientManager,
     @Optional() private readonly appConfig?: ConfigService,
+    @Optional() private readonly policies?: MongoCommunicationsStorage,
   ) {}
 
   private async collection() {
     if (!this.mongo) return null;
-    try {
-      const db = await this.mongo.getDatabase();
-      return db.collection<VoiceReceptionistConfig & { _id: string }>(
-        'tenant_voice_receptionist_configs',
-      );
-    } catch {
-      return null;
-    }
+    const db = await this.mongo.getDatabase();
+    return db.collection<VoiceReceptionistConfig & { _id: string }>(
+      'tenant_voice_receptionist_configs',
+    );
   }
 
   async getConfig(context: TrustedTenantContext): Promise<VoiceReceptionistConfig> {
     const col = await this.collection();
     if (col) {
-      const doc = await col.findOne({ _id: context.tenantId });
+      const doc = await col.findOne({ _id: context.tenantId }, { projection: { _id: 0 } });
       if (doc) {
-        const { _id: _ignored, ...rest } = doc;
-        return { ...defaultVoiceConfig(context.tenantId), ...rest, tenantId: context.tenantId, providerMode: 'SIMULATOR_ONLY' };
+        return {
+          ...defaultVoiceConfig(context.tenantId),
+          ...doc,
+          tenantId: context.tenantId,
+          providerMode: 'SIMULATOR_ONLY',
+        };
       }
       return defaultVoiceConfig(context.tenantId);
     }
@@ -205,6 +233,19 @@ export class VoiceReceptionistService {
     input: SaveVoiceReceptionistConfigInput,
     actorUserId: string,
   ): Promise<VoiceReceptionistConfig> {
+    if (!input.enabled && this.mongo) input = { ...input, displayPhoneNumber: '' };
+    if (this.mongo && input.enabled) {
+      const number = input.displayPhoneNumber.replace(/ /gu, '');
+      const db = await this.mongo.getDatabase();
+      if (
+        !phone.safeParse(number).success ||
+        !(await db
+          .collection<{ _id: string; tenantId: string }>('platform_verified_voice_numbers')
+          .findOne({ _id: number, tenantId: context.tenantId }))
+      )
+        throw new ForbiddenException('يلزم اعتماد الرقم الدولي للعيادة من إدارة المنصة أولًا.');
+      input = { ...input, displayPhoneNumber: number };
+    }
     const config: VoiceReceptionistConfig = {
       ...input,
       tenantId: context.tenantId,
@@ -225,15 +266,18 @@ export class VoiceReceptionistService {
     context: TrustedTenantContext,
     input: SimulateVoiceCallInput,
   ): Promise<VoiceCallSimulationResult> {
-    return this.respondToCall(context, input, false);
-  }
-
-  private async respondToCall(
-    context: TrustedTenantContext,
-    input: SimulateVoiceCallInput,
-    live: boolean,
-  ): Promise<VoiceCallSimulationResult> {
     const config = await this.getConfig(context);
+    return this.respond(config, input);
+  }
+  private async respond(
+    config: VoiceReceptionistConfig,
+    input: SimulateVoiceCallInput,
+    live = false,
+  ): Promise<VoiceCallSimulationResult> {
+    const checked = simulateVoiceCallSchema.safeParse(input);
+    if (!checked.success) throw new BadRequestException();
+    input = checked.data;
+
     const detectedIntent = classifyVoiceIntent(input.callerUtterance);
     const withinBusinessHours = !input.simulateAfterHours;
     const isEnglish = !/[\u0600-\u06FF]/u.test(input.callerUtterance);
@@ -246,8 +290,13 @@ export class VoiceReceptionistService {
           const db = await this.mongo.getDatabase();
           const escaped = suffix.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
           const pat = await db
-            .collection<{ firstName?: string; preferredName?: string; lastName?: string }>('patients')
-            .findOne({ _tenantId: context.tenantId, phone: { $regex: new RegExp(`${escaped}$`, 'u') } });
+            .collection<{ firstName?: string; preferredName?: string; lastName?: string }>(
+              'patients',
+            )
+            .findOne({
+              _tenantId: config.tenantId,
+              phone: { $regex: new RegExp(`${escaped}$`, 'u') },
+            });
           if (pat) {
             matchedCallerName = (pat.preferredName || pat.firstName || '').trim() || null;
           }
@@ -276,13 +325,17 @@ export class VoiceReceptionistService {
       reply = config.businessHours.afterHoursMessage;
     } else if (detectedIntent === 'HUMAN_HANDOFF' || !actionAllowed) {
       handoffTriggered = config.allowedActions.includes('HUMAN_HANDOFF');
-      handoffTarget = handoffTriggered && config.handoffTargetPhone ? config.handoffTargetPhone : null;
+      handoffTarget =
+        handoffTriggered && config.handoffTargetPhone ? config.handoffTargetPhone : null;
       reply = handoffTriggered
         ? config.handoffMessage
         : isEnglish
           ? 'This request requires direct review by clinic staff. Please contact our reception desk.'
           : 'هذا الطلب يحتاج متابعة مباشرة من فريق الاستقبال في العيادة.';
-    } else if (!live && this.appConfig?.openaiApiKey) {
+    } else if (!live && this.appConfig?.openaiApiKey && this.mongo) {
+      const db = await this.mongo.getDatabase();
+      await prepareLimits(db);
+      await requireBudget(db, ['voice-ai', config.tenantId], 200);
       try {
         const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
@@ -304,7 +357,9 @@ export class VoiceReceptionistService {
           signal: AbortSignal.timeout(15_000),
         });
         if (aiRes.ok) {
-          const data = (await aiRes.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          const data = (await aiRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
           const text = data.choices?.[0]?.message?.content?.trim();
           if (text) {
             reply = text;
@@ -339,7 +394,7 @@ export class VoiceReceptionistService {
 
     return {
       callId: randomUUID(),
-      tenantId: context.tenantId,
+      tenantId: config.tenantId,
       mode,
       providerCostSar: 0,
       detectedIntent,
@@ -362,7 +417,7 @@ export class VoiceReceptionistService {
     const db = await this.mongo.getDatabase();
     const docs = await db
       .collection<VoiceCallLogRecord & { _id: string }>('tenant_voice_call_logs')
-      .find({ tenantId: context.tenantId })
+      .find({ tenantId: context.tenantId, expiresAt: { $gt: new Date() } })
       .sort({ createdAt: -1 })
       .limit(Math.min(100, Math.max(1, limit)))
       .toArray();
@@ -372,7 +427,7 @@ export class VoiceReceptionistService {
   async handleLiveTelephonyCall(input: {
     toPhone: string;
     fromPhone: string;
-    callSid?: string;
+    callSid: string;
     speechResult?: string;
     actionUrl: string;
   }): Promise<{
@@ -381,28 +436,28 @@ export class VoiceReceptionistService {
     handoffTarget: string | null;
     twiml: string;
   }> {
-    const toSuffix = extractPhoneMatchSuffix(input.toPhone || '');
-    const callSid = (input.callSid || randomUUID()).trim();
-
-    if (!this.mongo || toSuffix.length < 7) {
-      const msg = 'عذرًا، الرقم غير مرتبط بعيادة مفعّلة في منصة ثنارة حاليًا.';
-      return {
-        replyText: msg,
-        handoffTriggered: false,
-        handoffTarget: null,
-        twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Say language="ar-SA">${escapeXml(msg)}</Say><Hangup/></Response>`,
-      };
-    }
-
+    const checked = liveCall.safeParse(input);
+    if (!checked.success) throw new BadRequestException();
+    const { callSid, toPhone } = checked.data;
+    if (!this.mongo) throw new ServiceUnavailableException();
     const db = await this.mongo.getDatabase();
-    const configs = await db
-      .collection<VoiceReceptionistConfig & { _id: string }>('tenant_voice_receptionist_configs')
-      .find({ enabled: true })
-      .toArray();
-
-    const matched = configs.find(
-      (cfg) => extractPhoneMatchSuffix(cfg.displayPhoneNumber || '') === toSuffix,
-    );
+    // Only operators may provision this collection. Mongo enforces unique E.164 _id.
+    const owner = await db
+      .collection<{ _id: string; tenantId: string }>('platform_verified_voice_numbers')
+      .findOne({ _id: toPhone });
+    const matched =
+      owner && typeof owner.tenantId === 'string'
+        ? await db
+            .collection<VoiceReceptionistConfig & { _id: string }>(
+              'tenant_voice_receptionist_configs',
+            )
+            .findOne({
+              _id: owner.tenantId,
+              tenantId: owner.tenantId,
+              enabled: true,
+              displayPhoneNumber: toPhone,
+            })
+        : null;
 
     if (!matched) {
       const msg = 'عذرًا، هذا الرقم غير مفعّل للاستقبال الصوتي في عيادات ثنارة حاليًا.';
@@ -414,13 +469,37 @@ export class VoiceReceptionistService {
       };
     }
 
-    const tenantId = matched.tenantId || matched._id;
-    // A provider signature authenticates the gateway, not the caller's identity.
+    const tenantId = matched._id;
+    await prepareLimits(db);
+    await requireBudget(db, ['voice', tenantId], 500);
+    if (
+      !(await take(
+        db,
+        ['voice-event', tenantId, callSid, input.speechResult ?? ''],
+        1,
+        DAY,
+        undefined,
+        true,
+      ))
+    ) {
+      const lang = matched.language === 'en' ? 'en-US' : 'ar-SA';
+      const replyText =
+        lang === 'en-US'
+          ? 'Please rephrase your request or ask for reception.'
+          : 'فضلاً وضّح طلبك بصيغة أخرى أو اطلب التحويل لموظف الاستقبال.';
+      return {
+        replyText,
+        handoffTriggered: false,
+        handoffTarget: null,
+        twiml: `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(replyText)}</Say></Gather></Response>`,
+      };
+    }
     const utterance = (input.speechResult || '').trim();
     const lang = matched.language === 'en' ? 'en-US' : 'ar-SA';
 
     if (!utterance) {
-      const greeting = lang === 'en-US' ? matched.greetingEn || matched.greetingAr : matched.greetingAr;
+      const greeting =
+        lang === 'en-US' ? matched.greetingEn || matched.greetingAr : matched.greetingAr;
 
       const twiml = `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="speech" language="${lang}" speechTimeout="auto" action="${escapeXml(input.actionUrl)}" method="POST"><Say language="${lang}">${escapeXml(greeting)}</Say></Gather><Say language="${lang}">${escapeXml('لم أسمع ردك، يسعدنا تواصلك معنا في أي وقت.')}</Say></Response>`;
       return {
@@ -431,8 +510,11 @@ export class VoiceReceptionistService {
       };
     }
 
-    const sim = await this.respondToCall(
-      { tenantId, platformUserId: 'telephony-gateway', membershipId: 'telephony-gateway' } as TrustedTenantContext,
+    const policyContext = createTrustedPublicClinicWebsiteContext(tenantId, 'voice');
+    const retentionDays = (await this.policies?.getPolicy(policyContext).catch(() => null))
+      ?.retentionDays;
+    const sim = await this.respond(
+      matched,
       {
         callerUtterance: utterance,
         callerPhone: '',
@@ -443,22 +525,26 @@ export class VoiceReceptionistService {
     );
 
     const replyText = sim.transcript[sim.transcript.length - 1]?.text || matched.greetingAr;
-    const logRecord: VoiceCallLogRecord & { _id: string } = {
-      _id: randomUUID(),
-      id: sim.callId,
-      tenantId,
-      callSid,
-      toPhone: input.toPhone,
-      fromPhone: input.fromPhone,
-      matchedCallerName: sim.matchedCallerName,
-      detectedIntent: sim.detectedIntent,
-      handoffTriggered: sim.handoffTriggered,
-      transcript: sim.transcript,
-      createdAt: new Date().toISOString(),
-    };
-    await db
-      .collection<VoiceCallLogRecord & { _id: string }>('tenant_voice_call_logs')
-      .insertOne(logRecord);
+    if (retentionDays && retentionDays > 0) {
+      const logRecord: VoiceCallLogRecord & { _id: string; expiresAt: Date } = {
+        expiresAt: new Date(Date.now() + retentionDays * DAY),
+        _id: randomUUID(),
+        id: sim.callId,
+        tenantId,
+        callSid,
+        toPhone: input.toPhone,
+        fromPhone: input.fromPhone,
+        matchedCallerName: sim.matchedCallerName,
+        detectedIntent: sim.detectedIntent,
+        handoffTriggered: sim.handoffTriggered,
+        transcript: sim.transcript,
+        createdAt: new Date().toISOString(),
+      };
+      const logs = db.collection<typeof logRecord>('tenant_voice_call_logs');
+      await logs.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+      await logs.createIndex({ tenantId: 1, createdAt: -1 });
+      await logs.insertOne(logRecord);
+    }
 
     const twiml =
       sim.handoffTriggered && sim.handoffTarget

@@ -13,6 +13,7 @@ const bookingRequestSchema = z
   .object({
     _id: z.string().uuid(),
     tenantId: z.string().uuid(),
+    source: z.literal('WHATSAPP_AI').optional(),
     websiteSlug: z.string().min(1).max(60),
     reference: z.string().min(1).max(50),
     fullName: z.string().min(2).max(100),
@@ -66,6 +67,7 @@ export class ClinicWebsiteBookingStore {
     tenantId: string,
     websiteSlug: string,
     input: {
+      source?: 'WHATSAPP_AI';
       fullName: string;
       phone: string;
       doctorId: string | null;
@@ -106,7 +108,26 @@ export class ClinicWebsiteBookingStore {
       handledBy: null,
     });
     const db = await this.mongo.getDatabase();
-    await db.collection<BookingRequestRow>('clinic_website_booking_requests').insertOne(record);
+    const requests = db.collection<BookingRequestRow>('clinic_website_booking_requests');
+    if (record.source === 'WHATSAPP_AI') {
+      await requests.createIndex(
+        { tenantId: 1, phone: 1 },
+        {
+          unique: true,
+          name: 'ux_open_whatsapp_request',
+          partialFilterExpression: {
+            source: 'WHATSAPP_AI',
+            phone: { $type: 'string' },
+            status: { $in: ['NEW', 'CONTACTED'] },
+          },
+        },
+      );
+      await requests.createIndex(
+        { expiresAt: 1 },
+        { name: 'ttl_clinic_website_booking_requests', expireAfterSeconds: 0 },
+      );
+    }
+    await requests.insertOne(record);
     return { reference: record.reference, receivedAt: record.createdAt };
   }
 

@@ -1,3 +1,5 @@
+import { prepareLimits } from '../communications/channel-limits';
+import { reserveSend } from './journey.send-limits';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -59,13 +61,13 @@ export class JourneyIntegrations {
     );
   }
 
-  async sendWhatsApp(userId: string, input: unknown) {
+  async sendWhatsApp(userId: string, input: unknown, ip = 'unknown') {
     const data = parse(sendWhatsAppSchema, input);
     const otpSecret = this.config.whatsappOtpHmacSecret;
     if (otpSecret.length < 32) {
       fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'إعداد توقيع رمز التحقق غير مكتمل.', 503);
     }
-    if (!this.whatsapp.isReadyToSend()) {
+    if (!(await this.whatsapp.isReadyToSend())) {
       fail(
         'CUSTOMER_WHATSAPP_UNAVAILABLE',
         'قناة واتساب ثنارة غير متصلة حاليًا. أعد توصيلها من إدارة المنصة ثم حاول مجددًا.',
@@ -78,6 +80,8 @@ export class JourneyIntegrations {
       await this.store.fence(tx);
       const account = await this.store.account(tx, userId);
       if (!account.profile) fail('CUSTOMER_PROFILE_REQUIRED', 'أكمل ملف المنشأة أولًا.');
+      if (!account.verifiedEmail || account.verifiedEmail !== account.email)
+        fail('CUSTOMER_EMAIL_REQUIRED', 'تحقق من بريد حسابك أولًا.', 403);
       const phoneE164 = account.profile.phoneE164;
       const existingRaw = await collection(tx, 'customer_whatsapp_challenges').findOne(
         { _id: data.operationId },
@@ -129,6 +133,7 @@ export class JourneyIntegrations {
         fail('CUSTOMER_WHATSAPP_RATE_LIMITED', 'انتظر دقيقة قبل طلب رمز جديد.', 429);
       }
 
+      await reserveSend(tx, 'whatsapp', phoneE164, ip);
       const otp = deriveOtp(otpSecret, userId, data.operationId, phoneE164);
       const challengeId = data.operationId;
       const record = challengeSchema.parse({
@@ -298,6 +303,7 @@ export class JourneyIntegrations {
     let indexes: Array<{ name?: string; expireAfterSeconds?: number }>;
     try {
       const db = await this.store.manager.getDatabase();
+      await prepareLimits(db);
       indexes = await db.collection('customer_whatsapp_challenges').listIndexes().toArray();
     } catch {
       fail('CUSTOMER_WHATSAPP_UNAVAILABLE', 'تخزين التحقق غير مهيأ بأمان.', 503);

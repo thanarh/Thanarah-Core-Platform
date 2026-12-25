@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Collection, Document } from 'mongodb';
 import {
   TenantContextInvalidError,
+  type TrustedPublicClinicWebsiteContext,
+  isWellFormedTrustedPublicClinicWebsiteContext,
   isWellFormedTrustedTenantContext,
 } from '../tenant/tenant-context.contract';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
@@ -57,7 +59,9 @@ export class MongoCommunicationsStorage implements CommunicationStorage {
     private readonly clients: TenantMongoClientManager,
   ) {}
 
-  async getPolicy(context: TrustedTenantContext): Promise<CommunicationRetentionPolicy> {
+  async getPolicy(
+    context: TrustedTenantContext | TrustedPublicClinicWebsiteContext,
+  ): Promise<CommunicationRetentionPolicy> {
     const document = await (
       await this.collection<PolicyDocument>(context, POLICIES)
     ).findOne({ _tenantId: context.tenantId, _id: 'tenant' });
@@ -184,10 +188,13 @@ export class MongoCommunicationsStorage implements CommunicationStorage {
   }
 
   private async collection<T extends ScopedDocument>(
-    context: TrustedTenantContext,
+    context: TrustedTenantContext | TrustedPublicClinicWebsiteContext,
     name: string,
   ): Promise<Collection<T>> {
-    if (!context || !isWellFormedTrustedTenantContext(context)) {
+    if (
+      !isWellFormedTrustedTenantContext(context) &&
+      !(name === POLICIES && isWellFormedTrustedPublicClinicWebsiteContext(context))
+    ) {
       throw new TenantContextInvalidError();
     }
 

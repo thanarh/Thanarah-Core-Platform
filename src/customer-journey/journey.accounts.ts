@@ -374,8 +374,8 @@ export class JourneyAccounts {
       return { result: updated };
     });
   }
-  sendWhatsApp(userId: string, input: unknown) {
-    return this.integrations.sendWhatsApp(userId, input);
+  sendWhatsApp(userId: string, input: unknown, ip?: string) {
+    return this.integrations.sendWhatsApp(userId, input, ip);
   }
   verifyWhatsApp(userId: string, input: unknown) {
     return this.integrations.verifyWhatsApp(userId, input);

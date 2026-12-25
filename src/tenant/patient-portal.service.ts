@@ -78,7 +78,7 @@ export class PatientPortalService {
     const now = new Date();
     const fallbackExpiry = new Date(now.getTime() + CHALLENGE_LIFETIME_MS);
     const email = normalizeEmail(await this.platformUsers.findEmailById(actor.userId, true));
-    if (!this.canSendOtp())
+    if (!(await this.canSendOtp()))
       throw new ServiceUnavailableException({
         code: 'PATIENT_OTP_UNAVAILABLE',
         message: 'قناة التحقق عبر واتساب غير متاحة. تواصل مع العيادة.',
@@ -296,9 +296,9 @@ export class PatientPortalService {
   private canVerifyOtp() {
     return this.config.whatsappOtpHmacSecret.length >= 32;
   }
-  private canSendOtp(): boolean {
+  private async canSendOtp(): Promise<boolean> {
     if (this.config.whatsappOtpHmacSecret.length < 32) return false;
-    if (this.whatsappBaileys?.isReadyToSend()) return true;
+    if (this.whatsappBaileys && (await this.whatsappBaileys.isReadyToSend())) return true;
     return (
       this.config.isDevelopment &&
       this.config.qiroxWhatsappOtpEnabled &&
@@ -309,7 +309,7 @@ export class PatientPortalService {
 
   private async sendOtp(phone: string, code: string, operationId: string): Promise<void> {
     const message = `رمز التحقق من بوابة المريض في ثنارة: ${code}. صالح لمدة خمس دقائق.`;
-    if (this.whatsappBaileys?.isReadyToSend()) {
+    if (this.whatsappBaileys && (await this.whatsappBaileys.isReadyToSend())) {
       await this.whatsappBaileys.sendTextMessage(phone, message);
       return;
     }
