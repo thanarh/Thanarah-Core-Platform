@@ -172,7 +172,7 @@ export const envSchema = z
       });
     }
     if (
-      config.NODE_ENV === 'production' &&
+      config.NODE_ENV !== 'development' &&
       config.PLATFORM_MONGO_URI.trim() &&
       !hasValidatedMongoTls(config.PLATFORM_MONGO_URI.trim())
     ) {
@@ -180,7 +180,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['PLATFORM_MONGO_URI'],
         message:
-          'Production platform MongoDB connections must use TLS with certificate and hostname validation',
+          'Non-development platform MongoDB connections must use TLS with certificate and hostname validation',
       });
     }
     if (
@@ -196,7 +196,7 @@ export const envSchema = z
       });
     }
     if (
-      config.NODE_ENV === 'production' &&
+      config.NODE_ENV !== 'development' &&
       config.TENANT_STORAGE_PROVIDER === 'mongodb' &&
       config.TENANT_STORAGE_MONGO_URI.trim() &&
       !hasValidatedMongoTls(config.TENANT_STORAGE_MONGO_URI.trim())
@@ -205,7 +205,7 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['TENANT_STORAGE_MONGO_URI'],
         message:
-          'Production MongoDB connections must use TLS with certificate and hostname validation',
+          'Non-development MongoDB connections must use TLS with certificate and hostname validation',
       });
     }
     if (config.NODE_ENV === 'production' && config.JWT_ACCESS_SECRET.length < 32) {
