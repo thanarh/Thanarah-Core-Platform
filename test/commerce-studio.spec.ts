@@ -1,12 +1,52 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { IS_PUBLIC_KEY } from '../src/auth/auth.constants';
+import { PlatformAuthGuard } from '../src/auth/guards/platform-auth.guard';
 import { CommerceStudioService } from '../src/commerce-studio/commerce-studio.service';
+import {
+  CommerceStudioController,
+  PublicCommerceStoreController,
+} from '../src/commerce-studio/commerce-studio.controller';
 import {
   createPublicStoreOrderSchema, createStudioProductSchema, createStudioProjectSchema,
   publicStudioRequestSchema, studioRecordSchema,
 } from '../src/commerce-studio/commerce-studio.dto';
 import type { TrustedTenantContext } from '../src/tenant/tenant-context.contract';
+import { TenantAuthorizationGuard } from '../src/tenant/tenant-authorization.guard';
+import { TENANT_REQUIRED_PERMISSIONS } from '../src/tenant/tenant-require-permissions.decorator';
+import { TenantContextGuard } from '../src/tenant/tenant-context.guard';
+
+describe('studio route authorization', () => {
+  it('keeps every staff management route behind the existing server permission', () => {
+    const handlers = [
+      'listProjects', 'createProject', 'updateProject', 'listProducts', 'createProduct',
+      'updateProduct', 'deleteProduct', 'listOrders', 'updateOrderStatus', 'listRecords',
+      'createRecord', 'updateRecord', 'deleteRecord',
+    ] as const;
+
+    expect(Reflect.getMetadata(GUARDS_METADATA, CommerceStudioController)).toEqual([
+      PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard,
+    ]);
+    for (const handler of handlers) {
+      expect(
+        Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, CommerceStudioController.prototype[handler]),
+      ).toEqual(['tenant.websites.manage']);
+    }
+  });
+
+  it('keeps visitor routes public and separate from staff management metadata', () => {
+    for (const handler of ['getStore', 'createOrder', 'createRequest'] as const) {
+      expect(
+        Reflect.getMetadata(IS_PUBLIC_KEY, PublicCommerceStoreController.prototype[handler]),
+      ).toBe(true);
+      expect(
+        Reflect.getMetadata(TENANT_REQUIRED_PERMISSIONS, PublicCommerceStoreController.prototype[handler]),
+      ).toBeUndefined();
+    }
+  });
+});
 
 describe('studio validation', () => {
   it('validates slug, monetary precision, stock and bounded quantities', () => {

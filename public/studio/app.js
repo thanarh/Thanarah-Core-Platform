@@ -44,7 +44,9 @@
       orderStatusHelp:'يمكن تأكيد الطلب الجديد أو إلغاؤه؛ والطلب المؤكد يمكن إكماله أو إلغاؤه.',
       templateTitle:'بداية صادقة، وأدوات عملية', signinFail:'تعذّر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.',
       emptyRecordsBody:'أضف أول سجل يدويًا. ستبقى بياناتك ضمن مساحة العمل المختارة.',
-      rename:'اسم المشروع', newKind:'اختر نوع المشروع', deleteRecord:'حذف السجل'
+      rename:'اسم المشروع', newKind:'اختر نوع المشروع', deleteRecord:'حذف السجل',
+      preview:'معاينة المتجر', previewTitle:'معاينة شكل المتجر', previewReadOnly:'معاينة للقراءة فقط — لا يمكن إرسال طلبات أو تعديل البيانات من هنا.',
+      publicUrl:'رابط الصفحة العامة', previewEmpty:'لا توجد منتجات لعرضها بعد.', previewProducts:'الكتالوج', previewAvailability:'المتاح'
     },
     en: {
       studio:'Thanarah Studio', subtitle:'Your workspace', projects:'Your projects', projectsLead:'A small business presence, inside the clinic workspace you already trust.',
@@ -79,7 +81,9 @@
       orderStatusHelp:'A new order can be confirmed or cancelled; confirmed orders can be fulfilled or cancelled.',
       templateTitle:'A clear beginning. Useful tools.', signinFail:'Sign-in failed. Check your details and try again.',
       emptyRecordsBody:'Add your first record. It will be saved in the selected workspace.',
-      rename:'Project name', newKind:'Choose a project type', deleteRecord:'Delete record'
+      rename:'Project name', newKind:'Choose a project type', deleteRecord:'Delete record',
+      preview:'Store preview', previewTitle:'Store appearance preview', previewReadOnly:'Read-only preview — orders cannot be submitted and data cannot be changed here.',
+      publicUrl:'Public page URL', previewEmpty:'There are no products to display yet.', previewProducts:'Catalog', previewAvailability:'Available'
     }
   };
   const t = key => (text[state.locale] || text.ar)[key] || key;
@@ -148,7 +152,7 @@
       </div><p class="st-form-error" data-form-error hidden></p><div class="st-form-actions"><button class="st-btn" type="button" data-action="close-dialog">${esc(t('close'))}</button><button class="st-btn st-btn-primary" type="submit">${esc(p.id ? t('save') : t('create'))}</button></div></form></div></dialog>`;
   }
   function sidebar() {
-    const items = [['products','01'], ...(state.project.kind === 'STORE' ? [['orders','02']] : []), ...(['BOOKING_APP','CRM_SYSTEM','SAAS_SYSTEM'].includes(state.project.kind) ? [['records','02']] : []), ['settings','03']];
+    const items = [...(state.project.kind === 'STORE' ? [['preview','01']] : []), ['products',state.project.kind === 'STORE'?'02':'01'], ...(state.project.kind === 'STORE' ? [['orders','03']] : []), ...(['BOOKING_APP','CRM_SYSTEM','SAAS_SYSTEM'].includes(state.project.kind) ? [['records','02']] : []), ['settings',state.project.kind === 'STORE'?'04':'03']];
     return `<aside class="st-side"><div class="st-side-card"><p class="st-side-title">${esc(t('manage'))}</p><nav class="st-nav">${items.map(([key,n])=>`<button type="button" data-section="${key}" aria-current="${state.section===key?'page':'false'}"><span class="st-nav-index">${n}</span>${esc(t(key))}</button>`).join('')}</nav></div><div class="st-side-card st-rail-note">${esc(state.project.kind === 'STORE' ? t('ordersNote') : t('requestsNote'))}</div></aside>`;
   }
   function productForm(product) {
@@ -201,11 +205,32 @@
     return `<div class="st-content-head"><h2>${esc(t('settings'))}</h2><button class="st-btn st-btn-primary st-btn-sm" data-action="edit-project" type="button">${esc(t('editProject'))}</button></div>
       <div class="st-card st-panel"><div class="st-form-grid"><div><span class="st-muted">${esc(t('name'))}</span><h3>${esc(p.name)}</h3></div><div><span class="st-muted">${esc(t('kind'))}</span><h3>${esc(t(p.kind))}</h3></div><div><span class="st-muted">${esc(t('slug'))}</span><h3 dir="ltr">${esc(p.slug)}</h3></div><div><span class="st-muted">${esc(t('status'))}</span><h3>${esc(p.published ? t('published') : t('unpublished'))}</h3></div></div><p>${esc(p.tagline || '')}</p><p class="st-footnote">${esc(t('publishedInfo'))}</p></div>`;
   }
+  function renderStorePreview() {
+    const p = state.project;
+    const accent = /^#[0-9a-f]{6}$/i.test(p.primaryColor || '') ? p.primaryColor : '#20563c';
+    const products = state.products;
+    const cards = products.map(item => `<article class="st-preview-product"><span class="st-kind">${esc(t(item.kind))}</span><h3>${esc(item.name)}</h3><p>${esc(item.description || t('nothing'))}</p><div class="st-preview-product-foot"><strong>${esc(money(item.priceSar))}</strong><span>${esc(t('previewAvailability'))}: ${esc(item.stock ?? '—')}</span></div></article>`).join('');
+    return `<section class="st-preview-shell">
+      <div class="st-content-head"><div><h2>${esc(t('previewTitle'))}</h2><p class="st-muted">${esc(t('previewReadOnly'))}</p></div></div>
+      <div class="st-preview-frame" style="--preview-accent:${esc(accent)}">
+        <div class="st-preview-browser"><span></span><span></span><span></span><bdi dir="ltr">${esc(p.publicUrl || `/store/?slug=${encodeURIComponent(p.slug || '')}`)}</bdi></div>
+        <div class="st-preview-page">
+          <header class="st-preview-brand"><img src="/assets/logo-mark.svg" alt=""><span>${esc(p.name)}</span></header>
+          <section class="st-preview-hero"><span>${esc(t('STORE'))}</span><h3>${esc(p.name)}</h3><p>${esc(p.tagline || '')}</p></section>
+          <div class="st-preview-catalog-head"><h3>${esc(t('previewProducts'))}</h3><span>${esc(String(products.length))}</span></div>
+          ${products.length ? `<div class="st-preview-grid">${cards}</div>` : `<div class="st-preview-empty">${esc(t('previewEmpty'))}</div>`}
+          <div class="st-preview-footnote">${esc(t('previewReadOnly'))}</div>
+        </div>
+      </div>
+    </section>`;
+  }
   function projectView() {
     const p = state.project;
+    const publicUrl = p.publicUrl || `/store/?slug=${encodeURIComponent(p.slug || '')}`;
+    const store = p.kind === 'STORE';
     const content = `<div class="st-wrap"><button class="st-btn st-btn-quiet st-btn-sm" type="button" data-action="back">${esc(t('goBack'))}</button>
-      <div class="st-project-head" style="margin-top:14px"><div><span class="st-eyebrow">${esc(t(p.kind))} · ${esc(p.published ? t('published') : t('unpublished'))}</span><h2>${esc(p.name)}</h2><p>${esc(p.tagline || '')}</p></div><div class="st-project-actions">${p.published ? `<a class="st-btn" href="/store/?slug=${encodeURIComponent(p.slug)}" target="_blank" rel="noopener">${esc(t('viewPublic'))} ↗</a>` : ''}<button class="st-btn st-btn-primary" type="button" data-action="toggle-publish">${esc(t(p.published ? 'unpublish' : 'publish'))}</button></div></div>
-      <div class="st-layout" style="margin-top:20px">${sidebar()}<section class="st-content">${state.error ? `<div class="st-banner" role="alert">${esc(state.error)} <button class="st-btn st-btn-sm" data-action="reload" type="button">${esc(t('retry'))}</button></div>` : ''}${state.loading ? `<div class="st-card st-panel"><div class="st-skeleton" style="width:34%;margin-inline-start:0"></div><div class="st-skeleton" style="width:88%"></div><div class="st-skeleton" style="width:70%"></div></div>` : state.section==='products' ? renderProducts() : state.section==='orders' ? renderOrders() : state.section==='records' ? renderRecords() : renderSettings()}</section></div></div>`;
+      <div class="st-project-head" style="margin-top:14px"><div><span class="st-eyebrow">${esc(t(p.kind))}</span><h2>${esc(p.name)}</h2><p>${esc(p.tagline || '')}</p>${store ? `<div class="st-publication-row"><span class="st-status ${p.published ? '' : 'st-status-unpublished'}">${esc(p.published ? t('published') : t('unpublished'))}</span><div class="st-public-url"><span>${esc(t('publicUrl'))}</span><bdi dir="ltr">${esc(publicUrl)}</bdi></div></div>` : ''}</div><div class="st-project-actions">${p.published ? `<a class="st-btn${store ? ' st-btn-public-link' : ''}" href="${esc(publicUrl)}" target="_blank" rel="noopener">${esc(t('viewPublic'))} ↗</a>` : ''}<button class="st-btn st-btn-primary" type="button" data-action="toggle-publish" ${state.busy?'disabled':''}>${esc(state.busy ? t('saving') : t(p.published ? 'unpublish' : 'publish'))}</button></div></div>
+      <div class="st-layout" style="margin-top:20px">${sidebar()}<section class="st-content">${state.error ? `<div class="st-banner" role="alert">${esc(state.error)} <button class="st-btn st-btn-sm" data-action="reload" type="button">${esc(t('retry'))}</button></div>` : ''}${state.loading ? `<div class="st-card st-panel"><div class="st-skeleton" style="width:34%;margin-inline-start:0"></div><div class="st-skeleton" style="width:88%"></div><div class="st-skeleton" style="width:70%"></div></div>` : state.section==='preview' && store ? renderStorePreview() : state.section==='products' ? renderProducts() : state.section==='orders' ? renderOrders() : state.section==='records' ? renderRecords() : renderSettings()}</section></div></div>`;
     const dialog = state.section === 'products' && ['STORE','SAAS_SYSTEM'].includes(p.kind) ? productForm() : state.section === 'records' ? recordForm() : '';
     base(content, {dialog: dialog + (state.section === 'settings' ? projectDialog(state.project) : '')});
   }
@@ -314,7 +339,7 @@
     if (btn.dataset.action === 'add-item') { render(); openDialog('item-dialog'); return; }
     if (btn.dataset.action === 'edit-project') { render(); openDialog('project-dialog'); return; }
     if (btn.dataset.action === 'toggle-publish') {
-      const epoch=state.epoch; state.busy=true; render();
+      const epoch=state.epoch; state.busy=true; state.error=''; render();
       try { state.project=await api.updateStudioProject(tenantId(),projectId(),{published:!state.project.published}); }
       catch(error){state.error=error.message||t('retryLoad');}
       if(epoch===state.epoch){state.busy=false;render();} return;
