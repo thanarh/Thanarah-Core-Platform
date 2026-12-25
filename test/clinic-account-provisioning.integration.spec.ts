@@ -147,7 +147,9 @@ describe('clinic creation to first administrator login', () => {
       },
       expect.objectContaining({ userId: 'platform-operator' }),
     );
-    expect(website.publish).toHaveBeenCalledOnce();
+    // A new clinic site is prepared as a draft; publishing stays an explicit clinic action.
+    expect(website.saveDraft).toHaveBeenCalledOnce();
+    expect(website.publish).not.toHaveBeenCalled();
     expect([...credentials.values()][0]).toMatchObject({
       userId: credentialsIssued.userId,
       phoneNormalized: '551234567',

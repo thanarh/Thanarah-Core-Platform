@@ -86,7 +86,7 @@ describe('customer catalog defaults', () => {
     expect(published.registrationOpen).toBe(true);
     expect(published.requestOnly).toBe(true);
     expect(published.ordersOpen).toBe(true);
-    expect(published.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(published.termsText).toContain('لا يصدر فاتورة أو يسجل دفعة');
     expect(published.services).toEqual([]);
     expect(published.documents.map((item) => item.key)).toEqual([
       'commercial-register',
@@ -147,7 +147,7 @@ describe('customer catalog defaults', () => {
 
     expect(published.demo).toBe(true);
     expect(published.services).toEqual([]);
-    expect(published.termsText).toContain('لا ينشئ اشتراكًا أو التزامًا ماليًا');
+    expect(published.termsText).toContain('لا يصدر فاتورة أو يسجل دفعة');
   });
 
   it('filters draft-marked services from legacy live data and keeps approved services', async () => {

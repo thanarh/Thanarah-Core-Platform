@@ -121,7 +121,7 @@ describe('Tenant healthcare catalog HTTP authorization and routing', () => {
 
     const module = await Test.createTestingModule({
       controllers: [TenantHealthcareCatalogController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, HealthcareCatalogService],
+      providers: [HealthcareCatalogService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

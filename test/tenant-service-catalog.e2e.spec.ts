@@ -119,7 +119,7 @@ describe('Tenant service catalog HTTP authorization and routing', () => {
     );
     const module = await Test.createTestingModule({
       controllers: [TenantServiceCatalogController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, ServiceCatalogService],
+      providers: [ServiceCatalogService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

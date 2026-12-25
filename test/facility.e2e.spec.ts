@@ -122,12 +122,7 @@ describe('Tenant Facility HTTP authorization', () => {
 
     const module = await Test.createTestingModule({
       controllers: [FacilityController, FacilityPlatformAuthorizationProbeController],
-      providers: [
-        PlatformAuthorizationGuard,
-        TenantContextGuard,
-        TenantAuthorizationGuard,
-        FacilityService,
-      ],
+      providers: [FacilityService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

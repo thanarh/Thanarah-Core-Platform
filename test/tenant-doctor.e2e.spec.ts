@@ -158,7 +158,7 @@ describe('Tenant Doctor HTTP authorization and routing', () => {
     );
     const module = await Test.createTestingModule({
       controllers: [DoctorController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, DoctorService],
+      providers: [DoctorService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

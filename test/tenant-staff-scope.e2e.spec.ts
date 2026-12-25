@@ -104,7 +104,7 @@ describe('Tenant staff scope HTTP authorization and routing', () => {
 
     const module = await Test.createTestingModule({
       controllers: [TenantStaffScopeController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, TenantStaffScopeService],
+      providers: [TenantStaffScopeService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

@@ -50,8 +50,8 @@ describe('Patient tenant-storage boundary', () => {
     expect(repositorySource).toContain('TenantStorageResolver');
   });
 
-  it('keeps the ACTIVE/INACTIVE lifecycle and required audit events', () => {
-    expect(Object.values(PatientStatus)).toEqual(['ACTIVE', 'INACTIVE']);
+  it('keeps the ACTIVE/INACTIVE/ARCHIVED lifecycle and required audit events', () => {
+    expect(Object.values(PatientStatus)).toEqual(['ACTIVE', 'INACTIVE', 'ARCHIVED']);
 
     for (const event of ['PATIENT_CREATED', 'PATIENT_UPDATED', 'PATIENT_STATUS_CHANGED']) {
       expect(schema).toContain(event);

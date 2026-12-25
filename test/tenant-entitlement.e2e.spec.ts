@@ -111,7 +111,7 @@ describe('Tenant entitlement authorization composition HTTP contract', () => {
 
     const module = await Test.createTestingModule({
       controllers: [TenantEntitlementContractController],
-      providers: [TenantContextGuard, TenantAuthorizationGuard, TenantEntitlementGuard],
+      providers: [],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

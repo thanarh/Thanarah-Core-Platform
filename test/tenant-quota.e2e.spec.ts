@@ -140,8 +140,6 @@ describe('Tenant quota authorization composition HTTP contract', () => {
     const module = await Test.createTestingModule({
       controllers: [TenantQuotaContractController],
       providers: [
-        TenantContextGuard,
-        TenantAuthorizationGuard,
         { provide: TenantQuotaService, useValue: quotaService },
         { provide: TestQuotaUsageSource, useValue: usage },
       ],

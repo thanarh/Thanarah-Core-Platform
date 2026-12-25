@@ -174,14 +174,7 @@ describe('Tenant Staff HTTP authorization and routing', () => {
         TenantMembershipDirectoryController,
         StaffPlatformAuthorizationProbeController,
       ],
-      providers: [
-        PlatformAuthorizationGuard,
-        TenantContextGuard,
-        TenantAuthorizationGuard,
-        TenantStaffService,
-        TenantStaffRoleService,
-        TenantMembershipService,
-      ],
+      providers: [TenantStaffService, TenantStaffRoleService, TenantMembershipService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

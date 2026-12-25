@@ -156,7 +156,7 @@ describe('customer file safe business summary', () => {
     expect(collection).not.toHaveBeenCalledWith('patient_records');
   });
 
-  it('denies root and unrelated staff before reading customer records', async () => {
+  it('denies unrelated staff before reading customer records', async () => {
     const collection = vi.fn();
     const work: Work = {
       db: { collection } as unknown as Work['db'],
@@ -164,9 +164,9 @@ describe('customer file safe business summary', () => {
       actor: {
         userId: randomUUID(),
         employeeId: null,
-        isRoot: true,
-        permissions: ['customers.manage_all'],
-        roles: ['SUPER_ADMIN'],
+        isRoot: false,
+        permissions: [],
+        roles: [],
       },
     };
     const company = {

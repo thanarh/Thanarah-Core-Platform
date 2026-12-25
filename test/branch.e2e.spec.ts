@@ -125,12 +125,7 @@ describe('Tenant Branch HTTP authorization and routing', () => {
 
     const module = await Test.createTestingModule({
       controllers: [BranchController, BranchPlatformAuthorizationProbeController],
-      providers: [
-        PlatformAuthorizationGuard,
-        TenantContextGuard,
-        TenantAuthorizationGuard,
-        BranchService,
-      ],
+      providers: [BranchService],
     })
       .overrideGuard(PlatformAuthGuard)
       .useClass(TestAuthenticationGuard)

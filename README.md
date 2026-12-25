@@ -9,7 +9,7 @@
 
   [![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs)](https://nestjs.com)
   [![Fastify](https://img.shields.io/badge/Fastify-5-000000?style=flat-square&logo=fastify)](https://fastify.dev)
-  [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?style=flat-square&logo=prisma)](https://www.prisma.io)
+  [![MongoDB](https://img.shields.io/badge/MongoDB-only-47A248?style=flat-square&logo=mongodb)](https://www.mongodb.com)
   [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org)
   [![License](https://img.shields.io/badge/License-Private-lightgrey?style=flat-square)](#)
 
@@ -31,7 +31,7 @@
 |-------|-----------|
 | **Runtime** | Node.js 22 |
 | **Framework** | NestJS 11 + Fastify |
-| **Central persistence** | Prisma 6 + MySQL/MariaDB |
+| **Central persistence** | Official MongoDB driver (replica set required for transactions) |
 | **Tenant persistence** | Official MongoDB driver behind the tenant-storage boundary; requires explicit target configuration |
 | **Language** | TypeScript 5 (strict) |
 | **Validation** | Zod |
@@ -44,36 +44,12 @@
 
 ## Persistence Architecture
 
-Thanarah uses two permanent, distinct persistence systems:
+The whole platform runs on MongoDB: accounts, sessions, permissions, tenants,
+subscriptions, and clinic data. `replit.md` is the current reference for storage
+layout, configuration, and how to run the project.
 
-- **Central platform:** Prisma 6 with MySQL/MariaDB stores global identities,
-  authentication, sessions, platform roles and permissions, and other
-  platform-level metadata.
-- **Tenant data:** Patient persistence uses the official MongoDB driver through
-  the tenant-storage boundary. Central MySQL stores registry metadata, including
-  an allowlisted connection reference and a tenant database name, but never a
-  MongoDB URI. Registry targets start inactive; provisioning and activation are
-  explicit operator actions.
-- **Patient boundary:** Each operation requires trusted tenant context and a
-  server-resolved active primary target. The current adapter supports one active
-  target per operation; the registry can represent additional targets but does
-  not shard, replicate, or automatically route across them. `memory` is an
-  explicit development-only mode. Missing configuration or storage failures
-  return sanitized unavailable responses; there is no central Patient fallback.
-- **Runtime configuration:** use `TENANT_STORAGE_PROVIDER=memory` only in local
-  development, or `TENANT_STORAGE_PROVIDER=mongodb` with
-  `TENANT_STORAGE_MONGO_URI` supplied through the runtime secret manager and an
-  active central registry target. `disabled` is the default. `/health` remains
-  a liveness check and `/ready` checks the central database and configured
-  tenant-storage provider health. It does not probe every tenant target; each
-  target must pass its own activation and index-readiness checks before use.
-
-The central Patient Prisma model/table is retained as legacy schema to protect
-existing records, but the Patient application repository no longer queries it.
-The registry migration adds metadata only; it does not create MongoDB databases,
-move Patient records, or alter the legacy Patient table. Any future removal
-requires an approved data disposition. Clients must never select a database
-name or provide a connection string.
+Later sections of this file that mention Prisma, MySQL, or their migrations are
+historical and do not describe how the current application runs.
 
 ## Authorization Model and Runtime
 
