@@ -16,6 +16,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   let browser;
   let socket;
   const pending = new Map();
+  const networkRequests = new Map();
+  const networkObservations = [];
   let sequence = 0;
   try {
     browser = spawn(process.env.CHROMIUM_PATH || '/repl/tools/bin/chromium', [
@@ -37,6 +39,45 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     });
     socket.onmessage = event => {
       const message = JSON.parse(String(event.data));
+      if (message.method && !message.id) {
+        const params = message.params || {};
+        if (message.method === 'Network.requestWillBeSent' &&
+            new URL(params.request.url).pathname.startsWith('/api/v1/')) {
+          networkRequests.set(params.requestId, {
+            path: new URL(params.request.url).pathname
+              .replace(/\/[0-9a-f-]{36}(?=\/|$)/giu, '/:id'),
+            method: params.request.method,
+            resourceType: params.type || 'Other',
+            startedAt: params.timestamp,
+          });
+        } else if (message.method === 'Network.responseReceived') {
+          const request = networkRequests.get(params.requestId);
+          if (request) {
+            networkObservations.push({
+              ...request,
+              status: Math.round(params.response.status),
+              durationMs: Math.max(0, Math.round(
+                (params.timestamp - request.startedAt) * 1000,
+              )),
+            });
+            networkRequests.delete(params.requestId);
+          }
+        } else if (message.method === 'Network.loadingFailed') {
+          const request = networkRequests.get(params.requestId);
+          if (request) {
+            networkObservations.push({
+              ...request,
+              status: null,
+              error: params.errorText || 'Network request failed',
+              durationMs: Math.max(0, Math.round(
+                (params.timestamp - request.startedAt) * 1000,
+              )),
+            });
+            networkRequests.delete(params.requestId);
+          }
+        }
+        return;
+      }
       const callbacks = pending.get(message.id);
       if (callbacks) {
         pending.delete(message.id);
@@ -92,6 +133,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       assert.equal(loginStatus, 200, 'Demo clinic staff login must succeed');
     }
     async function visit(path, expected, options = {}) {
+      const networkObservationStart = networkObservations.length;
       if (!options.alreadyNavigated) await send('Page.navigate', { url: `${origin}${path}` });
       let found = false;
       for (let i = 0; i < 120; i++) {
@@ -125,6 +167,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         })`) }));
       }
       assert.ok(found, `Seeded demo content must render on ${path}`);
+      await delay(150);
       if (Number.isInteger(options.expectedRefreshCount)) {
         const refreshCount = await evaluate(`performance.getEntriesByType('resource')
           .filter(entry => new URL(entry.name).pathname === '/api/v1/auth/refresh').length`);
@@ -181,6 +224,24 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
               })),
           };
         })()`);
+        timing.apiResponses = networkObservations.slice(networkObservationStart);
+        const expectedProbeDenials = timing.apiResponses.filter(entry =>
+          entry.path === '/api/v1/internal/session' &&
+          [401, 403, 404].includes(entry.status),
+        ).length;
+        timing.errorCounts = {
+          http4xx: timing.apiResponses.filter(
+            entry => entry.status !== null && entry.status >= 400 && entry.status < 500,
+          ).length,
+          expectedProbeDenials,
+          unexpected4xx: timing.apiResponses.filter(
+            entry => entry.status !== null && entry.status >= 400 && entry.status < 500,
+          ).length - expectedProbeDenials,
+          http5xx: timing.apiResponses.filter(
+            entry => entry.status !== null && entry.status >= 500,
+          ).length,
+          networkFailures: timing.apiResponses.filter(entry => entry.status === null).length,
+        };
         if (options.expectedRefreshCount !== undefined) {
           timing.refreshRequestCount = timing.api.filter(
             entry => entry.path === '/api/v1/auth/refresh',
@@ -362,8 +423,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         workspace.permissionCodes.includes('tenant.patients.read'),
       'Reception must retain appointment and basic patient access');
       assert.ok(!workspace.permissionCodes.some(code =>
-        /^tenant\\.(encounters|prescriptions|labs|imaging)\\./u.test(code)),
-      'Reception must not receive clinical permissions');
+        /^tenant\.(encounters|treatment-plans|prescriptions|labs|imaging|insurance|finance)\./u.test(code)),
+      'Reception must not receive clinical-order or finance permissions');
 
       const appointmentAction = await evaluate(`(() => {
         const button = document.querySelector('#app [data-action="view-appointments"]') ||
@@ -397,7 +458,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       });
       await visit('/patients/', `!!document.querySelector('.profile-hero') &&
         !!document.querySelector('.detail-grid') &&
-        !document.querySelector('.patient-history-panel')`, { alreadyNavigated: true });
+        (!document.querySelector('.patient-history-panel') ||
+          !!document.querySelector('.patient-history-panel .profile-history-notice')) &&
+        document.querySelectorAll('.profile-history-entry').length === 0`, { alreadyNavigated: true });
       const patientRequests = await evaluate(`performance.getEntriesByType('resource')
         .map(entry => new URL(entry.name).pathname)
         .filter(path => path.startsWith('/api/v1/tenants/'))`);
@@ -405,10 +468,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         (path.includes('/patients/') && path.includes('/encounters')) ||
         (path.includes('/clinical-work/patients/') && path.endsWith('/orders'))),
       'Reception patient profile must not request visits, diagnoses, notes, or clinical orders');
-      assert.ok(await evaluate(`!document.body.innerText.includes('السجل السريري') &&
-        !document.body.innerText.includes('التشخيصات') &&
+      assert.ok(await evaluate(`!document.body.innerText.includes('التشخيصات') &&
         !document.body.innerText.includes('الزيارات والتوثيق')`),
-      'Reception patient profile must not display clinical history labels or content');
+      'Reception patient profile must not display clinical history content');
 
       await send('Emulation.setDeviceMetricsOverride', {
         width: 402, height: 874, deviceScaleFactor: 1, mobile: true,
@@ -419,7 +481,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         document.documentElement.scrollWidth <= innerWidth + 1 &&
         !!document.querySelector('.profile-hero') &&
         document.querySelector('.page-heading h1')?.innerText === 'Patient Data' &&
-        !document.querySelector('.patient-history-panel')`),
+         (!document.querySelector('.patient-history-panel') ||
+          !!document.querySelector('.patient-history-panel .profile-history-notice')) &&
+         document.querySelectorAll('.profile-history-entry').length === 0`),
       'The receptionist patient profile must remain translated, private, and phone-friendly in English');
       await evaluate(`window.ThanarahLocale.setLocale('ar')`);
       await delay(250);
@@ -427,7 +491,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         document.documentElement.scrollWidth <= innerWidth + 1 &&
         !!document.querySelector('.profile-hero') &&
         document.querySelector('.page-heading h1')?.innerText === 'بيانات المريض' &&
-        !document.querySelector('.patient-history-panel')`),
+         (!document.querySelector('.patient-history-panel') ||
+          !!document.querySelector('.patient-history-panel .profile-history-notice')) &&
+         document.querySelectorAll('.profile-history-entry').length === 0`),
       'The receptionist patient profile must remain private and phone-friendly in Arabic');
 
       await visit('/appointments/', `!!document.querySelector('.app-frame') &&

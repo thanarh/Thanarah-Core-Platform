@@ -38,14 +38,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
           <span>نظرة عامة</span><i></i>
         </a>
-        <a class="side-link" href="/clinic-setup/" data-permission="tenant.settings.manage">
+        <a class="side-link" href="/clinic-setup/" data-permission="tenant.facilities.update">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8l8-4 8 4v12M2.5 20h19M8 11h.01M16 11h.01M8 15h.01M16 15h.01"/></svg><span>هوية العيادة والإعداد</span>
         </a>
-        <a class="side-link" href="/team-setup/" data-permission="tenant.members.manage">
+        <a class="side-link" href="/team-setup/" data-permission="tenant.staff.manage">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 6a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/></svg><span>الفريق والصلاحيات</span>
         </a>
-        <a class="side-link" href="/website-builder/" data-permission="tenant.website.manage">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M8 13h4M8 16h7"/></svg><span>الموقع العام</span><b class="draft-mini">مسودة</b>
+        <a class="side-link" href="/website-builder/" data-permission="tenant.websites.manage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17M8 13h4M8 16h7"/></svg><span>الموقع العام</span><b class="draft-mini">صلاحية مستقلة</b>
         </a>
         <a class="side-link" href="/appointments/" data-permission="tenant.appointments.read">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h6"/></svg><span>المواعيد</span>
@@ -91,7 +91,7 @@
 
         <section class="permission-note" aria-label="ملاحظة الصلاحيات">
           <span class="permission-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 20 7v5.5c0 4.3-3.4 7.1-8 8.8-4.6-1.7-8-4.5-8-8.8V7l8-3.5Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span>
-          <p><strong>تظهر هنا الإجراءات التي يتيحها دورك.</strong> الروابط المتاحة في مساحة حقيقية تعتمد على الصلاحيات التي يحسمها الخادم؛ قد تختلف عناصر الصفحة بين مالك العيادة ومديرها.</p>
+          <p><strong>تظهر هنا الإجراءات التي يتيحها دورك.</strong> الروابط المتاحة في مساحة حقيقية يحددها الخادم؛ صلاحية محرر الموقع <bdi dir="ltr">tenant.websites.manage</bdi> مستقلة، ولا تظهر لمدير العيادة افتراضيًا.</p>
           <span class="permission-label">صلاحيات الخادم</span>
         </section>
 
@@ -106,24 +106,24 @@
           </div>
 
           <div class="setup-list">
-            <a class="setup-row" href="/clinic-setup/" data-permission="tenant.settings.manage">
+            <a class="setup-row" href="/clinic-setup/" data-permission="tenant.facilities.update">
               <span class="step-number">01</span><span class="step-state" aria-hidden="true"></span>
               <span class="step-copy"><strong>أضف بيانات العيادة</strong><small>الاسم، بيانات التواصل، والفروع المتاحة</small></span>
               <span class="step-action">فتح إعداد العيادة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
             </a>
-            <a class="setup-row" href="/team-setup/" data-permission="tenant.members.manage">
+            <a class="setup-row" href="/team-setup/" data-permission="tenant.staff.manage">
               <span class="step-number">02</span><span class="step-state" aria-hidden="true"></span>
               <span class="step-copy"><strong>راجع الفريق والصلاحيات</strong><small>أضف أعضاء الفريق وحدّد ما يسمح به دورهم</small></span>
               <span class="step-action">إدارة الفريق<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
             </a>
-            <a class="setup-row" href="/appointments/" data-permission="tenant.appointments.manage">
+            <a class="setup-row" href="/appointments/" data-permission="tenant.appointments.policy.manage">
               <span class="step-number">03</span><span class="step-state" aria-hidden="true"></span>
               <span class="step-copy"><strong>اضبط تشغيل المواعيد</strong><small>راجع جدول العيادة وسياسة الحجز</small></span>
               <span class="step-action">إعداد المواعيد<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
             </a>
-            <a class="setup-row" href="/website-builder/" data-permission="tenant.website.manage">
+            <a class="setup-row" href="/website-builder/" data-permission="tenant.websites.manage">
               <span class="step-number">04</span><span class="step-state" aria-hidden="true"></span>
-              <span class="step-copy"><strong>أكمل مسودة الموقع العام</strong><small>راجع المحتوى قبل نشر الموقع من إعداداته</small></span>
+              <span class="step-copy"><strong>أكمل مسودة الموقع العام</strong><small>تظهر للمدير فقط عند منحه صلاحية محرر المواقع</small></span>
               <span class="step-action">فتح المسودة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
             </a>
           </div>
@@ -134,7 +134,7 @@
           <section class="ops-panel" aria-labelledby="ops-title">
             <div class="ops-heading">
               <div><div class="eyebrow"><span class="eyebrow-rule"></span>تشغيل اليوم</div><h2 id="ops-title">ملخص المواعيد</h2></div>
-              <a href="/appointments/" class="plain-link" data-permission="tenant.appointments.read">مساحة المواعيد <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+            <a href="/appointments/" class="plain-link" data-permission="tenant.appointments.read">مساحة المواعيد <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
             </div>
             <div class="ops-summary">
               <div class="total-block"><strong>١٢</strong><span>موعدًا مجدولًا</span><small>رقم توضيحي فقط</small></div>
@@ -155,7 +155,7 @@
             <div class="eyebrow">واجهة الزوار</div>
             <h2 id="website-title">موقع عيادة نَسَق</h2>
             <p>الموقع غير منشور. راجع المسودة وأكمل إعدادها قبل النشر من أدوات الموقع.</p>
-            <a class="website-link" href="/website-builder/" data-permission="tenant.website.manage">متابعة إعداد المسودة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
+            <a class="website-link" href="/website-builder/" data-permission="tenant.websites.manage">متابعة إعداد المسودة<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></a>
             <div class="website-stamp" aria-hidden="true">DRAFT<br><span>NOT PUBLISHED</span></div>
           </section>
         </div>

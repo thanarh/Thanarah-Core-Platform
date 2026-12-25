@@ -58,13 +58,13 @@
       </div>
 
       <section class="journey" aria-labelledby="journey-title">
-        <div class="journey-head"><h2 id="journey-title">مسار الطلب</h2><p>لا تبدأ مراجعة المستندات قبل تعيين مسؤول الحساب.</p></div>
+        <div class="journey-head"><h2 id="journey-title">مسار الطلب</h2><p>مراجعة المرفقات منفصلة عن قرار تفعيل الطلب.</p></div>
         <ol class="journey-track">
           <li class="journey-step done"><span class="step-index">١</span><span class="step-copy"><b>إرسال الطلب</b><small>وصل من العميل</small></span><span class="step-status">مكتمل</span></li>
           <li class="journey-step active"><span class="step-index">٢</span><span class="step-copy"><b>تعيين مسؤول الحساب</b><small>لم يعيّن بعد</small></span><span class="step-status">الخطوة الحالية</span></li>
-          <li class="journey-step"><span class="step-index">٣</span><span class="step-copy"><b>مراجعة المستندات</b><small>بعد تعيين المسؤول</small></span></li>
-          <li class="journey-step"><span class="step-index">٤</span><span class="step-copy"><b>استكمال أو اعتماد</b><small>بعد مراجعة كل الملفات</small></span></li>
-          <li class="journey-step"><span class="step-index">٥</span><span class="step-copy"><b>تفعيل وتسليم</b><small>بصلاحية منفصلة</small></span></li>
+          <li class="journey-step"><span class="step-index">٣</span><span class="step-copy"><b>مراجعة المرفقات</b><small>مسار منفصل، لا يوقف التفعيل</small></span></li>
+          <li class="journey-step"><span class="step-index">٤</span><span class="step-copy"><b>اعتماد الطلب</b><small>بعد تعيين مسؤول مؤهل</small></span></li>
+          <li class="journey-step"><span class="step-index">٥</span><span class="step-copy"><b>تفعيل وتسليم</b><small>بصلاحية مخوّلة</small></span></li>
         </ol>
       </section>
 
@@ -179,11 +179,11 @@
               <div class="next-heading">
                 <span class="next-number">الخطوة التالية</span>
                 <h3>الخطوة التالية: تجهيز مسؤول حساب مؤهل</h3>
-                <p>أنشئ أو فعّل موظفًا داخليًا من بوابة الشركة، واربطه بحساب نشط، ثم امنحه الدور المعتمد لإدارة طلبات العملاء. بعد التعيين ومراجعة الوثائق فقط يظهر الاعتماد.</p>
+                <p>أنشئ أو فعّل موظفًا داخليًا من بوابة الشركة، واربطه بحساب نشط، ثم امنحه الدور المعتمد لإدارة طلبات العملاء. بعد تعيينه يصبح اعتماد الطلب متاحًا للمخوّلين؛ مراجعة المرفقات مسار منفصل وليست شرطًا للتفعيل.</p>
               </div>
               <div class="action-buttons">
                 <button class="action-secondary" type="button" data-preview-action="request">تعيين مسؤول</button>
-                <button class="action-primary" type="button" disabled aria-disabled="true" title="يظهر بعد تعيين مسؤول الحساب واعتماد المستندات">الاعتماد غير متاح الآن</button>
+                <button class="action-primary" type="button" disabled aria-disabled="true" title="يُتاح بعد تعيين مسؤول حساب مؤهل؛ لا تشترط مراجعة المرفقات">الاعتماد بعد تعيين المسؤول</button>
               </div>
               <p class="preview-disclaimer">هذه المعاينة لا تنشئ موظفًا أو تعيّن مسؤولًا ولا تحفظ أي إجراء.</p>
             </section>
@@ -192,8 +192,8 @@
 
         <aside class="context-column">
           <section class="context-card why-card">
-            <div class="context-kicker"><span class="line-icon" aria-hidden="true">◎</span> قرار المراجعة</div>
-            <h2>عيّن المسؤول،<br>ثم راجع الطلب.</h2>
+            <div class="context-kicker"><span class="line-icon" aria-hidden="true">◎</span> توزيع المسؤوليات</div>
+            <h2>عيّن المسؤول،<br>وافصل المرفقات.</h2>
             <p>قائمة المسؤولين لا تعرض موظفي العيادة. إنها تحتاج موظفًا داخليًا نشطًا مرتبطًا بحساب ثنارة ومخوّلًا لإدارة طلبات العملاء.</p>
             <div class="scope-list">
               <div><span class="scope-mark allowed">✓</span><span><b>المطلوب للظهور</b><small>موظف نشط، حساب مرتبط، وصلاحية customers.manage.</small></span></div>
@@ -214,7 +214,7 @@
           <section class="context-card handoff-card">
             <div class="handoff-top"><span class="handoff-icon" aria-hidden="true">↗</span><span class="micro-label">بعد الاعتماد</span></div>
             <h3>التسليم لا يحدث تلقائيًا</h3>
-            <p>بعد تعيين مسؤول ومراجعة المستندات واعتماد الطلب، يتابع الفريق المخوّل التفعيل والتسليم من المسار المخصص.</p>
+            <p>بعد تعيين مسؤول حساب نشط ومؤهل واعتماد الطلب، يتابع الفريق المخوّل التفعيل والتسليم. مراجعة المرفقات لا توقف هذه الخطوة.</p>
             <div class="handoff-track"><span class="handoff-node active"></span><i></i><span class="handoff-node"></span><i></i><span class="handoff-node"></span></div>
             <div class="handoff-labels"><span>التعيين</span><span>المراجعة</span><span>التفعيل</span></div>
           </section>
