@@ -15,6 +15,7 @@ Object.assign(process.env, {
     THANARAH_API_BASE_URL: 'https://whatsapp.synthetic.test',
     THANARAH_API_KEY: 'synthetic-test-only-api-key',
     WHATSAPP_OTP_HMAC_SECRET: syntheticOtpSecret,
+    THROTTLE_LIMIT: '10000',
   } : {}),
 });
 if (customerBrowserFixture) {
@@ -45,6 +46,12 @@ const { PasswordHasherService } = require('../dist/auth/security/password-hasher
 const { platformUserSchema, documentTimestamps, stableAssignmentId } = require('../dist/platform-mongo/platform-mongo.models');
 const { createApplication } = require('../dist/main');
 const { OperationsRecords } = require('../dist/internal-operations/operations.records');
+if (customerBrowserFixture) {
+  const { PlatformWhatsAppBaileysService } = require('../dist/platform-whatsapp/platform-whatsapp-baileys.service');
+  // The isolated browser suite uses a fake connected transport and never sends real WhatsApp messages.
+  PlatformWhatsAppBaileysService.prototype.isReadyToSend = () => true;
+  PlatformWhatsAppBaileysService.prototype.sendTextMessage = async () => {};
+}
 
 (async () => {
   const client = new MongoClient(uri);

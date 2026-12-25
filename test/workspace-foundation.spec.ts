@@ -95,8 +95,10 @@ describe('shared workspace visual foundation', () => {
     const customerAdmin = readFileSync('public/customer-admin/app.js', 'utf8');
     expect(customerAdmin).toContain('تفعيل العميل');
     expect(customerAdmin).toContain('مراجعة المستندات وموافقة العميل على الشروط اختيارية للتفعيل');
-    expect(customerAdmin).toContain('data-activation-field');
-    expect(customerAdmin).not.toContain('send_final_terms');
+    expect(customerAdmin).toContain('العيادة والاشتراك مرتبطان بالطلب تلقائيًا');
+    expect(customerAdmin).not.toContain('data-activation-field');
+    expect(customerAdmin).not.toContain('admin-tenant');
+    expect(customerAdmin).not.toContain('admin-subscription');
   });
 
   it('offers an explicitly unpublished terms draft in both catalog workspaces', () => {

@@ -1493,36 +1493,35 @@ module.exports = async function verifyMongoBrowser({
           data.documents?.some(document => document.status === 'APPROVED'))`,
         'Reviewer document decision did not persist',
       );
-      await evaluate(`(() => {
-        const form = document.querySelector('#admin-detail #action-form');
-        form.elements.action.value = 'approve';
-        form.elements.reason.value = 'Synthetic browser review completed';
-        form.requestSubmit();
-        return true;
-      })()`);
-      await waitFor(
-        `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
-          data.order.status === 'APPROVED')`,
-        'Reviewer approval did not persist',
-      );
-
       await waitFor(
         `!!document.querySelector('#admin-detail #action-form')`,
-        'Activation form did not remain available after approval',
+        'Activation must remain available after optional document review',
+      );
+      const activationInputs = await evaluate(`(() => {
+        const form = document.querySelector('#admin-detail #action-form');
+        return {
+          clinicSelector: !!form?.elements.namedItem('tenantId'),
+          subscriptionSelector: !!form?.elements.namedItem('subscriptionId'),
+          automaticSetupNotice: document.querySelector('#admin-detail')?.innerText
+            .includes('العيادة والاشتراك مرتبطان بالطلب تلقائيًا') || false
+        };
+      })()`);
+      assert.deepEqual(
+        activationInputs,
+        { clinicSelector: false, subscriptionSelector: false, automaticSetupNotice: true },
+        'Activation must use the clinic and subscription already linked to the submitted request',
       );
       await evaluate(`(() => {
         const form = document.querySelector('#admin-detail #action-form');
         form.elements.action.value = 'activate';
         form.elements.reason.value = 'Synthetic tenant setup verified by browser acceptance';
-        form.elements.tenantId.value = ${JSON.stringify(customerJourneyRecords.tenantId)};
-        form.elements.subscriptionId.value = ${JSON.stringify(customerJourneyRecords.subscriptionId)};
         form.requestSubmit();
         return true;
       })()`);
       await waitFor(
         `window.JourneyApi.adminOrder(${JSON.stringify(customerOrderId)}).then(data =>
-          data.order.status === 'ACTIVE')`,
-        'Reviewer activation did not pass the real tenant, subscription, ownership, and storage checks',
+          data.order.status === 'DELIVERED')`,
+        'Reviewer activation did not provision and deliver the account with its linked clinic and subscription',
       );
 
       await send('Page.navigate', { url: 'about:blank' });
@@ -1552,23 +1551,27 @@ module.exports = async function verifyMongoBrowser({
         'Customer must be able to reopen the activated request',
       );
       await waitFor(
-        `!!document.querySelector('#acknowledge') &&
-          document.querySelector('#order-view')?.innerText.includes('حساب العيادة')`,
-        'Customer handoff details and receipt acknowledgement did not load',
+        `!!document.querySelector('.customer-delivery-welcome') &&
+          document.querySelector('#order-view')?.innerText.includes('حساب عيادتك جاهز')`,
+        'Customer account summary and direct clinic links did not load',
       );
-      await click('#acknowledge', 'Customer must explicitly acknowledge account receipt');
-      await waitFor(
-        `window.JourneyApi.order(${JSON.stringify(customerOrderId)}).then(data =>
-          data.order.status === 'DELIVERED')`,
-        'Customer receipt acknowledgement did not close the handoff',
-      );
-      assert.equal(
-        await evaluate(`!document.querySelector('#acknowledge')`),
-        true,
-        'The receipt action must disappear after handoff completion',
+      const handoff = await evaluate(`(() => {
+        const welcome = document.querySelector('.customer-delivery-welcome');
+        const summary = welcome?.querySelector('.customer-delivery-summary');
+        return {
+          clinicWorkspace: !!welcome?.querySelector('a[href="/appointments/"]'),
+          subscriptionAndDuration: Boolean(summary?.innerText.includes('حالة الاشتراك') &&
+            summary.innerText.includes('مدة الاشتراك')),
+          noExtraReceiptStep: !document.querySelector('#acknowledge'),
+        };
+      })()`);
+      assert.deepEqual(
+        handoff,
+        { clinicWorkspace: true, subscriptionAndDuration: true, noExtraReceiptStep: true },
+        'Account handoff must be ready immediately without an extra customer confirmation',
       );
       console.log(
-        'CUSTOMER_JOURNEY_BROWSER_STEPS_PASSED registration, profile, real OTP verification, request, document review, assignment, activation, and customer receipt',
+        'CUSTOMER_JOURNEY_BROWSER_STEPS_PASSED registration, synthetic OTP verification, request, document review, assignment, activation, and direct clinic handoff',
       );
     } else if (mode === 'patient-portal') {
       const actor = patientPortalActors.alpha;
