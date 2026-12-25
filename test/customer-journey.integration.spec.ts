@@ -66,11 +66,18 @@ const disconnectedWhatsApp = {
   sendTextMessage: async () => undefined,
 } as unknown as PlatformWhatsAppBaileysService;
 const integrations = new JourneyIntegrations(store, journeyConfig, disconnectedWhatsApp);
+const mailbox = new Map<string, string>();
 const accounts = new JourneyAccounts(
   store,
   new PasswordHasherService(),
   new PasswordPolicyService(),
   integrations,
+  {
+    accountOrigin: () => 'https://test.example.test',
+    sendSecurityMessage: async (to: string, _subject: string, text: string) => {
+      mailbox.set(to, text.split('#')[1]!);
+    },
+  } as never,
 );
 // Real isolated replica set for all business writes. Only the remote tenant ping
 // is replaced by a harmless test double; browser fixture never forges verification.
@@ -127,6 +134,9 @@ const root = randomUUID(),
   tech = randomUUID(),
   accountManager = randomUUID();
 let db: Db, client: MongoClient, planId: string, managerId: string;
+let db: Db, client: MongoClient, planId: string, managerId: string;
+let db: Db, client: MongoClient, planId: string, managerId: string;
+let db: Db, client: MongoClient, planId: string, managerId: string;
 const op = () => ({ operationId: randomUUID() });
 const password = 'Synthetic-Customer-Only!2026';
 const profile = {
@@ -145,6 +155,7 @@ const verification = new JourneyEmailVerification(store, {
 } as unknown as SmtpEmailService);
 async function customer(email = `${randomUUID()}@example.test`, verify = true) {
   await accounts.register({ ...op(), fullName: 'Synthetic customer', email, password });
+  await accounts.completeLink({ token: mailbox.get(email), password });
   const account = await db.collection('customer_accounts').findOne({ email });
   const saved = (await accounts.profile(String(account!.userId), {
     ...op(),
@@ -441,13 +452,10 @@ suite('Customer journey isolated business acceptance', () => {
     };
     await accounts.register(input);
     await accounts.register(input);
+    expect(await db.collection('customer_accounts').countDocuments({ email: input.email })).toBe(0);
+    await accounts.completeLink({ token: mailbox.get(input.email), password });
+    await accounts.register({ ...input, ...op(), email: input.email.toUpperCase() });
     expect(await db.collection('customer_accounts').countDocuments({ email: input.email })).toBe(1);
-    await expect(accounts.register({ ...input, password: password + 'x' })).rejects.toMatchObject({
-      code: 'CUSTOMER_IDEMPOTENCY_CONFLICT',
-    });
-    await expect(
-      accounts.register({ ...input, ...op(), email: input.email.toUpperCase() }),
-    ).rejects.toMatchObject({ code: 'CUSTOMER_REGISTRATION_CONFLICT' });
     await expect(accounts.register({ ...input, ...op(), roles: ['OWNER'] })).rejects.toMatchObject({
       code: 'CUSTOMER_INPUT_INVALID',
     });

@@ -369,8 +369,7 @@ describe('authentication configuration', () => {
   });
 
   it('restricts QIROX WhatsApp OTP to its HTTPS project endpoint and development', () => {
-    const endpoint =
-      'https://qiroxstudio.online/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp';
+    const endpoint = 'https://qiroxstudio.online/api/v1/projects/aaaaaaaaaaaaaaaaaaaaaaaa/whatsapp';
     expect(
       validateEnv({
         QIROX_WHATSAPP_OTP_ENABLED: 'true',
@@ -443,7 +442,9 @@ describe('PlatformAuthGuard', () => {
     const sessions = {
       findById: vi.fn().mockResolvedValue(currentSession),
     } as unknown as PlatformSessionRepository;
-    return new PlatformAuthGuard(reflector, access, users, sessions);
+    return new PlatformAuthGuard(reflector, access, users, sessions, undefined, {
+      assert: vi.fn(),
+    } as never);
   }
 
   it('bypasses public routes and rejects a missing header', async () => {
@@ -523,7 +524,9 @@ describe('PlatformAuthGuard', () => {
         tokenVersion: 1,
       }),
     } as unknown as PlatformUserRepository;
-    const sessions = { findById: vi.fn().mockResolvedValue(session()) } as unknown as PlatformSessionRepository;
+    const sessions = {
+      findById: vi.fn().mockResolvedValue(session()),
+    } as unknown as PlatformSessionRepository;
     const mongo = {
       getDatabase: vi.fn().mockResolvedValue({
         collection: vi.fn().mockReturnValue({
@@ -531,7 +534,14 @@ describe('PlatformAuthGuard', () => {
         }),
       }),
     };
-    const protectedGuard = new PlatformAuthGuard(reflector, access, users, sessions, mongo as any);
+    const protectedGuard = new PlatformAuthGuard(
+      reflector,
+      access,
+      users,
+      sessions,
+      mongo as any,
+      { assert: vi.fn() } as never,
+    );
     await expect(protectedGuard.canActivate(context(request))).rejects.toMatchObject({
       response: { code: 'AUTH_PASSWORD_CHANGE_REQUIRED' },
     });

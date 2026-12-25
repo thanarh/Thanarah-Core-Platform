@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { SmtpEmailService } from '../email/smtp-email.service';
+import { digest, revokeSessions } from '../auth/security/credential-state';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import { PasswordPolicyService } from '../auth/security/password-policy.service';
@@ -10,7 +12,7 @@ import {
   platformPlanSchema,
 } from '../platform-mongo/platform-mongo.models';
 import { fail } from '../internal-operations/operations.errors';
-import { JourneyStore, type Row, collection, parse, stored, expectVersion } from './journey.store';
+import { JourneyStore, collection, parse, stored, expectVersion } from './journey.store';
 import { JourneyIntegrations } from './journey.integrations';
 import { customerDomainProjectionSchema, toCustomerDomainStatus } from './journey-domain';
 import {
@@ -32,6 +34,7 @@ export class JourneyAccounts {
     readonly passwords: PasswordHasherService,
     readonly policy: PasswordPolicyService,
     readonly integrations: JourneyIntegrations,
+    readonly mail?: SmtpEmailService,
   ) {}
   async publicCatalog() {
     return this.store.run(async (tx) => {
@@ -57,79 +60,200 @@ export class JourneyAccounts {
       };
     });
   }
-  async register(input: unknown): Promise<{ registered: true }> {
+  async register(input: unknown) {
     const data = parse(registerSchema, input);
-    this.policy.validate(data.password);
-    const passwordHash = await this.passwords.hash(data.password);
-    const userId = randomUUID();
+    // Reserve the operation using only public fields. The password is chosen
+    // later by the mailbox owner; a legacy client's password is never persisted.
     const { operationId, email, fullName } = data;
-    const fields = { operationId, email, fullName };
-    const result = await this.store.command(
+    if (data.password) this.policy.validate(data.password);
+    const reservation = await this.store.command(
       null,
       operationId,
       'customer.register',
-      fields,
-      async (tx) => {
-        const catalog = await this.store.catalog(tx);
-        if (!(catalog.live ?? catalog.draft).registrationOpen)
-          fail('CUSTOMER_REGISTRATION_CLOSED', 'التسجيل مغلق حاليًا.', 403);
-        const exists = await collection(tx, 'platform_users').findOne(
-          { email: data.email },
-          { session: tx.session, collation: { locale: 'en', strength: 1 } },
-        );
-        if (exists)
-          fail(
-            'CUSTOMER_REGISTRATION_CONFLICT',
-            'تعذر إنشاء الحساب بهذه البيانات. استخدم تسجيل الدخول أو راجع الدعم.',
-          );
-        const now = new Date();
-        const user = platformUserSchema.parse({
-          _id: userId,
-          ...documentTimestamps(),
-          schemaVersion: 1,
-          email: data.email,
-          fullName: data.fullName,
-          passwordHash,
-          status: 'ACTIVE',
-          tokenVersion: 0,
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-        });
-        try {
-          await collection(tx, 'platform_users').insertOne(user, { session: tx.session });
-        } catch (error) {
-          if (error && typeof error === 'object' && 'code' in error && error.code === 11000)
-            fail('CUSTOMER_REGISTRATION_CONFLICT', 'تعذر إنشاء الحساب بهذه البيانات.');
-          throw error;
-        }
-        const account = accountSchema.parse({
-          _id: randomUUID(),
-          userId,
-          email: data.email,
-          fullName: data.fullName,
-          profile: null,
-          version: 1,
-          phoneVerification: { status: 'UNVERIFIED', phoneE164: null, verifiedAt: null },
-          createdAt: now,
-          updatedAt: now,
-        });
-        await collection(tx, 'customer_accounts').insertOne(account, { session: tx.session });
-        return { result: { userId } };
-      },
+      { operationId, email, fullName },
+      async () => ({ result: { checkEmail: true } }),
     );
-    // A replay returns the original account ID. Verify outside the shared write fence.
-    if (result.userId !== userId) {
-      const db = await this.store.manager.getDatabase();
-      const user = await db
-        .collection<Row>('platform_users')
-        .findOne({ _id: result.userId, email }, { projection: { passwordHash: 1 } });
-      if (
-        typeof user?.passwordHash !== 'string' ||
-        !(await this.passwords.verify(user.passwordHash, data.password))
-      )
-        fail('CUSTOMER_IDEMPOTENCY_CONFLICT', 'استُخدم مرجع العملية لبيانات مختلفة.');
+    if (!reservation.checkEmail)
+      fail('CUSTOMER_IDEMPOTENCY_CONFLICT', 'استُخدم مرجع العملية لبيانات مختلفة.');
+    return this.requestLink(email, fullName);
+  }
+  async forgot(input: unknown) {
+    const data = parse(
+      z.object({ email: z.string().trim().toLowerCase().email().max(254) }).strict(),
+      input,
+    );
+    return this.requestLink(data.email);
+  }
+  private async requestLink(email: string, fullName?: string) {
+    if (!this.mail) fail('CUSTOMER_EMAIL_NOT_CONFIGURED', 'إرسال البريد غير مفعّل.', 503);
+    const origin = this.mail.accountOrigin();
+    const db = await this.store.manager.getDatabase();
+    await this.store.ready(db);
+    const token = randomBytes(32).toString('base64url');
+    const _id = digest(token);
+    const now = new Date();
+    const requested = await this.store.run(async (tx) => {
+      const { session } = tx;
+      const existing = await collection(tx, 'platform_users').findOne(
+        { email },
+        { session, collation: { locale: 'en', strength: 1 } },
+      );
+      if (existing) {
+        if (
+          existing.email.toLowerCase() !== email ||
+          existing.status !== 'ACTIVE' ||
+          !(await collection(tx, 'customer_accounts').findOne(
+            { userId: existing._id, email: existing.email },
+            { session },
+          ))
+        )
+          return false;
+        if (fullName && existing.verifiedEmail === existing.email) return false;
+      } else {
+        if (!fullName) return false;
+        const catalog = await this.store.catalog(tx);
+        if (!(catalog.live ?? catalog.draft).registrationOpen) return 'closed';
+      }
+      const throttle = collection(tx, 'account_mail_limits');
+      const key = digest(email);
+      const last = await throttle.findOne({ _id: key }, { session });
+      if (last && last.at.getTime() > now.getTime() - 60000) return false;
+      await throttle.updateOne(
+        { _id: key },
+        { $set: { at: now, link: _id } },
+        { session, upsert: true },
+      );
+      await collection(tx, 'account_links').insertOne(
+        {
+          _id,
+          email: existing?.email ?? email,
+          userId: existing?._id ?? null,
+          tokenVersion: existing?.tokenVersion,
+          fullName: existing ? null : fullName,
+          expiresAt: new Date(now.getTime() + 900000),
+        },
+        { session },
+      );
+      return true;
+    });
+    if (requested === 'closed') fail('CUSTOMER_REGISTRATION_CLOSED', 'التسجيل مغلق حاليًا.', 403);
+    if (requested) {
+      try {
+        await this.mail.sendSecurityMessage(
+          email,
+          'ثنارة — تأكيد البريد وتعيين كلمة المرور',
+          `لتأكيد بريدك وتعيين كلمة مرور جديدة افتح الرابط خلال 15 دقيقة. تجاهل الرسالة إذا لم تطلبها. لا تشارك الرابط.\n${origin}/account/#${token}`,
+        );
+      } catch (error) {
+        await db.collection('account_mail_limits').deleteOne({ link: _id });
+        throw error;
+      }
     }
-    return { registered: true };
+    return { checkEmail: true };
+  }
+  async completeLink(input: unknown) {
+    const { token, password } = parse(
+      z
+        .object({
+          token: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
+          password: z.string().min(12).max(128),
+        })
+        .strict(),
+      input,
+    );
+    this.policy.validate(password);
+    const _id = digest(token);
+    const invalid = () =>
+      fail('CUSTOMER_LINK_INVALID', 'الرابط منتهي أو غير صالح. اطلب رابطًا جديدًا.', 400);
+    const link = await this.store.run((tx) =>
+      collection(tx, 'account_links').findOne(
+        { _id, expiresAt: { $gt: new Date() } },
+        { session: tx.session },
+      ),
+    );
+    if (!link) return invalid();
+    const passwordHash = await this.passwords.hash(password);
+    const ok = await this.store.run(async (tx) => {
+      const { session, db } = tx;
+      const used = await collection(tx, 'account_links').findOneAndDelete(
+        { _id, expiresAt: { $gt: new Date() } },
+        { session },
+      );
+      if (!used) return false;
+      const { email, userId, fullName, tokenVersion } = used;
+      const users = collection(tx, 'platform_users');
+      const now = new Date();
+      if (userId) {
+        const changed = await users.updateOne(
+          { _id: userId, email, status: 'ACTIVE', tokenVersion },
+          {
+            $inc: { tokenVersion: 1 },
+            $set: {
+              passwordHash,
+              verifiedEmail: email,
+              failedLoginAttempts: 0,
+              lockedUntil: null,
+              updatedAt: now,
+            },
+          },
+          { session },
+        );
+        if (!changed.matchedCount) return false;
+        await revokeSessions(db, session, userId, 'PASSWORD_RESET');
+      } else {
+        const catalog = await this.store.catalog(tx);
+        if (
+          !(catalog.live ?? catalog.draft).registrationOpen ||
+          (await users.findOne({ email }, { session, collation: { locale: 'en', strength: 1 } }))
+        )
+          return false;
+        const id = randomUUID();
+        await users.insertOne(
+          platformUserSchema.parse({
+            _id: id,
+            ...documentTimestamps(),
+            schemaVersion: 1,
+            email,
+            verifiedEmail: email,
+            fullName,
+            passwordHash,
+            status: 'ACTIVE',
+            tokenVersion: 0,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+          }),
+          { session },
+        );
+        await collection(tx, 'customer_accounts').insertOne(
+          accountSchema.parse({
+            _id: randomUUID(),
+            userId: id,
+            email,
+            fullName,
+            profile: null,
+            version: 1,
+            phoneVerification: { status: 'UNVERIFIED', phoneE164: null, verifiedAt: null },
+            createdAt: now,
+            updatedAt: now,
+          }),
+          { session },
+        );
+      }
+      await collection(tx, 'account_links').deleteMany({ email }, { session });
+      await collection(tx, 'account_mail_limits').deleteOne(
+        { _id: digest(email.toLowerCase()) },
+        { session },
+      );
+      await this.store.event(
+        tx,
+        null,
+        userId ? 'customer.password.reset' : 'customer.register',
+        userId,
+      );
+      return true;
+    });
+    if (!ok) return invalid();
+    return { verified: true };
   }
   async me(userId: string) {
     return this.store.run(async (tx) => {

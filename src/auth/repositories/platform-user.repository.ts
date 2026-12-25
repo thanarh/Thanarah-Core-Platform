@@ -37,7 +37,8 @@ export class PlatformUserRepository implements PlatformUserPersistencePort {
       );
   }
 
-  findEmailById(id: string): Promise<string | null> {
+  findEmailById(id: string, verifiedOnly = false): Promise<string | null> {
+    if (verifiedOnly) return Promise.resolve(null);
     return this.prisma.user.findUnique({ where: { id }, select: { email: true } }).then((user) => {
       return user?.email ?? null;
     });

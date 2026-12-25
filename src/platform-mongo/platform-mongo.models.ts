@@ -31,6 +31,7 @@ export const platformUserSchema = z
   .object({
     ...common,
     email: z.string().min(1).max(254),
+    verifiedEmail: z.string().email().max(254).optional(),
     passwordHash: z.string().min(1).max(255),
     fullName: z.string().min(1).max(191),
     status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']),

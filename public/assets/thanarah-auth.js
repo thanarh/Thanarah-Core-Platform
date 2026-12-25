@@ -9,7 +9,7 @@
   let dialog, opener, busy = false, mode = 'login', method = 'email', audience = 'customer';
   let mustChangePassword = false;
   let temporaryPassword = '';
-  let pendingRegistration = null, registered = false, observedForm = null, dismissedForm = null;
+  let pendingRegistration = null, observedForm = null, dismissedForm = null;
   let ready = null;
   let pagePosition = { top: 0, left: 0 };
   let sessionReported = false;
@@ -317,8 +317,7 @@
       <form id="thanarah-auth-form">
       ${register ? `<label for="ta-name">${text('الاسم الكامل', 'Full name')}</label><input id="ta-name" name="fullName" autocomplete="name" maxlength="191" required value="${escape(draft.fullName)}">` : ''}
       <label for="ta-email">${text('البريد الإلكتروني', 'Email')}</label><input id="ta-email" name="email" type="email" dir="ltr" autocomplete="username" required value="${escape(draft.email)}">
-      <label for="ta-password">${text('كلمة المرور', 'Password')}</label><div class="ta-password-control"><input id="ta-password" name="password" type="password" dir="ltr" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="${register ? '12' : '1'}" maxlength="128" ${register ? 'aria-describedby="ta-password-policy"' : ''} required value="${escape(draft.password)}"><button class="ta-password-toggle" type="button" data-password-toggle aria-pressed="false" aria-label="${text('إظهار كلمة المرور', 'Show password')}">${text('إظهار', 'Show')}</button></div>
-      ${register ? `<p class="ta-help" id="ta-password-policy">${text('من 12 إلى 128 محرفًا، مع حرف كبير وصغير ورقم ورمز خاص.', 'Use 12–128 characters with an uppercase letter, a lowercase letter, a number and a special character.')}</p>` : ''}
+      ${register ? `<p class="ta-help">${text('سنرسل رابطًا لتأكيد البريد وتعيين كلمة المرور.', 'Check your email to confirm and set your password.')}</p>` : `<label for="ta-password">${text('كلمة المرور', 'Password')}</label><div class="ta-password-control"><input id="ta-password" name="password" type="password" dir="ltr" autocomplete="${register ? 'new-password' : 'current-password'}" minlength="${register ? '12' : '1'}" maxlength="128" ${register ? 'aria-describedby="ta-password-policy"' : ''} required value="${escape(draft.password)}"><button class="ta-password-toggle" type="button" data-password-toggle aria-pressed="false" aria-label="${text('إظهار كلمة المرور', 'Show password')}">${text('إظهار', 'Show')}</button></div><a href="/account/">${text('نسيت كلمة المرور؟ تأكيد البريد','Forgot password? Verify email')}</a>`}
       <button class="ta-submit" type="submit">${register ? text('إنشاء الحساب', 'Create account') : text('دخول', 'Sign in')}</button></form>`}
       <p class="ta-message" data-auth-message role="alert" aria-live="polite"></p><p class="ta-help" data-auth-reference></p>`;
     if (pendingRegistration) {
@@ -412,7 +411,7 @@
         else openCountryPicker();
         return;
       }
-      if (button.dataset.authMode) { remember(); mode = button.dataset.authMode; registered = false; draw(); }
+      if (button.dataset.authMode) { remember(); mode = button.dataset.authMode; draw(); }
       if (button.dataset.authMethod) {
         const phone = dialog.querySelector('#ta-phone');
         if (phone) drafts[mode].phone = phone.value;
@@ -481,15 +480,12 @@
       }
       return;
     }
-    let activeForm = form;
+    const activeForm = form;
     remember();
     const data = drafts[mode];
     if (method === 'phone' && mode === 'register') {
       message(text('اختر البريد الإلكتروني لإكمال إنشاء الحساب.', 'Choose email to finish account registration.'));
       return;
-    }
-    if (mode === 'register' && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{12,}$/.test(data.password)) {
-      message(text('تحقق من متطلبات كلمة المرور قبل المتابعة.', 'Check the password requirements before continuing.')); return;
     }
     busy = true;
     dialog.querySelectorAll('button').forEach(button => { button.disabled = true; });
@@ -497,21 +493,13 @@
     message(text('جارٍ التحقق…', 'Checking…'), false);
     try {
       const api = await services();
-      if (mode === 'register' && !registered) {
-        if (!pendingRegistration) pendingRegistration = { operationId: root.crypto.randomUUID(), fullName: data.fullName, email: data.email.trim(), password: data.password };
-        try {
-          await root.JourneyApi.register(pendingRegistration);
-          pendingRegistration = null;
-          registered = true;
-        } catch (error) {
-          if (error?.code !== 'CUSTOMER_REGISTRATION_CONFLICT') throw error;
-          pendingRegistration = null;
-          mode = 'login';
-          drafts.login = { ...drafts.login, email: data.email, password: data.password };
-          draw();
-          activeForm = dialog.querySelector('#thanarah-auth-form');
-          message(text('الحساب موجود. جارٍ التحقق من تسجيل الدخول…', 'Account exists. Checking sign-in…'), false);
-        }
+      if (mode === 'register') {
+        if (!pendingRegistration) pendingRegistration = { operationId: root.crypto.randomUUID(), fullName: data.fullName, email: data.email.trim() };
+        await root.JourneyApi.register(pendingRegistration);
+        pendingRegistration = null;
+        mode = 'login'; drafts.login={email:data.email}; draw();
+        message(text('للحساب الجديد، افتح رابط التأكيد في بريدك خلال 15 دقيقة لتعيين كلمة المرور. للحساب المسجّل استخدم استعادة كلمة المرور.', 'Check your inbox to set your password within 15 minutes. Existing customers can use password recovery.'),false);
+        return;
       }
       const loginIdentifier = method === 'phone'
         ? normalizePhoneNumber(data.phone || '', data.phoneCountry || 'SA')
@@ -535,7 +523,7 @@
       // The existing applications, not the dialog, load their authorized views.
       root.dispatchEvent(new CustomEvent('thanarah:authenticated', { detail: { audience } }));
       root.dispatchEvent(new CustomEvent('thanarah:auth-changed', { detail: { audience } }));
-      drafts.login = {}; drafts.register = {}; registered = false;
+      drafts.login = {}; drafts.register = {};
       document.body.classList.remove('thanarah-needs-auth');
       busy = false;
       message('', false);
@@ -544,14 +532,12 @@
       root.scrollTo({ ...pagePosition, behavior: 'instant' });
     } catch (error) {
       if (pendingRegistration && error.status && error.status < 500) pendingRegistration = null;
-      message((registered ? text('تم إنشاء الحساب. تعذر بدء الجلسة؛ أعد محاولة الدخول. ', 'Account created. Sign-in failed; retry signing in. ') : '') +
-        (error.message || text('تعذر إتمام العملية. أعد المحاولة.', 'Could not complete the request. Try again.')));
+      message(error.message || text('تعذر إتمام العملية. أعد المحاولة.', 'Could not complete the request. Try again.'));
     } finally {
       busy = false;
       dialog.querySelectorAll('button').forEach(button => { button.disabled = false; });
       if (pendingRegistration) lockRegistration();
-      else activeForm.querySelectorAll('input').forEach(input => { input.readOnly = registered; });
-      if (registered) activeForm.querySelector('[type="submit"]').textContent = text('إعادة محاولة الدخول للحساب المنشأ', 'Retry sign-in to your new account');
+      else activeForm.querySelectorAll('input').forEach(input => { input.readOnly = false; });
     }
   }
   document.addEventListener('submit', submit, true);

@@ -25,6 +25,7 @@
       return (character === 'x' ? random : (random & 3 | 8)).toString(16);
     });
   const apiMessage = (error) => {
+    if(error?.code==='PATIENT_OTP_UNAVAILABLE')return error.message;
     if (error?.code === 'PATIENT_PORTAL_LINK_REQUIRED') {
       return 'أكمل التحقق من ملكية سجل المريض لعرض الفواتير.';
     }
@@ -136,7 +137,7 @@
 
   function claimMarkup() {
     if (state.challengeId) {
-      return `<div class="portal-heading"><div><span class="portal-kicker">التحقق من ملكية السجل</span><h1>أدخل رمز التحقق</h1><p>إذا تطابق بريد حسابك مع سجل العيادة، سيصل الرمز إلى رقم الجوال المسجل لديها.</p></div></div>${state.info ? `<div class="portal-message">${esc(state.info)}</div>` : ''}${state.error ? `<div class="portal-message error" role="alert">${esc(state.error)}</div>` : ''}<form class="portal-form" data-form="verify"><label class="field"><span>رمز التحقق المكوّن من 6 أرقام</span><input class="control mono" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><div class="portal-toolbar"><button class="btn btn-primary" type="submit" ${state.busy ? 'disabled' : ''}>${state.busy ? 'جارٍ التحقق…' : 'تحقق واعرض الفواتير'}</button><button class="btn btn-secondary" type="button" data-action="new-claim" ${state.busy ? 'disabled' : ''}>طلب رمز جديد</button></div></form><p class="portal-note">الرمز صالح خمس دقائق. لا تُعرض أي فواتير قبل نجاح التحقق.</p>`;
+      return `<div class="portal-heading"><div><span class="portal-kicker">التحقق من ملكية السجل</span><h1>أدخل رمز التحقق</h1><p>إذا تطابق بريد حسابك مع سجل العيادة، سيصل الرمز إلى رقم الجوال المسجل لديها.</p></div></div>${state.info ? `<div class="portal-message">${esc(state.info)}</div>` : ''}${state.error ? `<div class="portal-message error" role="alert">${esc(state.error)}</div>` : ''}<form class="portal-form" data-form="verify"><label class="field"><span>رمز التحقق المكوّن من 6 أرقام</span><input class="control mono" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><div class="portal-toolbar"><button class="btn btn-primary" type="submit" ${state.busy ? 'disabled' : ''}>${state.busy ? 'جارٍ التحقق…' : 'تحقق واعرض الفواتير'}</button><button class="btn btn-secondary" type="button" data-action="new-claim" ${state.busy ? 'disabled' : ''}>طلب رمز جديد</button></div></form><p class="portal-note">الرمز صالح خمس دقائق. انتظر دقيقة قبل طلب رمز جديد. لا تُعرض أي فواتير قبل نجاح التحقق.</p>`;
     }
     return `<div class="portal-heading"><div><span class="portal-kicker">التحقق من ملكية السجل</span><h1>تحقق للوصول إلى فواتيرك</h1><p>سنطابق بريد حساب ثنارة مع سجل العيادة، ثم نرسل رمزًا إلى الجوال المحفوظ في ذلك السجل.</p></div></div><div class="portal-message">لا نعرض ما إذا كان البريد موجودًا في سجلات العيادة. إذا لم يصلك رمز، تواصل مع العيادة لتحديث بياناتك.</div>${state.error ? `<div class="portal-message error" role="alert">${esc(state.error)}</div>` : ''}<form class="portal-form" data-form="claim"><label class="portal-consent"><input type="checkbox" name="consent" required><span>أوافق على مطابقة بريد حسابي مع سجل العيادة وإرسال رمز تحقق إلى رقم الجوال المسجل للتحقق من ملكيتي للسجل.</span></label><button class="btn btn-primary" type="submit" ${state.busy ? 'disabled' : ''}>${state.busy ? 'جارٍ إرسال الطلب…' : 'إرسال رمز التحقق'}</button></form>`;
   }

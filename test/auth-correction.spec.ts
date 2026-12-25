@@ -66,6 +66,14 @@ function auth(overrides: any = {}) {
       authorization as any,
       undefined,
       overrides.mongo as any,
+      {
+        login: async (user: { tokenVersion: number }) => ({
+          version: user.tokenVersion,
+          at: new Date(),
+        }),
+        bind: vi.fn(),
+        assert: vi.fn(),
+      } as never,
     ),
     users,
     passwords,
@@ -111,9 +119,7 @@ describe('AuthenticationService correction contract', () => {
   it('signals forced password change for a temporary platform administrator password', async () => {
     const a = auth({
       users: {
-        findLoginRecordByEmail: vi
-          .fn()
-          .mockResolvedValue(record({ mustChangePassword: true })),
+        findLoginRecordByEmail: vi.fn().mockResolvedValue(record({ mustChangePassword: true })),
       },
     });
     const result = await a.service.login('admin@thanarah.com', 'temporary', {
@@ -124,13 +130,16 @@ describe('AuthenticationService correction contract', () => {
   });
 
   it('requires a strong new password and revokes sessions before clearing the forced-change flag', async () => {
-    const userUpdate = vi.fn();
+    const userUpdate = vi.fn().mockResolvedValue({ matchedCount: 1 });
     const credentialsUpdate = vi.fn();
     const mongo = {
       getDatabase: vi.fn().mockResolvedValue({
         collection: vi.fn((name: string) =>
           name === 'platform_users'
-            ? { findOne: vi.fn().mockResolvedValue({ _id: 'u1', passwordHash: 'old-hash' }), updateOne: userUpdate }
+            ? {
+                findOne: vi.fn().mockResolvedValue({ _id: 'u1', passwordHash: 'old-hash' }),
+                updateOne: userUpdate,
+              }
             : { updateMany: credentialsUpdate },
         ),
       }),
@@ -213,14 +222,12 @@ describe('AuthenticationService correction contract', () => {
   it('preserves the forced-password-change signal when restoring a temporary admin session', async () => {
     const a = auth({
       users: {
-        findAuthRecordById: vi
-          .fn()
-          .mockResolvedValue({
-            id: 'u1',
-            status: 'ACTIVE',
-            tokenVersion: 2,
-            mustChangePassword: true,
-          }),
+        findAuthRecordById: vi.fn().mockResolvedValue({
+          id: 'u1',
+          status: 'ACTIVE',
+          tokenVersion: 2,
+          mustChangePassword: true,
+        }),
       },
       refreshTokens: {
         rotate: vi

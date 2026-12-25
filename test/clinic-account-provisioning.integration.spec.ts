@@ -118,11 +118,7 @@ describe('clinic creation to first administrator login', () => {
       }),
     };
     const audit = { recordAudit: vi.fn().mockResolvedValue(undefined) };
-    const tenantService = new TenantService(
-      tenantRepository as any,
-      audit as any,
-      clinicLaunch,
-    );
+    const tenantService = new TenantService(tenantRepository as any, audit as any, clinicLaunch);
     const created = await tenantService.create(
       {
         slug: 'north-clinic',
@@ -205,9 +201,7 @@ describe('clinic creation to first administrator login', () => {
       resetFailedLogins: vi.fn(),
       findAuthRecordById: vi.fn(async (id: string) => {
         const user = platformUsers.get(id);
-        return user
-          ? { id, status: user.status, tokenVersion: user.tokenVersion }
-          : null;
+        return user ? { id, status: user.status, tokenVersion: user.tokenVersion } : null;
       }),
     };
     const auth = new AuthenticationService(
@@ -221,6 +215,14 @@ describe('clinic creation to first administrator login', () => {
       { getRoleIdsByUserId: vi.fn().mockResolvedValue(['clinic-owner-role']) } as any,
       undefined,
       mongo.manager as any,
+      {
+        login: async (user: { tokenVersion: number }) => ({
+          version: user.tokenVersion,
+          at: new Date(),
+        }),
+        bind: vi.fn(),
+        assert: vi.fn(),
+      } as never,
     );
     const loginContext = { ipAddress: '127.0.0.1', userAgent: 'test' };
     const firstLogin = await auth.login(
@@ -239,6 +241,14 @@ describe('clinic creation to first administrator login', () => {
       userPort as any,
       sessionsPort as any,
       mongo.manager as any,
+      {
+        login: async (user: { tokenVersion: number }) => ({
+          version: user.tokenVersion,
+          at: new Date(),
+        }),
+        bind: vi.fn(),
+        assert: vi.fn(),
+      } as never,
     );
     const request = {
       headers: { authorization: `Bearer ${firstLogin.accessToken}` },

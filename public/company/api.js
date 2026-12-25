@@ -104,6 +104,12 @@
       else token = null;
     }
     const payload = await read(response);
+    if(response.status===403 && payload?.error?.code==='AUTH_MFA_FRESH' && !options.factorRetried){
+      const code=await (await import('/account/factor.js')).freshCode();
+      await request('/auth/step-up',{method:'POST',body:{code}},true);
+      return request(path,{...options,factorRetried:true},noRefresh);
+    }
+    if(!response.ok && /^(AUTH_MFA_|AUTH_VERIFY_EMAIL|CUSTOMER_EMAIL_)/.test(payload?.error?.code)) throw new ApiError(response.status,payload.error.code,payload.error.message);
     if (!response.ok) {
       const details = payload?.error || payload || {};
       const code = details.code || 'REQUEST_FAILED';
@@ -163,7 +169,11 @@
     },
     async restoreSession() { token = null; return refresh(); },
     async login(email, password) {
-      const result = await request('/auth/login', { method: 'POST', body: { email, password } }, true);
+      const post=(path,body)=>request(path,{method:'POST',body},true);
+      const result=await post('/auth/login',{email,password}).catch(async error=>{
+        if(!['AUTH_MFA_SETUP','AUTH_MFA_REQUIRED','AUTH_MFA_OPERATOR'].includes(error.code)) throw error;
+        return (await import('/account/factor.js')).completeLogin(error,email,password,post);
+      });
       token = result?.accessToken || null;
       api.lastLoginMeta = result || null;
       forgetClinicNavigationSession();

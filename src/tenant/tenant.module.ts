@@ -1,3 +1,4 @@
+import { PlatformMongoModule } from '../platform-mongo/platform-mongo.module';
 import { forwardRef, Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ConfigModule } from '../config/config.module';
@@ -85,6 +86,7 @@ import { RenderCustomDomainClient } from '../health-os/render-custom-domain.clie
 
 @Module({
   imports: [
+    PlatformMongoModule,
     AuthModule,
     ConfigModule,
     DatabaseModule,

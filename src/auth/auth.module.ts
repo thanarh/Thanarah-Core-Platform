@@ -1,3 +1,5 @@
+import { SecondFactorService } from './services/second-factor.service';
+import { SmtpEmailService } from '../email/smtp-email.service';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '../config/config.module';
@@ -24,6 +26,8 @@ import { PlatformAuthorizationModule } from './platform-authorization.module';
 import { PlatformAdminService } from './services/platform-admin.service';
 
 const providers = [
+  SecondFactorService,
+  SmtpEmailService,
   AccessTokenService,
   AuthCookieService,
   PasswordHasherService,

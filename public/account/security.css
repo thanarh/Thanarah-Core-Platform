@@ -1,0 +1,63 @@
+.account-page {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #eff5f1;
+}
+.security-card {
+  box-sizing: border-box;
+  width: min(92vw, 440px);
+  padding: clamp(20px, 5vw, 36px);
+  color: #123d34;
+  background: white;
+  border: 1px solid #deeae3;
+  border-radius: 20px;
+  box-shadow: 0 16px 60px #15423615;
+  font:
+    16px/1.75 system-ui,
+    sans-serif;
+  text-align: right;
+}
+.security-card::backdrop {
+  background: #06291fc0;
+}
+.security-card h1,
+.security-card h2 {
+  font-size: 1.4rem;
+  margin: 8px 0;
+}
+.security-card input,
+.security-card button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0 16px;
+  border: 1px solid #b6cbc1;
+}
+.security-card button {
+  background: #105443;
+  color: white;
+  cursor: pointer;
+}
+.security-card button:disabled {
+  opacity: 0.6;
+}
+.security-card a,
+.security-card button[type='button'] {
+  color: #195f51;
+  background: white;
+}
+.security-card pre {
+  direction: ltr;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f3f7f4;
+  padding: 10px;
+  font: 14px/1.6 monospace;
+  user-select: all;
+}

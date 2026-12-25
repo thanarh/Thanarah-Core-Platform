@@ -83,6 +83,15 @@ function fixture(matches: PatientRecord[] = [patient]) {
     qiroxWhatsappOtpApiKey: 'synthetic-qirox-api-key',
     whatsappOtpHmacSecret: 's'.repeat(40),
   };
+  const histories = new Map<string, unknown>();
+  const limits = {
+    findOne: async ({ _id }: { _id: string }) => histories.get(_id),
+    replaceOne: async ({ _id }: { _id: string }, value: unknown) => histories.set(_id, value),
+  };
+  const manager = {
+    getDatabase: async () => ({ collection: () => limits }),
+    withTransaction: async (fn: () => Promise<boolean>) => fn(),
+  };
   const service = new PatientPortalService(
     patients as never,
     platformUsers as never,
@@ -91,6 +100,8 @@ function fixture(matches: PatientRecord[] = [patient]) {
     audit as never,
     config as never,
     ai as never,
+    undefined,
+    manager as never,
   );
   return { service, patients, platformUsers, finance, audit, config, ai };
 }
@@ -140,6 +151,8 @@ describe('PatientPortalService', () => {
     const code = payload.code;
     expect(code).toMatch(/^\d{6}$/u);
     expect(payload.message).toContain(code);
+    await service.startClaim(tenantId, { operationId, consentAccepted: true }, actor);
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(patients.startPortalClaim).toHaveBeenCalledOnce();
 
     await expect(
@@ -149,7 +162,7 @@ describe('PatientPortalService', () => {
       expect.objectContaining({ tenantId, platformUserId: userId }),
       patientId,
       operationId,
-      expect.stringMatching(/^[a-f0-9]{64}$/u),
+      expect.stringMatching(/^[a-f0-9]{96}$/u),
       expect.any(Date),
     );
     expect(audit.recordAudit).toHaveBeenCalledOnce();
@@ -216,49 +229,34 @@ describe('PatientPortalService', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await fixtureState.service.startClaim(
-      tenantId,
-      { operationId, consentAccepted: true },
-      actor,
-    );
-
-    expect(response.status).toBe('CHECK_PHONE');
+    await expect(
+      fixtureState.service.startClaim(tenantId, { operationId, consentAccepted: true }, actor),
+    ).rejects.toMatchObject({ response: { code: 'PATIENT_OTP_UNAVAILABLE' } });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(fixtureState.patients.startPortalClaim).not.toHaveBeenCalled();
   });
 
-  it('keeps a generic response when QIROX rejects OTP delivery', async () => {
+  it('reports a generic channel error when QIROX rejects OTP delivery', async () => {
     const { service } = fixture();
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await service.startClaim(
-      tenantId,
-      { operationId, consentAccepted: true },
-      actor,
-    );
-
-    expect(response.message).not.toContain(patient.phone);
-    expect(response.message).not.toContain(patient.email);
+    await expect(
+      service.startClaim(tenantId, { operationId, consentAccepted: true }, actor),
+    ).rejects.toMatchObject({ response: { code: 'PATIENT_OTP_UNAVAILABLE' } });
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it('keeps a generic response when QIROX OTP delivery times out', async () => {
+  it('reports a generic channel error when QIROX OTP delivery times out', async () => {
     const { service, patients } = fixture();
     const fetchMock = vi
       .fn()
       .mockRejectedValue(new DOMException('The operation timed out', 'TimeoutError'));
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await service.startClaim(
-      tenantId,
-      { operationId, consentAccepted: true },
-      actor,
-    );
-
-    expect(response.message).not.toContain(patient.phone);
-    expect(response.message).not.toContain(patient.email);
-    expect(response.message).not.toContain('The operation timed out');
+    await expect(
+      service.startClaim(tenantId, { operationId, consentAccepted: true }, actor),
+    ).rejects.toMatchObject({ response: { code: 'PATIENT_OTP_UNAVAILABLE' } });
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(patients.startPortalClaim).toHaveBeenCalledOnce();
   });
@@ -269,13 +267,9 @@ describe('PatientPortalService', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await fixtureState.service.startClaim(
-      tenantId,
-      { operationId, consentAccepted: true },
-      actor,
-    );
-
-    expect(response.status).toBe('CHECK_PHONE');
+    await expect(
+      fixtureState.service.startClaim(tenantId, { operationId, consentAccepted: true }, actor),
+    ).rejects.toMatchObject({ response: { code: 'PATIENT_OTP_UNAVAILABLE' } });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

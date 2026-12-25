@@ -355,6 +355,12 @@
     }
 
     const payload = await readPayload(response);
+    if(response.status===403 && payload?.error?.code==='AUTH_MFA_FRESH' && !options.factorRetried){
+      const code=await (await import('/account/factor.js')).freshCode();
+      await request('/auth/step-up',{method:'POST',body:{code}},false);
+      return request(path,{...options,factorRetried:true},refreshOnUnauthorized);
+    }
+    if(!response.ok && /^(AUTH_MFA_|AUTH_VERIFY_EMAIL|PATIENT_OTP_UNAVAILABLE|CUSTOMER_EMAIL_)/.test(payload?.error?.code)) throw new ApiError(response.status,payload.error.code,payload.error.message);
     if (!response.ok) throw responseError(response, payload);
     return payload;
   }
@@ -520,11 +526,11 @@
     async login(email, password) {
       cachedSessionTenantsValue = null;
       cachedSessionTenantsAt = 0;
-      const payload = await request(
-        '/auth/login',
-        { method: 'POST', body: { email, password } },
-        false,
-      );
+      const post=(path,body)=>request(path,{method:'POST',body},false);
+      const payload=await post('/auth/login',{email,password}).catch(async error=>{
+        if(!['AUTH_MFA_SETUP','AUTH_MFA_REQUIRED','AUTH_MFA_OPERATOR'].includes(error.code)) throw error;
+        return (await import('/account/factor.js')).completeLogin(error,email,password,post);
+      });
       accessToken = payload.accessToken;
       api.lastLoginMeta = payload || null;
       await shareAccessToken(accessToken);

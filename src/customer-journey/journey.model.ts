@@ -238,7 +238,7 @@ export const registerSchema = z
     ...command,
     fullName: short,
     email: z.string().trim().toLowerCase().email().max(254),
-    password: z.string().min(12).max(128),
+    password: z.string().min(12).max(128).optional(),
   })
   .strict();
 export const createOrderSchema = z

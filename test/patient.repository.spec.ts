@@ -163,7 +163,7 @@ describe('TenantStoragePatientRepository', () => {
     ).resolves.toEqual(claim);
     await expect(
       repository.startPortalClaim(portalContext, created.record.id, 'patient@example.test', claim),
-    ).resolves.toEqual(claim);
+    ).resolves.toBe('rate-limited');
     await expect(
       repository.startPortalClaim(portalContext, created.record.id, 'patient@example.test', {
         ...claim,

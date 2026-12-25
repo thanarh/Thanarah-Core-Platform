@@ -46,6 +46,16 @@ export class JourneyPublicController {
   catalog() {
     return boundary(() => this.accounts.publicCatalog());
   }
+  @Post('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  forgot(@Body() body: unknown) {
+    return boundary(() => this.accounts.forgot(body));
+  }
+  @Post('complete-link')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  complete(@Body() body: unknown) {
+    return boundary(() => this.accounts.completeLink(body));
+  }
   @Post('register')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   register(@Body() body: unknown) {

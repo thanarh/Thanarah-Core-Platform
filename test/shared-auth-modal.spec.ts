@@ -90,7 +90,7 @@ function harness(mode = 'register') {
       `root.testAuth = {
       submit, drafts, filterCountries, normalizePhoneNumber,
       setup: (value, nextMode) => { dialog=value; mode=nextMode; audience='customer'; pagePosition={top:213,left:0}; },
-      snapshot: () => ({busy, pendingRegistration, registered})
+      snapshot: () => ({busy, pendingRegistration})
     }; })(window);`,
     ),
     context,
@@ -103,7 +103,6 @@ function harness(mode = 'register') {
     snapshot: () => {
       busy: boolean;
       pendingRegistration: { operationId: string } | null;
-      registered: boolean;
     };
   };
   auth.setup(dialog, mode);
@@ -130,6 +129,7 @@ describe('Shared sign-in and customer registration dialog', () => {
   it.each(
     pages.filter(
       (page) =>
+        page !== 'public/account/index.html' &&
         page !== 'public/patient-portal/index.html' &&
         page !== 'public/platform-user-setup/index.html',
     ),
@@ -144,26 +144,25 @@ describe('Shared sign-in and customer registration dialog', () => {
       );
     },
   );
-  it('redirects a verified customer to the customer workspace after registration', async () => {
+  it('requests a verification link without submitting a password or opening a session', async () => {
     const h = harness();
     await h.auth.submit(h.event);
-    expect(h.register).toHaveBeenCalledWith({ ...h.data, operationId: 'synthetic-operation' });
-    expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
-    expect(h.me).toHaveBeenCalledOnce();
-    expect(h.request).toHaveBeenNthCalledWith(1, '/auth/permissions');
-    expect(h.request).toHaveBeenNthCalledWith(2, '/internal/session');
-    expect(h.request).not.toHaveBeenCalledWith('/session/tenants');
-    expect(h.location.assign).toHaveBeenCalledWith('/customer/');
-    expect(h.dialog.close).not.toHaveBeenCalled();
+    expect(h.register).toHaveBeenCalledWith({
+      fullName: h.data.fullName,
+      email: h.data.email,
+      operationId: 'synthetic-operation',
+    });
+    expect(h.login).not.toHaveBeenCalled();
+    expect(h.me).not.toHaveBeenCalled();
+    expect(h.location.assign).not.toHaveBeenCalled();
+    expect(h.message.textContent).toContain('15');
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
   });
-  it('rejects weak registration passwords without calling any endpoint', async () => {
-    const h = harness();
-    h.data.password = 'weak';
-    await h.auth.submit(h.event);
-    expect(h.register).not.toHaveBeenCalled();
-    expect(h.login).not.toHaveBeenCalled();
-    expect(h.message.textContent).toContain('كلمة المرور');
+  it('offers mailbox confirmation and password recovery without a session', () => {
+    expect(source).toContain('href="/account/"');
+    const page = readFileSync('public/account/index.html', 'utf8');
+    expect(page).toContain('no-referrer');
+    expect(page).not.toContain('thanarah-shell');
   });
   it('retains the same registration operation and locks fields after an uncertain result', async () => {
     const h = harness();
@@ -176,15 +175,15 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.register.mock.calls[1][0]).toEqual(h.register.mock.calls[0][0]);
     expect(h.auth.snapshot().pendingRegistration).toBeNull();
   });
-  it('does not register twice when account creation succeeds but login fails', async () => {
+  it('returns to login without automatically authenticating after requesting a link', async () => {
     const h = harness();
     h.login.mockRejectedValueOnce({ status: 503, message: 'Unavailable' });
     await h.auth.submit(h.event);
-    expect(h.auth.snapshot().registered).toBe(true);
+    expect(h.login).not.toHaveBeenCalled();
     expect(h.dialog.close).not.toHaveBeenCalled();
     await h.auth.submit(h.event);
     expect(h.register).toHaveBeenCalledOnce();
-    expect(h.login).toHaveBeenCalledTimes(2);
+    expect(h.login).toHaveBeenCalledOnce();
   });
   it('retains login fields on failure and does not announce authentication', async () => {
     const h = harness('login');
@@ -271,7 +270,7 @@ describe('Shared sign-in and customer registration dialog', () => {
     expect(h.dialog.close).not.toHaveBeenCalled();
     expect(h.root.dispatchEvent).not.toHaveBeenCalled();
   });
-  it('turns an existing-account registration conflict into sign-in and redirects admins', async () => {
+  it('never signs in automatically on an existing-account conflict', async () => {
     const h = harness('register');
     h.register.mockRejectedValueOnce({
       status: 409,
@@ -281,10 +280,10 @@ describe('Shared sign-in and customer registration dialog', () => {
     h.request.mockResolvedValueOnce({ permissionCodes: ['platform.read'] });
     await h.auth.submit(h.event);
     expect(h.register).toHaveBeenCalledOnce();
-    expect(h.login).toHaveBeenCalledWith(h.data.email, h.data.password);
-    expect(h.location.assign).toHaveBeenCalledWith('/platform-setup/');
+    expect(h.login).not.toHaveBeenCalled();
+    expect(h.location.assign).not.toHaveBeenCalled();
     expect(h.me).not.toHaveBeenCalled();
-    expect(h.message.textContent).toContain('الحساب موجود');
+    expect(h.message.textContent).toContain('Account already exists');
   });
   it('prevents double submission while the server is still processing', async () => {
     const h = harness('login');

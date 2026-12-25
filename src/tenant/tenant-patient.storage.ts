@@ -300,9 +300,7 @@ export class InMemoryTenantPatientStorage implements TenantPatientStorage {
       status: nextStatus,
       ...(archiveState
         ? {
-            archivedAt: archiveState.archivedAt
-              ? new Date(archiveState.archivedAt)
-              : null,
+            archivedAt: archiveState.archivedAt ? new Date(archiveState.archivedAt) : null,
             archivedFromStatus: archiveState.archivedFromStatus,
           }
         : {}),
@@ -360,7 +358,7 @@ export class InMemoryTenantPatientStorage implements TenantPatientStorage {
       patient.portalClaim.accountUserId === context.platformUserId &&
       patient.portalClaim.operationId === claim.operationId
     ) {
-      return structuredClone(patient.portalClaim);
+      return 'rate-limited';
     }
     if (
       patient.portalClaim?.accountUserId === context.platformUserId &&

@@ -43,6 +43,16 @@ export class SmtpEmailService {
       tls: { minVersion: 'TLSv1.2' },
     });
   }
+  accountOrigin() {
+    const url = new URL(this.config.thanarahPublicAppUrl);
+    if (url.protocol !== 'https:' || url.username || url.password)
+      throw new ServiceUnavailableException({
+        code: 'CUSTOMER_EMAIL_ORIGIN',
+        message: 'يلزم إعداد رابط التطبيق العام الآمن HTTPS.',
+      });
+    this.transport().close();
+    return url.origin;
+  }
 
   async sendCustomerVerification(to: string, code: string): Promise<void> {
     const transporter = this.transport();
@@ -62,7 +72,25 @@ export class SmtpEmailService {
       transporter.close();
     }
   }
-
+  async sendSecurityMessage(to: string, subject: string, text: string) {
+    const transporter = this.transport();
+    try {
+      const result = await transporter.sendMail({
+        from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
+        to: { address: to, name: '' },
+        subject,
+        text,
+      });
+      if (!result.accepted.length) throw new Error();
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'CUSTOMER_EMAIL_TRANSPORT_FAILED',
+        message: 'تعذّر إرسال بريد التحقق. تحقق من إعدادات البريد وأعد المحاولة.',
+      });
+    } finally {
+      transporter.close();
+    }
+  }
   async sendCustomerFinalTerms(message: CustomerFinalTermsEmail): Promise<void> {
     const transporter = this.transport();
     const content = buildCustomerFinalTermsEmail({

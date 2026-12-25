@@ -404,12 +404,7 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
       existingClaim.accountUserId === context.platformUserId &&
       existingClaim.operationId === claim.operationId
     ) {
-      return {
-        ...existingClaim,
-        createdAt: new Date(existingClaim.createdAt),
-        expiresAt: new Date(existingClaim.expiresAt),
-        consentAcceptedAt: new Date(existingClaim.consentAcceptedAt),
-      };
+      return 'rate-limited';
     }
     if (
       existingClaim &&
@@ -460,12 +455,7 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
       currentClaim?.accountUserId === context.platformUserId &&
       currentClaim.operationId === claim.operationId
     ) {
-      return {
-        ...currentClaim,
-        createdAt: new Date(currentClaim.createdAt),
-        expiresAt: new Date(currentClaim.expiresAt),
-        consentAcceptedAt: new Date(currentClaim.consentAcceptedAt),
-      };
+      return 'rate-limited';
     }
     if (
       currentClaim?.accountUserId === context.platformUserId &&
@@ -520,6 +510,7 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
           'portalClaim.accountUserId': context.platformUserId,
           'portalClaim.operationId': operationId,
           'portalClaim.attempts': claim.attempts,
+          'portalClaim.codeDigest': claim.codeDigest,
           'portalClaim.expiresAt': { $gt: now },
         },
         { $inc: { 'portalClaim.attempts': 1 }, $set: { updatedAt: now } },

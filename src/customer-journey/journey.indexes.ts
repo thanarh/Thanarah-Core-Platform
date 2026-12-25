@@ -1,5 +1,9 @@
 import type { Db, IndexDescription } from 'mongodb';
 export const JOURNEY_INDEXES: Record<string, IndexDescription[]> = {
+  session_assurance: [
+    { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: 'ttl_session_assurance' },
+  ],
+  account_links: [{ key: { expiresAt: 1 }, expireAfterSeconds: 0, name: 'ttl_account_link' }],
   customer_accounts: [{ key: { userId: 1 }, name: 'ux_customer_user', unique: true }],
   customer_orders: [
     {

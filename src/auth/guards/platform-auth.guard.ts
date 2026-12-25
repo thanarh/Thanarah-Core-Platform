@@ -1,3 +1,4 @@
+import { SecondFactorService } from '../services/second-factor.service';
 import { CanActivate, ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
@@ -21,8 +22,10 @@ export class PlatformAuthGuard implements CanActivate {
     private readonly users: PlatformUserPersistencePort,
     @Inject(PLATFORM_SESSION_PERSISTENCE)
     private readonly sessions: PlatformSessionPersistencePort,
-    @Optional() @Inject(PlatformMongoClientManager)
+    @Optional()
+    @Inject(PlatformMongoClientManager)
     private readonly mongo?: PlatformMongoClientManager,
+    @Inject(SecondFactorService) private readonly factors?: SecondFactorService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -66,6 +69,15 @@ export class PlatformAuthGuard implements CanActivate {
     }
 
     const path = String(request.url || '').split('?')[0];
+    if (!this.factors)
+      throw new AuthenticationError('AUTH_MFA_UNAVAILABLE', 'Second factor service unavailable');
+    await this.factors.assert(
+      user.id,
+      session.id,
+      user.tokenVersion,
+      !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+        !['/api/v1/auth/step-up', '/api/v1/auth/logout'].includes(path),
+    );
     let mustChangePassword = user.mustChangePassword === true;
     if (!mustChangePassword && this.mongo) {
       const db = await this.mongo.getDatabase();
@@ -79,6 +91,7 @@ export class PlatformAuthGuard implements CanActivate {
     if (
       mustChangePassword &&
       path !== '/api/v1/auth/change-password' &&
+      path !== '/api/v1/auth/step-up' &&
       path !== '/api/v1/auth/logout'
     ) {
       throw new AuthenticationError(

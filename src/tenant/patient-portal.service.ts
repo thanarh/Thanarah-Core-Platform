@@ -1,6 +1,9 @@
-import { createHmac } from 'node:crypto';
+import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
+import { reservePortalAttempt } from '../auth/security/credential-state';
+import { createHmac, randomInt } from 'node:crypto';
 import {
   BadRequestException,
+  ServiceUnavailableException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -47,6 +50,7 @@ export class PatientPortalService {
     private readonly ai: AiPlatformService,
     @Optional()
     private readonly whatsappBaileys?: PlatformWhatsAppBaileysService,
+    @Inject(PlatformMongoClientManager) private readonly manager?: PlatformMongoClientManager,
   ) {}
 
   async startClaim(
@@ -73,10 +77,13 @@ export class PatientPortalService {
     const { tenant, context } = await this.createContext(tenantIdCandidate, actor);
     const now = new Date();
     const fallbackExpiry = new Date(now.getTime() + CHALLENGE_LIFETIME_MS);
-    const email = normalizeEmail(await this.platformUsers.findEmailById(actor.userId));
-    if (!email || !this.canSendOtp()) {
-      return genericClaimResponse(operationId);
-    }
+    const email = normalizeEmail(await this.platformUsers.findEmailById(actor.userId, true));
+    if (!this.canSendOtp())
+      throw new ServiceUnavailableException({
+        code: 'PATIENT_OTP_UNAVAILABLE',
+        message: 'قناة التحقق عبر واتساب غير متاحة. تواصل مع العيادة.',
+      });
+    if (!email) return genericClaimResponse(operationId);
 
     const candidates = await this.patients.findPortalCandidates(context, email);
     if (candidates.length !== 1) return genericClaimResponse(operationId);
@@ -93,7 +100,19 @@ export class PatientPortalService {
     const phone = normalizeE164(patient.phone);
     if (!phone) return genericClaimResponse(operationId);
     const secret = this.config.whatsappOtpHmacSecret;
-    const code = deriveOtp(secret, actor.userId, tenant.id, patient.id, operationId, phone);
+    if (
+      !this.manager ||
+      !(await reservePortalAttempt(
+        this.manager,
+        actor.userId,
+        tenant.id,
+        patient.id,
+        'send',
+        operationId,
+      ))
+    )
+      return genericClaimResponse(operationId);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const claim = {
       operationId,
       accountUserId: actor.userId,
@@ -109,7 +128,10 @@ export class PatientPortalService {
     try {
       await this.sendOtp(phone, code, operationId);
     } catch {
-      // Keep the same challenge reference for a safe idempotent retry.
+      throw new ServiceUnavailableException({
+        code: 'PATIENT_OTP_UNAVAILABLE',
+        message: 'تعذّر تأكيد الإرسال. انتظر دقيقة قبل طلب رمز جديد.',
+      });
     }
 
     return genericClaimResponse(operationId);
@@ -130,7 +152,7 @@ export class PatientPortalService {
     }
 
     const { tenant, context } = await this.createContext(tenantIdCandidate, actor);
-    const email = normalizeEmail(await this.platformUsers.findEmailById(actor.userId));
+    const email = normalizeEmail(await this.platformUsers.findEmailById(actor.userId, true));
     if (!email) throw new PatientPortalVerificationError();
     const candidates = await this.patients.findPortalCandidates(context, email);
     if (candidates.length !== 1) throw new PatientPortalVerificationError();
@@ -152,6 +174,19 @@ export class PatientPortalService {
 
     const phone = normalizeE164(patient.phone);
     if (!phone) throw new PatientPortalVerificationError();
+    if (
+      !this.canVerifyOtp() ||
+      !this.manager ||
+      !(await reservePortalAttempt(
+        this.manager,
+        actor.userId,
+        tenant.id,
+        patient.id,
+        'verify',
+        input.challengeId,
+      ))
+    )
+      throw new PatientPortalVerificationError();
     const digest = otpDigest(this.config.whatsappOtpHmacSecret, input.challengeId, input.code);
     const result = await this.patients.verifyPortalClaim(
       context,
@@ -258,6 +293,9 @@ export class PatientPortalService {
     };
   }
 
+  private canVerifyOtp() {
+    return this.config.whatsappOtpHmacSecret.length >= 32;
+  }
   private canSendOtp(): boolean {
     if (this.config.whatsappOtpHmacSecret.length < 32) return false;
     if (this.whatsappBaileys?.isReadyToSend()) return true;
@@ -350,24 +388,8 @@ function normalizeE164(value: string): string | null {
   return /^\+[1-9]\d{7,14}$/u.test(normalized) ? normalized : null;
 }
 
-function deriveOtp(
-  secret: string,
-  userId: string,
-  tenantId: string,
-  patientId: string,
-  operationId: string,
-  phone: string,
-): string {
-  const digest = createHmac('sha256', secret)
-    .update(
-      `thanarah:patient-portal-otp:v1:${userId}:${tenantId}:${patientId}:${operationId}:${phone}`,
-    )
-    .digest();
-  return String(digest.readUInt32BE(0) % 1_000_000).padStart(6, '0');
-}
-
 function otpDigest(secret: string, operationId: string, code: string): string {
-  return createHmac('sha256', secret)
+  return createHmac('sha384', secret)
     .update(`thanarah:patient-portal-verify:v1:${operationId}:${code}`)
     .digest('hex');
 }

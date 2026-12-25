@@ -59,9 +59,12 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
     });
   }
 
-  findEmailById(id: string): Promise<string | null> {
+  findEmailById(id: string, verifiedOnly = false): Promise<string | null> {
     return this.read(async (collection) => {
-      const document = await collection.findOne({ _id: id }, { projection: { email: 1 } });
+      const document = await collection.findOne(
+        { _id: id, ...(verifiedOnly ? { $expr: { $eq: ['$verifiedEmail', '$email'] } } : {}) },
+        { projection: { email: 1 } },
+      );
       if (!document) return null;
       const parsed = platformUserEmailProjectionSchema.safeParse(document);
       if (!parsed.success || parsed.data._id !== id) throw new PlatformDocumentValidationError();

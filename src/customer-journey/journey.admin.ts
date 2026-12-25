@@ -1101,6 +1101,13 @@ export class JourneyAdmin {
           const finalTerms = result.finalTerms;
           if (!finalTerms)
             fail('CUSTOMER_FINAL_TERMS_REQUIRED', 'تعذر تجهيز الشروط النهائية للإرسال.', 503);
+          if (
+            !(await collection(w, 'platform_users').findOne(
+              { _id: account.userId, email: account.email, verifiedEmail: account.email },
+              { session: w.session },
+            ))
+          )
+            fail('CUSTOMER_EMAIL_UNVERIFIED', 'يجب تأكيد بريد العميل أولًا.', 403);
           await this.emailDelivery.queueFinalTerms(w, {
             to: account.email,
             customerName: account.fullName,

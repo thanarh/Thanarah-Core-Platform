@@ -440,6 +440,15 @@ describe('authentication security-event integration', () => {
       { generateTokenFamilyId: vi.fn().mockReturnValue('family-id') } as never,
       { getRoleIdsByUserId: vi.fn().mockResolvedValue([]) } as never,
       audit as never,
+      undefined,
+      {
+        login: async (user: { tokenVersion: number }) => ({
+          version: user.tokenVersion,
+          at: new Date(),
+        }),
+        bind: vi.fn(),
+        assert: vi.fn(),
+      } as never,
     );
 
     await service.login('user@example.com', 'password', {

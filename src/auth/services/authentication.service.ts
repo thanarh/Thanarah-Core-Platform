@@ -1,3 +1,4 @@
+import { SecondFactorService, type FactorInput } from './second-factor.service';
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '../../config/config.service';
 import { PlatformMongoClientManager } from '../../platform-mongo/platform-mongo.client.manager';
@@ -8,6 +9,7 @@ import {
 } from '../../platform-security/platform-audit.service';
 import type { TrustedSecurityContext } from '../../platform-security/platform-security.types';
 import {
+  AuthenticationError,
   AccountInactiveError,
   AccountLockedError,
   InvalidCredentialsError,
@@ -64,7 +66,10 @@ export class AuthenticationService {
     @Inject(PlatformAuthorizationService)
     private readonly authorization: PlatformAuthorizationService,
     @Optional() @Inject(PlatformAuditService) private readonly audit?: PlatformAuditService,
-    @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
+    @Optional()
+    @Inject(PlatformMongoClientManager)
+    private readonly mongo?: PlatformMongoClientManager,
+    @Inject(SecondFactorService) private readonly factors?: SecondFactorService,
   ) {}
 
   private normalizePhoneSuffix(raw: string): string {
@@ -86,16 +91,11 @@ export class AuthenticationService {
     return trimmed.toLowerCase();
   }
 
-  async login(
+  private async passwordRecord(
     emailInput: string,
     password: string,
     context: AuthenticationRequestContext,
-  ): Promise<{
-    accessToken: string;
-    refreshToken: string;
-    mustChangePassword?: boolean;
-    clinicSlug?: string | null;
-  }> {
+  ) {
     const email = await this.resolveLoginEmail(emailInput);
     const record = await this.users.findLoginRecordByEmail(email);
     let verified = false;
@@ -143,12 +143,44 @@ export class AuthenticationService {
       });
       throw new AccountInactiveError();
     }
+    return record;
+  }
+  async stepUp(userId: string, sessionId: string, version: number, code: string) {
+    if (!this.factors) throw new InvalidCredentialsError();
+    return this.factors.stepUp(userId, sessionId, version, code);
+  }
+  async prepareFactor(
+    identifier: string,
+    password: string,
+    context: AuthenticationRequestContext,
+    grant: string,
+  ) {
+    const record = await this.passwordRecord(identifier, password, context);
+    if (!this.factors) throw new InvalidCredentialsError();
+    return this.factors.prepare(record, grant);
+  }
+  async login(
+    emailInput: string,
+    password: string,
+    context: AuthenticationRequestContext,
+    factor: FactorInput = {},
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    mustChangePassword?: boolean;
+    clinicSlug?: string | null;
+  }> {
+    const record = await this.passwordRecord(emailInput, password, context);
+    if (!this.factors) throw new InvalidCredentialsError();
+    const proof = await this.factors.login(record, factor);
     let mustChangePassword = record.mustChangePassword === true;
     let clinicSlug: string | null = null;
     if (this.mongo) {
       const db = await this.mongo.getDatabase();
       const cred = await db
-        .collection<{ mustChangePassword?: boolean; clinicSlug?: string }>('clinic_standalone_credentials')
+        .collection<{ mustChangePassword?: boolean; clinicSlug?: string }>(
+          'clinic_standalone_credentials',
+        )
         .findOne({ userId: record.id });
       if (cred?.mustChangePassword) {
         mustChangePassword = true;
@@ -157,28 +189,30 @@ export class AuthenticationService {
     }
     await this.users.resetFailedLogins(record.id);
     const issued = this.refreshTokens.issue();
+    const expiresAt = new Date(Date.now() + this.config.refreshTokenTtlDays * 86400000);
     const session = await this.sessions.create({
       userId: record.id,
       refreshTokenHash: issued.hash,
       tokenFamilyId: this.generator.generateTokenFamilyId(),
-      expiresAt: new Date(Date.now() + this.config.refreshTokenTtlDays * 86400000),
+      expiresAt,
       ipAddress: context.ipAddress,
       userAgent: context.userAgent,
     });
+    await this.factors.bind(record.id, session.id, proof, expiresAt);
     const roleIds = await this.authorization.getRoleIdsByUserId(record.id);
     await this.audit?.recordAudit({
       eventType: PlatformAuditEventType.AUTH_LOGIN_SUCCEEDED,
       actorUserId: record.id,
       sessionId: session.id,
       ...context,
-      metadata: { method: 'PASSWORD' },
+      metadata: { method: proof.at ? 'PASSWORD_TOTP' : 'PASSWORD' },
     });
     return {
       refreshToken: issued.token,
       accessToken: await this.access.sign({
         sub: record.id,
         sessionId: session.id,
-        tokenVersion: record.tokenVersion,
+        tokenVersion: proof.version,
         platformRoleIds: roleIds,
       }),
       ...(mustChangePassword ? { mustChangePassword: true, clinicSlug } : {}),
@@ -221,10 +255,10 @@ export class AuthenticationService {
       throw new InvalidCredentialsError();
     }
     const nextHash = await this.passwords.hash(cleanNew);
-    await db
-      .collection<{ _id: string }>('platform_users')
+    const changed = await db
+      .collection<{ _id: string; passwordHash: string }>('platform_users')
       .updateOne(
-        { _id: userId },
+        { _id: userId, passwordHash: userDoc.passwordHash },
         {
           $set: {
             passwordHash: nextHash,
@@ -234,11 +268,8 @@ export class AuthenticationService {
           $inc: { tokenVersion: 1 },
         },
       );
-    await this.sessions.revokeAllForUser(
-      userId,
-      userId,
-      AUTH_REVOCATION_REASONS.PASSWORD_CHANGED,
-    );
+    if (!changed.matchedCount) throw new InvalidCredentialsError();
+    await this.sessions.revokeAllForUser(userId, userId, AUTH_REVOCATION_REASONS.PASSWORD_CHANGED);
     await db
       .collection('clinic_standalone_credentials')
       .updateMany(
@@ -293,6 +324,13 @@ export class AuthenticationService {
       }
       if (!user || user.status !== 'ACTIVE') throw new AccountInactiveError();
 
+      if (!this.factors) throw new InvalidCredentialsError();
+      try {
+        await this.factors.assert(user.id, rotated.session.id, user.tokenVersion, false);
+      } catch (error) {
+        if (error instanceof AuthenticationError) throw error;
+        throw new RefreshRotationFailedError(rotated.refreshToken);
+      }
       const signingStartedAt = performance.now();
       try {
         const accessToken = await this.access.sign({
@@ -325,6 +363,7 @@ export class AuthenticationService {
 
   static isCredentialRefreshError(error: unknown): boolean {
     return (
+      error instanceof AuthenticationError ||
       error instanceof RefreshTokenInvalidError ||
       error instanceof RefreshTokenExpiredError ||
       error instanceof RefreshSessionRevokedError ||

@@ -1,0 +1,13 @@
+# Account security rollout
+
+Configure `THANARAH_PUBLIC_APP_URL` to the canonical HTTPS platform origin and enable SMTP (`SMTP_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, implicit TLS). Use a stable, high-entropy `JWT_ACCESS_SECRET` of at least 32 characters. TOTP keys are derived with a separate context and random per-enrollment salt. Changing this secret invalidates authenticator keys; require users to retain offline recovery codes before rotating it. Provision the journey indexes for automatic expiration cleanup. Expiry checks are independent of TTL cleanup.
+
+All previous sessions must sign in again. Legacy customers must first use `/account/` to confirm their address and set a password. New customers choose their password only after opening the mailbox link. A reset does not remove an authenticator.
+
+Staff, platform identities and clinic members: after password verification, copy the setup code from the registered mailbox, add the displayed key as time-based in an authenticator, and store the eight recovery codes privately offline. Enter the current six-digit code to activate. For a lost device, enter one recovery code instead of the six-digit code after the password. Confirm the replacement authenticator to revoke sessions and invalidate the old key and remaining codes. No password-only or email-only removal is available. With neither the authenticator nor recovery codes, do not bypass the factor.
+
+For **initial setup only** of generated `@clinic.thanarah.sa` usernames without mailboxes, a trusted database operator must independently verify the clinic administrator against the clinic's approved contact in person or over an established channel. Run `node scripts/issue-clinic-factor.cjs <user-uuid> --identity-verified` in a private interactive terminal. Deliver the 10-minute code privately and separately from the initial password. Never log it, send it to a new contact supplied in a reset request, or use a shared terminal. This command cannot replace an enrolled device.
+
+Patient claims: the platform MongoDB replica set reserves at most five sends and ten verification attempts (including successful attempts) per rolling 24 hours per account and per clinic patient. Wait at least one minute and use a fresh request for another message. Reservations include uncertain delivery. The central WhatsApp channel and a configured OTP HMAC key are required; QIROX is development-only.
+
+To run the isolated integration suite, start a disposable single-member MongoDB replica set named `security` bound only to `127.0.0.1:45321` and run `TEST_LOCAL_ACCOUNT_SECURITY=1 npm test -- test/account-security.integration.spec.ts`. The suite creates and drops a random test database only.
