@@ -306,6 +306,19 @@ describe('MongoTenantPatientStorage', () => {
     });
   });
 
+  it('hides archived records from ordinary directory lists and allows support lists to include them', async () => {
+    const setupState = setup();
+
+    await setupState.storage.list(context, route, { limit: 20, offset: 0 });
+    expect(setupState.getLastFindFilter()).toEqual({
+      _tenantId: tenantId,
+      status: { $ne: PatientStatus.ARCHIVED },
+    });
+
+    await setupState.storage.list(context, route, { limit: 20, offset: 0 }, true);
+    expect(setupState.getLastFindFilter()).toEqual({ _tenantId: tenantId });
+  });
+
   it('builds literal case-insensitive search only from approved fields and shares filters with count', async () => {
     const setupState = setup();
     const search = 'Amina.* [H]';

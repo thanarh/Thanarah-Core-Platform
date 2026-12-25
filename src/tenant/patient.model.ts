@@ -1,9 +1,11 @@
 export const PatientStatus = {
   ACTIVE: 'ACTIVE',
   INACTIVE: 'INACTIVE',
+  ARCHIVED: 'ARCHIVED',
 } as const;
 
 export type PatientStatus = (typeof PatientStatus)[keyof typeof PatientStatus];
+export type PatientNonArchivedStatus = typeof PatientStatus.ACTIVE | typeof PatientStatus.INACTIVE;
 
 export interface PatientPortalClaim {
   operationId: string;
@@ -32,6 +34,8 @@ export interface PatientRecord {
   portalLinkedAt?: Date | null;
   portalClaim?: PatientPortalClaim | null;
   status: PatientStatus;
+  archivedAt?: Date | null;
+  archivedFromStatus?: PatientNonArchivedStatus | null;
   createdAt: Date;
   updatedAt: Date;
 }

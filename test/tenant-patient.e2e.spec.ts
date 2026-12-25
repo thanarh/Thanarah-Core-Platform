@@ -102,6 +102,8 @@ describe('Tenant patient HTTP authorization and routing', () => {
     update: vi.fn(),
     activate: vi.fn(),
     deactivate: vi.fn(),
+    archive: vi.fn(),
+    restore: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -128,6 +130,8 @@ describe('Tenant patient HTTP authorization and routing', () => {
     patients.update.mockResolvedValue(patientResponse);
     patients.activate.mockResolvedValue(patientResponse);
     patients.deactivate.mockResolvedValue({ ...patientResponse, status: PatientStatus.INACTIVE });
+    patients.archive.mockResolvedValue({ ...patientResponse, status: PatientStatus.ARCHIVED });
+    patients.restore.mockResolvedValue(patientResponse);
 
     const tenantContextGuard = new TenantContextGuard(
       validator as unknown as TenantMembershipValidatorService,
@@ -140,8 +144,6 @@ describe('Tenant patient HTTP authorization and routing', () => {
     const module = await Test.createTestingModule({
       controllers: [TenantPatientController],
       providers: [
-        TenantContextGuard,
-        TenantAuthorizationGuard,
         PatientService,
         {
           provide: PlatformAuditService,
@@ -166,7 +168,7 @@ describe('Tenant patient HTTP authorization and routing', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    if (app) await app.close();
   });
 
   const headers = { authorization: 'Bearer valid' };
@@ -502,6 +504,22 @@ describe('Tenant patient HTTP authorization and routing', () => {
       );
     }
 
+    for (const action of ['archive', 'restore'] as const) {
+      const response = await app.inject({
+        method: 'POST',
+        url: `${root}/patients/${patientId}/${action}`,
+        headers,
+        payload: { reason: 'Support request reviewed' },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(patients[action]).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tenantId }),
+        patientId,
+        authenticatedUser,
+        expect.any(Object),
+      );
+    }
+
     const deletion = await app.inject({
       method: 'DELETE',
       url: `${root}/patients/${patientId}`,
@@ -607,7 +625,7 @@ describe('Tenant patient HTTP authorization and routing', () => {
         expect.objectContaining({
           name: 'status',
           in: 'query',
-          schema: { enum: ['ACTIVE', 'INACTIVE'], type: 'string' },
+          schema: { enum: ['ACTIVE', 'INACTIVE', 'ARCHIVED'], type: 'string' },
         }),
         expect.objectContaining({
           name: 'patientNumber',

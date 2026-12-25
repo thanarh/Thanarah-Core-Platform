@@ -1556,6 +1556,20 @@
       );
     },
 
+    archivePatient(tenantId, patientId, reason) {
+      return request(tenantPath(tenantId, `/patients/${encodeURIComponent(patientId)}/archive`), {
+        method: 'POST',
+        body: { reason },
+      });
+    },
+
+    restorePatient(tenantId, patientId, reason) {
+      return request(tenantPath(tenantId, `/patients/${encodeURIComponent(patientId)}/restore`), {
+        method: 'POST',
+        body: { reason },
+      });
+    },
+
     listDoctors(tenantId, options = {}) {
       return request(
         withQuery(tenantPath(tenantId, '/doctors'), { status: 'ACTIVE', ...listOptions(options) }),

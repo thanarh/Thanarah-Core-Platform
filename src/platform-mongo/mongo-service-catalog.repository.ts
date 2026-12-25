@@ -29,7 +29,12 @@ export class MongoServiceCatalogRepository implements ServiceCatalogPersistenceP
 
   async create(
     tenantId: string,
-    input: { name: string; code?: string; description?: string | null },
+    input: {
+      name: string;
+      code?: string;
+      description?: string | null;
+      websitePrice?: ServiceCatalogRecord['websitePrice'];
+    },
   ): Promise<ServiceCatalogMutationResult> {
     return this.mutate(tenantId, async (collection, db, session) => {
       if (!(await this.isTenantActive(db, tenantId, session))) return { kind: 'tenant-inactive' };
@@ -42,6 +47,7 @@ export class MongoServiceCatalogRepository implements ServiceCatalogPersistenceP
         name: input.name,
         code: input.code ?? null,
         description: input.description ?? null,
+        websitePrice: input.websitePrice ?? null,
         status: 'ACTIVE',
         statusChangedAt: now,
         suspendedAt: null,
@@ -87,7 +93,12 @@ export class MongoServiceCatalogRepository implements ServiceCatalogPersistenceP
   async update(
     tenantId: string,
     id: string,
-    input: { name?: string; code?: string | null; description?: string | null },
+    input: {
+      name?: string;
+      code?: string | null;
+      description?: string | null;
+      websitePrice?: ServiceCatalogRecord['websitePrice'];
+    },
   ): Promise<ServiceCatalogMutationResult> {
     return this.mutate(tenantId, async (collection, db, session) => {
       if (!(await this.isTenantActive(db, tenantId, session))) return { kind: 'tenant-inactive' };
@@ -95,6 +106,7 @@ export class MongoServiceCatalogRepository implements ServiceCatalogPersistenceP
       if (input.name !== undefined) $set.name = input.name;
       if (input.code !== undefined) $set.code = input.code;
       if (input.description !== undefined) $set.description = input.description;
+      if (input.websitePrice !== undefined) $set.websitePrice = input.websitePrice;
       try {
         const document = await collection.findOneAndUpdate(
           { _id: id, tenantId },
@@ -198,6 +210,7 @@ export class MongoServiceCatalogRepository implements ServiceCatalogPersistenceP
       name: value.name,
       code: value.code,
       description: value.description,
+      websitePrice: value.websitePrice,
       status: value.status,
       statusChangedAt: value.statusChangedAt,
       suspendedAt: value.suspendedAt,

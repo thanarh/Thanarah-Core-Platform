@@ -38,6 +38,10 @@ export const createTenantSchema = z
     displayName: tenantNameSchema.optional(),
     clinicAdminPhone: z.string().trim().min(7).max(40),
     clinicAdminEmail: z.string().trim().email().max(254).optional(),
+    clinicLogoUrl: z
+      .string()
+      .regex(/^\/assets\/clinic-logos\/[a-z0-9][a-z0-9_-]*\.(?:png|webp|jpe?g|svg)$/iu)
+      .optional(),
   })
   .strict();
 

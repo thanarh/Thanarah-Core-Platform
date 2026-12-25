@@ -143,6 +143,7 @@ describe('clinic standalone onboarding', () => {
       clinicName: 'عيادة النور',
       clinicPhone: '+966 55 123 4567',
       adminEmail: 'admin@north-clinic.example',
+      clinicLogoUrl: '/assets/clinic-logos/lulwa-care.png',
     }, {
       userId: 'platform-operator',
       sessionId: 'platform-session',
@@ -163,6 +164,22 @@ describe('clinic standalone onboarding', () => {
       'platform_users',
       'clinic_standalone_credentials',
     ]);
+    const savedDraft = h.websites.saveDraft.mock.calls[0]?.[3];
+    expect(savedDraft).toMatchObject({
+      brand: {
+        name: 'عيادة النور',
+        logoUrl: '/assets/clinic-logos/lulwa-care.png',
+      },
+    });
+    expect(savedDraft.pages[0].sections).toContainEqual(
+      expect.objectContaining({
+        type: 'serviceList',
+        content: {
+          title: 'الخدمات والأسعار',
+          text: 'الأسعار بالريال السعودي وشاملة الضريبة.',
+        },
+      }),
+    );
     expect(h.websites.publish).not.toHaveBeenCalled();
   });
 

@@ -189,6 +189,38 @@ body.clinic-site-public {
   font-weight: 800;
 }
 
+.site-brand-logo {
+  display: block;
+  width: auto;
+  max-width: min(230px, 38vw);
+  height: 56px;
+  object-fit: contain;
+}
+
+.site-service-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--site-primary, #315d48);
+}
+
+.site-service-price strong {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.site-service-price small {
+  color: var(--site-muted, #6c756e);
+}
+
+.site-footer-logo {
+  width: auto;
+  max-width: 150px;
+  height: 36px;
+  object-fit: contain;
+}
+
 .site-logo {
   max-width: 230px;
   overflow: hidden;

@@ -141,6 +141,7 @@ export class ClinicLaunchService {
       clinicName: string;
       clinicPhone: string;
       adminEmail?: string;
+      clinicLogoUrl?: string;
     },
     actor: AuthenticatedPlatformUser,
   ): Promise<StandaloneClinicLaunchResult> {
@@ -217,6 +218,7 @@ export class ClinicLaunchService {
           input.clinicName.trim(),
           contact.clinicPhone,
           input.clinicSlug,
+          input.clinicLogoUrl,
         )
       : 'DRAFT';
 
@@ -707,6 +709,7 @@ export class ClinicLaunchService {
     clinicName: string,
     clinicPhone: string,
     clinicSlug: string,
+    clinicLogoUrl?: string,
   ): Promise<'DRAFT' | 'PUBLISHED'> {
     if (!this.websites) return 'DRAFT';
     const site = await this.websites.get(context, context.platformUserId);
@@ -715,14 +718,45 @@ export class ClinicLaunchService {
     const draft = {
       ...site.draft,
       slug: clinicSlug,
-      brand: { ...site.draft.brand, name: clinicName },
+      brand: {
+        ...site.draft.brand,
+        name: clinicName,
+        ...(clinicLogoUrl ? { logoUrl: clinicLogoUrl } : {}),
+      },
       pages: site.draft.pages.map((page) => ({
         ...page,
-        sections: page.sections.map((section) =>
-          section.type === 'contact'
-            ? { ...section, content: { ...section.content, phone: clinicPhone } }
-            : section,
-        ),
+        sections: [
+          ...page.sections.map((section) =>
+            section.type === 'contact'
+              ? { ...section, content: { ...section.content, phone: clinicPhone } }
+              : section.type === 'hero'
+                ? {
+                    ...section,
+                    content: {
+                      ...section.content,
+                      heading: clinicName,
+                      text:
+                        section.content.text ||
+                        'تعرّفي على الخدمات والأسعار وتواصلي مع العيادة للاستفسار.',
+                    },
+                  }
+                : section,
+          ),
+          ...(page.slug === 'home' &&
+          !page.sections.some((section) => section.type === 'serviceList')
+            ? [
+                {
+                  id: randomUUID(),
+                  type: 'serviceList' as const,
+                  content: {
+                    title: 'الخدمات والأسعار',
+                    text: 'الأسعار بالريال السعودي وشاملة الضريبة.',
+                  },
+                  sourceIds: [],
+                },
+              ]
+            : []),
+        ],
       })),
     };
     await this.websites.saveDraft(

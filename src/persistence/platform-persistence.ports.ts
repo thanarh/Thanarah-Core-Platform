@@ -477,6 +477,11 @@ export interface ServiceCatalogRecord {
   name: string;
   code: string | null;
   description: string | null;
+  websitePrice?: {
+    amountMinor: number;
+    currencyCode: 'SAR';
+    includesTax: boolean;
+  } | null;
   status: TenantCatalogStatusValue;
   statusChangedAt: Date;
   suspendedAt: Date | null;
@@ -503,7 +508,12 @@ export type ServiceCatalogMutationResult =
 export interface ServiceCatalogPersistencePort {
   create(
     tenantId: string,
-    input: { name: string; code?: string; description?: string | null },
+    input: {
+      name: string;
+      code?: string;
+      description?: string | null;
+      websitePrice?: ServiceCatalogRecord['websitePrice'];
+    },
   ): Promise<ServiceCatalogMutationResult>;
   findById(tenantId: string, id: string): Promise<ServiceCatalogRecord | null>;
   list(
@@ -513,7 +523,12 @@ export interface ServiceCatalogPersistencePort {
   update(
     tenantId: string,
     id: string,
-    input: { name?: string; code?: string | null; description?: string | null },
+    input: {
+      name?: string;
+      code?: string | null;
+      description?: string | null;
+      websitePrice?: ServiceCatalogRecord['websitePrice'];
+    },
   ): Promise<ServiceCatalogMutationResult>;
   changeStatusIfCurrent(
     tenantId: string,

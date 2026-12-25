@@ -47,6 +47,7 @@
         { key: 'name', label: 'اسم الخدمة', required: true },
         { key: 'code', label: 'الرمز', direction: 'ltr' },
         { key: 'description', label: 'الوصف', type: 'textarea' },
+        { key: 'websitePrice', label: 'السعر الظاهر على الموقع بالريال شامل الضريبة' },
       ],
     },
   };
@@ -63,17 +64,22 @@
     error: '',
     itemsRequestId: 0,
   };
-  const esc = (value) =>
-    String(value ?? '').replace(
+  const esc = (value) => {
+    if (value && typeof value === 'object' && Number.isSafeInteger(value.amountMinor)) {
+      value = value.amountMinor / 100;
+    }
+    return String(value ?? '').replace(
       /[&<>"']/gu,
       (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
     );
+  };
   const allowed = (permission) => state.workspace?.permissionCodes?.includes(permission) === true;
   const current = () => config[state.resource];
 
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
+  document.addEventListener('input', onInput);
   void bootstrap();
 
   async function bootstrap() {
@@ -223,7 +229,11 @@
     const action =
       item.status === 'ACTIVE' ? 'suspend' : item.status === 'SUSPENDED' ? 'activate' : '';
     const statusMethod = current().status;
-    return `<article class="catalog-item"><div class="catalog-item-top"><h3>${esc(item.name)}</h3><span class="setup-status ${item.status === 'SUSPENDED' ? 'suspended' : item.status === 'DEACTIVATED' ? 'deactivated' : ''}">${statusText}</span></div>${item.code ? `<span class="catalog-code">${esc(item.code)}</span>` : ''}${item.description ? `<p>${esc(item.description)}</p>` : ''}${canManage && item.status !== 'DEACTIVATED' ? `<div class="catalog-actions"><button class="btn btn-secondary" type="button" data-action="edit" data-id="${esc(item.id)}">تعديل</button>${action ? `<button class="btn btn-quiet" type="button" data-action="status" data-id="${esc(item.id)}" data-status="${action}">${action === 'suspend' ? 'إيقاف مؤقت' : 'تفعيل'}</button>` : ''}<button class="btn btn-quiet" type="button" data-action="status" data-id="${esc(item.id)}" data-status="deactivate">إيقاف نهائي</button></div>` : ''}</article>`;
+    const price = item.websitePrice;
+    const priceMarkup = price
+      ? `<p><strong>${new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR', maximumFractionDigits: 2 }).format(price.amountMinor / 100)}</strong>${price.includesTax ? ' · شامل الضريبة' : ''} · سعر الموقع فقط</p>`
+      : '';
+    return `<article class="catalog-item"><div class="catalog-item-top"><h3>${esc(item.name)}</h3><span class="setup-status ${item.status === 'SUSPENDED' ? 'suspended' : item.status === 'DEACTIVATED' ? 'deactivated' : ''}">${statusText}</span></div>${item.code ? `<span class="catalog-code">${esc(item.code)}</span>` : ''}${item.description ? `<p>${esc(item.description)}</p>` : ''}${priceMarkup}${canManage && item.status !== 'DEACTIVATED' ? `<div class="catalog-actions"><button class="btn btn-secondary" type="button" data-action="edit" data-id="${esc(item.id)}">تعديل</button>${action ? `<button class="btn btn-quiet" type="button" data-action="status" data-id="${esc(item.id)}" data-status="${action}">${action === 'suspend' ? 'إيقاف مؤقت' : 'تفعيل'}</button>` : ''}<button class="btn btn-quiet" type="button" data-action="status" data-id="${esc(item.id)}" data-status="deactivate">إيقاف نهائي</button></div>` : ''}</article>`;
   }
 
   async function onSubmit(event) {
@@ -251,6 +261,24 @@
       const input = {};
       for (const field of current().fields) {
         const value = String(formData.get(field.key) || '').trim();
+        if (field.key === 'websitePrice') {
+          if (value) {
+            const amount = Number(value);
+            const amountMinor = Math.round(amount * 100);
+            if (!Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(amountMinor)) {
+              const priceInput = form.elements.namedItem('websitePrice');
+              if (priceInput instanceof HTMLInputElement) {
+                priceInput.setCustomValidity('أدخل سعرًا صحيحًا بالريال.');
+                priceInput.reportValidity();
+              }
+              return;
+            }
+            input.websitePrice = { amountMinor, currencyCode: 'SAR', includesTax: true };
+          } else if (state.editId) {
+            input.websitePrice = null;
+          }
+          continue;
+        }
         if (value || field.required) input[field.key] = value;
         else if (state.editId) input[field.key] = null;
       }
@@ -270,7 +298,12 @@
         render();
         for (const [key, value] of Object.entries(input)) {
           const field = app.querySelector(`[data-form="record"] [name="${key}"]`);
-          if (field) field.value = value;
+          if (field) {
+            field.value =
+              key === 'websitePrice' && value && typeof value === 'object'
+                ? String(value.amountMinor / 100)
+                : String(value ?? '');
+          }
         }
       }
     }
@@ -335,6 +368,13 @@
       state.status = event.target.value;
       state.editId = '';
       void loadItems();
+    }
+  }
+
+  function onInput(event) {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.name === 'websitePrice') {
+      target.setCustomValidity('');
     }
   }
 })();

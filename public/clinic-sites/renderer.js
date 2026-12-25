@@ -38,6 +38,18 @@
         : record.description || '';
       if (detail) item.append(el('small', '', detail));
       if (kind === 'service') {
+        const price = record.websitePrice;
+        if (price && price.currencyCode === 'SAR' && Number.isSafeInteger(price.amountMinor)) {
+          const priceBox = el('div', 'site-service-price');
+          priceBox.append(el(
+            'strong',
+            '',
+            new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR', maximumFractionDigits: 2 })
+              .format(price.amountMinor / 100)
+          ));
+          if (price.includesTax) priceBox.append(el('small', '', 'شامل الضريبة'));
+          item.append(priceBox);
+        }
         const bookBtn = el('button', 'site-card-book-btn', 'احجز هذه الخدمة الآن ←');
         bookBtn.type = 'button';
         bookBtn.dataset.bookService = String(record.id);
@@ -225,8 +237,15 @@
       identity.href = `/clinic-sites/?slug=${encodeURIComponent(options.slug)}`;
       identity.setAttribute('aria-label', brand.name || brandName);
     }
-    identity.append(el('span', 'site-brand-mark', brandName ? brandName.slice(0, 1) : ''));
-    identity.append(el('span', 'site-logo', brandName));
+    if (brand.logoUrl) {
+      const logo = el('img', 'site-brand-logo');
+      logo.src = brand.logoUrl;
+      logo.alt = brand.name || brandName;
+      identity.append(logo);
+    } else {
+      identity.append(el('span', 'site-brand-mark', brandName ? brandName.slice(0, 1) : ''));
+      identity.append(el('span', 'site-logo', brandName));
+    }
     header.append(identity);
     const nav = el('nav', 'site-nav');
     nav.setAttribute('aria-label', 'صفحات العيادة');
@@ -309,6 +328,8 @@
         } else if (section.type === 'doctorList') {
           appendItems(inner, section.sourceIds, catalog && catalog.doctors, 'doctor');
         } else if (section.type === 'serviceList') {
+          const copy = clean(data.text || data.body);
+          if (copy) inner.append(el('p', 'site-copy', copy));
           appendItems(inner, section.sourceIds, catalog && catalog.services, 'service');
         } else if (section.type === 'contact' || section.type === 'booking') {
           const copy = clean(data.text || data.body || data.note);
@@ -350,6 +371,13 @@
     }
     site.append(main);
     const footer = el('footer', 'site-footer');
+    if (brand.logoUrl) {
+      const footerLogo = el('img', 'site-footer-logo');
+      footerLogo.src = brand.logoUrl;
+      footerLogo.alt = '';
+      footerLogo.loading = 'lazy';
+      footer.append(footerLogo);
+    }
     footer.append(el('span', 'site-footer-brand', brand.name || brandName));
     if (clean(brand.tagline)) footer.append(el('span', 'site-footer-tagline', brand.tagline));
     site.append(footer);

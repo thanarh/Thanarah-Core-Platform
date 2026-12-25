@@ -46,6 +46,7 @@ import {
   MAX_PATIENT_LIST_OFFSET,
   MAX_PATIENT_SEARCH_LENGTH,
   patientIdSchema,
+  patientArchiveReasonSchema,
   patientNumberSchema,
   updatePatientSchema,
   type CreatePatientInput,
@@ -290,6 +291,68 @@ export class TenantPatientController {
     @Req() request: FastifyRequest,
   ): ReturnType<PatientService['deactivate']> {
     return this.patients.deactivate(context, patientId, actor, this.requestContext(request));
+  }
+
+  @Post('patients/:patientId/archive')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.patients.manage')
+  @ApiOperation({
+    summary: 'Reversibly archive a patient record for platform support',
+    description:
+      'Available only through the server-created platform SUPER_ADMIN support context. The record remains stored and can be restored. A reason is required and audited.',
+  })
+  @ApiParam({ name: 'patientId', format: 'uuid' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },
+      required: ['reason'],
+      additionalProperties: false,
+    },
+  })
+  @ApiOkResponse({ type: PatientResponseDto })
+  @ApiBadRequestResponse({ description: 'A reason or valid patient identifier is required' })
+  @ApiForbiddenResponse({ description: 'Only platform support can archive a patient record' })
+  archive(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
+    @Body(new ZodValidationPipe(patientArchiveReasonSchema)) body: { reason: string },
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<PatientService['archive']> {
+    void body.reason;
+    return this.patients.archive(context, patientId, actor, this.requestContext(request));
+  }
+
+  @Post('patients/:patientId/restore')
+  @HttpCode(HttpStatus.OK)
+  @RequireTenantPermissions('tenant.patients.manage')
+  @ApiOperation({
+    summary: 'Restore a reversibly archived patient record',
+    description:
+      'Available only through the server-created platform SUPER_ADMIN support context. A reason is required and audited.',
+  })
+  @ApiParam({ name: 'patientId', format: 'uuid' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { reason: { type: 'string', minLength: 3, maxLength: 500 } },
+      required: ['reason'],
+      additionalProperties: false,
+    },
+  })
+  @ApiOkResponse({ type: PatientResponseDto })
+  @ApiBadRequestResponse({ description: 'A reason or valid patient identifier is required' })
+  @ApiForbiddenResponse({ description: 'Only platform support can restore a patient record' })
+  restore(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('patientId', new ZodValidationPipe(patientIdSchema)) patientId: string,
+    @Body(new ZodValidationPipe(patientArchiveReasonSchema)) body: { reason: string },
+    @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Req() request: FastifyRequest,
+  ): ReturnType<PatientService['restore']> {
+    void body.reason;
+    return this.patients.restore(context, patientId, actor, this.requestContext(request));
   }
 
   private requestContext(request: FastifyRequest): PatientAuditContext {

@@ -3,13 +3,14 @@ import { Injectable } from '@nestjs/common';
 import type { CreatePatientInput, ListPatientsQuery, UpdatePatientInput } from './patient.dto';
 import {
   PATIENT_DIRECTORY_SEARCH_FIELDS,
+  PatientStatus,
   type PatientDirectoryRecord,
   type PatientDuplicateIdentity,
   type PatientLifecycleMutationResult,
   type PatientMutationResult,
+  type PatientNonArchivedStatus,
   type PatientPortalClaim,
   type PatientRecord,
-  type PatientStatus,
 } from './patient.model';
 import {
   hasPatientDuplicateIdentityChange,
@@ -51,6 +52,7 @@ export interface TenantPatientStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListPatientsQuery,
+    includeArchived?: boolean,
   ): Promise<TenantPatientList>;
   findByPatientNumber(
     context: TrustedTenantContext,
@@ -75,6 +77,10 @@ export interface TenantPatientStorage {
     expectedStatus: PatientStatus,
     nextStatus: PatientStatus,
     changedAt: Date,
+    archiveState?: {
+      archivedAt: Date | null;
+      archivedFromStatus: PatientNonArchivedStatus | null;
+    },
   ): Promise<PatientLifecycleMutationResult>;
   findPortalCandidates(
     context: TrustedPatientPortalContext,
@@ -180,11 +186,13 @@ export class InMemoryTenantPatientStorage implements TenantPatientStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListPatientsQuery,
+    includeArchived = false,
   ): Promise<TenantPatientList> {
     this.assertScope(context, route);
     const patients = this.partition(context, false);
     const filtered = [...(patients?.values() ?? [])]
       .filter((patient) => !query.status || patient.status === query.status)
+      .filter((patient) => includeArchived || patient.status !== PatientStatus.ARCHIVED)
       .filter((patient) => !query.patientNumber || patient.patientNumber === query.patientNumber)
       .filter((patient) => matchesSearch(patient, query.search))
       .sort(
@@ -276,6 +284,10 @@ export class InMemoryTenantPatientStorage implements TenantPatientStorage {
     expectedStatus: PatientStatus,
     nextStatus: PatientStatus,
     changedAt: Date,
+    archiveState?: {
+      archivedAt: Date | null;
+      archivedFromStatus: PatientNonArchivedStatus | null;
+    },
   ): Promise<PatientLifecycleMutationResult> {
     this.assertScope(context, route);
     const patients = this.partition(context, false);
@@ -286,6 +298,14 @@ export class InMemoryTenantPatientStorage implements TenantPatientStorage {
     const updated = {
       ...current,
       status: nextStatus,
+      ...(archiveState
+        ? {
+            archivedAt: archiveState.archivedAt
+              ? new Date(archiveState.archivedAt)
+              : null,
+            archivedFromStatus: archiveState.archivedFromStatus,
+          }
+        : {}),
       updatedAt: new Date(changedAt),
     };
     patients.set(id, updated);

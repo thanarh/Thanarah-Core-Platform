@@ -6,7 +6,10 @@ import { PlatformAuditService } from '../platform-security/platform-audit.servic
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import { TenantContextInvalidError, TenantContextRequiredError } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
-import { hasValidTenantActorIdentity } from './tenant-context.contract';
+import {
+  hasValidTenantActorIdentity,
+  isTrustedPlatformSuperAdminTenantContext,
+} from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import {
   createPatientSchema,
@@ -29,10 +32,12 @@ import {
 } from './patient.errors';
 import { hasPatientDuplicateIdentityChange } from './patient-duplicate';
 import { type PatientRepository, PATIENT_REPOSITORY } from './patient.repository';
+import { TenantPermissionDeniedError } from './tenant-authorization.errors';
 import {
   PatientStatus,
   type PatientDirectoryRecord,
   type PatientDuplicateIdentity,
+  type PatientNonArchivedStatus,
   type PatientRecord,
 } from './patient.model';
 
@@ -125,7 +130,13 @@ export class PatientService {
     const parsed = listPatientsQuerySchema.safeParse(query);
     if (!parsed.success) throw new PatientInputValidationError();
     const { limit, offset } = parsed.data;
-    const { items, total } = await this.patients.list(context, parsed.data);
+    const includeArchived = isTrustedPlatformSuperAdminTenantContext(context);
+    if (parsed.data.status === PatientStatus.ARCHIVED && !includeArchived) {
+      throw new TenantPermissionDeniedError();
+    }
+    const { items, total } = includeArchived
+      ? await this.patients.list(context, parsed.data, true)
+      : await this.patients.list(context, parsed.data);
     const nextOffset = offset + limit;
     return {
       items: items.map((record) => this.presentDirectory(record)),
@@ -222,6 +233,104 @@ export class PatientService {
     return this.transition(context, patientId, PatientStatus.INACTIVE, actor, requestContext);
   }
 
+  async archive(
+    context: TrustedTenantContext,
+    patientId: string,
+    actor: AuthenticatedPlatformUser,
+    requestContext: PatientAuditContext = {},
+  ): Promise<PatientResponse> {
+    const tenantId = this.trustedTenantId(context);
+    this.assertPlatformSupport(context);
+    this.assertActor(context, actor);
+    const id = this.patientId(patientId);
+    const current = await this.patients.findByIdForTenant(context, id);
+    if (!current) throw new PatientNotFoundError();
+    if (current.status === PatientStatus.ARCHIVED) return this.present(current);
+
+    const archivedAt = new Date();
+    const fromStatus = current.status as PatientNonArchivedStatus;
+    const result = await this.patients.changeStatusIfCurrent(
+      context,
+      id,
+      current.status,
+      PatientStatus.ARCHIVED,
+      archivedAt,
+      { archivedAt, archivedFromStatus: fromStatus },
+    );
+    if (result.kind === 'not-found') throw new PatientNotFoundError();
+    if (result.kind === 'not-changed') {
+      const latest = await this.patients.findByIdForTenant(context, id);
+      if (!latest) throw new PatientNotFoundError();
+      if (latest.status === PatientStatus.ARCHIVED) return this.present(latest);
+      throw new PatientLifecycleConflictError();
+    }
+    await this.audit.recordAudit({
+      eventType: PlatformAuditEventType.PATIENT_STATUS_CHANGED,
+      actorUserId: actor.userId,
+      sessionId: actor.sessionId,
+      subjectTenantId: tenantId,
+      ...requestContext,
+      metadata: {
+        targetType: 'PATIENT',
+        targetId: result.record.id,
+        action: 'archived',
+        fromStatus,
+        toStatus: PatientStatus.ARCHIVED,
+      },
+    });
+    return this.present(result.record);
+  }
+
+  async restore(
+    context: TrustedTenantContext,
+    patientId: string,
+    actor: AuthenticatedPlatformUser,
+    requestContext: PatientAuditContext = {},
+  ): Promise<PatientResponse> {
+    const tenantId = this.trustedTenantId(context);
+    this.assertPlatformSupport(context);
+    this.assertActor(context, actor);
+    const id = this.patientId(patientId);
+    const current = await this.patients.findByIdForTenant(context, id);
+    if (!current) throw new PatientNotFoundError();
+    if (current.status !== PatientStatus.ARCHIVED) throw new PatientLifecycleConflictError();
+
+    const restoredStatus =
+      current.archivedFromStatus === PatientStatus.ACTIVE
+        ? PatientStatus.ACTIVE
+        : PatientStatus.INACTIVE;
+    const changedAt = new Date();
+    const result = await this.patients.changeStatusIfCurrent(
+      context,
+      id,
+      PatientStatus.ARCHIVED,
+      restoredStatus,
+      changedAt,
+      { archivedAt: null, archivedFromStatus: null },
+    );
+    if (result.kind === 'not-found') throw new PatientNotFoundError();
+    if (result.kind === 'not-changed') {
+      const latest = await this.patients.findByIdForTenant(context, id);
+      if (!latest) throw new PatientNotFoundError();
+      throw new PatientLifecycleConflictError();
+    }
+    await this.audit.recordAudit({
+      eventType: PlatformAuditEventType.PATIENT_STATUS_CHANGED,
+      actorUserId: actor.userId,
+      sessionId: actor.sessionId,
+      subjectTenantId: tenantId,
+      ...requestContext,
+      metadata: {
+        targetType: 'PATIENT',
+        targetId: result.record.id,
+        action: 'restored',
+        fromStatus: PatientStatus.ARCHIVED,
+        toStatus: restoredStatus,
+      },
+    });
+    return this.present(result.record);
+  }
+
   private async transition(
     context: TrustedTenantContext,
     patientId: string,
@@ -313,6 +422,12 @@ export class PatientService {
       (current === PatientStatus.ACTIVE && next === PatientStatus.INACTIVE) ||
       (current === PatientStatus.INACTIVE && next === PatientStatus.ACTIVE)
     );
+  }
+
+  private assertPlatformSupport(context: TrustedTenantContext): void {
+    if (!isTrustedPlatformSuperAdminTenantContext(context)) {
+      throw new TenantPermissionDeniedError();
+    }
   }
 
   private present(record: PatientRecord): PatientResponse {

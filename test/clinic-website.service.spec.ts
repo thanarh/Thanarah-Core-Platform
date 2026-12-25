@@ -12,6 +12,7 @@ const tenantId = 'c1e91c17-1213-41fb-a84f-3ff4a8bed1e2';
 describe('ClinicWebsiteService public catalog', () => {
   it('returns only selected active catalog records and public fields', async () => {
     const draft = defaultClinicWebsiteDraft('clinic-public');
+    draft.brand.logoUrl = '/assets/clinic-logos/lulwa-care.png';
     const doctorId = 'f99d8975-6e60-4f3e-9ba1-c3255ee43ca0';
     const serviceId = 'a1337fc1-6628-420b-afb7-82de21b36dbb';
     draft.pages[0].sections = [
@@ -104,6 +105,11 @@ describe('ClinicWebsiteService public catalog', () => {
             id: serviceId,
             name: 'استشارة',
             description: 'وصف منشور',
+            websitePrice: {
+              amountMinor: 60_000,
+              currencyCode: 'SAR',
+              includesTax: true,
+            },
             status: 'ACTIVE',
             privateCost: 500,
           },
@@ -167,8 +173,20 @@ describe('ClinicWebsiteService public catalog', () => {
       },
     ]);
     expect(site.catalog.services).toEqual([
-      { id: serviceId, name: 'استشارة', description: 'وصف منشور' },
+      {
+        id: serviceId,
+        name: 'استشارة',
+        description: 'وصف منشور',
+        websitePrice: {
+          amountMinor: 60_000,
+          currencyCode: 'SAR',
+          includesTax: true,
+        },
+      },
     ]);
+    expect(site.publishedVersion.draft.brand.logoUrl).toBe(
+      '/assets/clinic-logos/lulwa-care.png',
+    );
     expect(site.publishedVersion.draft.pages).toHaveLength(1);
     expect(JSON.stringify(site)).not.toContain('محتوى خاص غير منشور');
     expect(JSON.stringify(site)).not.toContain('privatePhone');

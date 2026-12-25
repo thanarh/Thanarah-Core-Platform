@@ -14,6 +14,7 @@ import {
   PatientNumberConflictError,
   PatientPossibleDuplicateError,
 } from '../src/tenant/patient.errors';
+import { TenantPermissionDeniedError } from '../src/tenant/tenant-authorization.errors';
 import { PatientStatus, type PatientRecord } from '../src/tenant/patient.model';
 import { PatientService } from '../src/tenant/patient.service';
 import { TenantContextInvalidError } from '../src/tenant/tenant-context.contract';
@@ -293,8 +294,15 @@ describe('PatientService', () => {
     expect(patients.list).toHaveBeenCalledWith(platformContext, {
       limit: 20,
       offset: 0,
-    });
+    }, true);
     expect(patients.list.mock.calls[0][0].tenantId).toBe(tenantId);
+  });
+
+  it('hides archived patients from clinic members and denies archived-only searches', async () => {
+    await expect(
+      service.list(context, { status: PatientStatus.ARCHIVED, limit: 20, offset: 0 }),
+    ).rejects.toBeInstanceOf(TenantPermissionDeniedError);
+    expect(patients.list).not.toHaveBeenCalled();
   });
 
   it('keeps matching patient results available beyond the first hundred rows', async () => {
@@ -578,6 +586,65 @@ describe('PatientService', () => {
           toStatus: PatientStatus.INACTIVE,
         },
       }),
+    );
+  });
+
+  it('allows only platform support to reversibly archive and restore patient records', async () => {
+    const supportContext = createTrustedPlatformSuperAdminTenantContext(tenantId, platformUserId);
+    const archivedAt = new Date('2026-10-09T12:00:00.000Z');
+    patients.findByIdForTenant.mockResolvedValueOnce(record(PatientStatus.ACTIVE));
+    patients.changeStatusIfCurrent.mockResolvedValueOnce({
+      kind: 'changed',
+      record: {
+        ...record(PatientStatus.ARCHIVED),
+        archivedAt,
+        archivedFromStatus: PatientStatus.ACTIVE,
+      },
+    });
+
+    await expect(
+      service.archive(supportContext, patientId, actor, requestContext),
+    ).resolves.toMatchObject({
+      status: PatientStatus.ARCHIVED,
+      archivedAt,
+      archivedFromStatus: PatientStatus.ACTIVE,
+    });
+    expect(patients.changeStatusIfCurrent).toHaveBeenCalledWith(
+      supportContext,
+      patientId,
+      PatientStatus.ACTIVE,
+      PatientStatus.ARCHIVED,
+      expect.any(Date),
+      { archivedAt: expect.any(Date), archivedFromStatus: PatientStatus.ACTIVE },
+    );
+
+    patients.findByIdForTenant.mockResolvedValueOnce({
+      ...record(PatientStatus.ARCHIVED),
+      archivedAt,
+      archivedFromStatus: PatientStatus.ACTIVE,
+    });
+    patients.changeStatusIfCurrent.mockResolvedValueOnce({
+      kind: 'changed',
+      record: { ...record(PatientStatus.ACTIVE), archivedAt: null, archivedFromStatus: null },
+    });
+    await expect(
+      service.restore(supportContext, patientId, actor, requestContext),
+    ).resolves.toMatchObject({
+      status: PatientStatus.ACTIVE,
+      archivedAt: null,
+      archivedFromStatus: null,
+    });
+    expect(patients.changeStatusIfCurrent).toHaveBeenLastCalledWith(
+      supportContext,
+      patientId,
+      PatientStatus.ARCHIVED,
+      PatientStatus.ACTIVE,
+      expect.any(Date),
+      { archivedAt: null, archivedFromStatus: null },
+    );
+
+    await expect(service.archive(context, patientId, actor)).rejects.toBeInstanceOf(
+      TenantPermissionDeniedError,
     );
   });
 

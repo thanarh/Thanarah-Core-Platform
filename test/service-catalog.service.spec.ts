@@ -111,6 +111,46 @@ describe('ServiceCatalogService', () => {
     );
   });
 
+  it('stores a public site price separately from invoice pricing', async () => {
+    const websitePrice = { amountMinor: 165_000, currencyCode: 'SAR' as const, includesTax: true };
+    services.create.mockResolvedValue({
+      kind: 'changed',
+      record: { ...record(), websitePrice },
+    });
+
+    await expect(
+      service.create(context, { name: 'Dental service', websitePrice }, actor),
+    ).resolves.toMatchObject({ websitePrice });
+    expect(services.create).toHaveBeenCalledWith(tenantId, {
+      name: 'Dental service',
+      websitePrice,
+    });
+    expect(audit.recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: PlatformAuditEventType.SERVICE_CREATED,
+        metadata: expect.objectContaining({ action: 'created' }),
+      }),
+    );
+  });
+
+  it('updates or clears the public site price without changing invoice settings', async () => {
+    const websitePrice = { amountMinor: 60_000, currencyCode: 'SAR' as const, includesTax: true };
+    services.update.mockResolvedValue({ kind: 'changed', record: { ...record(), websitePrice } });
+    await expect(
+      service.update(context, serviceId, { websitePrice }, actor),
+    ).resolves.toMatchObject({ websitePrice });
+    expect(services.update).toHaveBeenCalledWith(tenantId, serviceId, { websitePrice });
+    expect(audit.recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ changedFields: 'websitePrice' }),
+      }),
+    );
+    services.update.mockResolvedValue({ kind: 'changed', record: { ...record(), websitePrice: null } });
+    await expect(
+      service.update(context, serviceId, { websitePrice: null }, actor),
+    ).resolves.toMatchObject({ websitePrice: null });
+  });
+
   it('lists with tenant scope, lifecycle filters, and pagination without auditing reads', async () => {
     const item = record(TenantCatalogStatus.SUSPENDED);
     services.list.mockResolvedValue({ items: [item], total: 26 });

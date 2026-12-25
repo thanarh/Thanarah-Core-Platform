@@ -641,6 +641,8 @@
     'تراجع': 'Undo', 'إعادة': 'Redo', 'هوية الموقع': 'Website identity',
     'مسودة خاصة': 'Private draft', 'اسم العيادة كما سيظهر': 'Clinic name as displayed',
     'عبارة تعريفية': 'Tagline', 'نص الشعار': 'Logo text',
+    'مسار صورة الشعار': 'Logo image path',
+    'استخدم ملف شعار معتمدًا من أصول ثنارة.': 'Use an approved logo file from Thanarah assets.',
     'المعرّف التجريبي': 'Test identifier', 'الخط العربي': 'Arabic font',
     'اللون الأساسي': 'Primary color', 'لون مساعد': 'Accent color',
     'هذا رابط اختبار داخل بيئة ثنارة فقط. لم يتم ربط نطاق مخصص أو نشر استضافة.':

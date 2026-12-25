@@ -8,6 +8,9 @@ export const clinicWebsiteSlugSchema = z
 
 const uuidSchema = z.string().uuid();
 const plainTextSchema = z.string().trim().max(2_000);
+const clinicLogoPathSchema = z
+  .string()
+  .regex(/^\/assets\/clinic-logos\/[a-z0-9][a-z0-9_-]*\.(?:png|webp|jpe?g|svg)$/iu);
 
 export const clinicWebsiteSectionSchema = z
   .object({
@@ -64,6 +67,7 @@ export const clinicWebsiteDraftSchema = z
         name: z.string().trim().min(1).max(100),
         tagline: z.string().trim().max(180),
         logoText: z.string().trim().max(4),
+        logoUrl: clinicLogoPathSchema.optional(),
         primaryColor: z.string().regex(/^#[0-9a-f]{6}$/iu),
         accentColor: z.string().regex(/^#[0-9a-f]{6}$/iu),
         fontFamily: z.enum(['Tajawal', 'IBM Plex Sans Arabic', 'Noto Sans Arabic']),

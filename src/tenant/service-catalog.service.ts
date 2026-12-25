@@ -282,6 +282,7 @@ export class ServiceCatalogService {
           ...(parsed.data.name !== undefined ? ['name'] : []),
           ...(parsed.data.code !== undefined ? ['code'] : []),
           ...(parsed.data.description !== undefined ? ['description'] : []),
+          ...(parsed.data.websitePrice !== undefined ? ['websitePrice'] : []),
         ].join(','),
       },
     });

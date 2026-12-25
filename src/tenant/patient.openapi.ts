@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PatientStatus } from './patient.model';
+import { PatientStatus, type PatientNonArchivedStatus } from './patient.model';
 
 export class CreatePatientRequestDto {
   @ApiProperty({ type: String, minLength: 1, maxLength: 64 })
@@ -140,6 +140,22 @@ export class PatientResponseDto {
 
   @ApiProperty({ type: String, enum: PatientStatus })
   status!: PatientStatus;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Set only while a platform support archive is active.',
+  })
+  archivedAt?: Date | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    enum: [PatientStatus.ACTIVE, PatientStatus.INACTIVE],
+    nullable: true,
+    description: 'Status restored when a platform support archive is reversed.',
+  })
+  archivedFromStatus?: PatientNonArchivedStatus | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: Date;

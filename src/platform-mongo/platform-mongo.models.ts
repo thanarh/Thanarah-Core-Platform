@@ -100,6 +100,15 @@ export const serviceCatalogSchema = z
     name: z.string().min(1).max(191),
     code: z.string().max(64).nullable(),
     description: z.string().max(2000).nullable(),
+    websitePrice: z
+      .object({
+        amountMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        currencyCode: z.literal('SAR'),
+        includesTax: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     status: z.enum(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']),
     statusChangedAt: timestamp,
     suspendedAt: optionalTimestamp,

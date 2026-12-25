@@ -4,13 +4,14 @@ import type { Collection, Document, Filter, IndexDescription, IndexSpecification
 import type { CreatePatientInput, ListPatientsQuery, UpdatePatientInput } from './patient.dto';
 import {
   PATIENT_DIRECTORY_SEARCH_FIELDS,
+  PatientStatus,
   type PatientDirectoryRecord,
   type PatientDuplicateIdentity,
   type PatientLifecycleMutationResult,
   type PatientMutationResult,
+  type PatientNonArchivedStatus,
   type PatientPortalClaim,
   type PatientRecord,
-  type PatientStatus,
 } from './patient.model';
 import {
   hasPatientDuplicateIdentityChange,
@@ -200,12 +201,17 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     query: ListPatientsQuery,
+    includeArchived = false,
   ): Promise<TenantPatientList> {
+    if (!includeArchived && query.status === PatientStatus.ARCHIVED) {
+      return { items: [], total: 0 };
+    }
     const collection = await this.getCollection(context, route);
     const searchTerms = query.search?.split(/\s+/u).filter(Boolean) ?? [];
     const filter: Filter<PatientMongoDocument> = {
       _tenantId: context.tenantId,
       ...(query.status ? { status: query.status } : {}),
+      ...(!includeArchived && !query.status ? { status: { $ne: PatientStatus.ARCHIVED } } : {}),
       ...(query.patientNumber ? { patientNumber: query.patientNumber } : {}),
       ...(searchTerms.length
         ? {
@@ -313,11 +319,28 @@ export class MongoTenantPatientStorage implements TenantPatientStorage {
     expectedStatus: PatientStatus,
     nextStatus: PatientStatus,
     changedAt: Date,
+    archiveState?: {
+      archivedAt: Date | null;
+      archivedFromStatus: PatientNonArchivedStatus | null;
+    },
   ): Promise<PatientLifecycleMutationResult> {
     const collection = await this.getCollection(context, route);
+    const update: Document = {
+      $set: {
+        status: nextStatus,
+        updatedAt: new Date(changedAt),
+        ...(archiveState
+          ? {
+              ...(archiveState.archivedAt ? { archivedAt: new Date(archiveState.archivedAt) } : {}),
+              archivedFromStatus: archiveState.archivedFromStatus,
+            }
+          : {}),
+      },
+      ...(archiveState && !archiveState.archivedAt ? { $unset: { archivedAt: '' } } : {}),
+    };
     const result = await collection.updateOne(
       { _id: id, _tenantId: context.tenantId, status: expectedStatus },
-      { $set: { status: nextStatus, updatedAt: new Date(changedAt) } },
+      update,
     );
     if (result.matchedCount === 0) return { kind: 'not-changed' };
 
@@ -856,6 +879,11 @@ function toPatientRecord(document: PatientMongoDocument): PatientRecord {
         }
       : null,
     status: document.status,
+    archivedAt: document.archivedAt ? new Date(document.archivedAt) : null,
+    archivedFromStatus:
+      document.archivedFromStatus === 'ACTIVE' || document.archivedFromStatus === 'INACTIVE'
+        ? document.archivedFromStatus
+        : null,
     createdAt: new Date(document.createdAt),
     updatedAt: new Date(document.updatedAt),
   };

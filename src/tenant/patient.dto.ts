@@ -131,6 +131,12 @@ export const updatePatientSchema = z
   .strict()
   .refine((patient) => Object.values(patient).some((value) => value !== undefined));
 
+export const patientArchiveReasonSchema = z
+  .object({
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
+
 export const listPatientsQuerySchema = z
   .object({
     status: z.nativeEnum(PatientStatus).optional(),

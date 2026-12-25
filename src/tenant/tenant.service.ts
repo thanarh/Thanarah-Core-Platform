@@ -90,6 +90,7 @@ export class TenantService {
         clinicName: tenant.displayName || tenant.legalName,
         clinicPhone: parsed.data.clinicAdminPhone,
         adminEmail: parsed.data.clinicAdminEmail,
+        clinicLogoUrl: parsed.data.clinicLogoUrl,
       },
       actor,
     );

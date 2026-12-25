@@ -19,11 +19,21 @@ const serviceDescriptionSchema = z
     message: 'Description must contain plain text, not HTML markup',
   });
 
+const websitePriceSchema = z
+  .object({
+    amountMinor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    currencyCode: z.literal('SAR'),
+    includesTax: z.boolean(),
+  })
+  .strict()
+  .nullable();
+
 export const createServiceSchema = z
   .object({
     name: serviceNameSchema,
     code: serviceCodeSchema.optional(),
     description: serviceDescriptionSchema.nullable().optional(),
+    websitePrice: websitePriceSchema.optional(),
   })
   .strict();
 
@@ -32,6 +42,7 @@ export const updateServiceSchema = z
     name: serviceNameSchema.optional(),
     code: serviceCodeSchema.nullable().optional(),
     description: serviceDescriptionSchema.nullable().optional(),
+    websitePrice: websitePriceSchema.optional(),
   })
   .strict()
   .refine((service) => Object.values(service).some((value) => value !== undefined));

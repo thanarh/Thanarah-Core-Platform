@@ -5,6 +5,7 @@ import type {
   PatientDuplicateIdentity,
   PatientLifecycleMutationResult,
   PatientMutationResult,
+  PatientNonArchivedStatus,
   PatientPortalClaim,
   PatientRecord,
   PatientStatus,
@@ -33,6 +34,7 @@ export interface PatientRepository {
   list(
     context: TrustedTenantContext,
     query: ListPatientsQuery,
+    includeArchived?: boolean,
   ): Promise<{ items: PatientDirectoryRecord[]; total: number }>;
   findByPatientNumber(
     context: TrustedTenantContext,
@@ -50,6 +52,10 @@ export interface PatientRepository {
     expectedStatus: PatientStatus,
     nextStatus: PatientStatus,
     changedAt: Date,
+    archiveState?: {
+      archivedAt: Date | null;
+      archivedFromStatus: PatientNonArchivedStatus | null;
+    },
   ): Promise<PatientLifecycleMutationResult>;
   findPortalCandidates(
     context: TrustedPatientPortalContext,
@@ -95,8 +101,16 @@ export class TenantStoragePatientRepository implements PatientRepository {
     );
   }
 
-  list(context: TrustedTenantContext, query: ListPatientsQuery): Promise<TenantPatientList> {
-    return this.withRoute(context, (route) => this.storage.list(context, route, query));
+  list(
+    context: TrustedTenantContext,
+    query: ListPatientsQuery,
+    includeArchived = false,
+  ): Promise<TenantPatientList> {
+    return this.withRoute(context, (route) =>
+      includeArchived
+        ? this.storage.list(context, route, query, true)
+        : this.storage.list(context, route, query),
+    );
   }
 
   findByPatientNumber(
@@ -126,9 +140,21 @@ export class TenantStoragePatientRepository implements PatientRepository {
     expectedStatus: PatientStatus,
     nextStatus: PatientStatus,
     changedAt: Date,
+    archiveState?: {
+      archivedAt: Date | null;
+      archivedFromStatus: PatientNonArchivedStatus | null;
+    },
   ): Promise<PatientLifecycleMutationResult> {
     return this.withRoute(context, (route) =>
-      this.storage.changeStatusIfCurrent(context, route, id, expectedStatus, nextStatus, changedAt),
+      this.storage.changeStatusIfCurrent(
+        context,
+        route,
+        id,
+        expectedStatus,
+        nextStatus,
+        changedAt,
+        archiveState,
+      ),
     );
   }
 

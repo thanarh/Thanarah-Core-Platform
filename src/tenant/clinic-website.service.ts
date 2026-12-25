@@ -55,7 +55,16 @@ export interface ClinicWebsiteCatalog {
     bio: string | null;
     specialties: string[];
   }>;
-  services: Array<{ id: string; name: string; description: string | null }>;
+  services: Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    websitePrice: {
+      amountMinor: number;
+      currencyCode: 'SAR';
+      includesTax: boolean;
+    } | null;
+  }>;
   facilities: Array<{ id: string; name: string }>;
   branches: Array<{ id: string; name: string; facilityId: string }>;
 }
@@ -348,6 +357,7 @@ export class ClinicWebsiteService {
           id: service.id,
           name: service.name,
           description: service.description,
+          websitePrice: service.websitePrice ?? null,
         })),
     };
   }

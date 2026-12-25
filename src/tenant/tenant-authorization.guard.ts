@@ -100,9 +100,9 @@ export class TenantAuthorizationGuard implements CanActivate {
           ? resourceId
             ? 'VIEW'
             : 'SEARCH'
-          : /\/deactivate(?:\/|$)/u.test(path)
+          : /\/(?:deactivate|archive)(?:\/|$)/u.test(path)
             ? 'ARCHIVE'
-            : /\/activate(?:\/|$)/u.test(path)
+            : /\/(?:activate|restore)(?:\/|$)/u.test(path)
               ? 'RESTORE'
               : 'EDIT';
     const body = request.body;

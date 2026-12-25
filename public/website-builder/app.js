@@ -142,6 +142,7 @@
           <div class="field"><label for="site-logo">نص الشعار</label><input class="input" id="site-logo" data-edit="brand.logoText" value="${esc(draft.brand.logoText || '')}" autocomplete="off"></div>
           <div class="field"><label for="site-slug">المعرّف التجريبي</label><input class="input" id="site-slug" data-edit="slug" value="${esc(draft.slug || '')}" dir="ltr" autocomplete="off"></div>
         </div>
+        <div class="field"><label for="site-logo-url">مسار صورة الشعار</label><input class="input" id="site-logo-url" data-edit="brand.logoUrl" value="${esc(draft.brand.logoUrl || '')}" dir="ltr" placeholder="/assets/clinic-logos/lulwa-care.png" autocomplete="off"><small>استخدم ملف شعار معتمدًا من أصول ثنارة.</small></div>
         <div class="field"><label for="font-family">الخط العربي</label><select class="select" id="font-family" data-edit="brand.fontFamily">
           ${['Tajawal', 'IBM Plex Sans Arabic', 'Noto Sans Arabic'].map(font => `<option value="${esc(font)}" ${draft.brand.fontFamily === font ? 'selected' : ''}>${esc(font)}</option>`).join('')}
         </select></div>
@@ -408,6 +409,7 @@
     original.slug = typeof original.slug === 'string' ? original.slug : '';
     original.templateId = templates.some(item => item.id === original.templateId) ? original.templateId : templates[0].id;
     original.brand = Object.assign({ name: '', tagline: '', logoText: '', primaryColor: '#315d48', accentColor: '#8b6849', fontFamily: 'Tajawal' }, original.brand || {});
+    if (!original.brand.logoUrl) delete original.brand.logoUrl;
     original.pages = Array.isArray(original.pages) ? original.pages : [];
     original.pages = original.pages.map(page => ({
       id: String(page.id || newId()), slug: String(page.slug || ''),
