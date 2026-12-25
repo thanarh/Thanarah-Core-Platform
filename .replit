@@ -31,6 +31,7 @@ NODE_ENV = "production"
 PLATFORM_MONGO_DATABASE = "thanarah_platform_prod"
 TENANT_STORAGE_LAYOUT = "shared"
 TENANT_STORAGE_PROVIDER = "mongodb"
+RENDER_SERVICE_ID = "srv-dck0ke8m7kps73bn45t0"
 
 [workflows]
 runButton = "Project"
