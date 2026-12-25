@@ -12,6 +12,6 @@ const { provisionOperationsIndexes } = require('../dist/internal-operations/oper
     const db = client.db(process.env.PLATFORM_MONGO_DATABASE);
     await provisionOperationsIndexes(db);
     await provisionJourneyIndexes(db);
-    console.log('Initialized customer journey indexes only; no accounts, policies or prices were created.');
+    console.log('Initialized customer journey indexes and removed legacy registration fingerprints; no accounts, policies or prices were created.');
   } finally { await client.close(); }
 })().catch(() => { console.error('Customer initialization failed or was blocked. No credentials printed.'); process.exitCode = 1; });

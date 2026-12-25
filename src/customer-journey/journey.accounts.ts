@@ -10,7 +10,7 @@ import {
   platformPlanSchema,
 } from '../platform-mongo/platform-mongo.models';
 import { fail } from '../internal-operations/operations.errors';
-import { JourneyStore, collection, parse, stored, expectVersion } from './journey.store';
+import { JourneyStore, type Row, collection, parse, stored, expectVersion } from './journey.store';
 import { JourneyIntegrations } from './journey.integrations';
 import { customerDomainProjectionSchema, toCustomerDomainStatus } from './journey-domain';
 import {
@@ -61,54 +61,75 @@ export class JourneyAccounts {
     const data = parse(registerSchema, input);
     this.policy.validate(data.password);
     const passwordHash = await this.passwords.hash(data.password);
-    return this.store.command(null, data.operationId, 'customer.register', data, async (tx) => {
-      const catalog = await this.store.catalog(tx);
-      if (!(catalog.live ?? catalog.draft).registrationOpen)
-        fail('CUSTOMER_REGISTRATION_CLOSED', 'التسجيل مغلق حاليًا.', 403);
-      const exists = await collection(tx, 'platform_users').findOne(
-        { email: data.email },
-        { session: tx.session, collation: { locale: 'en', strength: 1 } },
-      );
-      if (exists)
-        fail(
-          'CUSTOMER_REGISTRATION_CONFLICT',
-          'تعذر إنشاء الحساب بهذه البيانات. استخدم تسجيل الدخول أو راجع الدعم.',
+    const userId = randomUUID();
+    const { operationId, email, fullName } = data;
+    const fields = { operationId, email, fullName };
+    const result = await this.store.command(
+      null,
+      operationId,
+      'customer.register',
+      fields,
+      async (tx) => {
+        const catalog = await this.store.catalog(tx);
+        if (!(catalog.live ?? catalog.draft).registrationOpen)
+          fail('CUSTOMER_REGISTRATION_CLOSED', 'التسجيل مغلق حاليًا.', 403);
+        const exists = await collection(tx, 'platform_users').findOne(
+          { email: data.email },
+          { session: tx.session, collation: { locale: 'en', strength: 1 } },
         );
-      const now = new Date(),
-        userId = randomUUID();
-      const user = platformUserSchema.parse({
-        _id: userId,
-        ...documentTimestamps(),
-        schemaVersion: 1,
-        email: data.email,
-        fullName: data.fullName,
-        passwordHash,
-        status: 'ACTIVE',
-        tokenVersion: 0,
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      });
-      try {
-        await collection(tx, 'platform_users').insertOne(user, { session: tx.session });
-      } catch (error) {
-        if (error && typeof error === 'object' && 'code' in error && error.code === 11000)
-          fail('CUSTOMER_REGISTRATION_CONFLICT', 'تعذر إنشاء الحساب بهذه البيانات.');
-        throw error;
-      }
-      const account = accountSchema.parse({
-        _id: randomUUID(),
-        userId,
-        email: data.email,
-        fullName: data.fullName,
-        profile: null,
-        version: 1,
-        phoneVerification: { status: 'UNVERIFIED', phoneE164: null, verifiedAt: null },
-        createdAt: now,
-        updatedAt: now,
-      });
-      await collection(tx, 'customer_accounts').insertOne(account, { session: tx.session });
-      return { result: { registered: true as const } };
-    });
+        if (exists)
+          fail(
+            'CUSTOMER_REGISTRATION_CONFLICT',
+            'تعذر إنشاء الحساب بهذه البيانات. استخدم تسجيل الدخول أو راجع الدعم.',
+          );
+        const now = new Date();
+        const user = platformUserSchema.parse({
+          _id: userId,
+          ...documentTimestamps(),
+          schemaVersion: 1,
+          email: data.email,
+          fullName: data.fullName,
+          passwordHash,
+          status: 'ACTIVE',
+          tokenVersion: 0,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        });
+        try {
+          await collection(tx, 'platform_users').insertOne(user, { session: tx.session });
+        } catch (error) {
+          if (error && typeof error === 'object' && 'code' in error && error.code === 11000)
+            fail('CUSTOMER_REGISTRATION_CONFLICT', 'تعذر إنشاء الحساب بهذه البيانات.');
+          throw error;
+        }
+        const account = accountSchema.parse({
+          _id: randomUUID(),
+          userId,
+          email: data.email,
+          fullName: data.fullName,
+          profile: null,
+          version: 1,
+          phoneVerification: { status: 'UNVERIFIED', phoneE164: null, verifiedAt: null },
+          createdAt: now,
+          updatedAt: now,
+        });
+        await collection(tx, 'customer_accounts').insertOne(account, { session: tx.session });
+        return { result: { userId } };
+      },
+    );
+    // A replay returns the original account ID. Verify outside the shared write fence.
+    if (result.userId !== userId) {
+      const db = await this.store.manager.getDatabase();
+      const user = await db
+        .collection<Row>('platform_users')
+        .findOne({ _id: result.userId, email }, { projection: { passwordHash: 1 } });
+      if (
+        typeof user?.passwordHash !== 'string' ||
+        !(await this.passwords.verify(user.passwordHash, data.password))
+      )
+        fail('CUSTOMER_IDEMPOTENCY_CONFLICT', 'استُخدم مرجع العملية لبيانات مختلفة.');
+    }
+    return { registered: true };
   }
   async me(userId: string) {
     return this.store.run(async (tx) => {

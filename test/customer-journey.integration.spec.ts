@@ -401,6 +401,28 @@ suite('Customer journey isolated business acceptance', () => {
     ).toBe(0);
     await expect(admin.session(a.userId)).rejects.toMatchObject({ code: 'COMPANY_ACCESS_DENIED' });
   });
+  it('scrubs only legacy registration fingerprints and keeps their operation IDs reserved', async () => {
+    const ledger = db.collection<{
+      _id: string;
+      userId: string | null;
+      fingerprint?: string;
+      fingerprintVersion?: number;
+    }>('customer_commands');
+    const legacy = { _id: randomUUID(), userId: null, fingerprint: 'legacy' };
+    const current = {
+      _id: randomUUID(),
+      userId: null,
+      fingerprint: 'current',
+      fingerprintVersion: 2,
+    };
+    const other = { _id: randomUUID(), userId: randomUUID(), fingerprint: 'other' };
+    await ledger.insertMany([legacy, current, other]);
+    await provisionJourneyIndexes(db);
+    await provisionJourneyIndexes(db);
+    expect(await ledger.findOne({ _id: legacy._id })).toEqual({ _id: legacy._id, userId: null });
+    expect(await ledger.findOne({ _id: current._id })).toEqual(current);
+    expect(await ledger.findOne({ _id: other._id })).toEqual(other);
+  });
   it('makes registration retry-safe, normalizes duplicates and rejects injected roles', async () => {
     const input = {
       ...op(),

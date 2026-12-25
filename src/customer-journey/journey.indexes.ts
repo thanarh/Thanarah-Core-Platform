@@ -70,4 +70,17 @@ export async function provisionJourneyIndexes(db: Db): Promise<void> {
   ])
     if (!(await db.listCollections({ name }, { nameOnly: true }).hasNext()))
       await db.createCollection(name);
+
+  // Only registrations used a null actor. Keep operation IDs reserved after scrubbing.
+  await db
+    .collection('customer_commands')
+    .updateMany(
+      {
+        userId: { $type: 'null' },
+        fingerprintVersion: { $exists: false },
+        fingerprint: { $exists: true },
+      },
+      { $unset: { fingerprint: '' } },
+      { writeConcern: { w: 'majority' } },
+    );
 }

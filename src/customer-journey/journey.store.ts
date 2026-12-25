@@ -95,6 +95,7 @@ export class JourneyStore {
     }>,
   ): Promise<T> {
     await this.ready(await this.manager.getDatabase());
+    const registration = action === 'customer.register';
     const fingerprint = createHash('sha256')
       .update(canonical({ userId, action, input }))
       .digest('hex');
@@ -106,7 +107,8 @@ export class JourneyStore {
         { session: tx.session },
       );
       if (prior) {
-        if (prior.fingerprint !== fingerprint)
+        // Unversioned registrations were password-derived. Never compare or replay them.
+        if ((registration && prior.fingerprintVersion !== 2) || prior.fingerprint !== fingerprint)
           fail('CUSTOMER_IDEMPOTENCY_CONFLICT', 'استُخدم مرجع العملية لبيانات مختلفة.');
         return prior.result as T;
       }
@@ -125,6 +127,7 @@ export class JourneyStore {
           _id: operationId,
           userId,
           fingerprint,
+          ...(registration ? { fingerprintVersion: 2 } : {}),
           result: completed.result,
           createdAt: new Date(),
         },
