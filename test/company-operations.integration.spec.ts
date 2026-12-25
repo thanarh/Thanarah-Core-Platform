@@ -490,6 +490,31 @@ suite('Internal company operations on isolated MongoDB', () => {
     expect(await db.collection('company_records').countDocuments({ kind: 'accounts' })).toBe(1);
     expect(await db.collection('company_audit').countDocuments()).toBe(1);
   });
+  it('blocks approval by a draft editor even after another edit and across legacy records', async () => {
+    const accounts = await chart();
+    const draft = await policy('PAYROLL', accounts.expense._id, accounts.payable._id);
+    const edited = await records.write(
+      b,
+      'policies',
+      { operationId: randomUUID(), version: draft.version, data: draft.data },
+      draft._id,
+    );
+    await expect(action(edited, 'approve', b)).rejects.toMatchObject({
+      code: 'COMPANY_INDEPENDENT_REVIEW_REQUIRED',
+    });
+    await db
+      .collection('company_records')
+      .updateOne({ _id: draft._id } as never, { $unset: { contributors: '' } });
+    const latest = await records.write(
+      a,
+      'policies',
+      { operationId: randomUUID(), version: edited.version, data: draft.data },
+      draft._id,
+    );
+    await expect(action(latest, 'approve', b)).rejects.toMatchObject({
+      code: 'COMPANY_INDEPENDENT_REVIEW_REQUIRED',
+    });
+  });
   it('enforces versioned edits and makes approvals independent and immutable', async () => {
     const accounts = await chart();
     const draft = await policy('PAYROLL', accounts.expense._id, accounts.payable._id);

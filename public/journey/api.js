@@ -59,6 +59,8 @@
     customerAction: (id, input) => change(`${orderPath(id)}/actions`, 'POST', input),
     upload: (id, form) => change(`${orderPath(id)}/documents`, 'POST', form, form.get('operationId')),
     downloadDocument: id => auth.download(`/customer/documents/${encode(id)}/download`),
+    sendEmailCode: () => call('/customer/email/send', { method: 'POST', body: {} }),
+    verifyEmail: code => call('/customer/email/verify', { method: 'POST', body: { code } }),
     sendWhatsApp: input => change('/customer/whatsapp/send', 'POST', input),
     verifyWhatsApp: input => change('/customer/whatsapp/verify', 'POST', input),
     aiBootstrap: () => call('/customer/ai/bootstrap', { method: 'POST' }),

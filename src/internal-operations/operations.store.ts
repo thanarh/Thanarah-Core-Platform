@@ -220,7 +220,23 @@ export class OperationsStore {
   async get<K extends Resource>(w: Work, kind: K, id: string): Promise<OpsRecord<K>> {
     const row = await this.collection(w.db).findOne({ _id: id, kind }, { session: w.session });
     if (!row) fail('COMPANY_RECORD_NOT_FOUND', 'السجل المطلوب غير موجود.', 404);
-    return this.parse(row) as OpsRecord<K>;
+    const record = this.parse(row) as OpsRecord<K>;
+    // Earlier drafts recorded editors in the transactional audit trail only.
+    if (
+      !record.contributors &&
+      record.version > 1 &&
+      ['contracts', 'policies', 'journals', 'requests'].includes(kind)
+    ) {
+      const edits = await w.db
+        .collection<Stored>('company_audit')
+        .find(
+          { recordId: id, resource: kind, action: `update.${kind}.${id}` },
+          { session: w.session, projection: { actorUserId: 1 } },
+        )
+        .toArray();
+      record.contributors = [...new Set(edits.map((edit) => String(edit.actorUserId)))];
+    }
+    return record;
   }
   async all<K extends Resource>(
     w: Work,
@@ -243,6 +259,7 @@ export class OperationsStore {
       data,
       version: 1,
       createdBy: w.actor.userId,
+      contributors: [w.actor.userId],
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -259,6 +276,13 @@ export class OperationsStore {
       ...row,
       data,
       version: row.version + 1,
+      ...(!approval && 'status' in data && data.status === 'DRAFT'
+        ? {
+            contributors: [
+              ...new Set([row.createdBy, ...(row.contributors ?? []), w.actor.userId]),
+            ],
+          }
+        : {}),
       updatedAt: new Date(),
       ...(approval ? { approvedBy: w.actor.userId, approvedAt: new Date() } : {}),
     };

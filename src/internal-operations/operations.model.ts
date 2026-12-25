@@ -263,6 +263,7 @@ export const recordBaseSchema = z.object({
   kind: z.enum(RESOURCES as [Resource, ...Resource[]]),
   version: z.number().int().min(1),
   createdBy: z.string().uuid(),
+  contributors: z.array(z.string().uuid()).optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
   approvedBy: z.string().uuid().optional(),
@@ -272,6 +273,7 @@ export interface RecordBase {
   _id: string;
   version: number;
   createdBy: string;
+  contributors?: string[];
   createdAt: Date;
   updatedAt: Date;
   approvedBy?: string;

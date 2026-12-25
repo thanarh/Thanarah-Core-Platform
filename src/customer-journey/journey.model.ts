@@ -109,6 +109,7 @@ export const accountSchema = z
     _id: id,
     userId: id,
     email: z.string().email().max(254),
+    verifiedEmail: z.string().email().max(254).optional(),
     fullName: short,
     profile: profileSchema.nullable(),
     version: version.min(1),

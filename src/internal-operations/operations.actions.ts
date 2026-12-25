@@ -20,10 +20,10 @@ export class OperationsActions {
     readonly finance: OperationsFinance,
   ) {}
   independent(w: Work, row: OpsRecord) {
-    if (row.createdBy === w.actor.userId)
+    if (row.createdBy === w.actor.userId || row.contributors?.includes(w.actor.userId))
       fail(
         'COMPANY_INDEPENDENT_REVIEW_REQUIRED',
-        'يلزم مراجع آخر؛ لا يمكنك اعتماد أو ترحيل ما أنشأته بنفسك.',
+        'يلزم مراجع آخر؛ لا يمكنك اعتماد أو ترحيل ما أنشأته أو عدّلته بنفسك.',
         403,
       );
   }

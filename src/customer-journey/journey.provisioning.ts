@@ -190,8 +190,15 @@ export class JourneyProvisioning {
     }
   }
 
-  private async resolvePlan(tx: JourneyTx, order: Order): Promise<string> {
-    if (order.packageSnapshot.planId) return order.packageSnapshot.planId;
+  async resolvePlan(tx: JourneyTx, order: Order): Promise<string> {
+    if (order.packageSnapshot.planId) {
+      const linked = await collection(tx, 'platform_plans').findOne(
+        { _id: order.packageSnapshot.planId, status: 'ACTIVE' },
+        { session: tx.session },
+      );
+      if (!linked) fail('CUSTOMER_PACKAGE_PLAN_REQUIRED', 'الخطة المرتبطة بالباقة غير نشطة.');
+      return stored(platformPlanSchema, linked)._id;
+    }
     const raw = await collection(tx, 'platform_plans').findOne(
       { key: order.packageCode.toUpperCase(), status: 'ACTIVE' },
       { session: tx.session, collation: { locale: 'en', strength: 2 } },

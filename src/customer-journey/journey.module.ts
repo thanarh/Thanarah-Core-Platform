@@ -1,3 +1,4 @@
+import { JourneyEmailVerification } from './journey.email-verification';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PlatformMongoModule } from '../platform-mongo/platform-mongo.module';
@@ -50,6 +51,7 @@ import { JourneyPlatformCatalogController } from './journey.platform-catalog.con
     JourneyInquiries,
     JourneyIntegrations,
     JourneyEmailDelivery,
+    JourneyEmailVerification,
     JourneyProvisioning,
     TenantStorageProvisioningService,
     SmtpEmailService,

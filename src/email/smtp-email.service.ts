@@ -21,7 +21,7 @@ export interface CustomerFinalTermsEmail {
 export class SmtpEmailService {
   constructor(private readonly config: ConfigService) {}
 
-  async sendCustomerFinalTerms(message: CustomerFinalTermsEmail): Promise<void> {
+  private transport() {
     if (!this.config.smtpEnabled || !this.config.smtpPassword.trim()) {
       throw new ServiceUnavailableException({
         code: 'CUSTOMER_EMAIL_NOT_CONFIGURED',
@@ -29,7 +29,7 @@ export class SmtpEmailService {
       });
     }
 
-    const transporter = nodemailer.createTransport({
+    return nodemailer.createTransport({
       host: this.config.smtpHost,
       port: this.config.smtpPort,
       secure: true,
@@ -42,7 +42,29 @@ export class SmtpEmailService {
       socketTimeout: 20_000,
       tls: { minVersion: 'TLSv1.2' },
     });
+  }
 
+  async sendCustomerVerification(to: string, code: string): Promise<void> {
+    const transporter = this.transport();
+    try {
+      await transporter.sendMail({
+        from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
+        to,
+        subject: 'تأكيد بريد حساب ثنارة',
+        text: `رمز تأكيد بريد حساب ثنارة صالح لعشر دقائق. لا تشاركه مع أحد.\n${code}\nإذا لم تطلب الرمز فتجاهل الرسالة.`,
+      });
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'CUSTOMER_EMAIL_TRANSPORT_FAILED',
+        message: 'تعذر إرسال رمز التأكيد. أعد المحاولة بعد دقيقة.',
+      });
+    } finally {
+      transporter.close();
+    }
+  }
+
+  async sendCustomerFinalTerms(message: CustomerFinalTermsEmail): Promise<void> {
+    const transporter = this.transport();
     const content = buildCustomerFinalTermsEmail({
       ...message,
       customerPortalUrl: this.config.thanarahPublicAppUrl,

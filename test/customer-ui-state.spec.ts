@@ -86,6 +86,18 @@ function detail(status: string, available = false) {
   };
 }
 describe('Customer portal state and uncertain-operation regression', () => {
+  it('shows the email challenge until the account email is verified', async () => {
+    const email = 'customer@example.test';
+    const me = vi
+      .fn()
+      .mockResolvedValueOnce({ account: { email } })
+      .mockResolvedValueOnce({ account: { email, verifiedEmail: email } });
+    const h = ui({ me });
+    await h.testLoadPortalData();
+    expect(h.testRender(detail('DRAFT'))).toContain('id="email-check"');
+    await h.testLoadPortalData();
+    expect(h.testRender(detail('DRAFT'))).not.toContain('id="email-check"');
+  });
   it('measures one fewer sequential request on the customer workspace landing path', async () => {
     const pause = () => new Promise((resolve) => setTimeout(resolve, 40));
     const api = {

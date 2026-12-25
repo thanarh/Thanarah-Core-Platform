@@ -15,7 +15,7 @@ The global `JourneyApi` below returns JSON objects directly, and throws errors
 with `status`, `code`, `message`. Authentication tokens remain memory-only,
 refresh uses the existing secure cookie. Never store passwords or tokens.
 
-All mutation inputs include `operationId: crypto.randomUUID()`; keep the SAME
+Except for short-lived email challenges, all mutation inputs include `operationId: crypto.randomUUID()`; keep the SAME
 operationId AND submitted input across uncertain network/server errors, show it
 to the user, and disable duplicate clicks. Keep forms on errors. Definite
 4xx rejection permits a fresh operation. All edits/actions include `version`
@@ -61,7 +61,7 @@ reviewer publishes it.
 
 `Profile`: `{legalName,displayName,registrationNumber,city,address,
 contactName,phoneE164}`. All required, strings, phone e.g. `+966500000001`.
-`Account`: `{_id:uuid,userId:uuid,email,fullName,profile:Profile|null,
+`Account`: `{_id:uuid,userId:uuid,email,verifiedEmail?:string,fullName,profile:Profile|null,
 version,phoneVerification:{status:"UNVERIFIED"|"VERIFIED",
 phoneE164:string|null,verifiedAt:ISO|null},createdAt,updatedAt}`.
 Profile changes never alter platform roles, and changed phone resets verification.
@@ -121,7 +121,9 @@ review:Review|null,delivery:{available:boolean,url:string|null}}`.
 - `customerAction(id,{operationId,version,action:"submit"|"cancel"|"acknowledge"|"accept_final_terms",
 reason?:string,acceptedTermsVersion?:number,acceptedFinalTermsVersion?:number})` -> Order. Submit requires the
 explicitly accepted `order.termsVersion`; display its immutable `order.termsText`.
-- `upload(id,formData)` -> Document.
+- `sendEmailCode()` and `verifyEmail(code)` use authenticated POST `/customer/email/send` and `/customer/email/verify` (`{code}`), returning `{verified:boolean}`. SMTP is required. The 16-character hex code expires after ten minutes or five attempts. Reload `me()` on verification.
+- `upload(id,formData)` -> Document. Uploads and submission require a verified account email. Account limit: 20 MiB and 40 files. Replacing a file removes the old copy; cancellation removes order files.
+- Submission validates and snapshots the active plan only. Staff activation provisions missing clinic, membership, subscription and storage links, never customer submission.
 - `downloadDocument(id)` -> authenticated browser download.
 - `sendWhatsApp({operationId})` -> sends a short-lived OTP through the central
   Thanarah platform WhatsApp Baileys connection after explicit customer consent.

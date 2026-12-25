@@ -1,3 +1,4 @@
+import { JourneyEmailVerification } from '../src/customer-journey/journey.email-verification';
 import { randomUUID, createHash } from 'node:crypto';
 import { MongoClient, Binary, type Db } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,14 +139,22 @@ const profile = {
   contactName: 'Synthetic client',
   phoneE164: '+966500000001',
 };
-async function customer(email = `${randomUUID()}@example.test`) {
+const sendCode = vi.fn(async (_to: string, _code: string) => undefined);
+const verification = new JourneyEmailVerification(store, {
+  sendCustomerVerification: sendCode,
+} as unknown as SmtpEmailService);
+async function customer(email = `${randomUUID()}@example.test`, verify = true) {
   await accounts.register({ ...op(), fullName: 'Synthetic customer', email, password });
   const account = await db.collection('customer_accounts').findOne({ email });
-  return (await accounts.profile(String(account!.userId), {
+  const saved = (await accounts.profile(String(account!.userId), {
     ...op(),
     version: 1,
     profile,
   })) as Account;
+  if (!verify) return saved;
+  await verification.send(saved.userId);
+  await verification.verify(saved.userId, { code: sendCode.mock.calls.at(-1)![1] });
+  return (await accounts.me(saved.userId)).account;
 }
 function reviewedCatalog() {
   const data = defaultCatalog().draft;
@@ -707,19 +716,13 @@ suite('Customer journey isolated business acceptance', () => {
       termsVersion: 1,
     });
   });
-  it('creates the clinic and suspended subscription at submission, then activates them', async () => {
+  it('defers clinic and subscription creation until staff activation', async () => {
     const { account: a, order, docs } = await preliminarySubmitted(false);
     expect((await admin.get(reviewer, order._id)).catalogReadiness).toEqual({
       status: 'CATALOG_NOT_PUBLISHED',
     });
-    expect(order.tenantId).toBeTruthy();
-    expect(order.subscriptionId).toBeTruthy();
-    expect(
-      await db.collection('subscriptions').findOne({
-        _id: order.subscriptionId,
-        status: 'SUSPENDED',
-      } as never),
-    ).toBeTruthy();
+    expect(order.tenantId).toBeNull();
+    expect(order.subscriptionId).toBeNull();
     const activeOrder = await admin.action(reviewer, order._id, {
       ...op(),
       version: order.version,
@@ -727,7 +730,7 @@ suite('Customer journey isolated business acceptance', () => {
     });
     const linkedSubscription = await db
       .collection('subscriptions')
-      .findOne({ _id: order.subscriptionId } as never);
+      .findOne({ _id: activeOrder.subscriptionId } as never);
     expect(activeOrder.packageSnapshot.planId).toBe(linkedSubscription?.planId);
 
     expect(activeOrder).toMatchObject({
@@ -737,8 +740,8 @@ suite('Customer journey isolated business acceptance', () => {
       approvedBy: reviewer,
       activatedBy: reviewer,
       finalTerms: null,
-      tenantId: order.tenantId,
-      subscriptionId: order.subscriptionId,
+      tenantId: expect.any(String),
+      subscriptionId: expect.any(String),
     });
     expect(activeOrder.deliveredAt).toBeInstanceOf(Date);
     expect((await accounts.me(a.userId)).account.phoneVerification.status).toBe('UNVERIFIED');
@@ -814,7 +817,7 @@ suite('Customer journey isolated business acceptance', () => {
     ).toBe(0);
     const subscription = await db
       .collection('subscriptions')
-      .findOne({ _id: order.subscriptionId } as never);
+      .findOne({ _id: activeOrder.subscriptionId } as never);
     expect(subscription).toMatchObject({ status: 'ACTIVE' });
   });
   it('requires a published package linked to an active platform plan before sending final terms', async () => {
@@ -881,6 +884,77 @@ suite('Customer journey isolated business acceptance', () => {
         acceptedFinalTermsVersion: firstTerms.finalTerms!.version,
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_FINAL_TERMS_VERSION_CONFLICT' });
+  });
+  it('requires email proof before file storage or submission and limits attempts', async () => {
+    await publish();
+    const a = await customer(undefined, false);
+    const order = await orders.create(a.userId, { ...op(), packageCode: 'Lite' });
+    await expect(
+      documents.upload(a.userId, order._id, file, { ...op(), key: 'license', version: 1 }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_REQUIRED' });
+    await expect(
+      orders.action(a.userId, order._id, {
+        ...op(),
+        action: 'submit',
+        version: 1,
+        acceptedTermsVersion: order.termsVersion,
+      }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_REQUIRED' });
+    await verification.send(a.userId);
+    const code = sendCode.mock.calls.at(-1)![1];
+    await expect(verification.send(a.userId)).rejects.toMatchObject({ status: 429 });
+    for (let i = 0; i < 5; i++)
+      await expect(
+        verification.verify(a.userId, { code: '0000000000000000' }),
+      ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_CODE_INVALID' });
+    await expect(verification.verify(a.userId, { code })).rejects.toMatchObject({
+      code: 'CUSTOMER_EMAIL_CODE_INVALID',
+    });
+    expect((await accounts.me(a.userId)).account.verifiedEmail).toBeUndefined();
+  });
+  it('purges cancelled files and allocates no clinic across repeat submissions', async () => {
+    const { account, order } = await submitted();
+    await orders.action(account.userId, order._id, {
+      ...op(),
+      action: 'cancel',
+      version: order.version,
+    });
+    expect(
+      await db.collection('customer_documents').countDocuments({ customerId: account._id }),
+    ).toBe(0);
+    const next = await orders.create(account.userId, { ...op(), packageCode: 'Lite' });
+    await documents.upload(account.userId, next._id, file, { ...op(), key: 'license', version: 1 });
+    const result = await orders.action(account.userId, next._id, {
+      ...op(),
+      action: 'submit',
+      version: 2,
+      acceptedTermsVersion: next.termsVersion,
+    });
+    expect(result).toMatchObject({ status: 'SUBMITTED', tenantId: null, subscriptionId: null });
+    expect(
+      await db.collection('tenant_memberships').countDocuments({ platformUserId: account.userId }),
+    ).toBe(0);
+  });
+  it('rolls back replacement when the account byte quota is exceeded', async () => {
+    const { account, order } = await draft();
+    const first = await documents.upload(account.userId, order._id, file, {
+      ...op(),
+      key: 'license',
+      version: 1,
+    });
+    await db.collection('customer_documents').insertMany(
+      Array.from({ length: 5 }, () => ({
+        customerId: account._id,
+        orderId: randomUUID(),
+        key: 'license',
+        superseded: false,
+        size: 4 * 1024 * 1024,
+      })),
+    );
+    await expect(
+      documents.upload(account.userId, order._id, file, { ...op(), key: 'license', version: 2 }),
+    ).rejects.toMatchObject({ code: 'CUSTOMER_DOCUMENT_QUOTA' });
+    expect((await documents.download(account.userId, first._id)).bytes).toEqual(fileBytes);
   });
   it('blocks missing documents, duplicate open orders and missing explicit terms consent', async () => {
     const { account: a, order: o } = await draft();
@@ -955,7 +1029,7 @@ suite('Customer journey isolated business acceptance', () => {
       await db.collection('customer_invoices').countDocuments({ orderId: approvedOrder.order._id }),
     ).toBe(0);
   });
-  it('isolates customers and retains document versions without exposing bytes', async () => {
+  it('isolates customers and removes replaced documents without exposing bytes', async () => {
     const { account: a, order: o } = await draft(),
       b = await customer();
     const first = await documents.upload(a.userId, o._id, file, {
@@ -975,7 +1049,10 @@ suite('Customer journey isolated business acceptance', () => {
     await expect(orders.get(b.userId, o._id)).rejects.toMatchObject({
       code: 'CUSTOMER_ORDER_NOT_FOUND',
     });
-    await expect(documents.download(b.userId, first._id)).rejects.toMatchObject({
+    await expect(documents.download(a.userId, first._id)).rejects.toMatchObject({
+      code: 'CUSTOMER_DOCUMENT_NOT_FOUND',
+    });
+    await expect(documents.download(b.userId, second._id)).rejects.toMatchObject({
       code: 'CUSTOMER_ORDER_NOT_FOUND',
     });
   });
@@ -1019,7 +1096,16 @@ suite('Customer journey isolated business acceptance', () => {
     expect(o.status).toBe('APPROVED');
   });
   it('rejects activation when the owner membership does not match the customer', async () => {
-    const { account: a, order: o } = await approved();
+    const { account: a, order } = await approved();
+    const o = await store.run(async (tx) => {
+      const pending = await provisioning.createPendingClinic(tx, order, a, {
+        userId: reviewer,
+        sessionId: randomUUID(),
+        platformRoleIds: [],
+        tokenVersion: 0,
+      });
+      return store.save(tx, 'customer_orders', order, pending);
+    });
     await db
       .collection('tenant_memberships')
       .updateOne({ tenantId: o.tenantId, platformUserId: a.userId } as never, {

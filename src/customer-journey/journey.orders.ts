@@ -1,3 +1,4 @@
+import { requireVerifiedEmail } from './journey.email-verification';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -28,7 +29,11 @@ import { accountSchema } from './journey.model';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { platformPlanSchema, subscriptionSchema } from '../platform-mongo/platform-mongo.models';
 import { JourneyProvisioning } from './journey.provisioning';
-import { customerDomainProjectionSchema, toCustomerDomainStatus } from './journey-domain';
+import {
+  customerDomainProjectionSchema,
+  toCustomerDomainStatus,
+  type CustomerDomainStatus,
+} from './journey-domain';
 @Injectable()
 export class JourneyOrders {
   constructor(
@@ -155,7 +160,7 @@ export class JourneyOrders {
     };
     let domain: {
       hostname: string | null;
-      status: import('./journey-domain').CustomerDomainStatus;
+      status: CustomerDomainStatus;
       verifiedAt: string | null;
       dnsTarget: string | null;
     } = { hostname: null, status: 'NOT_CONFIGURED', verifiedAt: null, dnsTarget: null };
@@ -281,7 +286,7 @@ export class JourneyOrders {
     actorInput: AuthenticatedPlatformUser | string,
     id: string,
     input: unknown,
-    requestId?: string,
+    _requestId?: string,
   ): Promise<Order> {
     const actor =
       typeof actorInput === 'string'
@@ -310,6 +315,7 @@ export class JourneyOrders {
           if (data.acceptedTermsVersion !== order.termsVersion)
             fail('CUSTOMER_TERMS_REQUIRED', 'يلزم قبول شروط هذا الطلب صراحةً قبل إرساله.');
           if (!account.profile) fail('CUSTOMER_PROFILE_REQUIRED', 'أكمل ملف المنشأة.');
+          requireVerifiedEmail(account);
           const docs = await collection(tx, 'customer_documents')
             .find({ orderId: id, superseded: false }, { session: tx.session })
             .toArray();
@@ -328,17 +334,17 @@ export class JourneyOrders {
           }
           if (!this.provisioning)
             fail('CUSTOMER_PROVISIONING_UNAVAILABLE', 'تعذر تجهيز العيادة تلقائيًا.', 503);
-          const pending = await this.provisioning.createPendingClinic(tx, order, account, actor);
-          changes = {
-            ...changes,
-            tenantId: pending.tenantId,
-            subscriptionId: pending.subscriptionId,
-            packageSnapshot: pending.packageSnapshot,
-          };
+          // Only staff activation may allocate a tenant, subscription and storage.
+          const planId = await this.provisioning.resolvePlan(tx, order);
+          changes = { packageSnapshot: { ...order.packageSnapshot, planId } };
           status = 'SUBMITTED';
         } else if (data.action === 'cancel') {
           if (!['DRAFT', 'SUBMITTED', 'CHANGES_REQUESTED', 'APPROVED'].includes(order.status))
             fail('CUSTOMER_TRANSITION_INVALID', 'لا يمكن إلغاء الطلب من حالته الحالية.');
+          await collection(tx, 'customer_documents').deleteMany(
+            { customerId: account._id, orderId: id },
+            { session: tx.session },
+          );
           status = 'CANCELLED';
         } else if (data.action === 'accept_final_terms') {
           const terms = order.finalTerms;
@@ -396,8 +402,6 @@ export class JourneyOrders {
         };
       },
     );
-    if (data.action === 'submit' && result.tenantId && this.provisioning)
-      await this.provisioning.provisionStorage(result.tenantId, actor, requestId);
     return result;
   }
   async review(userId: string, orderId: string, input: unknown) {

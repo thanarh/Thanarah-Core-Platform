@@ -1,3 +1,4 @@
+import { JourneyEmailVerification } from './journey.email-verification';
 import {
   Body,
   Controller,
@@ -61,6 +62,7 @@ export class JourneyCustomerController {
     readonly orders: JourneyOrders,
     readonly documents: JourneyDocuments,
     readonly integrations: JourneyIntegrations,
+    readonly verification: JourneyEmailVerification,
   ) {}
   @Get('me')
   me(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
@@ -69,6 +71,18 @@ export class JourneyCustomerController {
   @Put('profile')
   profile(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
     return boundary(() => this.accounts.profile(actor.userId, body));
+  }
+  @Post('email/send')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  sendEmail(@CurrentPlatformUser() actor: AuthenticatedPlatformUser) {
+    return boundary(() => this.verification.send(actor.userId));
+  }
+  @Post('email/verify')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  verifyEmail(@CurrentPlatformUser() actor: AuthenticatedPlatformUser, @Body() body: unknown) {
+    return boundary(() => this.verification.verify(actor.userId, body));
   }
   @Post('whatsapp/send')
   @HttpCode(200)

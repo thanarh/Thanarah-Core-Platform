@@ -34,6 +34,23 @@ describe('SMTP customer email delivery', () => {
     } as unknown as ReturnType<typeof nodemailer.createTransport>);
   });
 
+  it('delivers the email challenge to the account and reports unavailable SMTP', async () => {
+    const email = new SmtpEmailService(config);
+    await email.sendCustomerVerification('customer@example.test', '1234567890abcdef');
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'customer@example.test',
+        text: expect.stringContaining('1234567890abcdef'),
+      }),
+    );
+    await expect(
+      new SmtpEmailService({
+        ...config,
+        smtpEnabled: false,
+      } as ConfigService).sendCustomerVerification('customer@example.test', '1234567890abcdef'),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
   it('sends the approved terms with implicit TLS and escaped HTML', async () => {
     const email = new SmtpEmailService(config);
 

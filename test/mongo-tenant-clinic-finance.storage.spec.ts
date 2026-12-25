@@ -1,5 +1,6 @@
 import { TenantStorageProvider, TenantStorageTargetStatus } from '@prisma/client';
-import type { Db } from 'mongodb';
+import { MongoClient, type Db } from 'mongodb';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { MongoTenantClinicFinanceStorage } from '../src/tenant/mongo-tenant-clinic-finance.storage';
 import type {
@@ -327,3 +328,93 @@ describe('MongoTenantClinicFinanceStorage', () => {
     });
   });
 });
+
+const isolatedUri =
+  'mongodb://127.0.0.1:45271,127.0.0.1:45272,127.0.0.1:45273/?replicaSet=rs0&retryWrites=true';
+describe.runIf(process.env.CUSTOMER_TEST_MONGO_URI === isolatedUri)(
+  'transactional invoice issuance',
+  () => {
+    it.each(['MANUAL', 'SEQUENTIAL'] as const)(
+      'serializes %s issue and return and recovers stale reservations',
+      async (mode) => {
+        const client = new MongoClient(isolatedUri);
+        const db = client.db(`finance_race_${randomUUID().replaceAll('-', '')}`);
+        try {
+          const { storage, clients } = setup();
+          clients.getDatabase.mockResolvedValue(db);
+          await storage.ensureIndexesForTarget(target);
+          const actor = context.platformUserId;
+          const numberingPolicy = { mode, prefix: 'INV-', minimumDigits: 3, startingNumber: 1 };
+          const input = {
+            currencyCode: 'SAR' as const,
+            lineRounding: 'HALF_UP' as const,
+            customFields: [],
+            taxPolicies: [],
+            numberingPolicy,
+          };
+          await storage.saveSettings(
+            context,
+            route,
+            { ...input, expectedVersion: 0 },
+            actor,
+            new Date(),
+          );
+          const invoices = db.collection<{ _id: string } & Record<string, unknown>>(
+            'clinic_invoices',
+          );
+          const settings = db.collection('clinic_finance_settings');
+          const create = async () => {
+            const id = randomUUID();
+            await invoices.insertOne({
+              _id: id,
+              _tenantId: tenantId,
+              version: 2,
+              status: 'REVIEWED',
+              history: [],
+              reviewedPolicy: { settingsVersion: 1, numberingPolicy },
+              manualInvoiceNumber: id,
+            });
+            return id;
+          };
+          const issue = (id: string) =>
+            storage.issueInvoice(context, route, id, 2, actor, new Date());
+          const id = await create();
+          const [issued, returned] = await Promise.all([
+            issue(id),
+            storage.returnToDraft(context, route, id, 2, 'correction', actor, new Date()),
+          ]);
+          expect([issued, returned].filter(Boolean)).toHaveLength(1);
+          expect((await settings.findOne({ _tenantId: tenantId }))?.pendingIssue).toBeNull();
+          const pendingIssue = {
+            invoiceId: id,
+            invoiceNumber: 'stale',
+            expectedVersion: 2,
+            actorUserId: actor,
+            at: new Date(),
+          };
+          await settings.updateOne({ _tenantId: tenantId }, { $set: { pendingIssue } });
+          const next = await issue(await create());
+          expect(next?.status).toBe('ISSUED');
+          if (mode === 'SEQUENTIAL')
+            expect(next?.invoiceNumber).toBe(issued ? 'INV-002' : 'INV-001');
+          await settings.updateOne({ _tenantId: tenantId }, { $set: { pendingIssue } });
+          expect(
+            (
+              await storage.saveSettings(
+                context,
+                route,
+                { ...input, expectedVersion: 1 },
+                actor,
+                new Date(),
+              )
+            )?.version,
+          ).toBe(2);
+          expect((await settings.findOne({ _tenantId: tenantId }))?.pendingIssue).toBeNull();
+        } finally {
+          await db.dropDatabase();
+          await client.close();
+        }
+      },
+    );
+  },
+);

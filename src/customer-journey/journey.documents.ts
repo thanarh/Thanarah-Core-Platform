@@ -1,3 +1,4 @@
+import { requireVerifiedEmail } from './journey.email-verification';
 import { Injectable } from '@nestjs/common';
 import { Binary } from 'mongodb';
 import { randomUUID } from 'node:crypto';
@@ -58,17 +59,46 @@ export class JourneyDocuments {
           if (!order.requirements.some((r) => r.key === data.key))
             fail('CUSTOMER_DOCUMENT_KIND_INVALID', 'نوع الوثيقة غير مطلوب في هذا الطلب.', 400);
         }
-        const count = await collection(tx, 'customer_documents').countDocuments(
-          { customerId: account._id },
+        requireVerifiedEmail(account);
+        const docs = collection(tx, 'customer_documents');
+        const customerId = account._id;
+        // The command fence serializes quota checks. Rollback restores the previous file on failure.
+        const cancelled = await collection(tx, 'customer_orders')
+          .find(
+            { customerId, status: 'CANCELLED' },
+            { projection: { _id: 1 }, session: tx.session },
+          )
+          .toArray();
+        await docs.deleteMany(
+          {
+            customerId,
+            $or: [
+              { orderId, key: data.key },
+              { superseded: true },
+              { orderId: { $in: cancelled.map((o) => o._id) } },
+            ],
+          },
           { session: tx.session },
         );
-        if (count >= 40)
+        const remaining = await docs
+          .find({ customerId }, { projection: { size: 1 }, session: tx.session })
+          .limit(40)
+          .toArray();
+        if (remaining.length >= 40)
           fail('CUSTOMER_DOCUMENT_LIMIT', 'بلغت حد الوثائق المحفوظة؛ راجع فريق ثنارة.');
-        await collection(tx, 'customer_documents').updateMany(
-          { orderId, key: data.key, superseded: false },
-          { $set: { superseded: true }, $inc: { version: 1 } },
-          { session: tx.session },
+        const bytes = remaining.reduce(
+          (total, doc) =>
+            total +
+            (typeof doc.size === 'number' && Number.isSafeInteger(doc.size) && doc.size > 0
+              ? doc.size
+              : Infinity),
+          0,
         );
+        if (bytes + file.bytes.length > 20 * 1024 * 1024)
+          fail(
+            'CUSTOMER_DOCUMENT_QUOTA',
+            'إجمالي الملفات المسموح به للحساب 20 ميغابايت. اختر ملفًا أصغر.',
+          );
         const row = documentSchema.parse({
           _id: randomUUID(),
           orderId,

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  ClientSession,
   Collection,
   Db,
   Document,
@@ -302,7 +303,16 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
             ...structuredClone(DEFAULT_CLINIC_INVOICE_SETTINGS),
           };
       if (current.version !== input.expectedVersion) return null;
-      if (currentDocument?.pendingIssue) return null;
+      if (currentDocument?.pendingIssue) {
+        const invoices = await this.getInvoiceCollection(context, route);
+        const pending = currentDocument.pendingIssue;
+        const invoice = await invoices.findOne({
+          _tenantId: context.tenantId,
+          _id: pending.invoiceId,
+        });
+        if (this.canFinalize(invoice, pending)) return null;
+        await this.clearLegacyIssue(collection, context.tenantId, pending);
+      }
       if (current.revisions.length >= MAX_SETTINGS_REVISIONS) {
         throw new ClinicFinanceAuditCapacityError();
       }
@@ -346,6 +356,7 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         {
           _tenantId: context.tenantId,
           version: input.expectedVersion,
+          nextSequence: current.nextSequence,
           pendingIssue: null,
         },
         {
@@ -688,124 +699,103 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     actorUserId: string,
     at: Date,
   ): Promise<ClinicInvoice | null> {
-    const settingsCollection = await this.getSettingsCollection(context, route);
-    await this.assertSettingsIndex(settingsCollection);
-    const invoiceCollection = await this.getInvoiceCollection(context, route);
-    await this.assertInvoiceIndexes(invoiceCollection);
-    let invoice = await this.findForMutation(invoiceCollection, context.tenantId, invoiceId);
-    if (invoice?.status === 'ISSUED') return invoice;
-    if (
-      !invoice ||
-      invoice.status !== 'REVIEWED' ||
-      invoice.version !== expectedVersion ||
-      !invoice.reviewedPolicy
-    ) {
-      return null;
-    }
-    const settings = await settingsCollection.findOne({ _tenantId: context.tenantId });
-    if (!settings || settings.version !== invoice.reviewedPolicy.settingsVersion) {
-      throw new ClinicInvoiceStateConflictError();
-    }
-
-    if (settings.pendingIssue) {
-      const pending = settings.pendingIssue;
-      const pendingInvoice = await this.finalizePendingIssue(
-        settingsCollection,
-        invoiceCollection,
-        context.tenantId,
-        pending,
+    const db = await this.getDatabase(context, route);
+    const settings = db.collection<ClinicInvoiceSettingsDocument>(SETTINGS_COLLECTION_NAME);
+    const invoices = db.collection<ClinicInvoiceDocument>(INVOICE_COLLECTION_NAME);
+    await this.assertSettingsIndex(settings);
+    await this.assertInvoiceIndexes(invoices);
+    const tenantId = context.tenantId;
+    try {
+      // Recover reservations written by older servers, even if the requested invoice changed.
+      const legacy = (await settings.findOne({ _tenantId: tenantId }))?.pendingIssue;
+      if (legacy) {
+        try {
+          await db.client.withSession((session) =>
+            session.withTransaction(async () => {
+              const held = await settings.findOne(
+                { _tenantId: tenantId, pendingIssue: legacy },
+                { session },
+              );
+              if (!held) return;
+              const invoice = await invoices.findOne(
+                { _tenantId: tenantId, _id: legacy.invoiceId },
+                { session },
+              );
+              if (this.canFinalize(invoice, legacy))
+                await this.writeIssued(invoices, tenantId, legacy, session);
+              await this.clearLegacyIssue(settings, tenantId, legacy, session);
+            }),
+          );
+        } catch (error) {
+          if (isDuplicateKeyError(error)) await this.clearLegacyIssue(settings, tenantId, legacy);
+          throw error;
+        }
+      }
+      return await db.client.withSession((session) =>
+        session.withTransaction(async () => {
+          const invoice = await invoices.findOne(
+            { _tenantId: tenantId, _id: invoiceId },
+            { session },
+          );
+          if (invoice?.status === 'ISSUED') return toInvoice(invoice);
+          if (
+            !invoice ||
+            invoice.status !== 'REVIEWED' ||
+            invoice.version !== expectedVersion ||
+            !invoice.reviewedPolicy
+          )
+            return null;
+          if (invoice.history.length >= MAX_AUDIT_EVENTS)
+            throw new ClinicFinanceAuditCapacityError();
+          const current = await settings.findOne({ _tenantId: tenantId }, { session });
+          const policy = invoice.reviewedPolicy.numberingPolicy;
+          if (
+            !current ||
+            current.pendingIssue ||
+            current.version !== invoice.reviewedPolicy.settingsVersion ||
+            current.numberingPolicy?.mode !== policy.mode
+          )
+            throw new ClinicInvoiceStateConflictError();
+          let invoiceNumber = invoice.manualInvoiceNumber;
+          if (policy.mode === 'SEQUENTIAL') {
+            if (current.nextSequence === null || current.nextSequence >= Number.MAX_SAFE_INTEGER)
+              throw new ClinicInvoiceStateConflictError();
+            invoiceNumber = formatClinicInvoiceNumber(
+              policy.prefix,
+              current.nextSequence,
+              policy.minimumDigits,
+            );
+          }
+          if (!invoiceNumber) throw new ClinicInvoiceStateConflictError();
+          // A real settings write also fences manual issuance against concurrent policy changes.
+          const locked = await settings.updateOne(
+            { _tenantId: tenantId, version: current.version, pendingIssue: null },
+            {
+              $inc: {
+                issuanceRevision: 1,
+                ...(policy.mode === 'SEQUENTIAL' ? { nextSequence: 1 } : {}),
+              },
+            } as Document,
+            { session },
+          );
+          if (!locked.matchedCount) throw new ClinicInvoiceStateConflictError();
+          return this.writeIssued(
+            invoices,
+            tenantId,
+            { invoiceId, invoiceNumber, actorUserId, at, expectedVersion },
+            session,
+          );
+        }),
       );
-      if (pending.invoiceId === invoiceId) return pendingInvoice;
-      invoice = await this.findForMutation(invoiceCollection, context.tenantId, invoiceId);
+    } catch (error) {
+      if (isDuplicateKeyError(error)) throw new ClinicInvoiceNumberConflictError();
       if (
-        !invoice ||
-        invoice.status !== 'REVIEWED' ||
-        invoice.version !== expectedVersion ||
-        !invoice.reviewedPolicy
-      ) {
-        return null;
-      }
+        error instanceof ClinicFinanceAuditCapacityError ||
+        error instanceof ClinicInvoiceStateConflictError
+      )
+        throw error;
+      throw new TenantStorageUnavailableError();
     }
-
-    if (invoice.reviewedPolicy.numberingPolicy.mode === 'MANUAL') {
-      const manualNumber = invoice.manualInvoiceNumber;
-      if (!manualNumber || settings.numberingPolicy?.mode !== 'MANUAL') {
-        throw new ClinicInvoiceStateConflictError();
-      }
-      const reservation: PendingIssue = {
-        invoiceId,
-        invoiceNumber: manualNumber,
-        actorUserId,
-        at: new Date(at),
-        expectedVersion,
-      };
-      const reservationResult = await settingsCollection.updateOne(
-        {
-          _tenantId: context.tenantId,
-          version: settings.version,
-          pendingIssue: null,
-        },
-        { $set: { pendingIssue: reservation } },
-      );
-      if (reservationResult.matchedCount === 0) throw new ClinicInvoiceStateConflictError();
-      return this.finalizePendingIssue(
-        settingsCollection,
-        invoiceCollection,
-        context.tenantId,
-        reservation,
-      );
-    }
-
-    if (settings.numberingPolicy?.mode !== 'SEQUENTIAL' || settings.nextSequence === null) {
-      throw new ClinicInvoiceStateConflictError();
-    }
-
-    const currentSettings = await settingsCollection.findOne({ _tenantId: context.tenantId });
-    if (
-      !currentSettings ||
-      currentSettings.version !== invoice.reviewedPolicy.settingsVersion ||
-      currentSettings.pendingIssue ||
-      currentSettings.numberingPolicy?.mode !== 'SEQUENTIAL' ||
-      currentSettings.nextSequence === null ||
-      currentSettings.nextSequence >= Number.MAX_SAFE_INTEGER
-    ) {
-      throw new ClinicInvoiceStateConflictError();
-    }
-    const sequence = currentSettings.nextSequence;
-    const numberPolicy = invoice.reviewedPolicy.numberingPolicy;
-    const invoiceNumber = formatClinicInvoiceNumber(
-      numberPolicy.prefix,
-      sequence,
-      numberPolicy.minimumDigits,
-    );
-    const reservation: PendingIssue = {
-      invoiceId,
-      invoiceNumber,
-      actorUserId,
-      at: new Date(at),
-      expectedVersion,
-    };
-    const reservationResult = await settingsCollection.updateOne(
-      {
-        _tenantId: context.tenantId,
-        version: currentSettings.version,
-        nextSequence: sequence,
-        pendingIssue: null,
-      },
-      {
-        $set: {
-          nextSequence: sequence + 1,
-          pendingIssue: reservation,
-        },
-      },
-    );
-    if (reservationResult.matchedCount === 0) throw new ClinicInvoiceStateConflictError();
-    return this.finalizePendingIssue(
-      settingsCollection,
-      invoiceCollection,
-      context.tenantId,
-      reservation,
-    );
   }
 
   async createTransfer(
@@ -1561,112 +1551,65 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     }
   }
 
-  private async finalizePendingIssue(
+  private canFinalize(invoice: ClinicInvoiceDocument | null, pending: PendingIssue): boolean {
+    return (
+      invoice?.status === 'REVIEWED' &&
+      invoice.version === pending.expectedVersion &&
+      invoice.history.length < MAX_AUDIT_EVENTS
+    );
+  }
+
+  private async clearLegacyIssue(
     settings: Collection<ClinicInvoiceSettingsDocument>,
+    tenantId: string,
+    pendingIssue: PendingIssue,
+    session?: ClientSession,
+  ) {
+    await settings.updateOne(
+      { _tenantId: tenantId, pendingIssue },
+      { $set: { pendingIssue: null } },
+      { session },
+    );
+  }
+
+  private async writeIssued(
     invoices: Collection<ClinicInvoiceDocument>,
     tenantId: string,
     pending: PendingIssue,
+    session: ClientSession,
   ): Promise<ClinicInvoice> {
-    try {
-      let invoice = await invoices.findOne({
+    const version = pending.expectedVersion + 1;
+    const event = createClinicInvoiceAuditEvent(
+      'ISSUED',
+      pending.actorUserId,
+      pending.at,
+      version,
+      'Invoice issued',
+    );
+    const updated = await invoices.findOneAndUpdate(
+      {
         _id: pending.invoiceId,
         _tenantId: tenantId,
-      });
-      if (!invoice) throw new TenantStorageUnavailableError();
-      if (invoice.status !== 'ISSUED') {
-        if (
-          invoice.status !== 'REVIEWED' ||
-          invoice.version !== pending.expectedVersion ||
-          invoice.history.length >= MAX_AUDIT_EVENTS
-        ) {
-          if (invoice.history.length >= MAX_AUDIT_EVENTS) {
-            throw new ClinicFinanceAuditCapacityError();
-          }
-          throw new TenantStorageUnavailableError();
-        }
-        const version = invoice.version + 1;
-        const event = createClinicInvoiceAuditEvent(
-          'ISSUED',
-          pending.actorUserId,
-          pending.at,
+        status: 'REVIEWED',
+        version: pending.expectedVersion,
+        $expr: { $lt: [{ $size: '$history' }, MAX_AUDIT_EVENTS] },
+      },
+      {
+        $set: {
+          invoiceNumber: pending.invoiceNumber,
+          status: 'ISSUED',
           version,
-          'Invoice issued',
-        );
-        try {
-          const result = await invoices.updateOne(
-            {
-              _id: pending.invoiceId,
-              _tenantId: tenantId,
-              status: 'REVIEWED',
-              version: pending.expectedVersion,
-              $expr: { $lt: [{ $size: '$history' }, MAX_AUDIT_EVENTS] },
-            },
-            {
-              $set: {
-                invoiceNumber: pending.invoiceNumber,
-                status: 'ISSUED',
-                version,
-                updatedAt: new Date(pending.at),
-                updatedBy: pending.actorUserId,
-                issuedAt: new Date(pending.at),
-                issuedBy: pending.actorUserId,
-              },
-              $push: { history: event },
-            } as Document,
-          );
-          if (result.matchedCount === 0) {
-            invoice = await invoices.findOne({ _id: pending.invoiceId, _tenantId: tenantId });
-            if (invoice?.status !== 'ISSUED' || invoice.invoiceNumber !== pending.invoiceNumber) {
-              throw new TenantStorageUnavailableError();
-            }
-          } else {
-            invoice = await invoices.findOne({ _id: pending.invoiceId, _tenantId: tenantId });
-          }
-        } catch (error) {
-          if (error instanceof ClinicFinanceAuditCapacityError) throw error;
-          if (isDuplicateKeyError(error)) {
-            const released = await settings.updateOne(
-              {
-                _tenantId: tenantId,
-                'pendingIssue.invoiceId': pending.invoiceId,
-                'pendingIssue.invoiceNumber': pending.invoiceNumber,
-              },
-              { $set: { pendingIssue: null } },
-            );
-            if (released.matchedCount === 0) throw new TenantStorageUnavailableError();
-            throw new ClinicInvoiceNumberConflictError();
-          }
-          throw error;
-        }
-      } else if (invoice.invoiceNumber !== pending.invoiceNumber) {
-        throw new TenantStorageUnavailableError();
-      }
-
-      const cleared = await settings.updateOne(
-        {
-          _tenantId: tenantId,
-          'pendingIssue.invoiceId': pending.invoiceId,
-          'pendingIssue.invoiceNumber': pending.invoiceNumber,
+          updatedAt: new Date(pending.at),
+          updatedBy: pending.actorUserId,
+          issuedAt: new Date(pending.at),
+          issuedBy: pending.actorUserId,
         },
-        { $set: { pendingIssue: null } },
-      );
-      if (cleared.matchedCount === 0) {
-        const currentSettings = await settings.findOne({ _tenantId: tenantId });
-        if (currentSettings?.pendingIssue) throw new TenantStorageUnavailableError();
-      }
-      if (!invoice) throw new TenantStorageUnavailableError();
-      return toInvoice(invoice);
-    } catch (error) {
-      if (
-        error instanceof ClinicFinanceAuditCapacityError ||
-        error instanceof ClinicInvoiceNumberConflictError ||
-        error instanceof ClinicInvoiceStateConflictError ||
-        error instanceof TenantStorageUnavailableError
-      ) {
-        throw error;
-      }
-      throw new TenantStorageUnavailableError();
-    }
+        $push: { history: event },
+      } as Document,
+      { session, returnDocument: 'after' },
+    );
+    if (!updated) throw new ClinicInvoiceStateConflictError();
+    return toInvoice(updated);
   }
 }
 
