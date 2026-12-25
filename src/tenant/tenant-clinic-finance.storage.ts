@@ -152,6 +152,7 @@ export interface ClinicFinanceStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     transferId: string,
+    includeReceipt?: boolean,
   ): Promise<ClinicInvoiceTransfer | null>;
   reviewTransfer(
     context: TrustedTenantContext,
@@ -605,17 +606,20 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       .filter((transfer) => !filters.invoiceId || transfer.invoiceId === filters.invoiceId)
       .filter((transfer) => !filters.status || transfer.status === filters.status)
       .sort((left, right) => right.submittedAt.getTime() - left.submittedAt.getTime())
-      .map(cloneTransfer);
+      .map((transfer) => cloneTransfer({ ...transfer, receiptBytes: undefined }));
   }
 
   async findTransfer(
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     transferId: string,
+    includeReceipt = false,
   ): Promise<ClinicInvoiceTransfer | null> {
     this.assertScope(context, route);
     const transfer = this.transferPartition(context).get(transferId);
-    return transfer ? cloneTransfer(transfer) : null;
+    return transfer
+      ? cloneTransfer(includeReceipt ? transfer : { ...transfer, receiptBytes: undefined })
+      : null;
   }
 
   async reviewTransfer(
@@ -657,7 +661,7 @@ export class InMemoryClinicFinanceStorage implements ClinicFinanceStorage {
       history: [...current.history, { action: status, actorUserId, at: new Date(at), reason }],
     };
     transfers.set(transferId, updated);
-    return cloneTransfer(updated);
+    return cloneTransfer({ ...updated, receiptBytes: undefined });
   }
 
   async recordManualPayment(
@@ -1105,6 +1109,6 @@ function clone<T>(value: T): T {
 function cloneTransfer(transfer: ClinicInvoiceTransfer): ClinicInvoiceTransfer {
   return {
     ...structuredClone(transfer),
-    receiptBytes: Buffer.from(transfer.receiptBytes),
+    ...(transfer.receiptBytes ? { receiptBytes: Buffer.from(transfer.receiptBytes) } : {}),
   };
 }

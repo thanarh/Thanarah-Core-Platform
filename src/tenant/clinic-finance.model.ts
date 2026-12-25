@@ -166,7 +166,7 @@ export interface ClinicInvoiceTransfer {
   receiptFileName: string;
   receiptMimeType: string;
   receiptSha256: string;
-  receiptBytes: Buffer;
+  receiptBytes?: Buffer; // Only present on submission and authorized receipt downloads.
   submittedBy: string;
   submittedAt: Date;
   reviewedBy: string | null;

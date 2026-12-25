@@ -818,12 +818,15 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     } catch (error) {
       if (isDuplicateKeyError(error)) {
         if (transfer.idempotencyKeyHash) {
-          const existing = await collection.findOne({
-            _tenantId: context.tenantId,
-            invoiceId: transfer.invoiceId,
-            submittedBy: transfer.submittedBy,
-            idempotencyKeyHash: transfer.idempotencyKeyHash,
-          });
+          const existing = await collection.findOne(
+            {
+              _tenantId: context.tenantId,
+              invoiceId: transfer.invoiceId,
+              submittedBy: transfer.submittedBy,
+              idempotencyKeyHash: transfer.idempotencyKeyHash,
+            },
+            { projection: { receiptBytes: 0 } },
+          );
           if (existing) return toTransfer(existing);
         }
         throw new ClinicInvoiceStateConflictError();
@@ -854,6 +857,7 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
                 ...(filters.status ? { status: filters.status } : {}),
               },
             },
+            { $project: { receiptBytes: 0 } },
             {
               $lookup: {
                 from: INVOICE_COLLECTION_NAME,
@@ -881,11 +885,14 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         return documents.map(toTransfer);
       }
       const documents = await collection
-        .find({
-          _tenantId: context.tenantId,
-          ...(filters.invoiceId ? { invoiceId: filters.invoiceId } : {}),
-          ...(filters.status ? { status: filters.status } : {}),
-        })
+        .find(
+          {
+            _tenantId: context.tenantId,
+            ...(filters.invoiceId ? { invoiceId: filters.invoiceId } : {}),
+            ...(filters.status ? { status: filters.status } : {}),
+          },
+          { projection: { receiptBytes: 0 } },
+        )
         .sort({ submittedAt: -1, _id: -1 })
         .limit(100)
         .toArray();
@@ -899,11 +906,15 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
     context: TrustedTenantContext,
     route: TenantStorageRoute,
     transferId: string,
+    includeReceipt = false,
   ): Promise<ClinicInvoiceTransfer | null> {
     const collection = await this.getTransferCollection(context, route);
     await this.assertTransferIndexes(collection);
     try {
-      const document = await collection.findOne({ _id: transferId, _tenantId: context.tenantId });
+      const document = await collection.findOne(
+        { _id: transferId, _tenantId: context.tenantId },
+        includeReceipt ? { promoteBuffers: true } : { projection: { receiptBytes: 0 } },
+      );
       return document ? toTransfer(document) : null;
     } catch {
       throw new TenantStorageUnavailableError();
@@ -944,7 +955,10 @@ export class MongoTenantClinicFinanceStorage implements ClinicFinanceStorage {
         } as Document,
       );
       if (result.matchedCount !== 1) return null;
-      const updated = await collection.findOne({ _id: transferId, _tenantId: context.tenantId });
+      const updated = await collection.findOne(
+        { _id: transferId, _tenantId: context.tenantId },
+        { projection: { receiptBytes: 0 } },
+      );
       return updated ? toTransfer(updated) : null;
     } catch (error) {
       if (isDuplicateKeyError(error)) return null;
@@ -1643,7 +1657,7 @@ function toTransfer(document: ClinicInvoiceTransferDocument): ClinicInvoiceTrans
     receiptFileName: document.receiptFileName,
     receiptMimeType: document.receiptMimeType,
     receiptSha256: document.receiptSha256,
-    receiptBytes: Buffer.from(document.receiptBytes),
+    ...(document.receiptBytes ? { receiptBytes: Buffer.from(document.receiptBytes) } : {}),
     submittedBy: document.submittedBy,
     submittedAt: new Date(document.submittedAt),
     reviewedBy: document.reviewedBy ?? null,

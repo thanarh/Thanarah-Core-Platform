@@ -1,3 +1,5 @@
+import { digest, validProof } from '../common/public-resource-limits';
+import { reserveAssistant } from './website-assistant-budget';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { domainToASCII } from 'node:url';
 import { clinicSubdomainFromHost } from './clinic-subdomain';
@@ -78,7 +80,9 @@ export class ClinicWebsiteService {
     private readonly services: ServiceCatalogPersistencePort,
     private readonly bookingRequests: ClinicWebsiteBookingStore,
     private readonly availability: ClinicWebsiteAvailabilityService,
-    @Optional() @Inject(PlatformMongoClientManager) private readonly mongo?: PlatformMongoClientManager,
+    @Optional()
+    @Inject(PlatformMongoClientManager)
+    private readonly mongo?: PlatformMongoClientManager,
   ) {}
 
   get(context: TrustedTenantContext, actorId: string): Promise<ClinicWebsiteState> {
@@ -146,8 +150,7 @@ export class ClinicWebsiteService {
       throw new ClinicWebsiteNotPublishedError();
     }
     const clinicSubdomain = clinicSubdomainFromHost(host);
-    const belongsToPlatformDomain =
-      host === 'thanarah.com' || host.endsWith('.thanarah.com');
+    const belongsToPlatformDomain = host === 'thanarah.com' || host.endsWith('.thanarah.com');
     if (belongsToPlatformDomain && !clinicSubdomain) {
       throw new ClinicWebsiteNotPublishedError();
     }
@@ -385,9 +388,13 @@ export class ClinicWebsiteService {
     return { doctors, services };
   }
 
+  private readonly publicReplies = new Map<string, { reply: string; expires: number }>();
+
   async publicAssistant(
     slug: string,
     input: ClinicWebsiteAssistantInput,
+    ip?: string | null,
+    proof?: string,
   ): Promise<{
     clinicName: string;
     reply: string;
@@ -453,7 +460,9 @@ export class ClinicWebsiteService {
           .filter((t) => t.length >= 2)
           .slice(0, 6);
         const docs = await db
-          .collection<{ title?: string; content?: string; audience?: string }>('tenant_ai_knowledge')
+          .collection<{ title?: string; content?: string; audience?: string }>(
+            'tenant_ai_knowledge',
+          )
           .find({
             tenantId: site.tenantId,
             status: 'ACTIVE',
@@ -471,7 +480,9 @@ export class ClinicWebsiteService {
           .sort((a, b) => b.hits - a.hits)
           .slice(0, 2);
         for (const item of scored) {
-          parts.push(`${item.doc.title || 'معلومة العيادة'}: ${String(item.doc.content || '').slice(0, 320)}`);
+          parts.push(
+            `${item.doc.title || 'معلومة العيادة'}: ${String(item.doc.content || '').slice(0, 320)}`,
+          );
           sources.push({ title: item.doc.title || 'قاعدة معرفة العيادة', kind: 'KNOWLEDGE' });
         }
       } catch {
@@ -481,10 +492,46 @@ export class ClinicWebsiteService {
 
     const openAiKey = (process.env.OPENAI_API_KEY || '').trim();
     const openAiModel = (process.env.OPENAI_MODEL || 'gpt-6.1-sol').trim();
-    if (openAiKey && process.env.NODE_ENV !== 'test' && process.env.VITEST !== 'true') {
+    if (
+      openAiKey &&
+      this.mongo &&
+      ip !== undefined &&
+      proof &&
+      validProof(`assistant:${slug}:${question}`, proof) &&
+      process.env.NODE_ENV !== 'test' &&
+      process.env.VITEST !== 'true'
+    ) {
       try {
         const servicesText = publicSite.catalog.services.map((s) => s.name).join('، ');
         const doctorsText = publicSite.catalog.doctors.map((d) => d.displayName).join('، ');
+        const messages = [
+          {
+            role: 'system',
+            content: `أنت المساعد الذكي لموقع «${clinicName}». أجب باختصار ولطف باللهجة السعودية (أو الإنجليزية إذا سأل الزائر بالإنجليزية). الخدمات: ${servicesText || 'خدمات العيادة'}. الأطباء: ${doctorsText || 'فريق العيادة'}. المعلومات المطابقة: ${parts.join(' | ')}. لا تقدم تشخيصًا طبيًا، وشجع الزائر على حجز موعد عند رغبته.`,
+          },
+          { role: 'user', content: question },
+        ];
+        // Cache only fixed, non-personal FAQs with identical published context.
+        const cacheKey = /^(services|doctors|booking|الخدمات|الأطباء|الحجز)$/iu.test(question)
+          ? digest(JSON.stringify([site.tenantId, slug, openAiModel, messages]))
+          : null;
+        const cached = cacheKey && this.publicReplies.get(cacheKey);
+        if (cached && cached.expires > Date.now())
+          return { clinicName, reply: cached.reply, sources, suggestedAction, estimatedCostSar: 0 };
+        const db = await this.mongo.getDatabase();
+        if (
+          !(await reserveAssistant(
+            db,
+            ip,
+            site.tenantId,
+            slug,
+            question,
+            proof,
+            Buffer.byteLength(JSON.stringify(messages)),
+          ))
+        ) {
+          throw new Error('Use local response');
+        }
         const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -493,13 +540,7 @@ export class ClinicWebsiteService {
           },
           body: JSON.stringify({
             model: openAiModel,
-            messages: [
-              {
-                role: 'system',
-                content: `أنت المساعد الذكي لموقع «${clinicName}». أجب باختصار ولطف باللهجة السعودية (أو الإنجليزية إذا سأل الزائر بالإنجليزية). الخدمات: ${servicesText || 'خدمات العيادة'}. الأطباء: ${doctorsText || 'فريق العيادة'}. المعلومات المطابقة: ${parts.join(' | ')}. لا تقدم تشخيصًا طبيًا، وشجع الزائر على حجز موعد عند رغبته.`,
-              },
-              { role: 'user', content: question },
-            ],
+            messages,
             max_completion_tokens: 280,
           }),
           signal: AbortSignal.timeout(15_000),
@@ -509,7 +550,12 @@ export class ClinicWebsiteService {
             choices?: Array<{ message?: { content?: string } }>;
           };
           const aiText = data.choices?.[0]?.message?.content?.trim();
-          if (aiText) {
+          if (aiText && aiText.length <= 2400) {
+            if (cacheKey) {
+              if (this.publicReplies.size >= 128)
+                this.publicReplies.delete(this.publicReplies.keys().next().value!);
+              this.publicReplies.set(cacheKey, { reply: aiText, expires: Date.now() + 300_000 });
+            }
             return {
               clinicName,
               reply: aiText,
@@ -525,7 +571,10 @@ export class ClinicWebsiteService {
     }
 
     if (!parts.length) {
-      const svcPreview = publicSite.catalog.services.slice(0, 4).map((s) => s.name).join('، ');
+      const svcPreview = publicSite.catalog.services
+        .slice(0, 4)
+        .map((s) => s.name)
+        .join('، ');
       parts.push(
         `أهلاً بك في ${clinicName}. ${svcPreview ? `نقدّم خدمات مثل: ${svcPreview}. ` : ''}يمكنك سؤالي عن الخدمات، الأطباء، الفروع، أوقات الدوام، أو حجز موعدك مباشرة من الموقع.`,
       );

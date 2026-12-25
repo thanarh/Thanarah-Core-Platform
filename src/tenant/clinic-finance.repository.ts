@@ -202,9 +202,10 @@ export class ClinicFinanceRepository {
   findTransfer(
     context: TrustedTenantContext,
     transferId: string,
+    includeReceipt = false,
   ): Promise<ClinicInvoiceTransfer | null> {
     return this.withRoute(context, (route) =>
-      this.storage.findTransfer(context, route, transferId),
+      this.storage.findTransfer(context, route, transferId, includeReceipt),
     );
   }
 

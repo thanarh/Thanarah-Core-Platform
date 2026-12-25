@@ -1,7 +1,15 @@
+import { Worker } from 'node:worker_threads';
+import { join } from 'node:path';
+import { reserve } from '../common/public-resource-limits';
+import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
+export { extractClinicWebsiteData } from './website-extractor';
 import {
   BadRequestException,
   Inject,
   Injectable,
+  HttpException,
+  Optional,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
@@ -130,131 +138,60 @@ export function isPrivateOrReservedIp(ip: string): boolean {
   return true;
 }
 
-export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/giu, ' ')
-    .replace(/&amp;/giu, '&')
-    .replace(/&quot;/giu, '"')
-    .replace(/&#39;|&apos;/giu, "'")
-    .replace(/&lt;/giu, '<')
-    .replace(/&gt;/giu, '>')
-    .replace(/&#(\d+);/gu, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/giu, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
-}
-
-export function stripHtmlTags(html: string): string {
-  return decodeHtmlEntities(html.replace(/<[^>]+>/gu, ' '))
-    .replace(/\s+/gu, ' ')
-    .trim();
-}
-
-export function extractClinicWebsiteData(html: string, baseUrl: string): WebsiteMigrationPreviewResult['extracted'] {
-  const cleaned = html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/giu, ' ')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/giu, ' ');
-
-  const metaContent = (attrName: string, attrValue: string): string => {
-    const escaped = attrValue.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-    const patterns = [
-      new RegExp(`<meta\\b[^>]*${attrName}\\s*=\\s*["']${escaped}["'][^>]*content\\s*=\\s*["']([^"']+)["']`, 'iu'),
-      new RegExp(`<meta\\b[^>]*content\\s*=\\s*["']([^"']+)["'][^>]*${attrName}\\s*=\\s*["']${escaped}["']`, 'iu'),
-    ];
-    for (const pattern of patterns) {
-      const match = cleaned.match(pattern);
-      if (match?.[1]) return decodeHtmlEntities(match[1]).replace(/\s+/gu, ' ').trim();
-    }
-    return '';
-  };
-
-  const titleMatch = cleaned.match(/<title\b[^>]*>([\s\S]*?)<\/title>/iu);
-  const rawTitle = titleMatch ? stripHtmlTags(titleMatch[1]) : '';
-  const ogSiteName = metaContent('property', 'og:site_name');
-  const ogTitle = metaContent('property', 'og:title');
-  const clinicName = (ogSiteName || rawTitle.split(/\s*[|\-–—]\s*/u)[0] || ogTitle || '').slice(0, 120);
-
-  const tagline = (
-    metaContent('property', 'og:description') ||
-    metaContent('name', 'description') ||
-    ''
-  ).slice(0, 280);
-
-  const h1Match = cleaned.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/iu);
-  const heroHeadline = (h1Match ? stripHtmlTags(h1Match[1]) : clinicName).slice(0, 160);
-
-  const paragraphs = Array.from(cleaned.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/giu))
-    .map((m) => stripHtmlTags(m[1]))
-    .filter((p) => p.length >= 40 && p.length <= 420);
-  const aboutText = (paragraphs[0] || tagline || '').slice(0, 420);
-
-  const plainText = stripHtmlTags(cleaned);
-  const phoneMatches = plainText.match(/(?:\+966|00966|05\d|\+\d{1,3}[\s.-]?)\d[\d\s.-]{6,14}\d/gu) || [];
-  const phones = Array.from(
-    new Set(
-      phoneMatches
-        .map((p) => p.replace(/\s+/gu, ' ').trim())
-        .filter((p) => {
-          const digits = p.replace(/\D/gu, '').length;
-          return digits >= 8 && digits <= 15;
-        }),
-    ),
-  ).slice(0, 6);
-
-  const emailMatches = plainText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/gu) || [];
-  const emails = Array.from(new Set(emailMatches.map((e) => e.toLowerCase()))).slice(0, 5);
-
-  const hrefs = Array.from(cleaned.matchAll(/href\s*=\s*["']([^"'#]+)["']/giu)).map((m) => m[1].trim());
-  const whatsappLinks = Array.from(
-    new Set(hrefs.filter((h) => /^https?:\/\/(?:wa\.me|api\.whatsapp\.com)\//iu.test(h))),
-  ).slice(0, 3);
-
-  const socialLinks = Array.from(
-    new Set(
-      hrefs.filter((h) =>
-        /^https?:\/\/(?:www\.)?(?:instagram\.com|x\.com|twitter\.com|snapchat\.com|tiktok\.com|linkedin\.com|maps\.google\.com|goo\.gl\/maps)\//iu.test(
-          h,
-        ),
-      ),
-    ),
-  ).slice(0, 6);
-
-  const headingMatches = Array.from(cleaned.matchAll(/<h[23]\b[^>]*>([\s\S]*?)<\/h[23]>/giu))
-    .map((m) => stripHtmlTags(m[1]))
-    .filter((h) => h.length >= 3 && h.length <= 80 && h !== heroHeadline && h !== clinicName);
-  const suggestedServices = Array.from(new Set(headingMatches)).slice(0, 12);
-
-  const rawLogo =
-    metaContent('property', 'og:image') ||
-    cleaned.match(/<link\b[^>]*rel\s*=\s*["'][^"']*icon[^"']*["'][^>]*href\s*=\s*["']([^"']+)["']/iu)?.[1] ||
-    '';
-  let logoUrl: string | null = null;
-  if (rawLogo) {
-    try {
-      const resolved = new URL(rawLogo, baseUrl);
-      if (resolved.protocol === 'https:' || resolved.protocol === 'http:') {
-        logoUrl = resolved.toString();
+export async function readWebsite(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new UnprocessableEntityException('تعذر قراءة الصفحة.');
+  const bytes = Buffer.allocUnsafe(MAX_HTML_BYTES);
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return bytes.toString('utf8', 0, size);
+      if (value.byteLength > MAX_HTML_BYTES - size) {
+        void reader.cancel().catch(() => undefined);
+        throw new UnprocessableEntityException({
+          code: 'MIGRATION_PAGE_TOO_LARGE',
+          message: 'حجم الصفحة يتجاوز الحد المسموح للاستيراد الآمن (1 ميغابايت).',
+        });
       }
-    } catch {
-      logoUrl = null;
+      bytes.set(value, size);
+      size += value.byteLength;
     }
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    throw new UnprocessableEntityException('تعذر إكمال قراءة الصفحة.');
+  } finally {
+    reader.releaseLock();
   }
+}
 
-  return {
-    clinicName,
-    tagline,
-    heroHeadline,
-    aboutText,
-    phones,
-    emails,
-    whatsappLinks,
-    socialLinks,
-    suggestedServices,
-    logoUrl,
-  };
+async function parseWebsite(
+  html: string,
+  url: string,
+): Promise<WebsiteMigrationPreviewResult['extracted']> {
+  const worker = new Worker(join(__dirname, 'website-extractor.js'), {
+    workerData: { websiteImport: true, html, url },
+    resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
+  });
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await new Promise<WebsiteMigrationPreviewResult['extracted']>((resolve, reject) => {
+      const fail = () =>
+        reject(new UnprocessableEntityException('تعذر تحليل الصفحة ضمن الحدود الآمنة.'));
+      timer = setTimeout(fail, 2000);
+      worker.once('message', resolve).once('error', fail).once('exit', fail);
+    });
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
 }
 
 export function parseCsvRecords(rawText: string): Array<Record<string, string>> {
-  const text = rawText.replace(/^\uFEFF/u, '').replace(/\r\n?/gu, '\n').trim();
+  const text = rawText
+    .replace(/^\uFEFF/u, '')
+    .replace(/\r\n?/gu, '\n')
+    .trim();
   if (!text) return [];
   const firstLine = text.split('\n', 1)[0] || '';
   const delimiter = firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',';
@@ -304,7 +241,15 @@ export function parseCsvRecords(rawText: string): Array<Record<string, string>> 
 }
 
 const HEADER_ALIASES: Record<string, string[]> = {
-  patientNumber: ['patientnumber', 'patient_number', 'filenumber', 'file_number', 'mrn', 'رقم الملف', 'رقم المريض'],
+  patientNumber: [
+    'patientnumber',
+    'patient_number',
+    'filenumber',
+    'file_number',
+    'mrn',
+    'رقم الملف',
+    'رقم المريض',
+  ],
   firstName: ['firstname', 'first_name', 'الاسم الأول', 'الاسم الاول'],
   middleName: ['middlename', 'middle_name', 'الاسم الأوسط', 'اسم الأب'],
   lastName: ['lastname', 'last_name', 'اسم العائلة', 'اللقب', 'الاسم الأخير'],
@@ -317,12 +262,17 @@ const HEADER_ALIASES: Record<string, string[]> = {
   address: ['address', 'العنوان'],
 };
 
-function pickMappedValue(record: Record<string, unknown>, field: keyof typeof HEADER_ALIASES): string {
+function pickMappedValue(
+  record: Record<string, unknown>,
+  field: keyof typeof HEADER_ALIASES,
+): string {
   const aliases = HEADER_ALIASES[field];
   for (const [key, value] of Object.entries(record)) {
     const normKey = key.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
     const compactKey = normKey.replace(/[\s_-]+/gu, '');
-    if (aliases.some((alias) => alias === normKey || alias.replace(/[\s_-]+/gu, '') === compactKey)) {
+    if (
+      aliases.some((alias) => alias === normKey || alias.replace(/[\s_-]+/gu, '') === compactKey)
+    ) {
       const str = value == null ? '' : String(value).trim();
       if (str) return str;
     }
@@ -372,7 +322,12 @@ function mapRawRowToPatientInput(
 
 @Injectable()
 export class ClinicMigrationService {
-  constructor(@Inject(PatientService) private readonly patients: PatientService) {}
+  constructor(
+    @Inject(PatientService) private readonly patients: PatientService,
+    @Optional()
+    @Inject(PlatformMongoClientManager)
+    private readonly mongo?: PlatformMongoClientManager,
+  ) {}
 
   private async assertSafePublicUrl(rawUrl: string): Promise<URL> {
     let parsed: URL;
@@ -441,7 +396,47 @@ export class ClinicMigrationService {
     return parsed;
   }
 
-  async previewWebsiteImport(input: WebsiteMigrationPreviewInput): Promise<WebsiteMigrationPreviewResult> {
+  private readonly imports = new Map<string, { until: number; count: number }>();
+  private active = 0;
+  async previewWebsiteImport(
+    input: WebsiteMigrationPreviewInput,
+    tenant = 'internal',
+  ): Promise<WebsiteMigrationPreviewResult> {
+    const now = Date.now();
+    for (const [id, bucket] of this.imports) if (bucket.until <= now) this.imports.delete(id);
+    const bucket = this.imports.get(tenant) ?? { until: now + 60000, count: 0 };
+    if (bucket.count >= 3 || this.active >= 2)
+      throw new HttpException('تجاوزت حد الاستيراد، حاول لاحقًا.', 429);
+    bucket.count++;
+    this.imports.set(tenant, bucket);
+    this.active++;
+    try {
+      if (this.mongo) {
+        try {
+          if (
+            !(await reserve(
+              await this.mongo.getDatabase(),
+              `website-import:${tenant}`,
+              3,
+              1,
+              60_000,
+            ))
+          )
+            throw new HttpException('تجاوزت حد الاستيراد، حاول لاحقًا.', 429);
+        } catch (error) {
+          if (error instanceof HttpException) throw error;
+          throw new ServiceUnavailableException('تعذر التحقق من حد الاستيراد.');
+        }
+      }
+      return await this.fetchWebsite(input);
+    } finally {
+      this.active--;
+    }
+  }
+
+  private async fetchWebsite(
+    input: WebsiteMigrationPreviewInput,
+  ): Promise<WebsiteMigrationPreviewResult> {
     let currentUrl = await this.assertSafePublicUrl(input.url);
     let response: Response | null = null;
 
@@ -464,6 +459,7 @@ export class ClinicMigrationService {
       }
 
       if ([301, 302, 303, 307, 308].includes(response.status)) {
+        void response.body?.cancel().catch(() => undefined);
         const location = response.headers.get('location');
         if (!location || redirectCount === MAX_REDIRECTS) {
           throw new UnprocessableEntityException({
@@ -478,6 +474,7 @@ export class ClinicMigrationService {
     }
 
     if (!response || !response.ok) {
+      void response?.body?.cancel().catch(() => undefined);
       throw new UnprocessableEntityException({
         code: 'MIGRATION_HTTP_ERROR',
         message: `أعاد الموقع حالة غير متوقعة (${response?.status ?? 0}).`,
@@ -486,22 +483,14 @@ export class ClinicMigrationService {
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml+xml')) {
+      void response?.body?.cancel().catch(() => undefined);
       throw new UnprocessableEntityException({
         code: 'MIGRATION_UNSUPPORTED_CONTENT',
         message: 'الرابط لا يعيد صفحة ويب HTML صالحة للاستيراد.',
       });
     }
 
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.byteLength > MAX_HTML_BYTES) {
-      throw new UnprocessableEntityException({
-        code: 'MIGRATION_PAGE_TOO_LARGE',
-        message: 'حجم الصفحة يتجاوز الحد المسموح للاستيراد الآمن (1 ميغابايت).',
-      });
-    }
-
-    const html = buffer.toString('utf8');
-    const extracted = extractClinicWebsiteData(html, currentUrl.toString());
+    const extracted = await parseWebsite(await readWebsite(response), currentUrl.toString());
     return {
       sourceUrl: input.url,
       finalUrl: currentUrl.toString(),
@@ -533,7 +522,9 @@ export class ClinicMigrationService {
           message: 'يجب أن يكون ملف JSON مصفوفة من سجلات المرضى.',
         });
       }
-      rawRecords = parsed.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+      rawRecords = parsed.filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object'),
+      );
     }
 
     if (rawRecords.length > MAX_PATIENT_ROWS) {
@@ -623,7 +614,11 @@ export class ClinicMigrationService {
           patientId: created.id,
         });
       } catch (error) {
-        const err = error as { getResponse?: () => { code?: string }; code?: string; message?: string };
+        const err = error as {
+          getResponse?: () => { code?: string };
+          code?: string;
+          message?: string;
+        };
         const code = err?.getResponse?.()?.code || err?.code || '';
         if (code === 'PATIENT_NUMBER_CONFLICT' || code === 'PATIENT_DUPLICATE_POSSIBLE') {
           skippedDuplicateCount += 1;

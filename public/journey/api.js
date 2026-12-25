@@ -75,7 +75,7 @@
     adminOrder: id => call(adminOrderPath(id)),
     customerFile: id => call(`/customer-admin/customers/${encode(id)}`),
     adminAction: (id, input) => change(`${adminOrderPath(id)}/actions`, 'POST', input),
-    adminInquiries: () => call('/customer-admin/inquiries'),
+    adminInquiries: options => call(query('/customer-admin/inquiries', options)),
     inquiryAction: (id, input) =>
       change(`/customer-admin/inquiries/${encode(id)}/actions`, 'POST', input),
     reviewDocument: (id, input) => change(`/customer-admin/documents/${encode(id)}/review`, 'POST', input),

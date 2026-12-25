@@ -323,10 +323,11 @@
       const submitBtn = form.querySelector('button[type="submit"]');
       submitBtn.disabled = true;
       try {
+        const proof = await import('/site/request-proof.js').then(({ requestProof }) => requestProof(`assistant:${siteSlug}:${q}`)).catch(() => '');
         const res = await fetch(`/api/v1/public/clinic-sites/${encodeURIComponent(siteSlug)}/assistant`, {
           method: 'POST',
           credentials: 'omit',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          headers: { 'X-Request-Proof': proof, Accept: 'application/json', 'Content-Type': 'application/json' },
           body: JSON.stringify({ question: q }),
         });
         const data = await res.json().catch(() => null);

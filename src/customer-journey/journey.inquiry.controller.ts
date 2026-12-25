@@ -1,4 +1,18 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, UseGuards } from '@nestjs/common';
+import { publicQuotaIp } from '../common/public-quota-ip';
+import type { FastifyRequest } from 'fastify';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  Headers,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
@@ -16,8 +30,12 @@ export class JourneyPublicInquiryController {
 
   @Post()
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  create(@Body() input: unknown): Promise<{ reference: string; receivedAt: string }> {
-    return this.inquiries.create(input);
+  create(
+    @Body() input: unknown,
+    @Req() request: FastifyRequest,
+    @Headers('x-request-proof') proof?: string,
+  ): Promise<{ reference: string; receivedAt: string }> {
+    return this.inquiries.create(input, { ip: publicQuotaIp(request), proof });
   }
 }
 
@@ -31,9 +49,10 @@ export class JourneyAdminInquiryController {
   @Get()
   async list(
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Query() query: unknown,
   ): ReturnType<JourneyInquiries['list']> {
     try {
-      return await this.inquiries.list(actor.userId);
+      return await this.inquiries.list(actor.userId, query);
     } catch (error) {
       if (error instanceof OperationsError) throw error.toHttp();
       throw error;

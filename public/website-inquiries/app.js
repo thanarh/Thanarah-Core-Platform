@@ -43,12 +43,16 @@
       }
     });
   }
-  async function load() {
+  async function load(cursor='',status='') {
+    const params=new URLSearchParams();
+    if(cursor)params.set('cursor',cursor);
+    if(status)params.set('status',status);
     root.innerHTML = '<p role="status">جارٍ تحميل الاستفسارات…</p>';
     try {
-      const result = await api.request('/customer-admin/inquiries');
+      const result = await api.request('/customer-admin/inquiries?'+params);
       root.innerHTML = `<div class="section-head page-heading"><h1>استفسارات الموقع</h1>
-        <p>أحدث ${result.limit} استفسارًا كحد أقصى، مرتبة من الأحدث. لا تمثل هذه القائمة إجمالي الاستفسارات.</p>
+        <p>تعرض الصفحة ${result.limit} استفسارًا كحد أقصى، مرتبة من الأحدث. لا تمثل هذه القائمة إجمالي الاستفسارات.</p>
+        <select aria-label="الحالة" id="filter-inbox"><option value="">كل الحالات</option><option value="NEW">جديد</option><option value="CLAIMED">قيد المتابعة</option><option value="CLOSED">مغلق</option></select>
         <button class="btn outline" id="reload-inbox">تحديث</button> <button class="btn outline" id="logout-inbox">تسجيل الخروج</button></div>
         <section aria-label="الاستفسارات">${
           result.items.length
@@ -66,8 +70,11 @@
                 )
                 .join('')
             : '<p class="notice">لا توجد استفسارات محفوظة حتى الآن.</p>'
-        }</section>`;
-      document.getElementById('reload-inbox').addEventListener('click', load);
+        }</section>${result.nextCursor?'<button class="btn outline" id="older-inbox">استفسارات أقدم</button>':''}`;
+      const filter=document.getElementById('filter-inbox'); filter.value=status;
+      filter.onchange=()=>load('',filter.value);
+      document.getElementById('older-inbox')?.addEventListener('click',()=>load(result.nextCursor,status));
+      document.getElementById('reload-inbox').addEventListener('click', ()=>load('',status));
       document.getElementById('logout-inbox').addEventListener('click', async () => {
         try {
           await api.logout();
@@ -87,7 +94,7 @@
           ? 'لا تملك صلاحية إدارة جميع عملاء الشركة. لم تُعرض أي بيانات.'
           : 'تعذر تحميل الاستفسارات. لم تُعرض نتائج قديمة.'
       }</p><button class="btn outline" id="retry-inbox">إعادة المحاولة</button>`;
-      document.getElementById('retry-inbox').addEventListener('click', load);
+      document.getElementById('retry-inbox').addEventListener('click', ()=>load(cursor,status));
     }
   }
   api

@@ -1,11 +1,13 @@
+import { reserve, validProof, dayMs } from '../common/public-resource-limits';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  HttpException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { MongoServerError } from 'mongodb';
+import { MongoServerError, type Db } from 'mongodb';
 import { z } from 'zod';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { JourneyStore, parse, stored, type Row } from './journey.store';
@@ -56,13 +58,14 @@ const inquiryRecordSchema = z
     closedAt: z.date().nullable().default(null),
     createdAt: z.date(),
     updatedAt: z.date().optional(),
+    spamExpiresAt: z.date().optional(),
   })
   .strict();
 const inquiryActionSchema = z
   .object({
     operationId: id,
     version: z.number().int().positive(),
-    action: z.enum(['claim', 'assign', 'close', 'reopen']),
+    action: z.enum(['claim', 'assign', 'close', 'reopen', 'spam']),
     reason: z.string().trim().min(3).max(500),
     managerId: id.nullable().optional(),
   })
@@ -82,7 +85,25 @@ export class JourneyInquiries {
     readonly store: JourneyStore,
   ) {}
 
-  async create(input: unknown): Promise<{ reference: string; receivedAt: string }> {
+  private inboxIndexes?: Promise<string[]>;
+  private async ensureInboxIndexes(db: Db): Promise<void> {
+    this.inboxIndexes ??= db
+      .collection('customer_inquiries')
+      .createIndexes([
+        { key: { createdAt: -1, _id: -1 } },
+        { key: { status: 1, createdAt: -1, _id: -1 } },
+        { key: { spamExpiresAt: 1 }, expireAfterSeconds: 0 },
+      ])
+      .catch((error) => {
+        this.inboxIndexes = undefined;
+        throw error;
+      });
+    await this.inboxIndexes;
+  }
+  async create(
+    input: unknown,
+    visitor?: { ip: string | null; proof?: string },
+  ): Promise<{ reference: string; receivedAt: string }> {
     const checked = inquiryInputSchema.safeParse(input);
     if (!checked.success)
       throw new BadRequestException({
@@ -90,6 +111,11 @@ export class JourneyInquiries {
         message: 'تحقق من الحقول والموافقة، ولا تضع بيانات مرضى في الاستفسار.',
       });
     const { operationId } = checked.data;
+    if (visitor && !validProof(`inquiry:${operationId}`, visitor.proof))
+      throw new BadRequestException({
+        code: 'INQUIRY_PROOF_INVALID',
+        message: 'تعذر التحقق من الطلب. تحقق من ساعة الجهاز وأعد المحاولة.',
+      });
     const payload = inquiryPayloadSchema.strip().parse(checked.data);
     const fingerprint = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
     const candidate = {
@@ -112,17 +138,34 @@ export class JourneyInquiries {
       // MongoDB's built-in unique _id index gives atomic deduplication, including
       // after an uncertain write. No startup migration or secondary database.
       const inquiries = db.collection<{ _id: string }>('customer_inquiries');
-      try {
-        raw = await inquiries.findOneAndUpdate(
-          { _id: operationId },
-          { $setOnInsert: candidate },
-          { upsert: true, returnDocument: 'after', writeConcern: { w: 'majority' } },
-        );
-      } catch (error) {
-        if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+      if (visitor) {
         raw = await inquiries.findOne({ _id: operationId });
+        if (!raw) {
+          if (
+            (visitor.ip && !(await reserve(db, `inquiry:ip:${visitor.ip}`, 15))) ||
+            !(await reserve(db, `inquiry:email:${payload.email}`, 5)) ||
+            !(await reserve(db, 'inquiry:global', 1000))
+          )
+            throw new HttpException(
+              { code: 'INQUIRY_DAILY_LIMIT', message: 'تم بلوغ الحد اليومي للاستفسارات.' },
+              429,
+            );
+          await this.ensureInboxIndexes(db);
+        }
       }
-    } catch {
+      if (!raw)
+        try {
+          raw = await inquiries.findOneAndUpdate(
+            { _id: operationId },
+            { $setOnInsert: candidate },
+            { upsert: true, returnDocument: 'after', writeConcern: { w: 'majority' } },
+          );
+        } catch (error) {
+          if (!(error instanceof MongoServerError) || error.code !== 11000) throw error;
+          raw = await inquiries.findOne({ _id: operationId });
+        }
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
       throw unavailable();
     }
     const stored = inquiryRecordSchema.safeParse(raw);
@@ -138,7 +181,11 @@ export class JourneyInquiries {
     };
   }
 
-  async list(userId: string): Promise<{
+  async list(
+    userId: string,
+    query: unknown = {},
+  ): Promise<{
+    nextCursor: string | null;
     items: Array<
       z.infer<typeof inquiryPayloadSchema> & {
         id: string;
@@ -152,6 +199,30 @@ export class JourneyInquiries {
     >;
     limit: number;
   }> {
+    const options = parse(
+      z
+        .object({
+          status: z.enum(['NEW', 'CLAIMED', 'CLOSED']).optional(),
+          cursor: z.string().max(64).optional(),
+        })
+        .strict(),
+      query,
+    );
+    const filters: Record<string, unknown>[] = [];
+    if (options.status)
+      filters.push(
+        options.status === 'NEW'
+          ? { $or: [{ status: 'NEW' }, { status: { $exists: false } }] }
+          : { status: options.status },
+      );
+    if (options.cursor !== undefined) {
+      const [stamp, key] = parse(
+        z.tuple([z.string().regex(/^\d{1,13}$/u), id]),
+        options.cursor.split(':'),
+      );
+      const createdAt = new Date(Number(stamp));
+      filters.push({ $or: [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: key } }] });
+    }
     // Customer readers see only leads assigned to them. Reviewers may also see
     // the unassigned queue; company-wide managers can see the whole inbox.
     return this.store.company.read(userId, undefined, async (work) => {
@@ -177,12 +248,13 @@ export class JourneyInquiries {
             : { managerId: work.actor.employeeId ?? '__none__' };
       const rows = await work.db
         .collection('customer_inquiries')
-        .find(scope, { session: work.session })
-        .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
-        .limit(50)
+        .find(filters.length ? { $and: [scope, ...filters] } : scope, { session: work.session })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(51)
         .toArray();
       return {
-        items: rows.map((row) => {
+        nextCursor: rows.length > 50 ? `${rows[49].createdAt.getTime()}:${rows[49]._id}` : null,
+        items: rows.slice(0, 50).map((row) => {
           const record = stored(inquiryRecordSchema, row);
           return {
             ...record.payload,
@@ -202,10 +274,15 @@ export class JourneyInquiries {
 
   async action(userId: string, inquiryId: string, input: unknown) {
     const data = parse(inquiryActionSchema, input);
+    if (data.action === 'spam') {
+      await this.store.company.read(userId, 'customers.manage_all', async (work) =>
+        this.ensureInboxIndexes(work.db),
+      );
+    }
     const permission: Permission =
       data.action === 'claim'
         ? 'customers.review'
-        : data.action === 'assign' || data.action === 'reopen'
+        : data.action === 'assign' || data.action === 'reopen' || data.action === 'spam'
           ? 'customers.manage_all'
           : await this.store.company.read(userId, undefined, async (work) =>
               work.actor.permissions.includes('customers.manage_all')
@@ -279,6 +356,15 @@ export class JourneyInquiries {
             assignedAt: new Date(),
             closedAt: null,
           };
+        } else if (data.action === 'spam') {
+          if (!manager || current.status !== 'NEW' || current.managerId !== null)
+            fail('CUSTOMER_INQUIRY_SPAM_DENIED', 'لا يمكن تصنيف هذا الاستفسار كرسالة مزعجة.', 403);
+          changes = {
+            ...changes,
+            status: 'CLOSED',
+            closedAt: new Date(),
+            spamExpiresAt: new Date(Date.now() + 30 * dayMs),
+          };
         } else if (data.action === 'close') {
           if (
             (!manager && !assignedToActor) ||
@@ -309,6 +395,7 @@ export class JourneyInquiries {
           ...changes,
           version: current.version + 1,
         });
+        if (data.action === 'reopen') delete updated.spamExpiresAt;
         const versionFilter =
           typeof raw.version === 'number'
             ? { version: current.version }

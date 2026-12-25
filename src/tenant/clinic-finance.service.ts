@@ -752,12 +752,15 @@ export class ClinicFinanceService {
       }
       return presentTransfer(retry);
     }
-    if (existing.some(({ status }) => status === 'PENDING_REVIEW' || status === 'APPROVED')) {
+    if (
+      existing.length >= 5 ||
+      existing.some(({ status }) => status === 'PENDING_REVIEW' || status === 'APPROVED')
+    ) {
       throw new ClinicInvoiceStateConflictError();
     }
     const now = new Date();
     const transfer: ClinicInvoiceTransfer = {
-      id: newClinicInvoiceId(),
+      id: transferSlot(context.tenantId, id.data, existing.length),
       tenantId: context.tenantId,
       invoiceId: invoice.id,
       status: 'PENDING_REVIEW',
@@ -834,12 +837,15 @@ export class ClinicFinanceService {
       if (retry.receiptSha256 !== receipt.sha256) throw new ClinicInvoiceStateConflictError();
       return presentPatientTransferStatus(retry);
     }
-    if (existing.some(({ status }) => status === 'PENDING_REVIEW' || status === 'APPROVED')) {
+    if (
+      existing.length >= 5 ||
+      existing.some(({ status }) => status === 'PENDING_REVIEW' || status === 'APPROVED')
+    ) {
       throw new ClinicInvoiceStateConflictError();
     }
     const now = new Date();
     const transfer: ClinicInvoiceTransfer = {
-      id: newClinicInvoiceId(),
+      id: transferSlot(context.tenantId, id.data, existing.length),
       tenantId: context.tenantId,
       invoiceId: invoice.id,
       status: 'PENDING_REVIEW',
@@ -890,12 +896,15 @@ export class ClinicFinanceService {
   async getTransferReceipt(
     context: Parameters<ClinicFinanceRepository['getSettings']>[0],
     transferId: string,
-  ): Promise<ClinicInvoiceTransfer> {
+  ): Promise<ClinicInvoiceTransfer & { receiptBytes: Buffer }> {
     if (!clinicInvoiceTransferIdSchema.safeParse(transferId).success) {
       throw new ClinicFinanceInputError();
     }
     const accessScope = await this.resolveInvoiceAccessScope(context);
-    return this.requireTransferInScope(context, transferId, accessScope);
+    await this.requireTransferInScope(context, transferId, accessScope);
+    const receipt = await this.repository.findTransfer(context, transferId, true);
+    if (!receipt?.receiptBytes) throw new ClinicInvoiceTransferNotFoundError();
+    return { ...receipt, receiptBytes: receipt.receiptBytes };
   }
 
   async reviewInvoiceTransfer(
@@ -1433,6 +1442,15 @@ function presentPatientInvoice(invoice: ClinicInvoice): PatientClinicInvoiceView
     issuedAt: invoice.issuedAt,
     transferStatus: null,
   };
+}
+
+// A stable UUID per attempt makes Mongo's unique _id enforce the cap even
+// when a concurrent submission is rejected between another read and insert.
+function transferSlot(tenant: string, invoice: string, attempt: number): string {
+  const hex = createHash('sha256')
+    .update(`${tenant}:${invoice}:${attempt}`.toLowerCase())
+    .digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 function presentTransfer(transfer: ClinicInvoiceTransfer): ClinicInvoiceTransferView {

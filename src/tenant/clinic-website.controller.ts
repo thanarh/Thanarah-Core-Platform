@@ -1,4 +1,17 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { publicQuotaIp } from '../common/public-quota-ip';
+import type { FastifyRequest } from 'fastify';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -120,7 +133,9 @@ export class PublicClinicWebsiteController {
   @Get('by-host')
   @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  getByHost(@Headers('host') host: string | undefined): ReturnType<ClinicWebsiteService['publicSiteByHost']> {
+  getByHost(
+    @Headers('host') host: string | undefined,
+  ): ReturnType<ClinicWebsiteService['publicSiteByHost']> {
     return this.websites.publicSiteByHost(host || '');
   }
 
@@ -161,7 +176,9 @@ export class PublicClinicWebsiteController {
     @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
     @Body(new ZodValidationPipe(clinicWebsiteAssistantInputSchema))
     body: ClinicWebsiteAssistantInput,
+    @Req() request: FastifyRequest,
+    @Headers('x-request-proof') proof?: string,
   ): ReturnType<ClinicWebsiteService['publicAssistant']> {
-    return this.websites.publicAssistant(slug, body);
+    return this.websites.publicAssistant(slug, body, publicQuotaIp(request), proof);
   }
 }

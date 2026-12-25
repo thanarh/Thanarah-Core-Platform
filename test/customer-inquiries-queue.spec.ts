@@ -61,6 +61,7 @@ function makeService(
     toArray: vi.fn(async () => [saved]),
   };
   const collection = {
+    createIndexes: vi.fn(async () => []),
     find: vi.fn(() => rows),
     findOne: vi.fn(async () => saved),
     replaceOne: vi.fn(async (_filter: unknown, replacement: typeof saved) => {
@@ -104,6 +105,47 @@ describe('customer inquiry service inbox', () => {
     });
   });
 
+  it('pages by immutable timestamp and id without widening reviewer scope', async () => {
+    const { service, collection } = makeService(['customers.review']);
+    const rows = Array.from({ length: 51 }, () => record());
+    collection.find().toArray.mockResolvedValueOnce(rows);
+    const first = await service.list('staff', { status: 'NEW' });
+    expect(first.items).toHaveLength(50);
+    expect(first.nextCursor).toBe(`${rows[49].createdAt.getTime()}:${rows[49]._id}`);
+    await service.list('staff', { status: 'NEW', cursor: first.nextCursor });
+    expect(collection.find).toHaveBeenLastCalledWith(
+      {
+        $and: [
+          { $or: [{ managerId: employeeId }, { managerId: null }] },
+          expect.any(Object),
+          {
+            $or: [
+              { createdAt: { $lt: rows[49].createdAt } },
+              { createdAt: rows[49].createdAt, _id: { $lt: rows[49]._id } },
+            ],
+          },
+        ],
+      },
+      expect.any(Object),
+    );
+  });
+  it('only expires manager-marked spam and cancels expiry on reopen', async () => {
+    const lead = record();
+    const { service, getSaved } = makeService(['customers.manage_all'], lead);
+    const action = { operationId: randomUUID(), action: 'spam', version: 1, reason: 'spam' };
+    await expect(
+      makeService(['customers.review'], lead).service.action('staff', lead._id, action),
+    ).rejects.toThrow();
+    await service.action('staff', lead._id, action);
+    expect(getSaved()).toMatchObject({ status: 'CLOSED', spamExpiresAt: expect.any(Date) });
+    await service.action('staff', lead._id, {
+      ...action,
+      operationId: randomUUID(),
+      action: 'reopen',
+      version: 2,
+    });
+    expect(getSaved()).not.toHaveProperty('spamExpiresAt');
+  });
   it('lets platform root accounts read the complete customer inquiry inbox', async () => {
     const { service, collection } = makeService(['customers.manage_all'], record(), {
       isRoot: true,

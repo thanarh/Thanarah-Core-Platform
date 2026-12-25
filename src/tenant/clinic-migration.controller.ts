@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, HttpStatus, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
@@ -26,17 +35,16 @@ import {
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
 @Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId/migration`)
 export class ClinicMigrationController {
-  constructor(
-    @Inject(ClinicMigrationService) private readonly migration: ClinicMigrationService,
-  ) {}
+  constructor(@Inject(ClinicMigrationService) private readonly migration: ClinicMigrationService) {}
 
   @Post('website-preview')
   @HttpCode(HttpStatus.OK)
   @RequireTenantPermissions('tenant.websites.manage')
   previewWebsite(
+    @CurrentTenantContext() context: TrustedTenantContext,
     @Body(new ZodValidationPipe(websiteMigrationPreviewSchema)) body: WebsiteMigrationPreviewInput,
   ): ReturnType<ClinicMigrationService['previewWebsiteImport']> {
-    return this.migration.previewWebsiteImport(body);
+    return this.migration.previewWebsiteImport(body, context.tenantId);
   }
 
   @Post('patients/preview')

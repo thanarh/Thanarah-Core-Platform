@@ -455,111 +455,153 @@ describe('ClinicFinanceService', () => {
     ).rejects.toBeInstanceOf(ClinicInvoicePaymentUnavailableError);
   });
 
-  it('records tenant-scoped transfer submissions and review without settling the invoice', async () => {
-    const service = serviceFixture();
-    const context = trustedContext(tenantId);
-    await service.updateSettings(context, settingsInput(), actor);
-    await service.updatePaymentSettings(
-      context,
-      {
-        expectedVersion: 1,
+  it.each(['APPROVED', 'REJECTED'] as const)(
+    'limits transfers to five attempts with a final %s review',
+    async (decision) => {
+      const service = serviceFixture();
+      const context = trustedContext(tenantId);
+      await service.updateSettings(context, settingsInput(), actor);
+      await service.updatePaymentSettings(
+        context,
+        {
+          expectedVersion: 1,
+          bankTransfer: {
+            enabled: true,
+            bankName: 'Configured Bank',
+            accountHolder: 'Clinic Account',
+            iban: 'SA0000000000000000000000',
+            currencyCode: 'SAR',
+          },
+        },
+        actor,
+      );
+      const financeSettings = await service.getSettings(context);
+      const paymentSettings = await service.getPaymentSettings(context);
+      expect(financeSettings).not.toHaveProperty('bankTransfer');
+      expect(financeSettings.revisions[1]).not.toHaveProperty('settings');
+      expect(paymentSettings).toMatchObject({
+        version: 2,
         bankTransfer: {
           enabled: true,
           bankName: 'Configured Bank',
-          accountHolder: 'Clinic Account',
-          iban: 'SA0000000000000000000000',
           currencyCode: 'SAR',
         },
-      },
-      actor,
-    );
-    const financeSettings = await service.getSettings(context);
-    const paymentSettings = await service.getPaymentSettings(context);
-    expect(financeSettings).not.toHaveProperty('bankTransfer');
-    expect(financeSettings.revisions[1]).not.toHaveProperty('settings');
-    expect(paymentSettings).toMatchObject({
-      version: 2,
-      bankTransfer: {
-        enabled: true,
-        bankName: 'Configured Bank',
-        currencyCode: 'SAR',
-      },
-    });
-    expect(paymentSettings.revisions[1]).toMatchObject({
-      version: 2,
-      bankTransfer: { bankName: 'Configured Bank' },
-    });
-    const invoice = await service.createInvoice(context, invoiceInput(), actor);
-    const reviewedInvoice = await service.reviewInvoice(
-      context,
-      invoice.id,
-      { expectedVersion: invoice.version },
-      actor,
-    );
-    const issuedInvoice = await service.issueInvoice(
-      context,
-      invoice.id,
-      { expectedVersion: reviewedInvoice.version },
-      actor,
-    );
-    const receipt: ReceiptUpload = {
-      bytes: Buffer.from('%PDF-1.4\nclinic receipt'),
-      fileName: 'clinic-transfer.pdf',
-      mimeType: 'application/pdf',
-      sha256: 'b'.repeat(64),
-    };
+      });
+      expect(paymentSettings.revisions[1]).toMatchObject({
+        version: 2,
+        bankTransfer: { bankName: 'Configured Bank' },
+      });
+      const invoice = await service.createInvoice(context, invoiceInput(), actor);
+      const reviewedInvoice = await service.reviewInvoice(
+        context,
+        invoice.id,
+        { expectedVersion: invoice.version },
+        actor,
+      );
+      const issuedInvoice = await service.issueInvoice(
+        context,
+        invoice.id,
+        { expectedVersion: reviewedInvoice.version },
+        actor,
+      );
+      const receipt: ReceiptUpload = {
+        bytes: Buffer.from('%PDF-1.4\nclinic receipt'),
+        fileName: 'clinic-transfer.pdf',
+        mimeType: 'application/pdf',
+        sha256: 'b'.repeat(64),
+      };
 
-    const submitted = await service.submitInvoiceTransfer(
-      context,
-      issuedInvoice.id,
-      receipt,
-      actor,
-      'invoice-transfer-1',
-    );
-    const retried = await service.submitInvoiceTransfer(
-      context,
-      issuedInvoice.id,
-      receipt,
-      actor,
-      'invoice-transfer-1',
-    );
-
-    expect(submitted).toMatchObject({
-      status: 'PENDING_REVIEW',
-      amountMinor: 12_500,
-      currencyCode: 'SAR',
-      receiptFileName: 'clinic-transfer.pdf',
-    });
-    expect(submitted.id).toBe(retried.id);
-    expect(submitted).not.toHaveProperty('receiptBytes');
-    expect(submitted).not.toHaveProperty('idempotencyKeyHash');
-    await expect(
-      service.submitInvoiceTransfer(
+      for (let n = 0; n < 4; n++) {
+        const attempt = await service.submitInvoiceTransfer(
+          context,
+          issuedInvoice.id,
+          receipt,
+          actor,
+          `rejected-transfer-${n}`,
+        );
+        await service.reviewInvoiceTransfer(
+          context,
+          attempt.id,
+          { expectedVersion: attempt.version, reason: 'Invalid receipt' },
+          'REJECTED',
+          actor,
+        );
+      }
+      const submitted = await service.submitInvoiceTransfer(
         context,
         issuedInvoice.id,
-        { ...receipt, sha256: 'c'.repeat(64) },
+        receipt,
         actor,
         'invoice-transfer-1',
-      ),
-    ).rejects.toBeInstanceOf(ClinicInvoiceStateConflictError);
+      );
+      const retried = await service.submitInvoiceTransfer(
+        context,
+        issuedInvoice.id,
+        receipt,
+        actor,
+        'invoice-transfer-1',
+      );
 
-    const approved = await service.reviewInvoiceTransfer(
-      context,
-      submitted.id,
-      { expectedVersion: submitted.version, reason: 'Receipt checked against bank record' },
-      'APPROVED',
-      actor,
-    );
-    expect(approved).toMatchObject({
-      status: 'APPROVED',
-      reviewReason: 'Receipt checked against bank record',
-      history: [
-        { action: 'SUBMITTED' },
-        { action: 'APPROVED', reason: 'Receipt checked against bank record' },
-      ],
-    });
-    expect((await service.getInvoice(context, issuedInvoice.id)).status).toBe('ISSUED');
-  });
+      expect(submitted).toMatchObject({
+        status: 'PENDING_REVIEW',
+        amountMinor: 12_500,
+        currencyCode: 'SAR',
+        receiptFileName: 'clinic-transfer.pdf',
+      });
+      expect(submitted.id).toBe(retried.id);
+      expect((await service.getTransferReceipt(context, submitted.id)).receiptBytes).toEqual(
+        receipt.bytes,
+      );
+      expect(submitted).not.toHaveProperty('receiptBytes');
+      expect(submitted).not.toHaveProperty('idempotencyKeyHash');
+      await expect(
+        service.submitInvoiceTransfer(
+          context,
+          issuedInvoice.id,
+          { ...receipt, sha256: 'c'.repeat(64) },
+          actor,
+          'invoice-transfer-1',
+        ),
+      ).rejects.toBeInstanceOf(ClinicInvoiceStateConflictError);
+
+      const approved = await service.reviewInvoiceTransfer(
+        context,
+        submitted.id,
+        { expectedVersion: submitted.version, reason: 'Receipt checked against bank record' },
+        decision,
+        actor,
+      );
+      expect(approved).toMatchObject({
+        status: decision,
+        reviewReason: 'Receipt checked against bank record',
+        history: [
+          { action: 'SUBMITTED' },
+          { action: decision, reason: 'Receipt checked against bank record' },
+        ],
+      });
+      await expect(
+        service.submitInvoiceTransfer(
+          context,
+          issuedInvoice.id,
+          receipt,
+          actor,
+          'invoice-transfer-6',
+        ),
+      ).rejects.toBeInstanceOf(ClinicInvoiceStateConflictError);
+      expect(
+        (
+          await service.submitInvoiceTransfer(
+            context,
+            issuedInvoice.id,
+            receipt,
+            actor,
+            'invoice-transfer-1',
+          )
+        ).id,
+      ).toBe(submitted.id);
+      expect((await service.getInvoice(context, issuedInvoice.id)).status).toBe('ISSUED');
+    },
+  );
 
   it('limits patient transfer access to linked issued invoices and exposes review status only', async () => {
     const storage = new InMemoryClinicFinanceStorage();

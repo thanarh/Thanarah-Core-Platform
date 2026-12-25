@@ -1414,6 +1414,7 @@
       var messages = {
         invalid: t.invalid,
         conflict: t.conflict,
+        proofFailed:t.proofFailed, dailyLimit:t.dailyLimit,
         throttled: t.throttled,
         unavailable: t.unavailable,
         uncertain: t.networkUncertain,
@@ -1455,12 +1456,13 @@
       contactState.payload = payload;
       contactState.uncertain = false;
       renderState();
-      fetch('/api/v1/customer-public/inquiries', {
+      import('/site/request-proof.js').then(({ requestProof }) => requestProof(`inquiry:${payload.operationId}`))
+        .then(proof => fetch('/api/v1/customer-public/inquiries', {
         method: 'POST',
         credentials: 'omit',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'X-Request-Proof': proof, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(payload),
-      })
+      }))
         .then(function (response) {
           return response
             .json()
@@ -1482,6 +1484,11 @@
             contactState.status = 'success';
             return;
           }
+          if (response.status === 400 && error.code === 'INQUIRY_PROOF_INVALID') {
+            contactState.uncertain = true;
+            contactState.status = 'proofFailed';
+            return;
+          }
           if (response.status === 400 && error.code === 'INQUIRY_INPUT_INVALID') {
             contactState.payload = null;
             contactState.uncertain = false;
@@ -1495,7 +1502,7 @@
           }
           if (response.status === 429) {
             contactState.uncertain = true;
-            contactState.status = 'throttled';
+            contactState.status = error.code === 'INQUIRY_DAILY_LIMIT' ? 'dailyLimit' : 'throttled';
             return;
           }
           if (response.status === 503 || !response.ok) {

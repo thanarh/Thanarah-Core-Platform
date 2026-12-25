@@ -20,9 +20,14 @@ not advertised as available integrations.
 
 `POST /api/v1/customer-public/inquiries` validates a strict business-only
 payload, required consent, UUID operation reference, email, lengths, optional
-E.164 phone, topic, language and optional package code. A honeypot and the
-existing IP throttler (five submissions per minute) provide basic spam
-deterrence; this is not a CAPTCHA or a guarantee against automated abuse.
+E.164 phone, topic, language and optional package code. The form adds `X-Request-Proof` using `/site/request-proof.js` with subject
+`inquiry:<operationId>`. In addition to the honeypot and five requests per
+minute, MongoDB reserves up to 15 new submissions per IP, five per normalized
+email, and 1,000 platform-wide each UTC day. Retries of saved operations do
+not consume more reservations. Index creation is required on first use.
+Daily IP limits use the trusted client address. Unresolved private or edge
+addresses trigger a rate-limited warning instead of sharing one daily quota;
+proof, email, clinic and platform limits still apply.
 
 The service writes `customer_inquiries` in the existing platform MongoDB
 using a majority-acknowledged atomic upsert and MongoDB's unique `_id`.
@@ -35,10 +40,12 @@ in memory on uncertain errors rather than creating duplicate inquiries.
 It never persists inquiry PII in localStorage.
 
 `GET /api/v1/customer-admin/inquiries` requires existing platform
-authentication and the existing company-wide `customers.manage_all`
-permission. The read-only inbox `/website-inquiries/` reuses the current
-CompanyApi session and login. It shows the latest 50 records, explicitly
-not a total count, and never grants tenant members access to company leads.
+authentication and customer permissions; assignment scope applies on every page. The read-only inbox `/website-inquiries/` reuses the current
+CompanyApi session and login. Both inboxes page by receipt time and ID, 50 at a time
+(`cursor` from `nextCursor`, optional `status` NEW, CLAIMED or CLOSED).
+Only `customers.manage_all` can mark selected new, unassigned inquiries
+as spam. MongoDB expires them after 30 days unless reopened. No expiry
+applies to ordinary inquiries.
 The inbox is linked from the internal launcher, not public navigation.
 No email-delivery or response-time promise is made by saving an inquiry.
 

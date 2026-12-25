@@ -269,6 +269,8 @@
       startNew: 'بدء استفسار جديد (قد يؤدي إلى تكرار)',
       invalid: 'يرجى مراجعة الحقول المطلوبة وصيغة البريد وطول الرسالة.',
       conflict: 'تعذر تأكيد رقم الطلب. أعد المحاولة بنفس البيانات أو ابدأ استفسارًا جديدًا.',
+      proofFailed: 'تعذر التحقق من الطلب. تحقق من ساعة الجهاز ثم أعد المحاولة.',
+      dailyLimit: 'تم بلوغ الحد اليومي للاستفسارات. أعد المحاولة غدًا.',
       throttled: 'تم إرسال طلبات كثيرة مؤخرًا. انتظر قليلًا ثم أعد المحاولة بنفس البيانات.',
       unavailable: 'خدمة الاستفسارات غير متاحة مؤقتًا. أعد المحاولة لاحقًا بنفس البيانات.',
       genericError: 'حدث خطأ غير متوقع. أعد المحاولة بنفس الطلب.',
@@ -567,6 +569,8 @@
       invalid: 'Please check required fields, email format and message length.',
       conflict:
         'We could not confirm the request reference. Retry with the same details or start a new enquiry.',
+      proofFailed: 'Request verification failed. Check your device clock and retry.',
+      dailyLimit: 'Daily inquiry limit reached. Retry tomorrow.',
       throttled: 'Too many recent requests. Wait a moment, then retry with the same details.',
       unavailable:
         'The enquiry service is temporarily unavailable. Retry later with the same details.',
