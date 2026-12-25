@@ -64,9 +64,7 @@
       const session = await company.session();
       if (
         session.isRoot ||
-        ['dashboard.cto', 'requests.manage', 'requests.approve'].some((permission) =>
-          session.permissions?.includes(permission),
-        )
+        session.permissions?.includes('projects.read')
       ) {
         await staffPage(session);
         return;
@@ -93,12 +91,12 @@
       change.checks.headSha === change.pullRequest.headSha &&
       change.checks.workflowRunCount > 0,
     );
-    if (staffSession?.permissions?.includes('requests.manage')) {
+    if (staffSession?.permissions?.includes('projects.manage')) {
       if (change.status === 'REQUESTED') actions.push(['TRIAGED', 'استلام الطلب']);
       if (['TRIAGED', 'CHANGES_REQUESTED'].includes(change.status)) actions.push(['IN_PROGRESS', 'بدء العمل']);
       if (change.status === 'IN_PROGRESS') actions.push(['IN_REVIEW', 'إرسال للمراجعة']);
     }
-    const mayReview = staffSession?.isRoot || staffSession?.permissions?.includes('requests.approve');
+    const mayReview = staffSession?.isRoot || (staffSession?.permissions?.includes('projects.read') && staffSession?.permissions?.includes('requests.approve'));
     const assignedReviewer = (project?.team || []).some(
       (member) => member.userId === staffSession?.userId &&
         member.role === 'REVIEWER' && member.active !== false,
@@ -110,7 +108,7 @@
     }
     if (
       deploymentProviderConfigured &&
-      staffSession?.permissions?.includes('requests.manage') &&
+      staffSession?.permissions?.includes('projects.manage') &&
       change.status === 'APPROVED'
     ) {
       actions.push(['DEPLOY_STAGING', 'محاولة نشر للاختبار']);
@@ -122,7 +120,7 @@
       : change.checks.status !== 'PASSED'
         ? 'لا يمكن اعتماد التغيير قبل اجتياز الاختبارات.'
         : 'نتيجة الاختبار لا تطابق النسخة الحالية من طلب التغيير.';
-    const mayManage = staffSession?.isRoot || staffSession?.permissions?.includes('requests.manage');
+    const mayManage = staffSession?.isRoot || staffSession?.permissions?.includes('projects.manage');
     const repositoryReady =
       ['PENDING_VERIFICATION', 'VERIFIED'].includes(project?.repository?.status) &&
       Boolean(project?.repository?.id);
@@ -257,7 +255,7 @@
   }
 
   async function staffPage(session) {
-    const canCreate = session.isRoot || session.permissions?.includes('requests.manage');
+    const canCreate = session.isRoot || session.permissions?.includes('projects.manage');
     const [board, customerResult] = await Promise.all([
       company.projects(),
       canCreate
@@ -274,7 +272,7 @@
     const canRollback =
       deploymentProviderConfigured &&
       (session.isRoot ||
-        (session.permissions?.includes('requests.manage') &&
+        (session.permissions?.includes('projects.manage') &&
           session.permissions?.includes('requests.approve')));
     const linkableProjects = board.projects.filter(
       (project) => ['NOT_CONNECTED', 'PENDING_VERIFICATION'].includes(project.repository.status),

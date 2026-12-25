@@ -84,10 +84,14 @@ import { TenantTreatmentPlanController } from './tenant-treatment-plan.controlle
 import { TreatmentPlanService } from './treatment-plan.service';
 import { RenderCustomDomainClient } from '../health-os/render-custom-domain.client';
 
+import { MembershipEmailVerification, MembershipEmailController } from './membership-email-verification';
+import { SmtpEmailService } from '../email/smtp-email.service';
+
 @Module({
   imports: [
     PlatformMongoModule,
     AuthModule,
+    PlatformMongoModule,
     ConfigModule,
     DatabaseModule,
     PlatformSecurityModule,
@@ -109,6 +113,7 @@ import { RenderCustomDomainClient } from '../health-os/render-custom-domain.clie
     TenantController,
     TenantStorageAdminController,
     TenantMembershipController,
+    MembershipEmailController,
     TenantMembershipDirectoryController,
     TenantWorkspaceController,
     TenantRoleController,
@@ -140,6 +145,8 @@ import { RenderCustomDomainClient } from '../health-os/render-custom-domain.clie
     TenantAuthorizationService,
     TenantContextGuard,
     TenantMembershipService,
+    MembershipEmailVerification,
+    SmtpEmailService,
     TenantMembershipValidatorService,
     FacilityService,
     BranchService,

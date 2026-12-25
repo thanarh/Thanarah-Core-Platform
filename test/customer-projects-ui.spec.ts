@@ -112,7 +112,7 @@ it('hides deploy and rollback actions when the provider is not configured', asyn
       session: async () => ({
         isRoot: false,
         userId: 'manager-1',
-        permissions: ['requests.manage', 'requests.approve'],
+        permissions: ['projects.read', 'projects.manage', 'requests.approve'],
       }),
       projects: async () => ({
         projects: [],
@@ -163,7 +163,7 @@ async function renderReviewerChange(
       session: async () => ({
         isRoot: false,
         userId: 'reviewer-1',
-        permissions: ['requests.approve'],
+        permissions: ['projects.read', 'requests.approve'],
       }),
       projects: async () => ({
         projects: [
@@ -272,7 +272,7 @@ it('renders versioned setup templates and permission-gated project team controls
   };
   const window = {
     CompanyApi: {
-      session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
+      session: async () => ({ isRoot: false, permissions: ['projects.read', 'projects.manage'] }),
       projects: async () => ({
         projects: [
           {
@@ -382,7 +382,7 @@ it('loads GitHub repository metadata only after a manager requests the read-only
   let repositoryStatus = 'NOT_CONNECTED';
   const window = {
     CompanyApi: {
-      session: async () => ({ isRoot: false, permissions: ['requests.manage'] }),
+      session: async () => ({ isRoot: false, permissions: ['projects.read', 'projects.manage'] }),
       projects: async () => ({
         projects: [
           {
@@ -530,7 +530,7 @@ it('offers server-side PR and Actions sync for a linked project change', async (
       session: async () => ({
         isRoot: false,
         userId: 'manager-1',
-        permissions: ['requests.manage'],
+        permissions: ['projects.read', 'projects.manage'],
       }),
       projects: async () => ({
         projects: [

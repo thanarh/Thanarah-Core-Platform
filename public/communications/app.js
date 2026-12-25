@@ -24,7 +24,6 @@
     waStatus: null,
     waConversations: [],
     waTestResult: null,
-    waTestPhone: '',
     waTestMessage: '',
     voiceCallerPhone: '',
     voiceCalls: [],
@@ -182,7 +181,7 @@
 
   function tenantWhatsAppTesterPanel() {
     const res = state.waTestResult;
-    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">اختبار فوري للرد الذكي والحجز التلقائي</p><h2>تجربة محادثة عميل برقم جواله</h2></div></div><p class="muted">أدخل رقم جوال مريض مسجّل في العيادة (مثل 0532441566) ورسالته لترى كيف يتعرّف النظام على اسمه وهويته ويرد عليه بالذكاء الاصطناعي ويحجز له موعدًا حقيقيًا.</p>${allowed('simulate') ? `<form class="form compact" data-form="wa-test"><label>رقم جوال العميل<input name="phone" dir="ltr" required placeholder="0532441566" value="${esc(state.waTestPhone || '0532441566')}"></label><label>رسالة العميل<input name="message" required placeholder="السلام عليكم، من أنتم؟ أبي أحجز موعد" value="${esc(state.waTestMessage || '')}"></label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>إرسال واختبار الذكاء الاصطناعي</button></form>` : ''}${res ? `<div class="simulation-result" style="margin-top:12px"><strong>${res.matchedPatient ? `تم التعرف على المريض: ${esc(res.matchedPatient.fullName)}` : 'عميل جديد (غير مسجل بعد)'}</strong><span>المحرك: ${esc(res.model)} ${res.bookingCreated ? `· تم إنشاء ${res.bookingCreated.kind === 'APPOINTMENT' ? 'موعد رسمي' : 'طلب حجز'}` : ''}</span><div style="margin-top:8px;padding:10px;border-radius:8px;background:#e7f0ea;white-space:pre-wrap">${esc(res.reply)}</div></div>` : ''}</section>`;
+    return `<section class="panel"><div class="panel-heading"><div><p class="eyebrow">محاكاة محلية</p><h2>معاينة رد واتساب</h2></div></div><p class="muted">عيادة تجريبية فقط. لا يتم البحث عن مرضى أو حفظ المحادثة أو حجز موعد أو إرسال رسالة.</p>${allowed('simulate') ? `<form class="form compact" data-form="wa-test"><label>رسالة العميل<input name="message" required placeholder="السلام عليكم، من أنتم؟ أبي أحجز موعد" value="${esc(state.waTestMessage || '')}"></label><button class="button primary" type="submit" ${state.saving ? 'disabled' : ''}>معاينة الرد</button></form>` : ''}${res ? `<div class="simulation-result" style="margin-top:12px"><strong>رد تجريبي محلي</strong><div style="margin-top:8px;padding:10px;border-radius:8px;background:#e7f0ea;white-space:pre-wrap">${esc(res.reply)}</div></div>` : ''}</section>`;
   }
 
   function tenantWhatsAppConversationsPanel() {
@@ -350,15 +349,9 @@
           ? 'تم حفظ إعدادات واتساب العيادة وبدء الاتصال. اضغط تحديث بعد ثوانٍ لظهور رمز QR.'
           : 'تم حفظ إعدادات واتساب العيادة.';
       } else if (kind === 'wa-test') {
-        const phone = String(data.get('phone') || '').trim();
-        const messageText = String(data.get('message') || '').trim();
-        state.waTestPhone = phone;
-        state.waTestMessage = '';
-        state.waTestResult = await api.testIncomingTenantWhatsApp(tenantId, {
-          phone,
-          message: messageText,
-        });
-        state.success = 'تم تنفيذ الرد الذكي وحفظ المحادثة في سجل العيادة.';
+        state.waTestMessage = String(data.get('message') || '').trim();
+        state.waTestResult = await api.testIncomingTenantWhatsApp(tenantId, { message: state.waTestMessage });
+        state.success = 'تمت معاينة الرد محليًا دون حفظ المحادثة.';
       } else if (kind === 'voice-simulate') {
         const callerUtterance = String(data.get('callerUtterance') || '').trim();
         const callerPhone = String(data.get('callerPhone') || '').trim();

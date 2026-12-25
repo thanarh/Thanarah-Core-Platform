@@ -234,9 +234,7 @@ export class CustomerProjectsService {
     const session = await this.companySession(actor.userId);
     const canViewBoard =
       session.isRoot ||
-      session.permissions.some((permission) =>
-        ['dashboard.cto', 'requests.manage', 'requests.approve'].includes(permission),
-      );
+      session.permissions.includes('projects.read');
     if (!canViewBoard) {
       throw new ForbiddenException({ code: 'PROJECT_DASHBOARD_FORBIDDEN' });
     }
@@ -314,7 +312,7 @@ export class CustomerProjectsService {
 
   async customerOptions(actor: AuthenticatedPlatformUser) {
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     const db = await this.mongo.getDatabase();
@@ -358,7 +356,7 @@ export class CustomerProjectsService {
 
   async projectTemplates(actor: AuthenticatedPlatformUser) {
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     return {
@@ -373,7 +371,7 @@ export class CustomerProjectsService {
 
   async assertProjectManagementAccess(actor: AuthenticatedPlatformUser): Promise<void> {
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
   }
@@ -387,7 +385,7 @@ export class CustomerProjectsService {
     const parsed = syncProjectChangeGitHubSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_GITHUB_SYNC' });
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
 
@@ -570,7 +568,7 @@ export class CustomerProjectsService {
     const parsed = linkProjectRepositorySchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_REPOSITORY' });
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     if (
@@ -669,7 +667,7 @@ export class CustomerProjectsService {
 
   async downloadProjectTemplate(actor: AuthenticatedPlatformUser, id: string, version: string) {
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     if (!findCustomerProjectTemplate(id, version)) {
@@ -685,7 +683,7 @@ export class CustomerProjectsService {
 
   async projectTeamOptions(actor: AuthenticatedPlatformUser) {
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     const db = await this.mongo.getDatabase();
@@ -735,7 +733,7 @@ export class CustomerProjectsService {
       throw new ConflictException({ code: 'PROJECT_TEMPLATE_MODE_MISMATCH' });
     }
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
     const db = await this.mongo.getDatabase();
@@ -852,7 +850,7 @@ export class CustomerProjectsService {
     const parsed = updateProjectTeamSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_TEAM' });
     const session = await this.companySession(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_MANAGEMENT_FORBIDDEN' });
     }
 
@@ -939,8 +937,8 @@ export class CustomerProjectsService {
     const parsed = changeTransitionSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_CHANGE_TRANSITION' });
     const session = await this.companySession(actor.userId);
-    const mayManage = session.isRoot || session.permissions.includes('requests.manage');
-    const mayApprove = session.isRoot || session.permissions.includes('requests.approve');
+    const mayManage = session.isRoot || session.permissions.includes('projects.manage');
+    const mayApprove = session.isRoot || (session.permissions.includes('projects.read') && session.permissions.includes('requests.approve'));
     if (!mayManage && !mayApprove) {
       throw new ForbiddenException({ code: 'PROJECT_REVIEW_FORBIDDEN' });
     }

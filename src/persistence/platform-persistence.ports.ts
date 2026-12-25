@@ -969,6 +969,7 @@ export type PlatformRoleCodeValue =
   'OWNER' | 'SUPER_ADMIN' | 'PLATFORM_ADMIN' | 'SECURITY_ADMIN' | 'SUPPORT_ADMIN';
 
 export interface PlatformUserAuthRecord {
+  emailVerified?: boolean;
   id: string;
   status: PlatformUserStatusValue;
   tokenVersion: number;
@@ -1077,6 +1078,7 @@ export interface PlatformAdminPersistencePort {
 }
 
 export interface CreatePlatformSessionRecord {
+  expectedTokenVersion?: number;
   userId: string;
   refreshTokenHash: string;
   tokenFamilyId: string;

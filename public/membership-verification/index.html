@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>ثنارة | تأكيد البريد</title>
+  <style>
+    body {
+      background: #f4f7f6;
+      color: #183c34;
+      font: 16px/1.7 system-ui;
+      margin: 0;
+      padding: 5vh 1rem;
+    }
+    main {
+      background: white;
+      max-width: 28rem;
+      margin: auto;
+      padding: 2rem;
+      border: 1px solid #dde7e4;
+      border-radius: 18px;
+    }
+    img {
+      width: 58px;
+    }
+    h1 {
+      font-size: 1.5rem;
+    }
+    input,
+    button {
+      box-sizing: border-box;
+      display: block;
+      width: 100%;
+      border: 1px solid #abbfb9;
+      border-radius: 8px;
+      padding: 0.7rem;
+      font: inherit;
+      margin: 0.4rem 0 1rem;
+    }
+    button {
+      background: #176855;
+      color: white;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+  </style>
+  <main>
+    <img src="/assets/logo-mark.png" alt="ثنارة" />
+    <h1>تأكيد البريد لعضوية العيادة</h1>
+    <form method="post" hidden>
+      <p>
+        عيّن كلمة مرور جديدة لإنهاء الجلسات السابقة. يجب أن تشمل 12 حرفًا على الأقل وحرفًا إنجليزيًا
+        كبيرًا وآخر صغيرًا ورقمًا ورمزًا.
+      </p>
+      <label
+        >كلمة المرور الحالية (للحسابات المحمية فقط)<input
+          dir="ltr"
+          type="password"
+          autocomplete="current-password"
+          maxlength="128"
+          id="current"
+      /></label>
+      <label
+        >كلمة المرور الجديدة<input
+          dir="ltr"
+          required
+          type="password"
+          autocomplete="new-password"
+          minlength="12"
+          maxlength="128"
+          id="password"
+      /></label>
+      <button>تأكيد البريد وتغيير كلمة المرور</button>
+    </form>
+    <p role="status">افتح الرابط المرسل إلى بريدك لتأكيد الحساب.</p>
+  </main>
+  <script src="./confirm.js"></script>
+</html>

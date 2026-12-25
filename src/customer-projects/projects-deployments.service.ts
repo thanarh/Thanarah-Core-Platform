@@ -98,9 +98,7 @@ export class CustomerProjectDeploymentsService {
     const session = await this.operations.session(actor.userId);
     const canViewBoard =
       session.isRoot ||
-      session.permissions.some((permission) =>
-        ['dashboard.cto', 'requests.manage', 'requests.approve'].includes(permission),
-      );
+      session.permissions.includes('projects.read');
     if (!canViewBoard) {
       throw new ForbiddenException({ code: 'PROJECT_DASHBOARD_FORBIDDEN' });
     }
@@ -139,7 +137,7 @@ export class CustomerProjectDeploymentsService {
     const parsed = createDeploymentAttemptSchema.safeParse(input);
     if (!parsed.success) throw new ConflictException({ code: 'INVALID_PROJECT_DEPLOYMENT' });
     const session = await this.operations.session(actor.userId);
-    if (!session.isRoot && !session.permissions.includes('requests.manage')) {
+    if (!session.isRoot && !session.permissions.includes('projects.manage')) {
       throw new ForbiddenException({ code: 'PROJECT_DEPLOYMENT_FORBIDDEN' });
     }
     const operationFingerprint = fingerprint({
@@ -298,7 +296,7 @@ export class CustomerProjectDeploymentsService {
     const session = await this.operations.session(actor.userId);
     if (
       !session.isRoot &&
-      (!session.permissions.includes('requests.manage') ||
+      (!session.permissions.includes('projects.manage') ||
         !session.permissions.includes('requests.approve'))
     ) {
       throw new ForbiddenException({ code: 'PROJECT_ROLLBACK_FORBIDDEN' });

@@ -1,4 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { MembershipEmailVerification } from './membership-email-verification';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PlatformAuditEventType, TenantMembershipStatus } from '../common/domain-enums';
 import { isLegacyUniqueConstraintError } from '../common/legacy-unique-constraint';
 import { z } from 'zod';
@@ -59,6 +66,9 @@ export class TenantMembershipService implements TenantMembershipAccessLookup {
     @Inject(PLATFORM_USER_PERSISTENCE)
     private readonly platformUsers: PlatformUserPersistencePort,
     private readonly audit: PlatformAuditService,
+    @Optional()
+    @Inject(MembershipEmailVerification)
+    private readonly verification?: MembershipEmailVerification,
   ) {}
 
   async invite(
@@ -82,6 +92,17 @@ export class TenantMembershipService implements TenantMembershipAccessLookup {
     this.assertNotSelfManagement(actor, platformUserId);
     if (await this.memberships.findByTenantAndPlatformUser(tenantId, platformUserId)) {
       throw new TenantMembershipExistsError();
+    }
+
+    if (parsed.data.platformUserEmail && user.emailVerified !== true) {
+      if (!this.verification)
+        throw new ServiceUnavailableException('خدمة التحقق من البريد غير متاحة.');
+      await this.verification.issue(user.id, parsed.data.platformUserEmail, user.tokenVersion);
+      throw new ConflictException({
+        code: 'MEMBERSHIP_EMAIL_VERIFICATION_REQUIRED',
+        message:
+          'أُرسل رابط تحقق صالح لمدة 30 دقيقة. لم تُضف العضوية. أعد الإضافة بعد تأكيد صاحب البريد.',
+      });
     }
 
     let membership: TenantMembershipRecord;

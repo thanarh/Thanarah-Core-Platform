@@ -555,7 +555,8 @@ export class JourneyAdmin {
 
       let projects: Array<z.infer<typeof customerProjectFileSchema>> = [];
       let projectChangeCount = 0;
-      if (w.actor.permissions.includes('requests.manage')) {
+      const canReadProjects = w.actor.permissions.includes('projects.read');
+      if (canReadProjects) {
         const projectTenantScope =
           tenantIds.length > 0
             ? { $or: [{ tenantId: { $in: tenantIds } }, { tenantId: null }] }
@@ -705,7 +706,7 @@ export class JourneyAdmin {
         },
         access: {
           canReadFinance: financialRead,
-          canReadProjects: w.actor.permissions.includes('requests.manage'),
+          canReadProjects,
         },
       };
     });

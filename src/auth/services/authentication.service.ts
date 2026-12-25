@@ -191,6 +191,7 @@ export class AuthenticationService {
     const issued = this.refreshTokens.issue();
     const expiresAt = new Date(Date.now() + this.config.refreshTokenTtlDays * 86400000);
     const session = await this.sessions.create({
+      expectedTokenVersion: proof.version,
       userId: record.id,
       refreshTokenHash: issued.hash,
       tokenFamilyId: this.generator.generateTokenFamilyId(),

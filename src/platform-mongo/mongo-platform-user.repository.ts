@@ -17,7 +17,14 @@ const platformUserEmailProjectionSchema = platformUserSchema
   .pick({ _id: true, email: true })
   .strict();
 const platformUserAuthProjectionSchema = platformUserSchema
-  .pick({ _id: true, status: true, tokenVersion: true, mustChangePassword: true })
+  .pick({
+    _id: true,
+    status: true,
+    tokenVersion: true,
+    mustChangePassword: true,
+    verifiedEmail: true,
+    email: true,
+  })
   .strict();
 
 @Injectable()
@@ -43,15 +50,24 @@ export class MongoPlatformUserRepository implements PlatformUserPersistencePort 
       const document = await collection.findOne(
         { email: email.trim().toLowerCase() },
         {
-          projection: { _id: 1, status: 1, tokenVersion: 1, mustChangePassword: 1 },
+          projection: {
+            _id: 1,
+            status: 1,
+            tokenVersion: 1,
+            mustChangePassword: 1,
+            verifiedEmail: 1,
+            email: 1,
+          },
           collation: { locale: 'en', strength: 1 },
         },
       );
       if (!document) return null;
       const user = platformUserAuthProjectionSchema.safeParse(document);
       if (!user.success) throw new PlatformDocumentValidationError();
+      if (user.data.email.toLowerCase() !== email.trim().toLowerCase()) return null;
       return {
         id: user.data._id,
+        emailVerified: user.data.verifiedEmail === user.data.email,
         status: user.data.status,
         tokenVersion: user.data.tokenVersion,
         ...(user.data.mustChangePassword ? { mustChangePassword: true } : {}),

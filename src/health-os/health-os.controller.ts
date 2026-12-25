@@ -1,3 +1,4 @@
+import { TENANT_OWNER_PERMISSION_CODE } from '../tenant/tenant-authorization.constants';
 import {
   Body,
   Controller,
@@ -363,7 +364,7 @@ export class HealthOsController {
 
   @Post('clinic-launch/provision')
   @HttpCode(HttpStatus.CREATED)
-  @RequireTenantPermissions('tenant.patients.manage')
+  @RequireTenantPermissions(TENANT_OWNER_PERMISSION_CODE)
   @ApiOperation({
     summary:
       'Generate dedicated clinic URL, bind phone/email login, and issue random temporary admin password (forced change on first login)',

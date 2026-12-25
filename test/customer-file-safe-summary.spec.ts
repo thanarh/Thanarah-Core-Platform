@@ -66,7 +66,11 @@ function accountFixture(customerId: string) {
 }
 
 describe('customer file safe business summary', () => {
-  it('returns only permitted business, website, project and usage metadata', async () => {
+  it.each([
+    { isRoot: true, granted: true },
+    { isRoot: false, granted: true },
+    { isRoot: false, granted: false },
+  ])('allows customer file access with scoped projects (root: $isRoot, projects.read: $granted)', async ({ isRoot, granted }) => {
     const customerId = randomUUID();
     const { account, order } = accountFixture(customerId);
     const projectId = randomUUID();
@@ -119,10 +123,10 @@ describe('customer file safe business summary', () => {
       session: {} as Work['session'],
       actor: {
         userId: randomUUID(),
-        employeeId: order.managerId,
-        isRoot: false,
-        permissions: ['customers.read', 'requests.manage'],
-        roles: ['SYNTHETIC'],
+        employeeId: isRoot ? null : order.managerId,
+        isRoot,
+        permissions: isRoot ? ['projects.read'] : ['customers.read', granted ? 'projects.read' : 'requests.manage'],
+        roles: isRoot ? ['SUPER_ADMIN'] : ['SYNTHETIC'],
       },
     };
     const company = {
@@ -141,6 +145,15 @@ describe('customer file safe business summary', () => {
       displayName: 'Synthetic Clinic',
       registrationNumber: 'SYNTHETIC-REG',
     });
+    expect(result.access.canReadProjects).toBe(granted);
+    if (!granted) {
+      expect(result.projects).toEqual([]);
+      expect(result.usage).toMatchObject({ projectCount: 0, projectChangeCount: 0 });
+      expect(collection).not.toHaveBeenCalledWith('customer_projects');
+      expect(collection).not.toHaveBeenCalledWith('project_change_requests');
+      expect(serialized).not.toContain(project.repository.fullName);
+      return;
+    }
     expect(result.projects[0]).toMatchObject({
       name: project.name,
       repository: { fullName: project.repository.fullName, status: 'VERIFIED' },

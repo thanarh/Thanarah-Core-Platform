@@ -102,6 +102,7 @@ describe('TenantMembershipService', () => {
       tokenVersion: 0,
     });
     platformUsers.findAuthRecordByEmail.mockResolvedValue({
+      emailVerified: true,
       id: platformUserId,
       status: UserStatus.ACTIVE,
       tokenVersion: 0,
@@ -133,6 +134,12 @@ describe('TenantMembershipService', () => {
         metadata: { membershipId, status: TenantMembershipStatus.INVITED },
       }),
     );
+  });
+
+  it('does not grant by email without verification, including legacy accounts', async () => {
+    platformUsers.findAuthRecordByEmail.mockResolvedValue({ id: platformUserId, status: 'ACTIVE', tokenVersion: 0 });
+    await expect(service.invite(tenantId, {platformUserEmail: 'clinic@example.test'}, actor)).rejects.toMatchObject({ status: 503 });
+    expect(memberships.create).not.toHaveBeenCalled();
   });
 
   it('resolves an existing platform account by email without granting a role', async () => {

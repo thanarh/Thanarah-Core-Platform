@@ -11,6 +11,7 @@ import type { Collection } from 'mongodb';
 import { resolveTxt } from 'node:dns/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { domainToASCII } from 'node:url';
+import { stableAssignmentId } from '../platform-mongo/platform-mongo.models';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { PasswordHasherService } from '../auth/security/password-hasher.service';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
@@ -374,141 +375,54 @@ export class ClinicLaunchService {
     if (existingCredential && existingCredential.tenantId !== context.tenantId) {
       throw new BadRequestException('This phone number is already assigned to another clinic admin');
     }
-    const temporaryPassword = generateStrongTemporaryPassword();
-    const passwordHash = await this.passwords.hash(temporaryPassword);
-    const now = new Date();
-
-    // Never reset an unrelated existing platform account during tenant provisioning.
-    const usersCol = db.collection<Record<string, unknown> & { _id: string }>('platform_users');
-    const existingUser = await usersCol.findOne({ email: adminEmail });
-    const previousCredential = await db
-      .collection<{ tenantId: string; userId: string }>('clinic_standalone_credentials')
-      .findOne({ tenantId: context.tenantId });
-    if (
-      existingUser &&
-      (!previousCredential || previousCredential.userId !== String(existingUser._id))
-    ) {
+    const users = db.collection<{ _id: string }>('platform_users');
+    if (await users.findOne({ email: adminEmail }, { collation: { locale: 'en', strength: 1 } })) {
       throw new BadRequestException('Admin email already belongs to an existing account');
     }
-    // Validate the role before creating or changing any account records.
+    const credentials = db.collection('clinic_standalone_credentials');
+    if (await credentials.findOne({ tenantId: context.tenantId })) {
+      throw new ConflictException('Clinic administrator already provisioned');
+    }
     const adminRole = await db.collection<{ _id: string }>('tenant_roles').findOne({
-      tenantId: context.tenantId,
-      code: 'ADMIN',
+      tenantId: context.tenantId, code: 'ADMIN',
     });
-    if (!adminRole) {
-      throw new BadRequestException('Clinic ADMIN role is not initialized for this tenant');
-    }
-    let userId: string;
-    if (existingUser) {
-      userId = String(existingUser._id);
-      await usersCol.updateOne(
-        { _id: existingUser._id },
-        {
-          $set: {
-            passwordHash,
-            status: 'ACTIVE',
-            failedLoginAttempts: 0,
-            lockedUntil: null,
-            updatedAt: now,
-            tokenVersion: Number(existingUser.tokenVersion || 0) + 1,
-          },
-        },
-      );
-    } else {
-      userId = randomUUID();
-      await usersCol.insertOne({
-        _id: userId,
-        email: adminEmail,
-        passwordHash,
-        fullName: `${clinicName} — Admin`,
-        status: 'ACTIVE',
-        tokenVersion: 1,
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        createdAt: now,
-        updatedAt: now,
-        schemaVersion: 1,
-      });
-    }
+    if (!adminRole) throw new BadRequestException('Clinic ADMIN role is not initialized for this tenant');
 
-    // 2. Ensure active tenant membership + Clinic Owner/Admin role assignment
-    const membershipsCol = db.collection<Record<string, unknown> & { _id: string }>('tenant_memberships');
-    const existingMem = await membershipsCol.findOne({
-      tenantId: context.tenantId,
-      platformUserId: userId,
+    const temporaryPassword = generateStrongTemporaryPassword();
+    const passwordHash = await this.passwords.hash(temporaryPassword);
+    const userId = randomUUID();
+    const membershipId = randomUUID();
+    const now = new Date();
+    const clinicSiteStatus = await this.prepareStarterSiteDraft(context, clinicName, phoneClean, clinicSlug);
+
+    // Insert only: unique tenant, phone and email indexes decide concurrent attempts.
+    // Never rebind a credential or mutate an existing identity, membership or role.
+    await this.mongo.withTransaction(async (session) => {
+      await credentials.insertOne({
+        tenantId: context.tenantId, userId, email: adminEmail, clinicPhone: phoneClean,
+        phoneNormalized, clinicSlug, mustChangePassword: true, provisionedAt: now.toISOString(),
+      }, { session });
+      await db.collection<{ _id: string } & Record<string, unknown>>('platform_users').insertOne({
+        _id: userId, email: adminEmail, passwordHash, fullName: `${clinicName} — Admin`,
+        status: 'ACTIVE', tokenVersion: 1, mustChangePassword: true, failedLoginAttempts: 0,
+        lockedUntil: null, createdAt: now, updatedAt: now, schemaVersion: 1,
+      }, { session });
+      await db.collection<{ _id: string } & Record<string, unknown>>('tenant_memberships').insertOne({
+        _id: membershipId, tenantId: context.tenantId, platformUserId: userId, status: 'ACTIVE',
+        statusChangedAt: now, activatedAt: now, suspendedAt: null, removedAt: null,
+        createdAt: now, updatedAt: now, schemaVersion: 1,
+      }, { session });
+      await db.collection<{ _id: string } & Record<string, unknown>>('tenant_membership_roles').insertOne({
+        _id: stableAssignmentId(membershipId, adminRole._id), tenantId: context.tenantId, membershipId,
+        tenantRoleId: adminRole._id, assignedAt: now,
+      }, { session });
+      await db.collection<{ _id: string } & Record<string, unknown>>('platform_audit_logs').insertOne({
+        _id: randomUUID(), eventType: 'TENANT_MEMBERSHIP_ROLE_ASSIGNED',
+        actorUserId: context.platformUserId, subjectUserId: userId, subjectTenantId: context.tenantId,
+        sessionId: null, requestId: null, ipAddress: null, userAgent: null, occurredAt: now,
+        metadata: { action: 'clinic.admin.provisioned', membershipId, roleId: adminRole._id },
+      }, { session });
     });
-    let membershipId: string;
-    if (existingMem) {
-      membershipId = String(existingMem._id);
-      await membershipsCol.updateOne(
-        { _id: existingMem._id },
-        {
-          $set: {
-            status: 'ACTIVE',
-            statusChangedAt: now,
-            activatedAt: existingMem.activatedAt || now,
-            suspendedAt: null,
-            removedAt: null,
-            updatedAt: now,
-          },
-        },
-      );
-    } else {
-      membershipId = randomUUID();
-      await membershipsCol.insertOne({
-        _id: membershipId,
-        tenantId: context.tenantId,
-        platformUserId: userId,
-        status: 'ACTIVE',
-        statusChangedAt: now,
-        activatedAt: now,
-        suspendedAt: null,
-        removedAt: null,
-        createdAt: now,
-        updatedAt: now,
-        schemaVersion: 1,
-      });
-    }
-
-    // Use the tenant's existing ADMIN role, not the OWNER role or a copied permission set.
-    await db.collection('tenant_membership_roles').updateOne(
-      { tenantId: context.tenantId, membershipId, tenantRoleId: adminRole._id },
-      {
-        $setOnInsert: {
-          _id: randomUUID(),
-          tenantId: context.tenantId,
-          membershipId,
-          tenantRoleId: adminRole._id,
-          assignedAt: now,
-        },
-      },
-      { upsert: true },
-    );
-
-    // 3. Persist standalone credential binding (phone login + mustChangePassword = true)
-    await db.collection('clinic_standalone_credentials').updateOne(
-      { tenantId: context.tenantId },
-      {
-        $set: {
-          tenantId: context.tenantId,
-          userId,
-          email: adminEmail,
-          clinicPhone: phoneClean,
-          phoneNormalized,
-          clinicSlug,
-          mustChangePassword: true,
-          provisionedAt: now.toISOString(),
-        },
-      },
-      { upsert: true },
-    );
-
-    const clinicSiteStatus = await this.prepareStarterSiteDraft(
-      context,
-      clinicName,
-      phoneClean,
-      clinicSlug,
-    );
 
     return {
       tenantId: context.tenantId,

@@ -6,6 +6,7 @@ vi.mock('node:dns/promises', () => ({ resolveTxt: vi.fn() }));
 
 function clinicLaunchHarness(
   options: {
+    linked?: boolean;
     existingUser?: Record<string, unknown> | null;
     publishedVersion?: number | null;
     currentVersion?: number;
@@ -13,7 +14,7 @@ function clinicLaunchHarness(
 ) {
   const inserts: Array<{ collection: string; document: unknown }> = [];
   const updates: Array<{ collection: string; filter: unknown; update: unknown }> = [];
-  const adminRole = { _id: 'tenant-admin-role' };
+  const adminRole = { _id: '57f55104-c77d-4b88-a479-a2033f3c6699' };
   const collections = new Map<string, any>();
   const collection = (name: string) => {
     if (!collections.has(name)) {
@@ -22,6 +23,7 @@ function clinicLaunchHarness(
           if (name === 'tenants') {
             return { _id: 'tenant-1', slug: 'north-clinic', displayName: 'عيادة النور' };
           }
+          if (name === 'clinic_standalone_credentials' && options.linked) return {tenantId:'tenant-1', userId:'linked'};
           if (name === 'tenant_roles' && filter.code === 'ADMIN') return adminRole;
           if (name === 'platform_users' && options.existingUser) return options.existingUser;
           return null;
@@ -36,6 +38,7 @@ function clinicLaunchHarness(
     return collections.get(name);
   };
   const mongo = {
+    withTransaction: (run: (session: object) => Promise<void>) => run({}),
     getDatabase: vi.fn().mockResolvedValue({ collection }),
   };
   const passwords = { hash: vi.fn().mockResolvedValue('hashed-temporary-password') };
@@ -99,14 +102,23 @@ describe('clinic standalone onboarding', () => {
     });
     expect(result.adminCredentials.temporaryPassword).toMatch(/^Thn#.{10}9!$/u);
     expect(h.passwords.hash).toHaveBeenCalledWith(result.adminCredentials.temporaryPassword);
-    expect(h.inserts.map((item) => item.collection)).toEqual(['platform_users', 'tenant_memberships']);
-    const credentialUpdate = h.updates.find((item) => item.collection === 'clinic_standalone_credentials');
-    expect(credentialUpdate?.update).toMatchObject({
-      $set: { phoneNormalized: '551234567', mustChangePassword: true, clinicSlug: 'north-clinic' },
-    });
+    expect(h.inserts.map((item) => item.collection)).toEqual(['clinic_standalone_credentials', 'platform_users', 'tenant_memberships', 'tenant_membership_roles', 'platform_audit_logs']);
+    expect(h.inserts[0].document).toMatchObject({ phoneNormalized: '551234567', mustChangePassword: true, clinicSlug: 'north-clinic' });
+    expect(h.inserts[1].document).toMatchObject({mustChangePassword: true});
+    const assignment = h.inserts[3].document as { _id: string; membershipId: string; tenantRoleId: string };
+    expect(assignment._id).toBe(`36:${assignment.membershipId}|36:${assignment.tenantRoleId}`);
+    expect(JSON.stringify(h.inserts)).not.toContain(result.adminCredentials.temporaryPassword);
     expect(h.websites.saveDraft).toHaveBeenCalledOnce();
     expect(h.websites.publish).not.toHaveBeenCalled();
     expect(h.websites.saveDraft.mock.calls[0]?.[2]).toBe(0);
+  });
+
+  it.each([true, false])('never resets or replaces linked credentials (same user: %s)', async (same) => {
+    const h = clinicLaunchHarness({ linked: true, existingUser: same ? { _id: 'linked' } : null });
+    await expect(h.service.provisionStandaloneClinic(context, {clinicPhone:'0551234567'})).rejects.toThrow();
+    expect(h.inserts).toEqual([]);
+    expect(h.updates).toEqual([]);
+    expect(h.passwords.hash).not.toHaveBeenCalled();
   });
 
   it('does not overwrite an unrelated platform account with the requested clinic email', async () => {

@@ -58,9 +58,15 @@ export class MongoPlatformSessionRepository implements PlatformSessionPersistenc
       this.parseSession(document);
       return await this.manager.withTransaction(async (session) => {
         const db = await this.manager.getDatabase();
-        const user = await db
-          .collection<PlatformUserDocument>('platform_users')
-          .findOne({ _id: input.userId }, { session });
+        // Serialize a login already in flight with credential replacement and session revocation.
+        const users = db.collection<PlatformUserDocument>('platform_users');
+        const user = input.expectedTokenVersion === undefined
+          ? await users.findOne({ _id: input.userId }, { session })
+          : await users.findOneAndUpdate(
+              { _id: input.userId, tokenVersion: input.expectedTokenVersion, status: 'ACTIVE' },
+              { $inc: { referenceVersion: 1 } },
+              { session },
+            );
         if (!user || !platformUserSchema.safeParse(user).success) {
           throw new PlatformDocumentValidationError();
         }

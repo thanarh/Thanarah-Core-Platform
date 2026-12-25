@@ -123,6 +123,9 @@
   }
 
   const safeMessages = {
+    MEMBERSHIP_EMAIL_VERIFICATION_REQUIRED: 'أُرسل رابط تحقق صالح لمدة 30 دقيقة. لم تُضف العضوية. أعد الإضافة بعد تأكيد صاحب البريد.',
+    MEMBERSHIP_EMAIL_FAILED: 'تعذر إرسال رابط التحقق. راجع إعدادات البريد ورابط التطبيق الآمن. لم تُضف العضوية.',
+    CUSTOMER_EMAIL_NOT_CONFIGURED: 'إرسال البريد غير مفعّل أو لم تكتمل إعداداته.',
     APPOINTMENT_INPUT_INVALID: 'راجع بيانات الموعد ثم حاول مرة أخرى.',
     APPOINTMENT_TIME_ZONE_UNAVAILABLE:
       'لا توجد سياسة جدولة نشطة تحدد منطقة زمنية للمنشأة؛ تعذّر تطبيق مرشح التاريخ.',

@@ -8,7 +8,7 @@
   const toastRegion = document.getElementById('toast-region');
   const PERMS = [
     'organization.read','organization.manage','people.read','people.manage','access.manage','hr.read','hr.manage','hr.approve',
-    'crm.read','crm.manage','requests.read','requests.manage','requests.approve','policies.read','policies.manage','policies.approve',
+    'crm.read','crm.manage','requests.read','requests.manage','requests.approve','projects.read','projects.manage','policies.read','policies.manage','policies.approve',
     'finance.read','finance.manage','finance.post','audit.read','dashboard.ceo','dashboard.cto','dashboard.director',
   ];
   const NAV = [
@@ -96,7 +96,7 @@
       const items=group.items.filter(item=>canView(item[0]));
       if (!items.length) return '';
       return `<div class="nav-label">${esc(group.section)}</div>${items.map(([id,title,,glyph])=>`<button class="nav-link ${state.view===id?'active':''}" data-nav="${id}"><span class="nav-glyph">${glyph}</span><span>${esc(title)}</span></button>`).join('')}`;
-    }).join('') + (has('dashboard.cto') || has('requests.manage') || has('requests.approve') ? '<div class="nav-label">المشاريع</div><a class="nav-link" href="/projects/"><span class="nav-glyph">P</span><span>مشاريع العملاء</span></a>' : '') + (has('customers.read') ? '<div class="nav-label">رحلة العميل</div><a class="nav-link" href="/customer-admin/"><span class="nav-glyph">C</span><span>طلبات العملاء والباقات</span></a>' : '');
+    }).join('') + (has('projects.read') ? '<div class="nav-label">المشاريع</div><a class="nav-link" href="/projects/"><span class="nav-glyph">P</span><span>مشاريع العملاء</span></a>' : '') + (has('customers.read') ? '<div class="nav-label">رحلة العميل</div><a class="nav-link" href="/customer-admin/"><span class="nav-glyph">C</span><span>طلبات العملاء والباقات</span></a>' : '');
   }
   function shell(content) {
     const roleNames=(state.session.roles||[]).map(label).join('، ') || (state.session.isRoot?'مالك المنصة':'عضو الفريق');

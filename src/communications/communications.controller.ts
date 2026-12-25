@@ -260,16 +260,12 @@ export class CommunicationsController {
   @HttpCode(HttpStatus.OK)
   @RequireTenantPermissions('tenant.communications.simulate')
   @ApiOperation({
-    summary:
-      'Test incoming customer WhatsApp message with real patient lookup, OpenAI concierge, and auto-booking',
+    summary: 'Preview a local WhatsApp reply without patient lookup, delivery or booking',
   })
   testIncomingTenantWhatsApp(
-    @CurrentTenantContext() context: TrustedTenantContext,
     @Body(new ZodValidationPipe(testIncomingWhatsAppSchema)) body: TestIncomingWhatsAppInput,
   ) {
-    return this.tenantWhatsApp.processIncomingMessage(context.tenantId, body.phone, body.message, {
-      sendViaSocket: false,
-    });
+    return this.tenantWhatsApp.simulateIncomingMessage(body.message);
   }
 
   @Post('whatsapp/send')

@@ -928,14 +928,14 @@
                 : ''
           }
           ${ls.clinicAdminLoginUrl ? `<div class="hos-note" style="margin-top:8px"><strong>${english() ? 'Clinic workspace:' : 'لوحة العيادة:'}</strong> <a href="${esc(ls.clinicAdminLoginUrl)}" target="_blank" rel="noopener" dir="ltr">${esc(origin + ls.clinicAdminLoginUrl)}</a></div>` : ''}
-          ${can('tenant.patients.manage') ? `<form class="hos-form" id="hos-launch-form" style="margin-top:12px">
+          ${can('tenant.roles.permissions.manage') && !ls.adminEmail ? `<form class="hos-form" id="hos-launch-form" style="margin-top:12px">
             <label>اسم العيادة<input name="clinicNameAr" placeholder="مثال: عيادات النور التخصصية"></label>
             <label>رقم جوال العيادة (لتسجيل الدخول)<input name="clinicPhone" dir="ltr" required placeholder="+966532441566"></label>
             <label>بريد الأدمن (اختياري — يُولّد تلقائياً إن تُرك فارغاً)<input name="adminEmail" dir="ltr" type="email" placeholder="admin@clinic.sa"></label>
             <button class="hos-btn" type="submit" ${state.busy ? 'disabled' : ''}>إنشاء حساب المسؤول وحفظ مسودة الموقع</button>
-          </form>` : '<div class="hos-note">يمكنك مراجعة حالة الموقع، لكن تعديل إعداد الحساب والنشر يحتاج صلاحية إدارة العيادة.</div>'}
+          </form>` : '<div class="hos-note">إنشاء حساب المسؤول متاح لمالك العيادة مرة واحدة فقط.</div>'}
           ${
-            kit && can('tenant.patients.manage')
+            kit && can('tenant.roles.permissions.manage')
               ? `<div class="hos-note" style="background:#eefcf3;border-color:#86efac">
                   <strong>تم تجهيز حساب المسؤول وحفظ مسودة الموقع (احفظ كلمة المرور المؤقتة — تُعرض مرة واحدة):</strong>
                   <div style="margin-top:6px">البريد: <code dir="ltr">${esc(kit.adminCredentials.email)}</code></div>

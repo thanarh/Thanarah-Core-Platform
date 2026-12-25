@@ -72,6 +72,33 @@ export class SmtpEmailService {
       transporter.close();
     }
   }
+
+  async sendMembershipVerification(to: string, token: string): Promise<void> {
+    const link = new URL('/membership-verification/', this.config.thanarahPublicAppUrl);
+    if (link.protocol !== 'https:')
+      throw new ServiceUnavailableException({
+        code: 'MEMBERSHIP_EMAIL_FAILED',
+        message: 'يجب ضبط رابط التطبيق الآمن HTTPS لإرسال التحقق.',
+      });
+    link.hash = token;
+    const transporter = this.transport();
+    try {
+      const info = await transporter.sendMail({
+        from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
+        to,
+        subject: 'ثنارة — تحقق من بريدك قبل إضافة عضوية العيادة',
+        text: `طلب مسؤول المنصة التحقق من بريدك لإضافة عضوية عيادة. استخدم الرابط خلال 30 دقيقة لتعيين كلمة مرور جديدة وإنهاء الجلسات السابقة. لا تشارك الرابط. إذا لم تتوقع هذه الدعوة فتجاهل الرسالة.\n${link.href}`,
+      });
+      if (!info.accepted.length) throw new Error('Delivery rejected');
+    } catch {
+      throw new ServiceUnavailableException({
+        code: 'MEMBERSHIP_EMAIL_FAILED',
+        message: 'تعذر إرسال رابط التحقق. لم تتم إضافة العضوية.',
+      });
+    } finally {
+      transporter.close();
+    }
+  }
   async sendSecurityMessage(to: string, subject: string, text: string) {
     const transporter = this.transport();
     try {

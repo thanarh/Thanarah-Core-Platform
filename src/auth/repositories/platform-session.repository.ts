@@ -21,7 +21,8 @@ export class PlatformSessionRepository implements PlatformSessionPersistencePort
   constructor(private readonly prisma: PrismaService) {}
 
   create(data: CreatePlatformSessionInput): Promise<PlatformSession> {
-    return this.prisma.platformSession.create({ data });
+    const { expectedTokenVersion: _version, ...session } = data;
+    return this.prisma.platformSession.create({ data: session });
   }
 
   findById(id: string): Promise<PlatformSession | null> {

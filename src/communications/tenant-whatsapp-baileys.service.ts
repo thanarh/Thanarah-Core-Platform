@@ -34,7 +34,7 @@ export const saveTenantWhatsAppConfigSchema = z.object({
 export type SaveTenantWhatsAppConfigInput = z.infer<typeof saveTenantWhatsAppConfigSchema>;
 
 export const testIncomingWhatsAppSchema = z.object({
-  phone: z.string().trim().min(7).max(32),
+  phone: z.string().trim().min(7).max(32).optional(),
   message: z.string().trim().min(1).max(1000),
 });
 
@@ -604,6 +604,16 @@ export class TenantWhatsAppBaileysService implements OnModuleInit, OnModuleDestr
         { upsert: true },
       );
     return { sent: true, phoneDisplay };
+  }
+
+  simulateIncomingMessage(userMessage: string) {
+    const { reply } = this.localFallbackReply({
+      clinicName: 'عيادة تجريبية', clinicSpecialty: 'طب عام', patient: null, userMessage,
+    });
+    return {
+      reply, matchedPatient: null, bookingCreated: null, aiPowered: false,
+      model: 'local-simulation', deliveredViaWhatsApp: false,
+    };
   }
 
   async processIncomingMessage(
