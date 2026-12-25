@@ -222,18 +222,14 @@ describe('Public website route and reusable component regressions', () => {
     }
     expect(existsSync('public/assets/faisal-alenizi.jpg')).toBe(true);
   });
-  it('adds the supplied partner without replacing the founder in either language', () => {
+  it('does not list the removed partner on About in either language', () => {
     for (const language of ['ar', 'en'] as const) {
       const html = renderers(language).about();
-      expect(html).toContain('Ziad alkhathlan');
-      expect(html).toContain('/assets/ziad-alkhathlan.jpg');
-      expect(html).toContain(language === 'ar' ? 'شريك' : 'Partner');
-      expect(html).toContain('id="partner"');
-      expect(html).toContain('Faisal alenizi');
+      expect(html).not.toContain('Ziad alkhathlan');
+      expect(html).not.toContain('id="partner"');
     }
-    expect(existsSync('public/assets/ziad-alkhathlan.jpg')).toBe(true);
   });
-  it('shows the supplied CTO and portrait while retaining the founder and partner', () => {
+  it('shows the supplied CTO and portrait while retaining the founder', () => {
     for (const language of ['ar', 'en'] as const) {
       const html = renderers(language).about();
       expect(html).toContain('Youssef Darwish');
@@ -243,7 +239,6 @@ describe('Public website route and reusable component regressions', () => {
       );
       expect(html).toContain('id="cto"');
       expect(html).toContain('Faisal alenizi');
-      expect(html).toContain('Ziad alkhathlan');
     }
     expect(existsSync('public/assets/youssef-darwish.jpg')).toBe(true);
   });
