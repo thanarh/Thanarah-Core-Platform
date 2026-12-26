@@ -167,10 +167,10 @@
           'The clinic website and WhatsApp are available depending on the package. Contact us about other needs.') +
         '</p></section><section class="rh-packages" id="plans"><div class="rh-package-curve"></div><div class="rh-packages-inner">' +
         '<span class="rh-eyebrow">' + (ar ? 'الباقات' : 'PACKAGES') + '</span><h2>' +
-        (ar ? 'اختر الباقة المناسبة لعملك' : 'Choose a package for your practice') + '</h2><p>' +
-        (ar ? 'باقات مرنة تناسب احتياجات العيادات والمراكز الطبية.' :
-          'Flexible packages for the needs of clinics and medical centres.') + '</p><div class="rh-package-grid" id="home-packages" aria-live="polite"><div class="rh-package-loading"></div><div class="rh-package-loading"></div><div class="rh-package-loading"></div></div><small>' + (ar ? 'النطاق والتسعير عبر عرض سعر بعد مناقشة الاحتياج.' :
-          'Scope and pricing are quote-based after discussing your needs.') + '</small></div></section>' +
+        (ar ? 'باقة ثنارة Main' : 'The Thanarah Main package') + '</h2><p>' +
+        (ar ? 'باقة واحدة للعيادات والمراكز الطبية، بأربع مدد.' :
+          'One package for clinics and medical centres, with four terms.') + '</p><div class="rh-package-grid" id="home-packages" aria-live="polite"><div class="rh-package-loading"></div></div><small>' + (ar ? 'الأسعار قبل ضريبة القيمة المضافة.' :
+          'Prices exclude VAT.') + '</small></div></section>' +
         '<section class="rh-why"><div class="rh-why-content"><span class="rh-eyebrow">' +
         (ar ? 'لماذا ثنارة؟' : 'WHY THANARAH') + '</span><h2>' +
         (ar ? 'قيمة حقيقية لقطاع صحي أكثر تطورًا' : 'Meaningful value for a more connected healthcare sector') +
@@ -195,105 +195,35 @@
           .map(function (faq) { return '<details><summary>' + esc(faq[0]) + '</summary><p>' + esc(faq[1]) + '</p></details>'; }).join('') +
         '</section></main>';
     }
-    function packageCard(pack, catalog) {
-      var code = pack[0];
-      var item = catalog && catalog.packages && catalog.packages.find(function (entry) {
-        return entry.code === code && entry.published === true;
-      });
-      var enDefaults = {
-        Lite: {
-          description: 'Essential clinic suite for patient records, appointment scheduling, and daily clinical visits.',
-          features: [
-            'Patient records, scheduling & clinical encounters',
-            'Role-based staff & doctor access control',
-            'Clinic invoicing & bank-transfer tracking',
-          ],
-        },
-        Pro: {
-          description: 'Expanded suite for multi-branch clinics and medical centers with patient portal and website.',
-          features: [
-            'Everything in Lite',
-            'Multi-branch, facility & specialty management',
-            'Verified patient portal & clinic website builder',
-          ],
-        },
-        Infinity: {
-          description: 'The highest Thanarah package, priced at SAR 538.50 per month before VAT.',
-          features: [],
-        },
-      };
-      var hasArabic = function (text) { return /[\u0600-\u06FF]/.test(String(text || '')); };
-      var rawDescription = item && item.description ? String(item.description) : '';
-      var description = (!ar && rawDescription && hasArabic(rawDescription) && enDefaults[code])
-        ? esc(enDefaults[code].description)
-        : (rawDescription ? esc(rawDescription) : esc(t.unconfirmed));
-      var rawFeatures = item && Array.isArray(item.features) ? item.features : [];
-      var features = (!ar && rawFeatures.some(hasArabic) && enDefaults[code])
-        ? enDefaults[code].features
-        : rawFeatures;
-      var price = item && item.priceMinor !== null && item.priceMinor !== undefined
-        ? packagePrice(item.priceMinor)
-        : null;
-      var annualPrice = item && item.annualPriceMinor !== null && item.annualPriceMinor !== undefined
-        ? packagePrice(item.annualPriceMinor)
-        : null;
-      var priceLabel = String((catalog && catalog.termsText) || '').includes('تجريبي')
-        ? t.demoPriceLabel
-        : t.publishedPriceLabel;
-      var orderOpen = catalog && catalog.ordersOpen === true;
-      var actionUrl = orderOpen
-        ? '/customer/?package=' + encodeURIComponent(code)
-        : '/contact/?package=' + encodeURIComponent(code);
-      var actionLabel = orderOpen
-        ? (ar ? 'ابدأ طلب الباقة' : 'Start this package')
-        : (ar ? 'اطلب الباقة' : 'Discuss this package');
-      var heading = (item && (ar ? item.nameAr : item.nameEn)) || pack[1] || code;
-      var showLatinHeading = ['Lite', 'Pro', 'Infinity'].indexOf(code) !== -1;
-      return '<article class="rh-package-card' + (code === 'Infinity' || code === 'IntegratedSystem' ? ' rh-package-pro' : '') +
-        '"><span class="rh-package-icon">' + icon(code === 'Lite' || code === 'BookingOnline' ? 'bolt' : code === 'Pro' || code === 'Infinity' || code === 'IntegratedSystem' || code === 'CompleteSystem' ? 'layers' : 'compass') +
-        '</span><h3' + (showLatinHeading ? ' dir="ltr"' : '') + '>' + esc(showLatinHeading ? code : heading) + '</h3><strong class="rh-package-code">' + esc(showLatinHeading ? pack[1] : pack[2]) + '</strong><p>' +
-        description + '</p>' + (price ? '<strong class="rh-package-price">' + esc(priceLabel) + ' · ' +
-        price + (ar ? ' / شهرياً' : ' / month') + (annualPrice ? (ar ? ' · ' + annualPrice + ' سنوياً (قبل الضريبة)' : ' · ' + annualPrice + ' / year (excl. VAT)') : '') + '</strong>' : '') + (features.length ? '<ul>' + features.map(function (feature) {
-          return '<li>' + esc(feature) + '</li>';
-        }).join('') + '</ul>' : '') + '<a href="' + esc(actionUrl) + '">' +
-        esc(actionLabel) + '<span aria-hidden="true">←</span></a></article>';
+    function mainPrices(item, catalog) {
+      var draft = String((catalog && catalog.termsText) || '').includes('تجريبي');
+      return (draft ? '<small>' + esc(t.demoPriceLabel) + '</small>' : '') + [
+        [item.priceMinor, ar ? 'شهريًا' : 'Monthly'],
+        [item.semiAnnualPriceMinor, ar ? '٦ أشهر' : '6 months'],
+        [item.annualPriceMinor, ar ? 'سنويًا' : 'Yearly'],
+        [item.lifetimePriceMinor, ar ? 'مدى الحياة' : 'Lifetime'],
+      ].filter(function (row) { return row[0] !== null && row[0] !== undefined; })
+        .map(function (row) {
+          return '<strong class="rh-package-price">' + esc(row[1]) + ' · ' + packagePrice(row[0]) + '</strong>';
+        }).join('');
     }
     function packages(data) {
-      var list = data && Array.isArray(data.packages) ? data.packages.filter(function (p) { return p && p.published; }) : [];
-      var hasFiveTier = list.some(function (p) {
-        return ['BookingOnline', 'ClinicManagement', 'SmartAgent', 'IntegratedSystem', 'CompleteSystem'].indexOf(p.code) !== -1;
+      var item = data && Array.isArray(data.packages) && data.packages.find(function (entry) {
+        return entry.code === 'Main' && entry.published === true;
       });
-      if (hasFiveTier) {
-        var tierLabels = ar ? {
-          BookingOnline: ['الحجز الإلكتروني', 'حجز إلكتروني سريع للعيادات'],
-          ClinicManagement: ['إدارة العيادات', 'تشغيل كامل للعيادة والملف الطبي'],
-          SmartAgent: ['الموظف الذكي', 'واتساب العيادة والذكاء الاصطناعي'],
-          IntegratedSystem: ['النظام المتكامل', 'إدارة العيادة + الموظف الذكي + الموقع'],
-          CompleteSystem: ['النظام الشامل', 'منظومة شاملة للفروع والأتمتة الكاملة']
-        } : {
-          BookingOnline: ['Online Booking', 'Fast clinic booking & scheduling'],
-          ClinicManagement: ['Clinic Management', 'Full clinic & clinical records'],
-          SmartAgent: ['Smart AI Agent', 'Clinic WhatsApp & AI receptionist'],
-          IntegratedSystem: ['Integrated System', 'Clinic + AI Agent + Website'],
-          CompleteSystem: ['Complete System', 'Full multi-branch health suite']
-        };
-        return list.map(function (item) {
-          var meta = tierLabels[item.code] || [item.nameAr || item.code, ''];
-          return packageCard([item.code, meta[0], meta[1]], data);
-        }).join('');
-      }
-      var labels = ar ? {
-        Infinity: ['Infinity', 'الباقة الأعلى'],
-        Pro: ['احترافية', 'مزايا متقدمة لاحتياجات أكبر'],
-        Lite: ['أساسية', 'كل ما تحتاجه لبدء إدارة عيادتك']
-      } : {
-        Infinity: ['Infinity', 'Highest package'],
-        Pro: ['Professional', 'More room for growing practices'],
-        Lite: ['Essential', 'A clear place to begin']
-      };
-      return ['Infinity', 'Pro', 'Lite'].map(function (code) {
-        return packageCard([code, labels[code][0], labels[code][1]], data);
-      }).join('');
+      var hasArabic = function (text) { return /[\u0600-\u06FF]/.test(String(text || '')); };
+      var description = !item || !item.description ? t.unconfirmed : !ar && hasArabic(item.description)
+        ? 'One Thanarah package: clinic system, website and WhatsApp. Prices exclude VAT.' : item.description;
+      var features = (item && item.features) || [];
+      if (!ar && features.some(hasArabic)) features = ['Patients, appointments and visits', 'Team roles and permissions',
+        'Clinic website and booking requests', 'Clinic WhatsApp'];
+      var open = data && data.ordersOpen === true;
+      return '<article class="rh-package-card rh-package-pro"><span class="rh-package-icon">' + icon('layers') +
+        '</span><h3 dir="ltr">Main</h3><p>' + esc(description) + '</p>' + (item ? mainPrices(item, data) : '') +
+        (features.length ? '<ul>' + features.map(function (feature) { return '<li>' + esc(feature) + '</li>'; }).join('') + '</ul>' : '') +
+        '<a href="' + (open ? '/customer/' : '/contact/') + '?package=Main">' +
+        esc(open ? (ar ? 'ابدأ طلب الباقة' : 'Start this package') : (ar ? 'اطلب الباقة' : 'Discuss this package')) +
+        '<span aria-hidden="true">←</span></a></article>';
     }
     function packageFallback() {
       return packages({ packages: [] });

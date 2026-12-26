@@ -40,11 +40,16 @@ function customerHub(request: Request) {
   };
   const source = readFileSync(resolve(process.cwd(), 'public/customer/systems.js'), 'utf8');
   runInNewContext(source, { window });
-  const systems = (window as unknown as {
-    ThanarahCustomerSystems: {
-      mount: (target: typeof target, preloadedWorkspaces?: Promise<unknown> | null) => Promise<void>;
-    };
-  }).ThanarahCustomerSystems;
+  const systems = (
+    window as unknown as {
+      ThanarahCustomerSystems: {
+        mount: (
+          target: typeof target,
+          preloadedWorkspaces?: Promise<unknown> | null,
+        ) => Promise<void>;
+      };
+    }
+  ).ThanarahCustomerSystems;
   return {
     target,
     mount: (preloadedWorkspaces?: Promise<unknown> | null) =>
@@ -69,13 +74,15 @@ describe('customer systems hub', () => {
     const request = vi.fn(async (path: string) => {
       calls.push(path);
       if (path === '/session/tenants') {
-        return tenantResponse(workspace([
-          'tenant.patients.read',
-          'tenant.websites.manage',
-          'tenant.subscriptions.read',
-          'tenant.prescriptions.read',
-          'tenant.members.read',
-        ]));
+        return tenantResponse(
+          workspace([
+            'tenant.patients.read',
+            'tenant.websites.manage',
+            'tenant.subscriptions.read',
+            'tenant.prescriptions.read',
+            'tenant.members.read',
+          ]),
+        );
       }
       if (path.endsWith('/clinic-website')) {
         return {
@@ -113,8 +120,9 @@ describe('customer systems hub', () => {
     expect(hub.target.innerHTML).toContain('/website-builder/');
     expect(hub.target.innerHTML).toContain('/clinical-work/');
     expect(hub.target.innerHTML).toContain('/team-setup/');
-    expect(hub.target.innerHTML.indexOf('id="customer-modules-title"'))
-      .toBeLessThan(hub.target.innerHTML.indexOf('data-systems-foldout="website"'));
+    expect(hub.target.innerHTML.indexOf('id="customer-modules-title"')).toBeLessThan(
+      hub.target.innerHTML.indexOf('data-systems-foldout="website"'),
+    );
     expect(hub.target.innerHTML).not.toMatch(/<details[^>]*\bopen(?:\s|>)/);
     expect(hub.target.innerHTML).not.toContain('/appointments/');
     expect(hub.target.innerHTML).not.toContain('/finance/');
@@ -131,13 +139,11 @@ describe('customer systems hub', () => {
 
   it('uses a server-resolved workspace response already loading with customer data', async () => {
     const calls: string[] = [];
-    const response = tenantResponse(workspace([
-      'tenant.patients.read',
-      'tenant.websites.manage',
-    ]));
+    const response = tenantResponse(workspace(['tenant.patients.read', 'tenant.websites.manage']));
     const hub = customerHub(async (path) => {
       calls.push(path);
-      if (path.endsWith('/clinic-website')) return { status: 'DRAFT', draft: { slug: 'nakheel-clinic' } };
+      if (path.endsWith('/clinic-website'))
+        return { status: 'DRAFT', draft: { slug: 'nakheel-clinic' } };
       throw new Error(`Unexpected endpoint ${path}`);
     });
 
@@ -174,7 +180,12 @@ describe('customer systems hub', () => {
       if (path.endsWith('/clinic-website')) {
         websiteAttempts += 1;
         if (websiteAttempts === 1) throw new Error('temporary failure');
-        return { currentVersion: 2, status: 'PUBLISHED', publishedVersion: 2, draft: { slug: 'clinic-public' } };
+        return {
+          currentVersion: 2,
+          status: 'PUBLISHED',
+          publishedVersion: 2,
+          draft: { slug: 'clinic-public' },
+        };
       }
       if (path.endsWith('/subscription-portal')) throw new Error('temporary failure');
       throw new Error(`Unexpected endpoint ${path}`);

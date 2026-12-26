@@ -506,7 +506,9 @@ suite('Customer projects on isolated MongoDB', () => {
     await expect(projects.ctoBoard(actor(employeeId))).rejects.toMatchObject({ status: 403 });
     expect((await projects.ctoBoard(actor(ctoId))).changes).toHaveLength(1);
     await expect(projects.ctoBoard(actor(managerId))).rejects.toMatchObject({ status: 403 });
-    await expect(projects.assertProjectManagementAccess(actor(managerId))).rejects.toMatchObject({ status: 403 });
+    await expect(projects.assertProjectManagementAccess(actor(managerId))).rejects.toMatchObject({
+      status: 403,
+    });
     expect((await projects.ctoBoard(actor(directorId))).projects).toHaveLength(1);
     await expect(
       deployments.internalTimeline(actor(directorId), project.project.id),

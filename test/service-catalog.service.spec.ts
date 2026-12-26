@@ -145,7 +145,10 @@ describe('ServiceCatalogService', () => {
         metadata: expect.objectContaining({ changedFields: 'websitePrice' }),
       }),
     );
-    services.update.mockResolvedValue({ kind: 'changed', record: { ...record(), websitePrice: null } });
+    services.update.mockResolvedValue({
+      kind: 'changed',
+      record: { ...record(), websitePrice: null },
+    });
     await expect(
       service.update(context, serviceId, { websitePrice: null }, actor),
     ).resolves.toMatchObject({ websitePrice: null });

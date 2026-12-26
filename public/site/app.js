@@ -699,7 +699,7 @@
     return (
       '<main id="main">' +
       pageIntro(t.navPackages, t.packagesTitlePage, t.packagesIntro, 'intro-packages') +
-      '<section class="page-body packages-page"><div class="wrap"><div class="package-index" aria-hidden="true"><span>01 / LITE</span><span>02 / PRO</span><span>03 / INFINITY</span></div><div id="package-list" class="package-grid" aria-live="polite"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div><p class="quote-note">' +
+      '<section class="page-body packages-page"><div class="wrap"><div class="package-index" aria-hidden="true"><span>MAIN</span></div><div id="package-list" class="package-grid" aria-live="polite"><div class="skeleton-row"></div></div><p class="quote-note">' +
       t.packageContext +
       ' ' +
       t.packagePrivacy +
@@ -930,7 +930,7 @@
       t.package +
       '</label><select id="packageCode" name="packageCode"><option value="">' +
       t.noPackage +
-      '</option><option>Lite</option><option>Pro</option><option>Infinity</option></select></div><div class="field span-2"><label for="message">' +
+      '</option><option>Main</option></select></div><div class="field span-2"><label for="message">' +
       t.message +
       ' <span aria-hidden="true">*</span></label><textarea id="message" name="message" required minlength="10" maxlength="3000" aria-describedby="message-hint"></textarea><span id="message-hint" class="hint">' +
       t.messageHint +
@@ -1160,14 +1160,21 @@
     }
   }
   function packagePriceLabel(catalog, pack) {
-    var price = pack && pack.priceMinor !== null && pack.priceMinor !== undefined
-      ? packagePrice(pack.priceMinor)
-      : null;
-    if (!price) return esc(t.quoteBased);
-    var label = String(catalog.termsText || '').includes('تجريبي')
-      ? t.demoPriceLabel
-      : t.publishedPriceLabel;
-    return esc(label) + ' · ' + price;
+    var rows = [
+      ['priceMinor', locale === 'ar' ? 'شهريًا' : 'Monthly'],
+      ['semiAnnualPriceMinor', locale === 'ar' ? '٦ أشهر' : '6 months'],
+      ['annualPriceMinor', locale === 'ar' ? 'سنويًا' : 'Yearly'],
+      ['lifetimePriceMinor', locale === 'ar' ? 'مدى الحياة' : 'Lifetime'],
+    ]
+      .filter(function (row) {
+        return pack && pack[row[0]] !== null && pack[row[0]] !== undefined;
+      })
+      .map(function (row) {
+        return esc(row[1]) + ' · ' + packagePrice(pack[row[0]]);
+      });
+    if (!rows.length) return esc(t.quoteBased);
+    var draft = String((catalog && catalog.termsText) || '').includes('تجريبي');
+    return (draft ? esc(t.demoPriceLabel) + '<br>' : '') + rows.join('<br>');
   }
   function packageCard(code, catalog, compact) {
     var p = packageData(code, catalog);
@@ -1225,7 +1232,7 @@
     if (el && window.ThanarahReferenceHome) {
       el.innerHTML = window.ThanarahReferenceHome(locale, t, { escape: esc }).packages(data);
     } else if (el)
-      el.innerHTML = ['Lite', 'Pro', 'Infinity']
+      el.innerHTML = ['Main']
         .map(function (c) {
           return packageCard(c, data, true);
         })
@@ -1234,7 +1241,7 @@
   function renderPackages(data) {
     var el = document.getElementById('package-list');
     if (el)
-      el.innerHTML = ['Lite', 'Pro', 'Infinity']
+      el.innerHTML = ['Main']
         .map(function (c) {
           return packageCard(c, data, false);
         })
@@ -1299,7 +1306,7 @@
             window.ThanarahReferenceHome(locale, t, { escape: esc }).packageFallback()
           :
           errorNotice +
-           ['Lite', 'Pro', 'Infinity']
+           ['Main']
             .map(function (c) {
               return packageCard(c, { packages: [] }, true);
             })
@@ -1307,7 +1314,7 @@
       else if (id === 'package-list')
         el.innerHTML =
           errorNotice +
-          ['Lite', 'Pro', 'Infinity']
+          ['Main']
             .map(function (c) {
               return packageCard(c, { packages: [] }, false);
             })
@@ -1353,7 +1360,7 @@
         else field.value = contactState.draft[name];
       });
     } else {
-      if (['Lite', 'Pro', 'Infinity'].indexOf(queryPackage) >= 0)
+      if (queryPackage === 'Main')
         packageSelect.value = queryPackage;
       var queryTopic = new URLSearchParams(location.search).get('topic');
       if (

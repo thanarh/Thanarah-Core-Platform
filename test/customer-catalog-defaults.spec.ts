@@ -37,28 +37,21 @@ describe('customer catalog defaults', () => {
       'team-access',
     ]);
     expect(catalog.draft.services.every((item) => item.published)).toBe(false);
-    expect(catalog.draft.packages.map((item) => item.priceMinor)).toEqual([
-      '19900',
-      '35900',
-      '53850',
-    ]);
-    expect(catalog.draft.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Infinity']);
-    expect(catalog.draft.packages.map((item) => item.published)).toEqual([true, true, true]);
-    expect(catalog.draft.packages[0].features).toEqual([
-      'إدارة المرضى والمواعيد والزيارات',
-      'تنظيم أدوار الفريق',
-    ]);
-    expect(catalog.draft.packages[1].features).toEqual([
-      'إدارة المرضى والمواعيد والزيارات',
-      'تنظيم أدوار الفريق',
-    ]);
-    expect(catalog.draft.packages[2].features).toEqual([]);
+    const [main] = catalog.draft.packages;
+    expect(catalog.draft.packages).toHaveLength(1);
+    expect(main).toMatchObject({
+      code: 'Main',
+      published: true,
+      priceMinor: '49900',
+      semiAnnualPriceMinor: '229900',
+      annualPriceMinor: '409900',
+      lifetimePriceMinor: '10099900',
+    });
     expect(catalog.draft.documents.map((item) => item.key)).toEqual([
       'commercial-register',
       'vat-certificate',
       'clinic-logo',
     ]);
-    expect(catalog.draft.packages[0].description).toContain('مسودة تجريبية');
     expect(catalog.draft.termsText).toContain('مسودة تجريبية');
   });
 
@@ -93,8 +86,8 @@ describe('customer catalog defaults', () => {
       'vat-certificate',
       'clinic-logo',
     ]);
-    expect(published.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Infinity']);
-    expect(published.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', '53850']);
+    expect(published.packages.map((item) => item.code)).toEqual(['Main']);
+    expect(published.packages[0].lifetimePriceMinor).toBe('10099900');
     expect(published.packages.every((item) => item.published)).toBe(true);
   });
 
@@ -115,7 +108,7 @@ describe('customer catalog defaults', () => {
     catalog.draft.packages[0].priceMinor = '99900';
     const published = await accountsFor(catalog).publicCatalog();
     expect(published.services).toEqual([]);
-    expect(published.packages[0].priceMinor).toBe('19900');
+    expect(published.packages[0].priceMinor).toBe('49900');
   });
 
   it('shows explicitly published services when a live catalog exists', async () => {
@@ -194,14 +187,15 @@ describe('customer catalog defaults', () => {
     const catalog = defaultCatalog();
     const live = publishLiveCatalog(catalog);
     live.termsText = 'Approved test terms for this synthetic catalog.';
-    live.packages[0].published = true;
-    live.packages[2].published = true;
-    live.packages[1].published = false;
+    live.packages.push(
+      { ...live.packages[0], code: 'Pro', published: false },
+      { ...live.packages[0], code: 'Infinity', priceMinor: '53850' },
+    );
     const published = await accountsFor(catalog).publicCatalog();
     expect(published.demo).toBe(false);
     expect(published.termsText).toBe('Approved test terms for this synthetic catalog.');
-    expect(published.packages.map((item) => item.code)).toEqual(['Lite', 'Infinity']);
-    expect(published.packages.map((item) => item.priceMinor)).toEqual(['19900', '53850']);
+    expect(published.packages.map((item) => item.code)).toEqual(['Main', 'Infinity']);
+    expect(published.packages.map((item) => item.priceMinor)).toEqual(['49900', '53850']);
   });
 
   it('preserves prior order intake settings when loading a catalog without the new toggle', () => {

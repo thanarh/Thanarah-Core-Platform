@@ -10,12 +10,11 @@ describe('customer package price presentation', () => {
     expect(source).not.toContain('esc(formatPackagePricing(');
   });
 
-  it('lists Infinity above the other packages without preselecting it', () => {
+  it('offers the Main package with all four of its prices', () => {
     const source = readFileSync('public/customer/app.js', 'utf8');
 
-    expect(source).toContain("const priority=['Infinity','Pro','Lite']");
-    expect(source).toContain(
-      "defaultCode=pkgs.some(item=>item.code==='Lite')?'Lite':pkgs[0]?.code",
-    );
+    expect(source).toContain("const priority=['Main']");
+    for (const label of ['شهريًا', 'لستة أشهر', 'سنويًا', 'مدى الحياة'])
+      expect(source).toContain(label);
   });
 });

@@ -78,9 +78,9 @@
       securityNote:
         'لا ترسل بيانات مرضى أو معلومات صحية حساسة عبر نموذج التواصل. هذا النموذج مخصص للاستفسارات التجارية والتشغيلية فقط.',
       packagesEyebrow: 'نقطة البداية',
-      packagesTitle: 'اختر بداية تناسب منشأتك.',
+      packagesTitle: 'باقة واحدة لمنشأتك.',
       packagesBody:
-        'استكشف الباقات، ثم ناقش معنا النطاق والتسعير. تعرض كل باقة تفاصيلها المنشورة، وما يحتاج إلى تقييم نحدده معك قبل الالتزام.',
+        'باقة Main بأسعار واضحة للمدد الشهرية والنصف سنوية والسنوية ومدى الحياة.',
       packagesLink: 'عرض الباقات',
       quote: 'اطلب مناقشة نطاق الباقة',
       unconfirmed: 'التفاصيل غير مؤكدة حاليًا. اسألنا عن النطاق.',
@@ -98,9 +98,9 @@
       faq2: 'هل موقع العيادة وواتساب متاحان؟',
       faq2Body:
         'نعم، موقع العيادة وقناة واتساب متاحان حسب الباقة. التسليم الآلي عبر GitHub والصوت والتكاملات الأخرى تحتاج إلى تقييم قبل تأكيدها.',
-      faq3: 'كيف يُحدد سعر الباقة؟',
+      faq3: 'كم سعر باقة ثنارة؟',
       faq3Body:
-        'الباقات معروضة حاليًا بطلب عرض سعر. نراجع احتياجات المنشأة أولًا، ثم نوضح نطاق العمل والتكلفة قبل أي التزام.',
+        'باقة Main: ٤٩٩ ريال شهريًا، أو ٢٬٢٩٩ لستة أشهر، أو ٤٬٠٩٩ سنويًا، أو ١٠٠٬٩٩٩ مدى الحياة. الأسعار قبل ضريبة القيمة المضافة.',
       faq4: 'هل يمكن إرسال معلومات مريض عبر نموذج التواصل؟',
       faq4Body: 'لا. النموذج للاستفسارات المهنية فقط. لا تضع فيه أسماء المرضى أو أي بيانات صحية.',
       faq5: 'كيف أبدأ؟',
@@ -135,9 +135,9 @@
       ctoRole: 'الرئيس التنفيذي للتقنية، CTO',
       ctoImageAlt: 'Youssef Darwish، الرئيس التنفيذي للتقنية في ثنارة',
       founderImageAlt: 'فيصل العنيزي، المؤسس والرئيس التنفيذي لثنارة',
-      packagesTitlePage: 'اختيار نقطة بداية يجب أن يكون واضحًا.',
+      packagesTitlePage: 'باقة واحدة، وأربع مدد.',
       packagesIntro:
-        'تعرّف على باقات (Lite) و(Pro) و(Infinity)، واختر الباقة المناسبة لمنشأتك. نعرض التفاصيل والأسعار المنشورة بوضوح.',
+        'باقة Main تشمل نظام العيادة وموقعها وواتساب. اختر المدة التي تناسبك.',
       packageContext: 'كل منشأة لها سياقها. يمكننا مناقشة الاحتياج أولًا، ثم توضيح ما يمكن تأكيده.',
       packagePrivacy: 'يرجى عدم إرسال معلومات مرضى أو بيانات صحية حساسة.',
       servicesTitle: 'خدمات تنطلق من احتياج المنشأة.',
@@ -368,9 +368,9 @@
       securityNote:
         'Do not submit patient details or sensitive health information through this contact form. It is for business and operational enquiries only.',
       packagesEyebrow: 'A place to begin',
-      packagesTitle: 'Find the right starting point for your practice.',
+      packagesTitle: 'One package for your practice.',
       packagesBody:
-        'Explore the packages, then discuss scope and pricing with us. Each package shows its published details; anything requiring assessment is clarified before you commit.',
+        'The Main package, with clear monthly, six-month, yearly and lifetime prices.',
       packagesLink: 'View packages',
       quote: 'Discuss package scope',
       unconfirmed: 'Details are not confirmed. Ask us about scope.',
@@ -388,9 +388,9 @@
       faq2: 'Are the clinic website and WhatsApp available?',
       faq2Body:
         'Yes, the clinic website and WhatsApp are available depending on the package. Automated GitHub delivery, voice and other integrations need assessment first.',
-      faq3: 'How is a package priced?',
+      faq3: 'How much does Thanarah cost?',
       faq3Body:
-        'Packages are currently quote-based. We review your practice’s needs first, then clarify the scope and cost before any commitment.',
+        'The Main package is SAR 499 monthly, 2,299 for six months, 4,099 yearly, or 100,999 lifetime. Prices exclude VAT.',
       faq4: 'Can I include patient information in the contact form?',
       faq4Body:
         'No. The form is for professional enquiries only. Do not include patient names or health information.',
@@ -427,9 +427,9 @@
       ctoRole: 'Chief Technology Officer, CTO',
       ctoImageAlt: 'Youssef Darwish, Thanarah Chief Technology Officer',
       founderImageAlt: 'Faisal alenizi, Thanarah Founder & CEO',
-      packagesTitlePage: 'A starting point should be clear.',
+      packagesTitlePage: 'One package, four terms.',
       packagesIntro:
-        'Explore Lite, Pro and Infinity, and choose the right package for your practice. Published details and prices are shown here.',
+        'The Main package includes the clinic system, website and WhatsApp. Choose the term that suits you.',
       packageContext:
         'Every practice has its own context. We can discuss the need first, then clarify what can be confirmed.',
       packagePrivacy: 'Please do not submit patient details or sensitive health information.',

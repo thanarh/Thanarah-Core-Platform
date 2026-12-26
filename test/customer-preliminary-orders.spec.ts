@@ -63,13 +63,13 @@ describe('preliminary customer order intake', () => {
     const h = ordersFor();
     const order = await h.service.create(h.account.userId, {
       operationId: randomUUID(),
-      packageCode: 'Lite',
+      packageCode: 'Main',
     });
 
     expect(order.status).toBe('DRAFT');
     expect(order.preliminary).toBe(true);
-    expect(order.packageSnapshot.code).toBe('Lite');
-    expect(order.packageSnapshot.priceMinor).toBe('19900');
+    expect(order.packageSnapshot.code).toBe('Main');
+    expect(order.packageSnapshot.priceMinor).toBe('49900');
     expect(order.termsVersion).toBe(1);
     expect(order.termsText).toBe(PRELIMINARY_ORDER_TERMS);
     expect(order.requirements.map((item) => item.key)).toEqual([
@@ -89,7 +89,7 @@ describe('preliminary customer order intake', () => {
     await expect(
       h.service.create(h.account.userId, {
         operationId: randomUUID(),
-        packageCode: 'Lite',
+        packageCode: 'Main',
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_ORDERS_CLOSED' });
     expect(h.ordersCollection.insertOne).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ describe('preliminary customer order intake', () => {
     await expect(
       service.create(randomUUID(), orderId, {
         operationId: randomUUID(),
-        subtotalMinor: '19900',
+        subtotalMinor: '49900',
         taxMinor: '0',
         description: 'Synthetic invoice test',
         dueDate: '2026-11-26',

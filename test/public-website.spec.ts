@@ -411,7 +411,7 @@ describe('Public website route and reusable component regressions', () => {
       termsText: 'هذه مسودة تجريبية غير نهائية.',
       packages: [
         {
-          code: 'Lite',
+          code: 'Main',
           published: true,
           description: '<img onerror=alert(1)>',
           features: ['<script>bad</script>'],
@@ -428,16 +428,14 @@ describe('Public website route and reusable component regressions', () => {
     expect(html).toContain('src="/assets/saudi-riyal-symbol.png"');
     expect(html).not.toContain('50 SAR');
     expect(html).not.toContain('999900');
-    for (const code of ['Lite', 'Pro', 'Infinity']) {
-      expect(html).toContain(`/contact/?package=${code}`);
-    }
+    expect(html).toContain('/contact/?package=Main');
   });
   it('routes published home packages to customer ordering only when order intake is open', () => {
     const html = renderers('en').referencePackages({
       ordersOpen: true,
       packages: [
         {
-          code: 'Lite',
+          code: 'Main',
           published: true,
           description: 'Approved demo',
           features: [],
@@ -445,9 +443,8 @@ describe('Public website route and reusable component regressions', () => {
         },
       ],
     });
-    expect(html).toContain('/customer/?package=Lite');
-    expect(html).toContain('/customer/?package=Infinity');
-    expect(html).not.toContain('/contact/?package=Lite');
+    expect(html).toContain('/customer/?package=Main');
+    expect(html).not.toContain('/contact/?package=Main');
   });
   it('retains the original platform workspaces alongside the new public entry', () => {
     for (const path of [

@@ -14,46 +14,27 @@
         })[character],
     );
 
-  const defaultPackageCodes = ['Lite', 'Pro', 'Infinity'];
-  const packageDefaults = {
-    Lite: { code: 'Lite', description: '', features: [], planId: null, priceMinor: '19900', published: true },
-    Pro: { code: 'Pro', description: '', features: [], planId: null, priceMinor: '35900', published: true },
-    Infinity: {
-      code: 'Infinity',
-      description: 'الباقة الأعلى ضمن باقات ثنارة، بسعر شهري 538.50 ر.س قبل الضريبة.',
-      features: [],
-      planId: null,
-      priceMinor: '53850',
-      published: true,
-    },
+  // One package is on sale; older codes are dropped from the editable draft.
+  const mainPackage = {
+    code: 'Main',
+    description: '',
+    features: [],
+    planId: null,
+    priceMinor: '49900',
+    semiAnnualPriceMinor: '229900',
+    annualPriceMinor: '409900',
+    lifetimePriceMinor: '10099900',
+    published: true,
   };
+  const extraPrices = [
+    ['semiAnnualPriceMinor', 'سعر ٦ أشهر بالهللات'],
+    ['annualPriceMinor', 'السعر السنوي بالهللات'],
+    ['lifetimePriceMinor', 'سعر مدى الحياة بالهللات'],
+  ];
 
   function normalizePackages(packages) {
-    const byCode = new Map(
-      (Array.isArray(packages) ? packages : []).map((item) => [item.code, item]),
-    );
-    const legacy = byCode.get('Customize');
-    if (legacy) {
-      const current = byCode.get('Infinity') || legacy;
-      const description =
-        String(current.description || '').includes('مسودة تجريبية')
-          ? packageDefaults.Infinity.description
-          : current.description;
-      byCode.set('Infinity', {
-        ...current,
-        code: 'Infinity',
-        description,
-        priceMinor: '53850',
-      });
-      byCode.delete('Customize');
-    }
-    if (byCode.has('Lite') && byCode.has('Pro') && !byCode.has('Infinity')) {
-      byCode.set('Infinity', { ...packageDefaults.Infinity });
-    }
-    if (byCode.size === 0) {
-      return defaultPackageCodes.map((code) => ({ ...packageDefaults[code] }));
-    }
-    return [...byCode.values()];
+    const main = (Array.isArray(packages) ? packages : []).find((item) => item.code === 'Main');
+    return [{ ...(main || mainPackage) }];
   }
 
   function serviceEditor(service = {}, disabled = false) {
@@ -80,6 +61,7 @@
         <label class="field span2"><span>وصف الباقة</span><textarea data-field="description" maxlength="1000" required ${lock}>${esc(item.description)}</textarea></label>
         <label class="field span2"><span>المزايا، ميزة واحدة في السطر</span><textarea data-field="features" maxlength="3000" ${lock}>${esc((item.features || []).join('\n'))}</textarea></label>
         <label class="field"><span>السعر بالهللات</span><input data-field="priceMinor" type="number" min="0" step="1" value="${esc(item.priceMinor)}" ${lock}></label>
+        ${extraPrices.map(([field, label]) => `<label class="field"><span>${label}</span><input data-field="${field}" type="number" min="0" step="1" value="${esc(item[field])}" ${lock}></label>`).join('')}
       </div>
     </article>`;
   }
@@ -184,6 +166,12 @@
           .map((feature) => feature.trim())
           .filter(Boolean),
         priceMinor: row.querySelector('[data-field="priceMinor"]').value.trim() || null,
+        ...Object.fromEntries(
+          extraPrices.map(([field]) => [
+            field,
+            row.querySelector(`[data-field="${field}"]`).value.trim() || null,
+          ]),
+        ),
         published: row.querySelector('[data-field="published"]').checked,
       };
     });
@@ -198,5 +186,11 @@
     };
   }
 
-  root.PlatformCustomerCatalog = { render, readForm, serviceEditor, documentEditor, normalizePackages };
+  root.PlatformCustomerCatalog = {
+    render,
+    readForm,
+    serviceEditor,
+    documentEditor,
+    normalizePackages,
+  };
 })(window);

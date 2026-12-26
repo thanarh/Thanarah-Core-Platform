@@ -11,7 +11,7 @@ import type { OperationsError } from '../src/internal-operations/operations.erro
 import { TenantStorageNotConfiguredError } from '../src/tenant/tenant-storage.errors';
 import type { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
 
-function makeDb(planKey = 'PRO') {
+function makeDb(planKey = 'MAIN') {
   const planId = randomUUID();
   const plan = platformPlanSchema.parse({
     _id: planId,
@@ -69,7 +69,7 @@ describe('automatic clinic setup from a customer order', () => {
     const provisioning = new JourneyProvisioning(
       storage as unknown as TenantStorageProvisioningService,
     );
-    const packageSnapshot = defaultCatalog().draft.packages.find((item) => item.code === 'Pro')!;
+    const packageSnapshot = defaultCatalog().draft.packages.find((item) => item.code === 'Main')!;
     const account = {
       _id: randomUUID(),
       userId: randomUUID(),
@@ -96,7 +96,7 @@ describe('automatic clinic setup from a customer order', () => {
       version: 1,
       preliminary: true,
       purpose: 'NEW',
-      packageCode: 'Pro',
+      packageCode: 'Main',
       packageSnapshot,
       requirements: [],
       termsVersion: 1,

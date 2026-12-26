@@ -207,7 +207,7 @@ async function publish() {
 async function draft() {
   await publish();
   const account = await customer();
-  const order = await orders.create(account.userId, { ...op(), packageCode: 'Lite' });
+  const order = await orders.create(account.userId, { ...op(), packageCode: 'Main' });
   return { account, order };
 }
 const fileBytes = Buffer.from('%PDF-1.4\nSynthetic document, not real customer data.\n%%EOF');
@@ -241,7 +241,7 @@ async function submitted() {
 }
 async function preliminarySubmitted(publishCatalog = true) {
   const account = await customer();
-  let order = await orders.create(account.userId, { ...op(), packageCode: 'Lite' });
+  let order = await orders.create(account.userId, { ...op(), packageCode: 'Main' });
   const docs: Array<{ _id: string; version: number }> = [];
   for (const requirement of order.requirements) {
     docs.push(
@@ -488,7 +488,7 @@ suite('Customer journey isolated business acceptance', () => {
     const c = await accounts.publicCatalog();
     expect(c.demo).toBe(true);
     expect(c.requestOnly).toBe(true);
-    expect(c.packages.map((item) => item.code)).toEqual(['Lite', 'Pro', 'Infinity']);
+    expect(c.packages.map((item) => item.code)).toEqual(['Main']);
     expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', '53850']);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
     expect(c.services).toHaveLength(0);
@@ -512,7 +512,7 @@ suite('Customer journey isolated business acceptance', () => {
     });
     const account = await customer();
     await expect(
-      orders.create(account.userId, { ...op(), packageCode: 'Lite' }),
+      orders.create(account.userId, { ...op(), packageCode: 'Main' }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_ORDERS_CLOSED' });
   });
   it('keeps platform catalog edits in draft until a different reviewer publishes them', async () => {
@@ -577,12 +577,12 @@ suite('Customer journey isolated business acceptance', () => {
       .collection('customer_accounts')
       .updateOne({ userId: account.userId }, { $unset: { 'profile.taxNumber': '' } } as never);
     await expect(
-      orders.create(account.userId, { ...op(), packageCode: 'Lite' }),
+      orders.create(account.userId, { ...op(), packageCode: 'Main' }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_TAX_NUMBER_REQUIRED' });
   });
   it('creates a preliminary order before catalog publication and still requires independent publication', async () => {
     const a = await customer();
-    const preliminary = await orders.create(a.userId, { ...op(), packageCode: 'Lite' });
+    const preliminary = await orders.create(a.userId, { ...op(), packageCode: 'Main' });
     expect(preliminary.status).toBe('DRAFT');
     expect(preliminary.termsVersion).toBeGreaterThan(0);
     expect(preliminary.termsText).toContain('سجلات تجهيز غير مفعّلة');
@@ -894,7 +894,7 @@ suite('Customer journey isolated business acceptance', () => {
   it('requires email proof before file storage or submission and limits attempts', async () => {
     await publish();
     const a = await customer(undefined, false);
-    const order = await orders.create(a.userId, { ...op(), packageCode: 'Lite' });
+    const order = await orders.create(a.userId, { ...op(), packageCode: 'Main' });
     await expect(
       documents.upload(a.userId, order._id, file, { ...op(), key: 'license', version: 1 }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_EMAIL_REQUIRED' });
@@ -928,7 +928,7 @@ suite('Customer journey isolated business acceptance', () => {
     expect(
       await db.collection('customer_documents').countDocuments({ customerId: account._id }),
     ).toBe(0);
-    const next = await orders.create(account.userId, { ...op(), packageCode: 'Lite' });
+    const next = await orders.create(account.userId, { ...op(), packageCode: 'Main' });
     await documents.upload(account.userId, next._id, file, { ...op(), key: 'license', version: 1 });
     const result = await orders.action(account.userId, next._id, {
       ...op(),
@@ -1201,12 +1201,12 @@ suite('Customer journey isolated business acceptance', () => {
   });
   it('starts renewal as a fresh review without automatically extending the old subscription', async () => {
     const { account: a, order: o } = await active();
-    await expect(orders.create(a.userId, { ...op(), packageCode: 'Lite' })).rejects.toMatchObject({
+    await expect(orders.create(a.userId, { ...op(), packageCode: 'Main' })).rejects.toMatchObject({
       code: 'CUSTOMER_RENEWAL_REQUIRED',
     });
     const renewal = await orders.create(a.userId, {
       ...op(),
-      packageCode: 'Lite',
+      packageCode: 'Main',
       parentOrderId: o._id,
     });
     expect(renewal.purpose).toBe('RENEWAL');
@@ -1358,7 +1358,7 @@ suite('Customer journey isolated business acceptance', () => {
   it('rolls back the business write and retry record when audit storage fails', async () => {
     await publish();
     const a = await customer(),
-      input = { ...op(), packageCode: 'Lite' };
+      input = { ...op(), packageCode: 'Main' };
     try {
       await db.command({
         collMod: 'customer_events',

@@ -7,6 +7,8 @@ export const minor = z.string().regex(/^(0|[1-9]\d{0,11})$/u);
 export const command = { operationId: id };
 export const version = z.number().int().nonnegative();
 export const packageCode = z.enum([
+  // The one package on sale. The other codes keep saved orders readable.
+  'Main',
   'BookingOnline',
   'ClinicManagement',
   'SmartAgent',
@@ -30,6 +32,8 @@ export const packageSchema = z
     planId: id.nullable(),
     priceMinor: minor.nullable(),
     annualPriceMinor: minor.nullable().optional(),
+    semiAnnualPriceMinor: minor.nullable().optional(),
+    lifetimePriceMinor: minor.nullable().optional(),
     published: z.boolean(),
   })
   .strict();
@@ -58,7 +62,7 @@ export const catalogDataSchema = z
           .strict(),
       )
       .max(30),
-    packages: z.array(packageSchema).min(3).max(8),
+    packages: z.array(packageSchema).min(1).max(8),
     documents: z.array(requirement).max(10),
     seller: sellerSchema.nullable(),
   })
@@ -341,29 +345,19 @@ export function defaultCatalog(): Catalog {
       seller: null,
       packages: [
         {
-          code: 'Lite' as const,
-          description:
-            'مسودة تجريبية للباقة الأساسية؛ نطاق المزايا قابل للتعديل من إدارة الكتالوج قبل النشر.',
-          features: ['إدارة المرضى والمواعيد والزيارات', 'تنظيم أدوار الفريق'],
+          code: 'Main' as const,
+          description: 'باقة ثنارة الواحدة: نظام العيادة وموقعها وواتساب. الأسعار قبل ضريبة القيمة المضافة.',
+          features: [
+            'إدارة المرضى والمواعيد والزيارات',
+            'أدوار الفريق وصلاحياته',
+            'موقع العيادة وطلبات الحجز',
+            'واتساب العيادة',
+          ],
           planId: null,
-          priceMinor: '19900',
-          published: true,
-        },
-        {
-          code: 'Pro' as const,
-          description:
-            'مسودة تجريبية للباقة الموسعة؛ راجع النطاق والمزايا من إدارة الكتالوج قبل النشر.',
-          features: ['إدارة المرضى والمواعيد والزيارات', 'تنظيم أدوار الفريق'],
-          planId: null,
-          priceMinor: '35900',
-          published: true,
-        },
-        {
-          code: 'Infinity' as const,
-          description: 'الباقة الأعلى ضمن باقات ثنارة، بسعر شهري 538.50 ر.س قبل الضريبة.',
-          features: [],
-          planId: null,
-          priceMinor: '53850',
+          priceMinor: '49900',
+          semiAnnualPriceMinor: '229900',
+          annualPriceMinor: '409900',
+          lifetimePriceMinor: '10099900',
           published: true,
         },
       ],
