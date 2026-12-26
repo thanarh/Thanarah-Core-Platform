@@ -68,3 +68,4 @@
 - [Clinic inventory role separation](clinic-inventory-role-separation.md) — Owner all; Admin suppliers/POs without review; Pharmacist stock/receipt; Finance PO read; Doctor availability only.
 - [Customer account OTP channel](thanarah-customer-otp-channel.md) — Customer-journey OTP uses Thanarah's central connected WhatsApp; require consent, readiness, and real code verification.
 - [Two live deployments](thanarah-two-deployments.md) — clinic domains run on Render from public GitHub main; Replit publish does not update them.
+- [Platform support tenant context](platform-support-tenant-context.md) — test clinic writes as SUPER_ADMIN too; it has no membership.

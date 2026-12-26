@@ -9,6 +9,8 @@ import {
   documentTimestamps,
   newStableId,
   platformUserSchema,
+  stableAssignmentId,
+  tenantMembershipRoleSchema,
   tenantMembershipSchema,
 } from '../platform-mongo/platform-mongo.models';
 import { PlatformAuditService } from '../platform-security/platform-audit.service';
@@ -82,6 +84,14 @@ export class TenantTeamService {
       suspendedAt: null,
       removedAt: null,
     });
+    // Written with the account: the role service needs an actor membership, which platform support lacks.
+    const assignment = tenantMembershipRoleSchema.parse({
+      _id: stableAssignmentId(membership._id, role.id),
+      tenantId: context.tenantId,
+      membershipId: membership._id,
+      tenantRoleId: role.id,
+      assignedAt: now,
+    });
     const db = await this.mongo.getDatabase();
     const users = db.collection<typeof user>('platform_users');
     const taken = () => new HttpException('هذا البريد مستخدم في حساب آخر. استخدم بريدًا مختلفًا.', 409);
@@ -90,6 +100,7 @@ export class TenantTeamService {
       await this.mongo.withTransaction(async (session) => {
         await users.insertOne(user, { session });
         await db.collection<typeof membership>('tenant_memberships').insertOne(membership, { session });
+        await db.collection<typeof assignment>('tenant_membership_roles').insertOne(assignment, { session });
       });
     } catch (error) {
       if (await users.findOne({ email: input.email, _id: { $ne: user._id } })) throw taken();
@@ -101,20 +112,22 @@ export class TenantTeamService {
       sessionId: actor.sessionId,
       subjectUserId: user._id,
       subjectTenantId: context.tenantId,
-      metadata: { membershipId: membership._id, source: 'clinic-team' },
+      metadata: { membershipId: membership._id, roleId: role.id, roleCode: role.code, source: 'clinic-team' },
     });
 
     // The sign-in exists from here on, so a later failure must not hide its password.
     let complete = true;
     try {
-      await this.roles.assignRole(context, membership._id, role.id, actor);
       const profile = await this.staff.create(
         context,
         { membershipId: membership._id, ...(input.jobTitle ? { jobTitle: input.jobTitle } : {}) },
         actor,
       );
-      const facilities = await this.facilities.list(context, { status: 'ACTIVE', limit: 100, offset: 0 });
-      for (const facility of facilities.items) {
+      // Facility scope needs a clinic member as actor; platform support has none.
+      const facilities = context.membershipId
+        ? (await this.facilities.list(context, { status: 'ACTIVE', limit: 100, offset: 0 })).items
+        : [];
+      for (const facility of facilities) {
         await this.scopes.assignFacility(context, profile.id, { facilityId: facility.id }, actor);
       }
     } catch {
