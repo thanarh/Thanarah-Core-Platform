@@ -721,7 +721,9 @@
     }
     if (action === 'commit-import') {
       if (!hasManage() || !state.workspace || !state.importPreview) return;
-      const readyRows = state.importPreview.rows.filter((r) => r.status === 'ready' && r.data).map((r) => r.data);
+      // The preview returns the birth date as a timestamp; saving takes the date only.
+      const readyRows = state.importPreview.rows.filter((r) => r.status === 'ready' && r.data).map((r) =>
+        r.data.dateOfBirth ? { ...r.data, dateOfBirth: r.data.dateOfBirth.slice(0, 10) } : r.data);
       if (!readyRows.length) return;
       state.importBusy = true; state.importError = ''; render();
       try {

@@ -83,3 +83,7 @@ describe('pulled rows through the clinic import', () => {
     expect(patientMigrationCommitSchema.safeParse({ ownerConsentConfirmed: true, rows: [data] }).success).toBe(true);
   });
 });
+
+it('the patients page import also saves only the date part', () => {
+  expect(readFileSync('public/patients/app.js', 'utf8')).toContain('dateOfBirth: r.data.dateOfBirth.slice(0, 10)');
+});
