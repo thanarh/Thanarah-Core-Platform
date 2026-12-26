@@ -2087,6 +2087,8 @@
     },
   };
 
+  api.clinicRequest = (tenantId, path, options) => request(tenantPath(tenantId, path), options);
+
   // Studio uses the same volatile session and refresh handling as clinic workspaces.
   const studioPath = (tenantId, suffix = '') => tenantPath(tenantId, '/studio' + suffix);
   Object.assign(api, {

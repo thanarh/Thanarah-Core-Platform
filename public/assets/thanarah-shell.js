@@ -455,6 +455,7 @@
     },
     { path: '/website-builder', group: 'operations', any: ['tenant.websites.manage'], ar: 'موقع العيادة', en: 'Clinic website' },
     { path: '/studio', group: 'operations', any: ['tenant.websites.manage'], ar: 'المتاجر وبناء الأنظمة', en: 'Stores & systems' },
+    { path: '/clinic-system', group: 'operations', any: ['tenant.finance.read', 'tenant.patients.read'], ar: 'نظام العيادة', en: 'Clinic system' },
     { path: '/finance', group: 'operations', any: ['tenant.finance.read'], ar: 'المالية', en: 'Finance' },
     {
       path: '/communications',
