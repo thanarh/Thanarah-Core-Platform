@@ -164,6 +164,31 @@ export class ClinicWebsiteService {
     return { ...(await this.toPublicSite(site)), slug: site.draft.slug };
   }
 
+  /** A question from the site's contact form; it shares the clinic's request inbox. */
+  async createContactRequest(
+    slug: string,
+    input: { fullName: string; phone: string; message: string },
+  ): Promise<{ reference: string; receivedAt: Date }> {
+    const site = await this.store.findPublishedBySlug(slug);
+    return this.bookingRequests.create(site.tenantId, slug, {
+      fullName: input.fullName,
+      phone: input.phone,
+      message: input.message,
+      doctorId: null,
+      doctorName: null,
+      serviceId: null,
+      serviceName: null,
+      branchId: null,
+      branchName: null,
+      requestedDate: null,
+      requestedStartsAt: null,
+      requestedEndsAt: null,
+      requestedTimeZone: null,
+      requestedLocalStart: null,
+      requestedLocalEnd: null,
+    });
+  }
+
   async createBookingRequest(
     slug: string,
     input: ClinicWebsiteBookingRequestInput,

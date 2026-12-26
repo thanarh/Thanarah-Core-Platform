@@ -42,6 +42,7 @@ const bookingRequestSchema = z
       .regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/u)
       .nullable()
       .optional(),
+    message: z.string().max(600).optional(),
     status: z.enum(['NEW', 'CONTACTED', 'CLOSED']),
     consentAt: z.date(),
     createdAt: z.date(),
@@ -68,6 +69,7 @@ export class ClinicWebsiteBookingStore {
     websiteSlug: string,
     input: {
       source?: 'WHATSAPP_AI';
+      message?: string;
       fullName: string;
       phone: string;
       doctorId: string | null;

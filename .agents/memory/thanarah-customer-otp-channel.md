@@ -8,3 +8,7 @@ Customer-journey phone verification sends OTP through Thanarah's central platfor
 **Why:** The customer signup OTP path previously called a separate Thanarah API requiring an unconfigured `THANARAH_API_KEY`, while the connected platform Baileys and QIROX patient-portal integration were separate channels.
 
 **How to apply:** Preserve the channel boundaries. Use `PlatformWhatsAppBaileysService` for customer-journey OTP; keep QIROX restricted to the patient portal's development flow. Protect send retries against duplicate messages when a Baileys send outcome is uncertain. Production code publication still requires its own approval.
+
+On 2026-12-26 the owner also asked for this central channel to send sign-in codes to
+a clinic site's own customers (phone OTP, or email and password), with one sign-in
+page for customers and staff. Those customer sessions grant no staff access.

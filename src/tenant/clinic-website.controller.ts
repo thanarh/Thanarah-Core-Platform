@@ -27,6 +27,8 @@ import {
   clinicWebsiteVersionParamSchema,
   clinicWebsiteBookingRequestIdParamSchema,
   clinicWebsiteBookingRequestInputSchema,
+  clinicWebsiteContactInputSchema,
+  type ClinicWebsiteContactInput,
   clinicWebsiteBookingRequestStatusSchema,
   clinicWebsiteAvailabilityQuerySchema,
   saveClinicWebsiteDraftSchema,
@@ -156,6 +158,16 @@ export class PublicClinicWebsiteController {
     query: ClinicWebsiteAvailabilityQuery,
   ): ReturnType<ClinicWebsiteService['publicAvailability']> {
     return this.websites.publicAvailability(slug, query);
+  }
+
+  @Post(':slug/contact')
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  contact(
+    @Param('slug', new ZodValidationPipe(clinicWebsiteSlugParamSchema)) slug: string,
+    @Body(new ZodValidationPipe(clinicWebsiteContactInputSchema)) body: ClinicWebsiteContactInput,
+  ): ReturnType<ClinicWebsiteService['createContactRequest']> {
+    return this.websites.createContactRequest(slug, body as { fullName: string; phone: string; message: string });
   }
 
   @Post(':slug/booking-requests')

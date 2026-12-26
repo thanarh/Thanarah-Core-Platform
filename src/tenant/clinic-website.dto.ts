@@ -29,6 +29,21 @@ const clinicWebsiteLocalDateSchema = z
     );
   });
 
+export const clinicWebsiteContactInputSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(100),
+    phone: z
+      .string()
+      .trim()
+      .max(24)
+      .transform((value) => value.replace(/[() -]/gu, ''))
+      .refine((value) => /^(?:\+?[1-9][0-9]{7,14}|0[0-9]{8,14})$/u.test(value)),
+    message: z.string().trim().min(2).max(600),
+    consentAccepted: z.literal(true),
+  })
+  .strict();
+export type ClinicWebsiteContactInput = z.infer<typeof clinicWebsiteContactInputSchema>;
+
 export const clinicWebsiteBookingRequestInputSchema = z
   .object({
     fullName: z.string().trim().min(2).max(100),

@@ -1124,3 +1124,22 @@ body.clinic-site-public {
 .site-offer-price small { font-size: 13px; }
 .site-offer-order { background: var(--site-primary); color: #fff; text-decoration: none; border-radius: 10px; padding: 9px 16px; font-weight: 700; font-size: 14px; }
 @media (max-width: 650px) { .site-render .site-hero-art--logo { display: grid; min-height: 180px; } }
+
+.site-offers-all { display: inline-block; margin-top: 24px; }
+.site-offer-search { font: inherit; border: 1px solid #d9d3c5; border-radius: 999px; padding: 8px 18px; min-width: 200px; background: #fff; }
+.site-offer, .site-category { transition: transform .2s ease, box-shadow .2s ease; }
+.site-offer:hover, .site-category:hover { transform: translateY(-4px); box-shadow: 0 18px 36px rgba(20, 45, 36, .13); }
+.site-render :is(.site-categories, .site-steps, .site-enquiry) { padding-block: clamp(36px, 5vw, 64px); }
+.site-render :is(.site-categories, .site-steps, .site-enquiry) .site-section-inner { width: min(1180px, calc(100% - 32px)); margin-inline: auto; max-width: none; padding: 0; }
+.site-category-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.site-category { display: grid; justify-items: center; gap: 6px; padding: 28px; border-radius: 22px; text-decoration: none; color: #17352b; background: linear-gradient(160deg, #fff, color-mix(in srgb, var(--site-primary) 10%, #fff)); border: 1px solid color-mix(in srgb, var(--site-primary) 16%, #fff); }
+.site-category-icon { font-size: 36px; }
+.site-category small { color: #66736d; }
+.site-render .site-steps { background: var(--site-primary); color: #fff; }
+.site-render .site-steps .site-section-title { color: #fff; }
+.site-step-list { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin: 0; padding: 0; }
+.site-step-list li { counter-increment: step; display: grid; gap: 8px; padding: 22px; border-radius: 18px; background: rgba(255, 255, 255, .1); }
+.site-step-list li::before { content: counter(step); width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--site-accent); color: #17352b; font-weight: 800; }
+.site-enquiry-quick { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.site-enquiry-form { display: grid; gap: 14px; max-width: 620px; background: #fff; border: 1px solid #e8e3d8; border-radius: 22px; padding: 24px; box-shadow: 0 14px 36px rgba(20, 45, 36, .08); }
+.site-enquiry-form textarea { resize: vertical; }

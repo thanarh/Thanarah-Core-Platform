@@ -410,42 +410,174 @@
     card.append(bottom);
     return card;
   }
-  // Adds the clinic's published store catalogue to an already rendered site.
-  function renderProducts(site, data) {
+  function catalogue(data, view) {
     const products = data && data.store && Array.isArray(data.products) ? data.products : [];
-    if (!site || !products.length) return;
+    if (!products.length) return null;
     const block = el('section', 'site-section site-offers');
     block.id = 'clinic-offers';
     const inner = el('div', 'site-section-inner');
-    inner.append(el('h2', 'site-section-title', 'خدماتنا وعروضنا'));
+    inner.append(el(view === 'services' ? 'h1' : 'h2', 'site-section-title', view === 'services' ? 'كل خدماتنا' : 'خدماتنا وعروضنا'));
     const grid = el('div', 'site-offer-grid');
-    products.forEach(product => grid.append(productCard(product, data.store.slug)));
-    const present = [...new Set(products.map(product => categoryOf(product.name)))];
-    if (present.length > 1) {
-      const filters = el('div', 'site-offer-filters');
-      ['الكل', ...present].forEach((label, index) => {
-        const button = el('button', index ? '' : 'is-active', label);
+    const shown = view === 'services' ? products : products.slice(0, 8);
+    shown.forEach(product => grid.append(productCard(product, data.store.slug)));
+    if (view === 'services') {
+      const present = [...new Set(products.map(product => categoryOf(product.name)))];
+      const tools = el('div', 'site-offer-filters');
+      const search = el('input', 'site-offer-search');
+      search.type = 'search';
+      search.placeholder = 'ابحث عن خدمة';
+      search.setAttribute('aria-label', 'ابحث عن خدمة');
+      let category = data.category && present.includes(data.category) ? data.category : 'الكل';
+      const apply = () => [...grid.children].forEach(card => {
+        card.hidden = (category !== 'الكل' && card.dataset.category !== category) ||
+          !card.querySelector('h3').textContent.includes(search.value.trim());
+      });
+      ['الكل', ...present].forEach(label => {
+        const button = el('button', label === category ? 'is-active' : '', label);
         button.type = 'button';
         button.addEventListener('click', () => {
-          filters.querySelectorAll('button').forEach(other => other.classList.toggle('is-active', other === button));
-          [...grid.children].forEach(card => { card.hidden = !!index && card.dataset.category !== label; });
+          category = label;
+          tools.querySelectorAll('button').forEach(other => other.classList.toggle('is-active', other === button));
+          apply();
         });
-        filters.append(button);
+        tools.append(button);
       });
-      inner.append(filters);
-    }
+      search.addEventListener('input', apply);
+      tools.append(search);
+      inner.append(tools);
+      inner.append(grid);
+      apply();
+    } else inner.append(grid);
+    block.append(inner);
+    return block;
+  }
+  function categoryTiles(products, link) {
+    const counts = new Map();
+    products.forEach(product => counts.set(categoryOf(product.name), (counts.get(categoryOf(product.name)) || 0) + 1));
+    const block = el('section', 'site-section site-categories');
+    const inner = el('div', 'site-section-inner');
+    inner.append(el('h2', 'site-section-title', 'أقسامنا'));
+    const grid = el('div', 'site-category-grid');
+    const icons = { 'الأسنان': '🦷', 'الليزر': '✨', 'البشرة والحقن': '🌿' };
+    counts.forEach((count, name) => {
+      const tile = el('a', 'site-category');
+      tile.href = link('services') + '&category=' + encodeURIComponent(name);
+      tile.append(el('span', 'site-category-icon', icons[name] || '•'), el('strong', '', name), el('small', '', `عدد الخدمات: ${count}`));
+      grid.append(tile);
+    });
     inner.append(grid);
     block.append(inner);
-    const main = site.querySelector('.site-main');
-    const hero = main.querySelector('.site-hero');
-    main.insertBefore(block, hero ? hero.nextSibling : main.firstChild);
-    const link = el('a', 'site-action site-action-primary', 'تصفّح الخدمات والأسعار');
-    link.href = '#clinic-offers';
-    const actions = hero && hero.querySelector('.site-hero-actions');
-    if (actions) {
-      actions.querySelectorAll('.site-action-primary').forEach(other => other.classList.replace('site-action-primary', 'site-action-secondary'));
-      actions.prepend(link);
-    }
+    return block;
   }
-  root.ThanarahClinicRenderer = { render, renderProducts, labels };
+  function steps() {
+    const block = el('section', 'site-section site-steps');
+    const inner = el('div', 'site-section-inner');
+    inner.append(el('h2', 'site-section-title', 'كيف تطلب خدمتك؟'));
+    const list = el('ol', 'site-step-list');
+    [['اختر الخدمة', 'تصفّح الخدمات والأسعار.'], ['أرسل طلبك', 'اكتب اسمك ورقم جوالك. لا يوجد دفع عبر الموقع.'], ['نتواصل معك', 'العيادة تؤكد التفاصيل والموعد.']]
+      .forEach(([title, body]) => { const item = el('li'); item.append(el('strong', '', title), el('span', '', body)); list.append(item); });
+    inner.append(list);
+    block.append(inner);
+    return block;
+  }
+  function contactForm(phone, view) {
+    const block = el('section', 'site-section site-enquiry');
+    block.id = 'clinic-enquiry';
+    const inner = el('div', 'site-section-inner');
+    inner.append(el(view === 'contact' ? 'h1' : 'h2', 'site-section-title', 'تواصل معنا'));
+    inner.append(el('p', 'site-copy', 'اكتب سؤالك وسنتواصل معك.'));
+    const digits = clean(phone).replace(/\D/g, '').replace(/^0/, '966');
+    if (digits) {
+      const quick = el('div', 'site-enquiry-quick');
+      const whatsapp = el('a', 'site-action site-action-primary', 'واتساب العيادة');
+      whatsapp.href = `https://wa.me/${digits}`;
+      whatsapp.target = '_blank';
+      whatsapp.rel = 'noopener';
+      const call = el('a', 'site-action site-action-secondary', 'اتصل بنا');
+      call.href = `tel:+${digits}`;
+      quick.append(whatsapp, call);
+      inner.append(quick);
+    }
+    const form = el('form', 'site-enquiry-form');
+    form.dataset.contactForm = 'true';
+    const field = (label, name, type, max) => {
+      const wrap = el('label', 'site-booking-field');
+      wrap.append(el('span', '', label));
+      const input = el(type === 'textarea' ? 'textarea' : 'input', 'site-booking-control');
+      if (type === 'textarea') input.rows = 4; else input.type = type;
+      input.name = name;
+      input.required = true;
+      input.maxLength = max;
+      wrap.append(input);
+      return wrap;
+    };
+    const consent = el('label', 'site-booking-consent');
+    const checkbox = el('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'consentAccepted';
+    checkbox.required = true;
+    consent.append(checkbox, el('span', '', 'أوافق على تواصل العيادة معي.'));
+    const status = el('p', 'site-booking-status');
+    status.setAttribute('role', 'status');
+    const submit = el('button', 'site-booking-submit', 'إرسال');
+    submit.type = 'submit';
+    form.append(field('الاسم', 'fullName', 'text', 100), field('رقم الجوال', 'phone', 'tel', 24), field('رسالتك', 'message', 'textarea', 600), consent, status, submit);
+    inner.append(form);
+    block.append(inner);
+    return block;
+  }
+  // Turns a rendered site into home, services and contact views with one sign-in button.
+  function renderClinicPages(site, data) {
+    if (!site) return;
+    const slug = encodeURIComponent(data.slug);
+    const link = view => `/clinic-sites/?slug=${slug}${view === 'home' ? '' : `&page=${view}`}`;
+    const view = data.view === 'services' || data.view === 'contact' ? data.view : 'home';
+    const main = site.querySelector('.site-main');
+    const header = site.querySelector('.site-top');
+    const nav = header.querySelector('.site-nav');
+    nav.replaceChildren();
+    [['home', 'الرئيسية'], ['services', 'خدماتنا'], ['contact', 'تواصل معنا']].forEach(([key, label]) => {
+      const item = el('a', key === view ? 'site-nav-current' : '', label);
+      item.href = link(key);
+      nav.append(item);
+    });
+    const oldCta = header.querySelector('.site-header-cta');
+    if (oldCta) oldCta.remove();
+    const login = el('a', 'site-header-cta', 'تسجيل الدخول');
+    login.href = `/login/?clinic=${slug}`;
+    header.append(login);
+    const products = data.store && Array.isArray(data.products) ? data.products : [];
+    const offers = catalogue(data, view);
+    const hero = main.querySelector('.site-hero');
+    if (view !== 'home') main.replaceChildren();
+    else if (hero) hero.querySelectorAll('.site-action').forEach(action => action.remove());
+    if (view === 'services') {
+      main.append(offers || el('section', 'site-empty-page', 'لا توجد خدمات منشورة بعد.'));
+      return;
+    }
+    if (view === 'contact') {
+      main.append(contactForm(data.phone, view));
+      return;
+    }
+    if (hero) {
+      let actions = hero.querySelector('.site-hero-actions');
+      if (!actions) { actions = el('div', 'site-hero-actions'); hero.querySelector('.site-hero-copy').append(actions); }
+      const browse = el('a', 'site-action site-action-primary', 'تصفّح الخدمات والأسعار');
+      browse.href = link('services');
+      const ask = el('a', 'site-action site-action-secondary', 'تواصل معنا');
+      ask.href = link('contact');
+      actions.append(browse, ask);
+    }
+    // The plain contact block is replaced by the enquiry form below.
+    main.querySelectorAll('.site-contact').forEach(block => block.remove());
+    if (offers) {
+      const all = el('a', 'site-action site-action-primary site-offers-all', `عرض كل الخدمات (${products.length})`);
+      all.href = link('services');
+      offers.querySelector('.site-section-inner').append(all);
+      const after = hero ? hero.nextSibling : main.firstChild;
+      [categoryTiles(products, link), offers, steps()].forEach(block => main.insertBefore(block, after));
+    }
+    main.append(contactForm(data.phone, view));
+  }
+  root.ThanarahClinicRenderer = { render, renderClinicPages, labels };
 })(window);

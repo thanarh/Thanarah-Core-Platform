@@ -304,7 +304,7 @@
       ${!error && state.bookingRequestsLoaded && !rows.length ? '<div class="section-empty">لا توجد طلبات حجز نشطة من الموقع.</div>' : ''}
       ${!error && !state.bookingRequestsLoaded ? '<div class="section-empty" role="status">جارٍ تحميل الطلبات…</div>' : ''}
       <div class="booking-request-list">${rows.map(row => `<article class="booking-request-card">
-        <h3>${esc(row.fullName)} <span class="status-badge">${esc(statusLabel(row.status))}</span></h3>
+        <h3>${esc(row.fullName)} <span class="status-badge">${esc(statusLabel(row.status))}</span></h3>${row.message ? `<p>${esc(row.message)}</p>` : ''}
         <p><bdi dir="ltr">${esc(row.phone)}</bdi></p>
         ${row.serviceName ? `<p>الخدمة: ${esc(row.serviceName)}</p>` : ''}
         ${row.doctorName ? `<p>الطبيب: ${esc(row.doctorName)}</p>` : ''}

@@ -6,23 +6,8 @@
   const pageSlug = params.get('page');
   const adminRequested = params.get('admin') === '1';
 
-  // Mount standalone clinic admin bar so the clinic's own website URL doubles as its admin entry door
-  function mountClinicAdminEntry() {
-    if (document.getElementById('clinic-admin-entry-bar')) return;
-    const bar = document.createElement('div');
-    bar.id = 'clinic-admin-entry-bar';
-    bar.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:900;display:flex;gap:8px;align-items:center;background:#14533b;color:#fff;padding:8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(10,30,20,0.18);font:600 13px/1.3 system-ui,sans-serif';
-    bar.innerHTML = '<a href="/appointments/" style="color:#fff;text-decoration:none">بوابة إدارة العيادة (الأدمن)</a>';
-    document.body.appendChild(bar);
-    if (adminRequested) {
-      window.location.assign('/appointments/');
-    }
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountClinicAdminEntry);
-  } else {
-    mountClinicAdminEntry();
-  }
+  // The old "?admin=1" doorway now lands on the single sign-in page.
+  if (adminRequested) location.assign('/login/?as=staff' + (slug ? '&clinic=' + encodeURIComponent(slug) : ''));
   host.addEventListener('change', event => {
     const form = event.target.closest('form[data-booking-form]');
     if (!form || !host.contains(form)) return;
@@ -295,7 +280,8 @@
       host.className = '';
       host.replaceChildren();
       const site = window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });
-      if (!pageSlug || pageSlug === 'home') void showProducts(site);
+      const ownPage = draft.pages.some(page => page.slug === pageSlug);
+      if (!ownPage || pageSlug === 'home') void showClinicPages(site, draft);
       try {
         mountClinicAssistant(brandName, slug);
       } catch (error) {
@@ -309,16 +295,44 @@
       else show('تعذّر عرض الموقع', 'حدث خطأ أثناء عرض الموقع. حاول مرة أخرى.', true);
     }
   }
-  async function showProducts(site) {
+  async function showClinicPages(site, draft) {
+    let catalogue = {};
     try {
       const response = await fetch(`/api/v1/public/store/by-clinic-site/${encodeURIComponent(slug)}`,
         { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } });
-      if (response.ok) window.ThanarahClinicRenderer.renderProducts(site, await response.json());
+      if (response.ok) catalogue = await response.json();
     } catch (error) {
       // The catalogue is optional; the rest of the site stays usable without it.
       console.error('Clinic catalogue failed to load', error);
     }
+    const phone = draft.pages.flatMap(page => page.sections || [])
+      .map(section => section.type === 'contact' && section.content && section.content.phone).find(Boolean);
+    window.ThanarahClinicRenderer.renderClinicPages(site,
+      { ...catalogue, slug, view: pageSlug || 'home', category: params.get('category'), phone });
   }
+  host.addEventListener('submit', async event => {
+    const form = event.target.closest('form[data-contact-form]');
+    if (!form || !host.contains(form)) return;
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    const status = form.querySelector('.site-booking-status');
+    submit.disabled = true;
+    status.textContent = 'جارٍ الإرسال…';
+    try {
+      const value = name => form.elements.namedItem(name).value;
+      const response = await fetch(`/api/v1/public/clinic-sites/${encodeURIComponent(slug)}/contact`, {
+        method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName: value('fullName'), phone: value('phone'), message: value('message'), consentAccepted: true })
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      form.reset();
+      status.textContent = 'وصلت رسالتك. ستتواصل معك العيادة.';
+    } catch (_) {
+      status.textContent = 'تعذّر الإرسال. تحقق من رقم الجوال وحاول مرة أخرى.';
+    } finally {
+      submit.disabled = false;
+    }
+  });
   function mountClinicAssistant(clinicName, siteSlug) {
     const existing = document.getElementById('clinic-ai-widget');
     if (existing) existing.remove();

@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; font-family: Tajawal, system-ui, sans-serif; background: linear-gradient(135deg, #e3ece6, #fffdf9 55%, #f6ead2); color: #17352b; display: grid; place-items: center; padding: 20px; }
+#login { width: min(440px, 100%); }
+.lg-card { background: #fff; border-radius: 26px; padding: 28px; box-shadow: 0 24px 60px rgba(20, 45, 36, .14); display: grid; gap: 14px; }
+.lg-logo { max-height: 80px; max-width: 220px; margin: auto; }
+h1 { margin: 0; text-align: center; font-size: 24px; }
+h2 { margin: 6px 0 0; font-size: 17px; }
+.lg-tabs { display: flex; gap: 6px; background: #f2f0e9; padding: 5px; border-radius: 14px; }
+.lg-tabs button { flex: 1; border: 0; background: none; padding: 10px; border-radius: 10px; font: inherit; cursor: pointer; color: #52635c; }
+.lg-tabs button[aria-pressed="true"] { background: #286557; color: #fff; font-weight: 700; }
+form { display: grid; gap: 12px; }
+label { display: grid; gap: 5px; font-size: 14px; font-weight: 500; }
+label.lg-check { grid-template-columns: auto 1fr; align-items: center; font-weight: 400; }
+input { font: inherit; padding: 12px 14px; border: 1px solid #d5d8d2; border-radius: 12px; width: 100%; }
+input[type="checkbox"] { width: auto; }
+.lg-primary { border: 0; border-radius: 12px; padding: 13px; background: #286557; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.lg-primary:disabled { opacity: .6; }
+.lg-link { border: 0; background: none; color: #286557; font: inherit; cursor: pointer; text-decoration: underline; text-align: center; }
+.lg-message { margin: 0; color: #a12d22; min-height: 1.2em; text-align: center; }
+.lg-row { display: flex; justify-content: space-between; gap: 8px; border: 1px solid #ece8dd; border-radius: 12px; padding: 10px 12px; font-size: 14px; }

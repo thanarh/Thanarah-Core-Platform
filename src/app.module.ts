@@ -21,6 +21,7 @@ import { CustomerJourneyModule } from './customer-journey/journey.module';
 import { CustomerProjectsModule } from './customer-projects/projects.module';
 import { PlatformWhatsAppModule } from './platform-whatsapp/platform-whatsapp.module';
 import { ClinicErpModule } from './clinic-erp/clinic-erp.module';
+import { ClinicCustomerModule } from './clinic-customer/clinic-customer.module';
 import { CommerceStudioModule } from './commerce-studio/commerce-studio.module';
 import { HealthOsModule } from './health-os/health-os.module';
 
@@ -43,6 +44,7 @@ import { HealthOsModule } from './health-os/health-os.module';
     CustomerProjectsModule,
     ClinicErpModule,
     CommerceStudioModule,
+    ClinicCustomerModule,
     HealthOsModule,
     ThrottlerModule.forRootAsync({
       imports: [ConfigModule],
