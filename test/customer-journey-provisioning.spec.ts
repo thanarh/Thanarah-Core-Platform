@@ -153,6 +153,12 @@ describe('automatic clinic setup from a customer order', () => {
       membershipId: membership._id,
       tenantRoleId: ownerRole?._id,
     });
+    expect(tables.facilities).toEqual([
+      expect.objectContaining({ tenantId: tenant._id, name: 'Synthetic Clinic', status: 'ACTIVE' }),
+    ]);
+    expect(tables.facility_scheduling_policies).toEqual([
+      expect.objectContaining({ tenantId: tenant._id, timeZone: 'Asia/Riyadh', status: 'ACTIVE' }),
+    ]);
     expect(tables.customer_invoices).toBeUndefined();
     expect(storage.provision).not.toHaveBeenCalled();
 

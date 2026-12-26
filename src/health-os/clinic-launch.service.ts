@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
@@ -22,6 +23,7 @@ import {
   RenderCustomDomainClient,
   type RenderCustomDomainResult,
 } from './render-custom-domain.client';
+import { ensureDefaultClinicFacility } from '../platform-mongo/default-clinic-facility';
 
 export interface StandaloneClinicLaunchResult {
   tenantId: string;
@@ -206,6 +208,20 @@ export class ClinicLaunchService {
           .deleteOne({ _id: userId });
       }
       throw error;
+    }
+
+    // The one-time password below must still be returned if this step fails;
+    // the clinic can add its facility from clinic setup.
+    try {
+      await ensureDefaultClinicFacility(db, {
+        tenantId: input.tenantId,
+        clinicName: input.clinicName,
+        actorUserId: actor.userId,
+      });
+    } catch (error) {
+      new Logger(ClinicLaunchService.name).warn(
+        `Default clinic facility was not created: ${error instanceof Error ? error.name : 'unknown'}`,
+      );
     }
 
     const tenantContext = {

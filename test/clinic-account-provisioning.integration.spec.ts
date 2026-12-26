@@ -110,7 +110,7 @@ describe('clinic creation to first administrator login', () => {
     const tenantRepository = {
       findBySlug: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({
-        id: 'tenant-integration-test',
+        id: '6f1d3a52-6d0e-4c3b-9a57-2b8f1e4c7a10',
         slug: 'north-clinic',
         legalName: 'North Clinic',
         displayName: 'North Clinic',
@@ -127,7 +127,7 @@ describe('clinic creation to first administrator login', () => {
         clinicAdminEmail: 'admin@north-clinic.example',
       },
       {
-        userId: 'platform-operator',
+        userId: '0b7f4a2e-93c1-4d5a-8f26-71e0a9c3d5b4',
         sessionId: 'platform-session',
         tokenVersion: 1,
         platformRoleIds: [],
@@ -136,16 +136,20 @@ describe('clinic creation to first administrator login', () => {
     const credentialsIssued = created.clinicLaunch.adminCredentials;
 
     expect(roles.bootstrapInitialOwner).toHaveBeenCalledWith(
-      'tenant-integration-test',
+      '6f1d3a52-6d0e-4c3b-9a57-2b8f1e4c7a10',
       {
         platformUserId: credentialsIssued.userId,
         createMembershipIfTenantEmpty: true,
       },
-      expect.objectContaining({ userId: 'platform-operator' }),
+      expect.objectContaining({ userId: '0b7f4a2e-93c1-4d5a-8f26-71e0a9c3d5b4' }),
     );
     // A new clinic site is prepared as a draft; publishing stays an explicit clinic action.
     expect(website.saveDraft).toHaveBeenCalledOnce();
     expect(website.publish).not.toHaveBeenCalled();
+    expect([...mongo.rowsFor('facility_scheduling_policies').values()][0]).toMatchObject({
+      timeZone: 'Asia/Riyadh',
+      status: 'ACTIVE',
+    });
     expect([...credentials.values()][0]).toMatchObject({
       userId: credentialsIssued.userId,
       phoneNormalized: '551234567',
@@ -252,7 +256,7 @@ describe('clinic creation to first administrator login', () => {
     );
     const request = {
       headers: { authorization: `Bearer ${firstLogin.accessToken}` },
-      url: '/api/v1/tenants/tenant-integration-test/patients',
+      url: '/api/v1/tenants/6f1d3a52-6d0e-4c3b-9a57-2b8f1e4c7a10/patients',
     };
     const executionContext = {
       getHandler: () => undefined,

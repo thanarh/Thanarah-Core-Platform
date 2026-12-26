@@ -32,6 +32,7 @@ import { JourneyBilling } from '../src/customer-journey/journey.billing';
 import { JourneyIntegrations } from '../src/customer-journey/journey.integrations';
 import { JourneyEmailDelivery } from '../src/customer-journey/journey.email';
 import { JourneyProvisioning } from '../src/customer-journey/journey.provisioning';
+import { MongoFacilitySchedulingPolicyRepository } from '../src/platform-mongo/mongo-facility-scheduling-policy.repository';
 import type { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
 import type { SmtpEmailService } from '../src/email/smtp-email.service';
 import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
@@ -1111,6 +1112,13 @@ suite('Customer journey isolated business acceptance', () => {
       });
       return store.save(tx, 'customer_orders', order, pending);
     });
+    const facility = await db.collection('facilities').findOne({ tenantId: o.tenantId } as never);
+    await expect(
+      new MongoFacilitySchedulingPolicyRepository(manager).findActiveByFacility(
+        o.tenantId!,
+        String(facility?._id),
+      ),
+    ).resolves.toMatchObject({ timeZone: 'Asia/Riyadh', version: 1 });
     await db
       .collection('tenant_memberships')
       .updateOne({ tenantId: o.tenantId, platformUserId: a.userId } as never, {

@@ -25,6 +25,7 @@ import {
   tenantRoleSchema,
   type PlatformAuditLogDocument,
 } from '../platform-mongo/platform-mongo.models';
+import { ensureDefaultClinicFacility } from '../platform-mongo/default-clinic-facility';
 import { collection, stored, type JourneyTx } from './journey.store';
 import type { Account, Order } from './journey.model';
 
@@ -70,6 +71,11 @@ export class JourneyProvisioning {
         deactivatedAt: null,
       });
       await collection(tx, 'tenants').insertOne(tenant, { session: tx.session });
+      await ensureDefaultClinicFacility(
+        tx.db,
+        { tenantId, clinicName: tenant.displayName, actorUserId: actor.userId },
+        tx.session,
+      );
       const membershipId = await this.createInvitedOwner(tx, tenantId, account.userId, now);
       await this.recordAudit(tx, actor, PlatformAuditEventType.TENANT_CREATED, tenantId, null, {
         tenantSlug: tenant.slug,
