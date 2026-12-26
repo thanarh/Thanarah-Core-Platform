@@ -70,3 +70,4 @@
 - [Two live deployments](thanarah-two-deployments.md) — clinic domains run on Render from public GitHub main; Replit publish does not update them.
 - [Platform support tenant context](platform-support-tenant-context.md) — test clinic writes as SUPER_ADMIN too; it has no membership.
 - [Thanarah platform address](thanarah-platform-address.md) — platform admin, email and message links use sa.thanarah.com, never a clinic domain.
+- [Global second-factor policy](global-second-factor-policy.md) — keep MFA disabled platform-wide and preserve existing enrollment data.
