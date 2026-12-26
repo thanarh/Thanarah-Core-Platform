@@ -1147,3 +1147,8 @@ body.clinic-site-public {
 .site-offer-photo { width: calc(100% + 40px); margin: -20px -20px 4px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 18px 18px 0 0; }
 .site-offer-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .site-offer-book { border: 1px solid var(--site-primary); color: var(--site-primary); text-decoration: none; border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 14px; }
+.site-render .site-offer-price { white-space: nowrap; }
+.site-render .site-offer-price small { display: inline; }
+.site-render .site-offer-bottom { flex-wrap: wrap; }
+.site-render .site-offer-actions { flex: 1 0 100%; flex-wrap: nowrap; }
+.site-render .site-offer-actions a { flex: 1; text-align: center; }
