@@ -29,6 +29,15 @@ describe('monthly subscription price', () => {
     });
   });
 
+  it('also bills an open-ended subscription monthly', () => {
+    expect(
+      resolveMonthlySubscriptionPrice({
+        ...input,
+        subscription: { ...input.subscription, endsAt: null },
+      }),
+    ).toEqual({ amountMinor: '19900', currencyCode: 'SAR' });
+  });
+
   it.each([
     ['another tenant', { tenantId: 'other-tenant' }],
     ['another subscription', { subscriptionId: 'other-subscription' }],
