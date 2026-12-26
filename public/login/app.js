@@ -3,7 +3,7 @@
   const root = document.getElementById('login');
   const params = new URLSearchParams(location.search);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const state = { slug: params.get('clinic') || '', brand: null, who: params.get('as') === 'staff' ? 'staff' : 'customer', method: 'phone', creating: false, codeSentTo: '', name: '', message: '', me: null };
+  const state = { slug: params.get('clinic') || '', brand: null, who: params.get('as') === 'staff' ? 'staff' : 'customer', method: 'phone', creating: false, codeSentTo: '', temporary: null, name: '', message: '', me: null };
 
   async function customer(path, body) {
     const response = await fetch(`/api/v1/public/clinic-customer/${encodeURIComponent(state.slug)}/${path}`, {
@@ -36,7 +36,8 @@
       <button class="lg-primary">${state.creating ? 'إنشاء الحساب' : 'دخول'}</button>
       <button type="button" class="lg-link" data-create>${state.creating ? 'لدي حساب' : 'حساب جديد'}</button></form>`;
   }
-  const staffForm = () => `<form data-form="staff">${field('identifier', 'البريد الإلكتروني أو رقم الجوال', 'text', 'dir="ltr" autocomplete="username"')}${password('current-password')}
+  const changeForm = () => `<form data-form="change"><p>غيّر كلمة السر المؤقتة قبل المتابعة: 12 خانة على الأقل، فيها حرف كبير وصغير ورقم ورمز.</p>${field('next', 'كلمة السر الجديدة', 'password', 'dir="ltr" autocomplete="new-password" minlength="12" maxlength="128"')}<button class="lg-primary">حفظ ودخول</button></form>`;
+  const staffForm = () => state.temporary ? changeForm() : `<form data-form="staff">${field('identifier', 'البريد الإلكتروني أو رقم الجوال', 'text', 'dir="ltr" autocomplete="username"')}${password('current-password')}
     <button class="lg-primary">دخول</button><a class="lg-link" href="/account/">نسيت كلمة السر؟</a></form>`;
 
   function account() {
@@ -106,8 +107,20 @@
         await customer('login', { email: values.email, password: values.password });
         await showAccount();
       } else {
-        await window.ThanarahApi.login(values.identifier.trim(), values.password);
-        await openWorkspace();
+        const api = window.ThanarahApi;
+        if (form.dataset.form === 'change') {
+          await api.changePassword(state.temporary.password, values.next);
+          await api.login(state.temporary.identifier, values.next);
+          state.temporary = null;
+          await openWorkspace();
+        } else {
+          const identifier = values.identifier.trim();
+          await api.login(identifier, values.password);
+          if (api.lastLoginMeta?.mustChangePassword) {
+            state.temporary = { identifier, password: values.password };
+            draw();
+          } else await openWorkspace();
+        }
       }
     } catch (error) {
       message.textContent = error.message || 'تعذّر تسجيل الدخول.';

@@ -94,6 +94,8 @@
     state.directoryRequestId += 1;
     state.detailRequestId += 1;
     state.workspace = w;
+    state.added = null;
+    state.addError = '';
     window.ThanarahWorkspaceNavigation?.setPermissions(
       w.permissionCodes,
       w.displayName || w.slug || '',
@@ -327,7 +329,15 @@
         'الوصول محدود',
         'تتطلب الصفحة صلاحية قراءة الأعضاء أو الموظفين. لم يتم تحميل بيانات الفريق.',
       );
-    app.innerHTML = `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة العيادة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">الفريق والصلاحيات</div></nav><div class="side-bottom"><div class="scope-note">مساحة نشطة<span class="workspace-name">${esc(state.workspace.displayName || state.workspace.slug)}</span></div><div class="side-actions"><button data-action="switch">تبديل المساحة</button><button data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs">إدارة العيادة / <strong>الفريق والصلاحيات</strong></div><div class="top-actions"><span class="user-chip">${esc(state.workspace.displayName || state.workspace.slug)}</span></div></header><div class="page-content"><div class="page-heading"><div><span class="eyebrow">إدارة العيادة</span><h1>الفريق والصلاحيات</h1><p>راجع العضويات وأدر ملفات الموظفين والأدوار ونطاق المواقع ضمن صلاحياتك.</p></div><a class="btn btn-secondary" href="/clinic-setup/">المنشآت والفروع</a></div>${state.error ? `<p class="team-alert" role="alert">${esc(state.error)}</p>` : ''}<div class="team-layout"><section class="team-panel"><div class="team-head"><div><h2>الأعضاء</h2><p>الحالة تُعرض من النظام ولا تغيّر صلاحية العضوية هنا.</p></div></div><label class="field"><span>تصفية الحالة</span><select class="control" id="member-status"><option value="">كل الحالات</option>${['ACTIVE', 'INVITED', 'SUSPENDED', 'REMOVED'].map((x) => `<option value="${x}" ${state.status === x ? 'selected' : ''}>${statusText(x)}</option>`).join('')}</select></label>${state.loading ? '<div class="team-empty">جارٍ تحميل الأعضاء…</div>' : ''}${!state.loading && !state.members.length ? '<div class="team-empty">لا توجد عضويات في هذه القائمة.</div>' : ''}<div class="team-list">${state.members.map((m) => `<button class="team-member ${m.id === state.selectedId ? 'selected' : ''}" data-action="select" data-id="${esc(m.id)}"><strong>${esc(m.memberName)}</strong><small>معرّف: <bdi dir="ltr">${esc(m.platformUserId)}</bdi></small><span class="team-status ${m.status === 'ACTIVE' ? '' : 'inactive'}">${statusText(m.status)}</span>${m.accountStatus !== 'ACTIVE' ? '<span class="team-status inactive">حساب المنصة غير نشط</span>' : ''}</button>`).join('')}</div><div class="team-actions"><button class="btn btn-secondary btn-small" data-action="prev" ${state.offset === 0 ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" data-action="next" ${!state.hasNext ? 'disabled' : ''}>التالي</button></div></section><section class="team-panel">${state.selectedId ? detailMarkup() : '<div class="team-empty">اختر عضوًا لعرض تفاصيله.</div>'}</section></div></div></section></div>`;
+    app.innerHTML = `<div class="app-frame"><aside class="sidebar" aria-label="التنقل الرئيسي"><a class="brand" href="/appointments/"><img src="/assets/logo-transparent.png" alt=""><span class="brand-copy"><strong>ثنارة</strong><small>THANARAH</small></span></a><div class="side-kicker">إدارة العيادة</div><nav class="side-nav"><div class="nav-item active" aria-current="page">الفريق والصلاحيات</div></nav><div class="side-bottom"><div class="scope-note">مساحة نشطة<span class="workspace-name">${esc(state.workspace.displayName || state.workspace.slug)}</span></div><div class="side-actions"><button data-action="switch">تبديل المساحة</button><button data-action="logout">خروج</button></div></div></aside><section class="main-area"><header class="topbar"><div class="breadcrumbs">إدارة العيادة / <strong>الفريق والصلاحيات</strong></div><div class="top-actions"><span class="user-chip">${esc(state.workspace.displayName || state.workspace.slug)}</span></div></header><div class="page-content"><div class="page-heading"><div><span class="eyebrow">إدارة العيادة</span><h1>الفريق والصلاحيات</h1><p>راجع العضويات وأدر ملفات الموظفين والأدوار ونطاق المواقع ضمن صلاحياتك.</p></div><a class="btn btn-secondary" href="/clinic-setup/">المنشآت والفروع</a></div>${state.error ? `<p class="team-alert" role="alert">${esc(state.error)}</p>` : ''}${addMemberMarkup()}<div class="team-layout"><section class="team-panel"><div class="team-head"><div><h2>الأعضاء</h2><p>الحالة تُعرض من النظام ولا تغيّر صلاحية العضوية هنا.</p></div></div><label class="field"><span>تصفية الحالة</span><select class="control" id="member-status"><option value="">كل الحالات</option>${['ACTIVE', 'INVITED', 'SUSPENDED', 'REMOVED'].map((x) => `<option value="${x}" ${state.status === x ? 'selected' : ''}>${statusText(x)}</option>`).join('')}</select></label>${state.loading ? '<div class="team-empty">جارٍ تحميل الأعضاء…</div>' : ''}${!state.loading && !state.members.length ? '<div class="team-empty">لا توجد عضويات في هذه القائمة.</div>' : ''}<div class="team-list">${state.members.map((m) => `<button class="team-member ${m.id === state.selectedId ? 'selected' : ''}" data-action="select" data-id="${esc(m.id)}"><strong>${esc(m.memberName)}</strong><small>معرّف: <bdi dir="ltr">${esc(m.platformUserId)}</bdi></small><span class="team-status ${m.status === 'ACTIVE' ? '' : 'inactive'}">${statusText(m.status)}</span>${m.accountStatus !== 'ACTIVE' ? '<span class="team-status inactive">حساب المنصة غير نشط</span>' : ''}</button>`).join('')}</div><div class="team-actions"><button class="btn btn-secondary btn-small" data-action="prev" ${state.offset === 0 ? 'disabled' : ''}>السابق</button><button class="btn btn-secondary btn-small" data-action="next" ${!state.hasNext ? 'disabled' : ''}>التالي</button></div></section><section class="team-panel">${state.selectedId ? detailMarkup() : '<div class="team-empty">اختر عضوًا لعرض تفاصيله.</div>'}</section></div></div></section></div>`;
+  }
+
+  function addMemberMarkup() {
+    if (!allowed(P.staffManage) || !allowed(P.memberRoles)) return '';
+    const added = state.added
+      ? `<div class="team-alert" role="status"><p>تمت إضافة الموظف. سلّمه هذه البيانات الآن، فلن تظهر مرة أخرى.</p><p>البريد: <bdi dir="ltr">${esc(state.added.email)}</bdi><br>كلمة السر المؤقتة: <bdi dir="ltr">${esc(state.added.temporaryPassword)}</bdi></p><p>يدخل من صفحة تسجيل الدخول. أول مرة يصله رمز إعداد تطبيق المصادقة على بريده، ثم يغيّر كلمة السر.</p>${state.added.complete ? '' : '<p>لم يكتمل تعيين الدور أو المنشأة؛ اختره من قائمة الأعضاء وأكمله.</p>'}</div>`
+      : '';
+    return `<section class="team-panel"><div class="team-head"><div><h2>إضافة موظف</h2><p>استخدم بريدًا حقيقيًا يقدر الموظف يفتحه.</p></div></div>${added}${state.addError ? `<p class="team-alert" role="alert">${esc(state.addError)}</p>` : ''}<form data-form="new-member" class="team-grid"><label class="field"><span>الاسم</span><input class="control" name="fullName" required minlength="2" maxlength="120"></label><label class="field"><span>البريد الإلكتروني</span><input class="control" name="email" type="email" dir="ltr" required maxlength="254"></label><label class="field"><span>المسمى الوظيفي</span><input class="control" name="jobTitle" maxlength="120"></label><label class="field"><span>الدور</span><select class="control" name="roleId" required><option value="">اختر دورًا</option>${state.roles.filter((r) => r.code !== 'OWNER').map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select></label><button class="btn btn-primary" type="submit" ${state.saving ? 'disabled' : ''}>إضافة الموظف</button></form></section>`;
   }
 
   function card(title, text, extra = '') {
@@ -522,6 +532,21 @@
     const fd = new FormData(form);
     const tid = state.workspace.tenantId;
     const s = staffer();
+    if (form.dataset.form === 'new-member') {
+      if (state.saving) return;
+      state.saving = true;
+      state.addError = '';
+      const input = { fullName: String(fd.get('fullName')), email: String(fd.get('email')), roleId: String(fd.get('roleId')) };
+      const jobTitle = String(fd.get('jobTitle') || '').trim();
+      try {
+        state.added = await api.addTeamMember(tid, jobTitle ? { ...input, jobTitle } : input);
+      } catch (e) {
+        state.added = null;
+        state.addError = msg(e);
+      }
+      state.saving = false;
+      return loadDirectory();
+    }
     try {
       const kind = form.dataset.form;
       if (kind === 'edit-staff') {

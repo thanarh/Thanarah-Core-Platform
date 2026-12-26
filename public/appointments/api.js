@@ -571,6 +571,10 @@
       return clearSharedAccessToken().then(() => undefined);
     },
 
+    addTeamMember(tenantId, input) {
+      return request(`/tenants/${encodeURIComponent(tenantId)}/team-members`, { method: 'POST', body: input });
+    },
+
     listWorkspaces() {
       if (cachedSessionTenantsValue && Date.now() - cachedSessionTenantsAt < 1500) {
         return Promise.resolve(cachedSessionTenantsValue);

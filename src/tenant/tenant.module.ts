@@ -35,6 +35,8 @@ import { TenantEntitlementModule } from './tenant-entitlement.module';
 import { TenantQuotaModule } from './tenant-quota.module';
 import { TenantStaffController } from './tenant-staff.controller';
 import { TenantStaffService } from './tenant-staff.service';
+import { TenantTeamController } from './tenant-team.controller';
+import { TenantTeamService } from './tenant-team.service';
 import { TenantStaffRoleController } from './tenant-staff-role.controller';
 import { TenantStaffRoleService } from './tenant-staff-role.service';
 import { TenantStaffScopeController } from './tenant-staff-scope.controller';
@@ -123,6 +125,7 @@ import { SmtpEmailService } from '../email/smtp-email.service';
     TenantStaffController,
     TenantStaffRoleController,
     TenantStaffScopeController,
+    TenantTeamController,
     TenantHealthcareCatalogController,
     TenantServiceCatalogController,
     DoctorController,
@@ -153,6 +156,7 @@ import { SmtpEmailService } from '../email/smtp-email.service';
     TenantStaffService,
     TenantStaffRoleService,
     TenantStaffScopeService,
+    TenantTeamService,
     HealthcareCatalogService,
     ServiceCatalogService,
     DoctorService,
