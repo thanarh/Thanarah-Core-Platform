@@ -89,7 +89,7 @@ describe('Lightweight interface across public pages and internal workspaces', ()
     }
     const source = readFileSync('public/site/reference-home.js', 'utf8');
     expect(source).toContain('غير متاح حاليًا');
-    expect(source).toContain('قيد التطوير');
+    expect(source).toContain('متاح حسب الباقة');
     expect(source).toContain('Not available yet');
     expect(source).toContain('لا ترسل بيانات مرضى');
     expect(source).not.toContain('rh-facade');
