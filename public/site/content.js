@@ -135,6 +135,9 @@
       ctoRole: 'الرئيس التنفيذي للتقنية، CTO',
       ctoImageAlt: 'Youssef Darwish، الرئيس التنفيذي للتقنية في ثنارة',
       founderImageAlt: 'فيصل العنيزي، المؤسس والرئيس التنفيذي لثنارة',
+      medicalLabel: 'القيادة الطبية',
+      medicalRole: 'المدير الطبي',
+      medicalImageAlt: 'د. طلال العنيزي، المدير الطبي في ثنارة',
       packagesTitlePage: 'باقة واحدة، وأربع مدد.',
       packagesIntro:
         'باقة Main تشمل كل مميزات ثنارة. اختر المدة التي تناسبك.',
@@ -427,6 +430,9 @@
       ctoRole: 'Chief Technology Officer, CTO',
       ctoImageAlt: 'Youssef Darwish, Thanarah Chief Technology Officer',
       founderImageAlt: 'Faisal alenizi, Thanarah Founder & CEO',
+      medicalLabel: 'Medical leadership',
+      medicalRole: 'Medical Director',
+      medicalImageAlt: 'Dr. Talal Alenizi, Thanarah Medical Director',
       packagesTitlePage: 'One package, four terms.',
       packagesIntro:
         'The Main package includes every Thanarah feature. Choose the term that suits you.',

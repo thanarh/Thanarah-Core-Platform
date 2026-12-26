@@ -112,13 +112,15 @@
     function founders() {
       var people = ar ? [
         ['faisal-alenizi', 'فيصل العنيزي', 'المؤسس والرئيس التنفيذي'],
-        ['youssef-darwish', 'يوسف درويش', 'الرئيس التنفيذي للتقنية']
+        ['youssef-darwish', 'يوسف درويش', 'الرئيس التنفيذي للتقنية'],
+        ['talal-alenizi', 'د. طلال العنيزي', 'المدير الطبي']
       ] : [
         ['faisal-alenizi', 'Faisal Alenizi', 'Founder & CEO'],
-        ['youssef-darwish', 'Youssef Darwish', 'Chief Technology Officer']
+        ['youssef-darwish', 'Youssef Darwish', 'Chief Technology Officer'],
+        ['talal-alenizi', 'Dr. Talal Alenizi', 'Medical Director']
       ];
       return '<section class="rh-founders" aria-labelledby="rh-founders-heading"><h2 id="rh-founders-heading">' +
-        (ar ? 'شركاء ثنارة' : 'Thanarah partners') + '</h2><div class="rh-founders-grid">' +
+        (ar ? 'قيادة ثنارة' : 'Thanarah leadership') + '</h2><div class="rh-founders-grid">' +
         people.map(function (person) {
           return '<figure><img src="/assets/' + person[0] + '.jpg" alt="' + esc(person[1] + (ar ? '، ' : ', ') + person[2]) +
             '" loading="lazy" decoding="async"><figcaption><strong>' + esc(person[1]) + '</strong><span>' +

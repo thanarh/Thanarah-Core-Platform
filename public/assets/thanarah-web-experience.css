@@ -845,7 +845,7 @@ html:lang(ar) body * {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -942,6 +942,10 @@ html:lang(ar) body * {
 
 .leadership-grid .founder-photo-faisal {
   object-position: center 20%;
+}
+
+.leadership-grid .founder-photo-talal {
+  object-position: center 10%;
 }
 
 .leadership-grid .founder-photo-youssef {

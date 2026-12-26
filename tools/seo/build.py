@@ -24,7 +24,7 @@ ORGANIZATION = {
     'description': 'ثنارة منصة سعودية للبنية الرقمية للرعاية الصحية: نظام لإدارة العيادات والمرضى والمواعيد والزيارات.',
     'areaServed': {'@type': 'Country', 'name': 'Saudi Arabia'},
     'founder': {'@id': f'{SITE}/about/#founder'},
-    'employee': [{'@id': f'{SITE}/about/#founder'}, {'@id': f'{SITE}/about/#cto'}],
+    'employee': [{'@id': f'{SITE}/about/#founder'}, {'@id': f'{SITE}/about/#cto'}, {'@id': f'{SITE}/about/#medical-director'}],
 }
 PEOPLE = [
     {'@type': 'Person', '@id': f'{SITE}/about/#founder', 'name': 'فيصل العنيزي', 'alternateName': 'Faisal Alenizi',
@@ -33,6 +33,9 @@ PEOPLE = [
     {'@type': 'Person', '@id': f'{SITE}/about/#cto', 'name': 'يوسف درويش', 'alternateName': 'Youssef Darwish',
      'jobTitle': 'الرئيس التنفيذي للتقنية', 'image': f'{SITE}/assets/youssef-darwish.jpg',
      'worksFor': {'@id': ORG_ID}, 'url': f'{SITE}/about/#cto'},
+    {'@type': 'Person', '@id': f'{SITE}/about/#medical-director', 'name': 'د. طلال العنيزي', 'alternateName': 'Dr. Talal Alenizi',
+     'jobTitle': 'المدير الطبي', 'image': f'{SITE}/assets/talal-alenizi.jpg',
+     'worksFor': {'@id': ORG_ID}, 'url': f'{SITE}/about/#medical-director'},
 ]
 WEBSITE = {'@type': 'WebSite', '@id': f'{SITE}/#website', 'url': f'{SITE}/', 'name': 'ثنارة',
            'alternateName': 'Thanarah', 'inLanguage': 'ar-SA', 'publisher': {'@id': ORG_ID}}
@@ -94,8 +97,8 @@ TOPICS = {
         'ثنارة: برمجيات طبية لمقدمي الرعاية الصحية',
         'ثنارة شريك في البنية الرقمية الصحية، تبدأ من احتياج المنشأة وتوضح ما هو متاح وما يحتاج إلى تقييم.',
         [('ماذا نقدم؟', 'نظام لإدارة العيادات وموقع للعيادة وواتساب، كلها في باقة Main.'),
-         ('القيادة', 'فيصل العنيزي المؤسس والرئيس التنفيذي، ويوسف درويش الرئيس التنفيذي للتقنية.')],
-        [('من مؤسس ثنارة؟', 'فيصل العنيزي هو المؤسس والرئيس التنفيذي، ويوسف درويش هو الرئيس التنفيذي للتقنية.'),
+         ('القيادة', 'فيصل العنيزي المؤسس والرئيس التنفيذي، ويوسف درويش الرئيس التنفيذي للتقنية، ود. طلال العنيزي المدير الطبي.')],
+        [('من مؤسس ثنارة؟', 'فيصل العنيزي هو المؤسس والرئيس التنفيذي، ويوسف درويش هو الرئيس التنفيذي للتقنية، ود. طلال العنيزي هو المدير الطبي.'),
          ('كيف أتواصل مع ثنارة؟', 'من صفحة تواصل معنا في thanarah-sa.com.')]),
 }
 FAQ_HOME = [
@@ -103,7 +106,7 @@ FAQ_HOME = [
     ('ما الموقع الرسمي لثنارة؟', 'الموقع الرسمي لثنارة هو https://thanarah-sa.com'),
     ('هل موقع العيادة وواتساب متاحان؟', 'نعم، موقع العيادة وقناة واتساب متاحان حسب الباقة.'),
     ('كم سعر ثنارة؟', 'باقة Main: ٤٩٩ ريال شهريًا، أو ٢٬٢٩٩ لستة أشهر، أو ٤٬٠٩٩ سنويًا، أو ١٠٠٬٩٩٩ ريال مدى الحياة، قبل ضريبة القيمة المضافة. وتشمل كل مميزات ثنارة.'),
-    ('من يقود ثنارة؟', 'فيصل العنيزي المؤسس والرئيس التنفيذي، ويوسف درويش الرئيس التنفيذي للتقنية.'),
+    ('من يقود ثنارة؟', 'فيصل العنيزي المؤسس والرئيس التنفيذي، ويوسف درويش الرئيس التنفيذي للتقنية، ود. طلال العنيزي المدير الطبي.'),
     ('كيف أبدأ مع ثنارة؟', 'تصفح الباقات ثم أرسل استفسارك من صفحة تواصل معنا، أو أنشئ حساب عميل.'),
     ('هل تدعم ثنارة المدفوعات أو مطالبات التأمين المباشرة؟', LIMITS),
 ]
@@ -230,7 +233,7 @@ def main():
         patch_static(slug)
 
     slugs = [*STATIC, *TOPICS, 'faq']
-    images = {'': ['logo-full.png', 'faisal-alenizi.jpg', 'youssef-darwish.jpg'], 'about': ['faisal-alenizi.jpg', 'youssef-darwish.jpg', 'logo-full.png']}
+    images = {'': ['logo-full.png', 'faisal-alenizi.jpg', 'youssef-darwish.jpg'], 'about': ['faisal-alenizi.jpg', 'youssef-darwish.jpg', 'talal-alenizi.jpg', 'logo-full.png']}
     entries = []
     for slug in slugs:
         url = f'{SITE}/{slug}/' if slug else f'{SITE}/'

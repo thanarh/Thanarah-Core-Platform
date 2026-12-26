@@ -640,14 +640,14 @@
       '</div></div></article>' +
       '<div class="leadership-section"><div class="leadership-head">' +
       '<span class="about-kicker">' +
-      (locale === 'ar' ? 'القيادة المؤسسة والتقنية' : 'FOUNDING & TECHNICAL LEADERSHIP') +
+      (locale === 'ar' ? 'القيادة المؤسسة والتقنية والطبية' : 'FOUNDING, TECHNICAL & MEDICAL LEADERSHIP') +
       '</span>' +
       '<h2>' +
       (locale === 'ar' ? 'قيادة ثنارة' : 'Thanarah Leadership') +
       '</h2><p>' +
       (locale === 'ar'
-        ? 'الفريق المؤسس والقيادة التقنية خلف منظومة ثنارة الصحية.'
-        : 'The founding and technical leadership behind the Thanarah healthcare platform.') +
+        ? 'الفريق المؤسس والقيادة التقنية والطبية خلف منظومة ثنارة الصحية.'
+        : 'The founding, technical and medical leadership behind the Thanarah healthcare platform.') +
       '</p></div><div class="leadership-grid">' +
       '<section class="founder-profile" id="founder" aria-labelledby="founder-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-faisal" src="/assets/faisal-alenizi.jpg" alt="' +
       t.founderImageAlt +
@@ -662,6 +662,13 @@
       t.ctoLabel +
       '</div><h2 id="cto-name" dir="ltr">Youssef Darwish</h2><p class="founder-role">' +
       t.ctoRole +
+      '</p></div></section>' +
+      '<section class="founder-profile" id="medical-director" aria-labelledby="medical-director-name"><div class="founder-photo-wrap"><img class="founder-photo founder-photo-talal" src="/assets/talal-alenizi.jpg" alt="' +
+      t.medicalImageAlt +
+      '" width="900" height="1003" loading="eager" decoding="sync"></div><div class="founder-copy"><div class="prose-label">' +
+      t.medicalLabel +
+      '</div><h2 id="medical-director-name" dir="ltr">Dr. Talal Alenizi</h2><p class="founder-role">' +
+      t.medicalRole +
       '</p></div></section>' +
       '</div></div>' +
       '<section class="about-closing-cta" aria-label="' +
