@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سحب البيانات · ثنارة</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">
+  <link rel="stylesheet" href="/data-pull/styles.css">
+  <link rel="stylesheet" href="/assets/thanarah-web-experience.css">
+  <script src="/appointments/api.js" defer></script>
+  <script src="/data-pull/map.js" defer></script>
+  <script src="/data-pull/app.js" defer></script>
+</head>
+<body>
+  <header><a href="/clinic-system/"><img src="/assets/logo-mark.png" alt="ثنارة"></a><div><h1>سحب البيانات من نظامك القديم</h1><p>لا يُحفظ شيء في ثنارة قبل أن تراجعه وتعتمده.</p></div></header>
+  <main>
+    <p id="gate" role="status">جارٍ التحقق من الدخول…</p>
+    <div id="content" hidden>
+      <label id="workspace-row" hidden>العيادة <select id="workspace"></select></label>
+      <section>
+        <h2>١. نظامك القديم</h2>
+        <label>نوعه <select id="kind"><option value="clinic">نظام عيادة داخلي</option><option value="store">متجر إلكتروني</option></select></label>
+        <p id="hint" class="note"></p>
+        <label>رابطه <input id="url" type="url" dir="ltr" placeholder="https://"></label>
+        <button id="open" type="button">افتحه في تبويب جديد</button>
+      </section>
+      <section>
+        <h2>٢. أداة السحب (مرة واحدة، على كمبيوتر بمتصفح Chrome)</h2>
+        <ol>
+          <li><a href="/data-pull/thanarah-pull-extension.zip" download>نزّل الأداة</a> ثم فك ضغط الملف.</li>
+          <li>في Chrome اكتب <code dir="ltr">chrome://extensions</code> وفعّل «وضع مطور البرامج».</li>
+          <li>اضغط «تحميل إضافة غير مضغوطة» واختر المجلد.</li>
+          <li>ادخل نظامك القديم بنفسك، ثم اضغط أيقونة الإضافة و«ابدأ».</li>
+          <li>افتح شاشات المرضى وغيرها من القائمة دون تحديث الصفحة. ثم «نزّل الملف».</li>
+        </ol>
+        <p class="note">كلمة سرك لا تصل لثنارة. الأداة تقرأ فقط ما يعرضه نظامك أثناء تصفحك، فتأكد من فتح كل الصفحات التي تريد نقلها.</p>
+      </section>
+      <section>
+        <h2>٣. ارفع الملف وراجع</h2>
+        <input id="file" type="file" accept=".json,application/json">
+        <div id="picker" hidden>
+          <label>القائمة <select id="dataset"></select></label>
+          <p id="count" class="note"></p>
+          <button id="export" type="button" class="quiet">نزّلها Excel (CSV)</button>
+          <h3>طابق الأعمدة (للمرضى)</h3>
+          <div id="mapping"></div>
+          <button id="preview" type="button">راجع قبل الإدخال</button>
+        </div>
+      </section>
+      <section id="review" hidden>
+        <h2>٤. المراجعة</h2>
+        <p id="totals"></p>
+        <div class="table"><table><thead><tr><th>الحالة</th><th>رقم الملف</th><th>الاسم</th><th>الجوال</th><th>الهوية</th><th>الميلاد</th><th>الجنس</th><th>ملاحظات</th></tr></thead><tbody></tbody></table></div>
+        <div class="pager"><button id="prev" type="button" class="quiet">السابق</button><span id="page"></span><button id="next" type="button" class="quiet">التالي</button></div>
+        <label><input id="approve" type="checkbox"> راجعت البيانات، ولدى العيادة حق نقلها.</label>
+        <button id="commit" type="button" disabled>اعتمد وأدخل المرضى الجاهزين</button>
+      </section>
+      <p id="message" role="status"></p>
+    </div>
+  </main>
+</body>
+</html>
