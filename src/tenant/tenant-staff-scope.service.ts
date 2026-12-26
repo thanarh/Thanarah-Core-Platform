@@ -6,7 +6,10 @@ import { PlatformAuditService } from '../platform-security/platform-audit.servic
 import type { TrustedSecurityContext } from '../platform-security/platform-security.types';
 import { TenantContextInvalidError, TenantContextRequiredError } from './tenant-context.contract';
 import type { TrustedTenantContext } from './tenant-context.contract';
-import { tenantContextActorId } from './tenant-context.contract';
+import {
+  isTrustedPlatformSuperAdminTenantContext,
+  tenantContextActorId,
+} from './tenant-context.contract';
 import { hasValidTenantActorIdentity } from './tenant-context.contract';
 import { tenantIdSchema } from './tenant.dto';
 import { tenantStaffIdSchema } from './tenant-staff.dto';
@@ -260,6 +263,8 @@ export class TenantStaffScopeService {
     context: TrustedTenantContext,
   ): Promise<TenantStaffEffectiveScope | null> {
     const tenantId = this.trustedTenantId(context);
+    // Platform support has no staff profile, so no facility or branch limits it.
+    if (isTrustedPlatformSuperAdminTenantContext(context)) return null;
     return this.assignments.resolveMembershipScope(
       tenantId,
       tenantContextActorId(context).toLowerCase(),

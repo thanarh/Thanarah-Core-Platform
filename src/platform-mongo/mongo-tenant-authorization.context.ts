@@ -89,6 +89,41 @@ export class MongoTenantAuthorizationContext {
     return row ? parseMongoDocument(tenantMembershipSchema, row) : null;
   }
 
+  /**
+   * Platform support holds no clinic membership; its actor id is the user id itself.
+   * The platform role is read from the database, never taken from that match alone.
+   */
+  async platformSupport(actorId: string, userId: string): Promise<boolean> {
+    if (actorId.toLowerCase() !== userId.toLowerCase()) return false;
+    const role = await this.db
+      .collection<Document & { _id: string }>('platform_roles')
+      .findOne({ code: 'SUPER_ADMIN' }, { session: this.session });
+    return (
+      !!role &&
+      !!(await this.db
+        .collection('platform_user_roles')
+        .findOne({ userId, roleId: role._id }, { session: this.session })) &&
+      !!(await this.db
+        .collection<Document & { _id: string }>('platform_users')
+        .findOne({ _id: userId, status: 'ACTIVE' }, { session: this.session }))
+    );
+  }
+
+  /** The acting person may change clinic records: an active member, or platform support. */
+  async eligibleActor(tenantId: string, actorId: string, userId: string): Promise<boolean> {
+    return (
+      !!(await this.membership(tenantId, actorId, userId, true)) ||
+      this.platformSupport(actorId, userId)
+    );
+  }
+
+  async actorIsOwner(tenantId: string, actorId: string, userId: string): Promise<boolean> {
+    return (
+      (await this.hasRoleCode(tenantId, actorId, 'OWNER', true)) ||
+      this.platformSupport(actorId, userId)
+    );
+  }
+
   async staff(tenantId: string, id: string, lock = false): Promise<TenantStaffDocument | null> {
     if (lock && !(await this.touch('tenant_staff', id, { tenantId }))) return null;
     const row = await this.db

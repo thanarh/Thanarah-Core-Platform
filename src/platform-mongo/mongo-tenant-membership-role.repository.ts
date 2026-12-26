@@ -82,11 +82,10 @@ export class MongoTenantMembershipRoleRepository implements TenantMembershipRole
   ): Promise<TenantMembershipRoleAssignmentResult> {
     return Context.run(this.manager, async (tx) => {
       if (!(await tx.activeTenant(input.tenantId, true))) return { kind: 'not-found' };
-      const actor = await tx.membership(
+      const actor = await tx.eligibleActor(
         input.tenantId,
         input.actorMembershipId,
         input.actorPlatformUserId,
-        true,
       );
       const target = await tx.membership(input.tenantId, input.targetMembershipId, undefined, true);
       const role = await tx.role(input.tenantId, input.roleId, true);
@@ -95,7 +94,7 @@ export class MongoTenantMembershipRoleRepository implements TenantMembershipRole
         return { kind: 'self-assignment' };
       if (
         role.code === 'OWNER' &&
-        !(await tx.hasRoleCode(input.tenantId, input.actorMembershipId, 'OWNER', true))
+        !(await tx.actorIsOwner(input.tenantId, input.actorMembershipId, input.actorPlatformUserId))
       )
         return { kind: 'owner-only' };
       const id = stableAssignmentId(input.targetMembershipId, input.roleId);

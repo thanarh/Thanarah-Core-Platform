@@ -41,11 +41,10 @@ export class MongoTenantStaffRoleRepository implements TenantStaffRolePersistenc
     return Context.run(this.manager, async (tx) => {
       if (
         !(await tx.activeTenant(input.tenantId, true)) ||
-        !(await tx.membership(
+        !(await tx.eligibleActor(
           input.tenantId,
           input.actorMembershipId,
           input.actorPlatformUserId,
-          true,
         ))
       )
         return { kind: 'not-found' };
@@ -58,7 +57,7 @@ export class MongoTenantStaffRoleRepository implements TenantStaffRolePersistenc
       if (!role) return { kind: 'not-found' };
       if (
         role.code === 'OWNER' &&
-        !(await tx.hasRoleCode(input.tenantId, input.actorMembershipId, 'OWNER', true))
+        !(await tx.actorIsOwner(input.tenantId, input.actorMembershipId, input.actorPlatformUserId))
       )
         return { kind: 'owner-only' };
       const collection = tx.db.collection<TenantStaffRoleDocument>('tenant_staff_roles');
@@ -90,11 +89,10 @@ export class MongoTenantStaffRoleRepository implements TenantStaffRolePersistenc
     return Context.run(this.manager, async (tx) => {
       if (!(await tx.activeTenant(input.tenantId, true))) return { kind: 'not-found' };
       if (
-        !(await tx.membership(
+        !(await tx.eligibleActor(
           input.tenantId,
           input.actorMembershipId,
           input.actorPlatformUserId,
-          true,
         ))
       )
         return { kind: 'actor-ineligible' };

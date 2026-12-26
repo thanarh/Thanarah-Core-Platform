@@ -383,12 +383,7 @@ export class MongoTenantStaffScopeRepository implements TenantStaffScopePersiste
   private async eligible(tx: Context, input: Input): Promise<Failure | null> {
     if (!(await tx.activeTenant(input.tenantId, true))) return { kind: 'not-found' };
     if (
-      !(await tx.membership(
-        input.tenantId,
-        input.actorMembershipId,
-        input.actorPlatformUserId,
-        true,
-      ))
+      !(await tx.eligibleActor(input.tenantId, input.actorMembershipId, input.actorPlatformUserId))
     )
       return { kind: 'actor-ineligible' };
     const staff = await tx.staff(input.tenantId, input.staffId, true);
@@ -448,11 +443,10 @@ export class MongoTenantStaffScopeRepository implements TenantStaffScopePersiste
     return Context.run(this.manager, async (tx) => {
       if (!(await tx.activeTenant(input.tenantId, true))) return { kind: 'not-found' };
       if (
-        !(await tx.membership(
+        !(await tx.eligibleActor(
           input.tenantId,
           input.actorMembershipId,
           input.actorPlatformUserId,
-          true,
         ))
       )
         return { kind: 'actor-ineligible' };
