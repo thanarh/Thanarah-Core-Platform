@@ -412,11 +412,12 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
     // The phone's own messages arrive as "append"; they pause replies to that person.
     if (!this.config || !Array.isArray(event.messages)) return;
     const db = await this.mongo.getDatabase();
+    // thanarah.com does not serve this app, so it is never sent as a link.
+    const url = this.config.thanarahPublicAppUrl;
+    const siteUrl = url === 'https://thanarah.com' ? '' : url;
     for (const message of event.messages) {
       if (event.type !== 'notify' && !message.key?.fromMe) continue;
-      await autoReply(db, message, this.config.thanarahPublicAppUrl, (jid, text) =>
-        sock.sendMessage(jid, { text }),
-      );
+      await autoReply(db, message, siteUrl, (jid, text) => sock.sendMessage(jid, { text }));
     }
   }
 

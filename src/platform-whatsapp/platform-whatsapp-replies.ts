@@ -38,7 +38,9 @@ export function incomingSender(message: IncomingMessage, now = Date.now()) {
  * A name or order status is shared only when that phone number was verified.
  */
 export async function platformReply(db: Db, phone: string, siteUrl: string): Promise<string> {
-  const portal = `${siteUrl}/customer/`;
+  // No address yet means no link, never a broken one.
+  const portal = siteUrl ? `${siteUrl}/customer/` : '';
+  const link = (label: string) => (portal ? `${label}: ${portal}` : `${label} في موقع ثنارة.`);
   const accounts = db.collection('customer_accounts');
   const verified = await accounts.findOne({
     'phoneVerification.status': 'VERIFIED',
@@ -55,14 +57,14 @@ export async function platformReply(db: Db, phone: string, siteUrl: string): Pro
     return [
       `أهلًا ${String(verified.fullName).split(/\s+/u)[0]} 👋 معك ثنارة.`,
       status ? `حالة آخر طلب لك: ${status}.` : 'حسابك مسجل عندنا.',
-      `التفاصيل في حسابك: ${portal}`,
+      link('التفاصيل في حسابك'),
       'اكتب استفسارك وسيرد عليك الفريق.',
     ].join('\n');
   }
   if (await accounts.findOne({ 'profile.phoneE164': phone })) {
-    return `أهلًا، معك ثنارة 👋\nيوجد حساب مسجل فيه هذا الرقم. للاطلاع على بياناتك سجّل الدخول: ${portal}\nاكتب استفسارك وسيرد عليك الفريق.`;
+    return `أهلًا، معك ثنارة 👋\nيوجد حساب مسجل فيه هذا الرقم. ${link('للاطلاع على بياناتك سجّل الدخول')}\nاكتب استفسارك وسيرد عليك الفريق.`;
   }
-  return `أهلًا بك في ثنارة 👋\nنظام لإدارة العيادات ومواقعها. للتعرف على الباقات أو فتح حساب: ${portal}\nاكتب استفسارك وسيرد عليك الفريق.`;
+  return `أهلًا بك في ثنارة 👋\nنظام لإدارة العيادات ومواقعها. ${link('للتعرف على الباقات أو فتح حساب')}\nاكتب استفسارك وسيرد عليك الفريق.`;
 }
 
 /**
