@@ -394,10 +394,17 @@
     ['الأسنان', /أسنان|اسنان|تقويم|تركيب|تبييض|ابتسامة|زراعة/],
   ];
   const categoryOf = name => (categories.find(([, pattern]) => pattern.test(name)) || ['البشرة والحقن'])[0];
-  function productCard(product, storeSlug) {
+  function productCard(product, storeSlug, bookingLink) {
     const card = el('article', 'site-offer');
     const category = categoryOf(product.name);
     card.dataset.category = category;
+    if (product.imageUrl) {
+      const photo = el('img', 'site-offer-photo');
+      photo.src = product.imageUrl;
+      photo.alt = product.name;
+      photo.loading = 'lazy';
+      card.append(photo);
+    }
     card.append(el('span', 'site-offer-tag', category), el('h3', '', product.name));
     if (clean(product.description)) card.append(el('p', '', product.description));
     const bottom = el('div', 'site-offer-bottom');
@@ -406,11 +413,15 @@
     price.append(el('small', '', ' ر.س'));
     const order = el('a', 'site-offer-order', 'اطلب الآن');
     order.href = `/store/?slug=${encodeURIComponent(storeSlug)}&add=${encodeURIComponent(product.id)}`;
-    bottom.append(price, order);
+    const book = el('a', 'site-offer-book', 'احجز موعد');
+    book.href = `${bookingLink}&service=${encodeURIComponent(product.id)}`;
+    const actions = el('span', 'site-offer-actions');
+    actions.append(book, order);
+    bottom.append(price, actions);
     card.append(bottom);
     return card;
   }
-  function catalogue(data, view) {
+  function catalogue(data, view, bookingLink) {
     const products = data && data.store && Array.isArray(data.products) ? data.products : [];
     if (!products.length) return null;
     const block = el('section', 'site-section site-offers');
@@ -419,7 +430,7 @@
     inner.append(el(view === 'services' ? 'h1' : 'h2', 'site-section-title', view === 'services' ? 'كل خدماتنا' : 'خدماتنا وعروضنا'));
     const grid = el('div', 'site-offer-grid');
     const shown = view === 'services' ? products : products.slice(0, 8);
-    shown.forEach(product => grid.append(productCard(product, data.store.slug)));
+    shown.forEach(product => grid.append(productCard(product, data.store.slug, bookingLink)));
     if (view === 'services') {
       const present = [...new Set(products.map(product => categoryOf(product.name)))];
       const tools = el('div', 'site-offer-filters');
@@ -526,17 +537,71 @@
     block.append(inner);
     return block;
   }
-  // Turns a rendered site into home, services and contact views with one sign-in button.
+  // A booking is a request: the clinic confirms the time, so nothing is reserved here.
+  function bookingPage(products, chosen) {
+    const block = el('section', 'site-section site-enquiry');
+    const inner = el('div', 'site-section-inner');
+    inner.append(el('h1', 'site-section-title', 'احجز موعدك'));
+    inner.append(el('p', 'site-copy', 'اختر الخدمة والوقت المناسب، وتتواصل معك العيادة لتأكيد الموعد.'));
+    const form = el('form', 'site-enquiry-form');
+    form.dataset.contactForm = 'booking';
+    const field = (label, control, name, required) => {
+      const wrap = el('label', 'site-booking-field');
+      control.name = name;
+      control.required = required !== false;
+      wrap.append(el('span', '', label), control);
+      return wrap;
+    };
+    const choices = (values) => {
+      const select = el('select', 'site-booking-control');
+      values.forEach(([value, label]) => { const option = el('option', '', label); option.value = value; select.append(option); });
+      return select;
+    };
+    const input = (type, max) => {
+      const control = el('input', 'site-booking-control');
+      control.type = type;
+      if (max) control.maxLength = max;
+      return control;
+    };
+    const service = choices([['', 'اختر الخدمة'], ...products.map(product => [product.name, product.name])]);
+    service.value = (products.find(product => String(product.id) === chosen) || {}).name || '';
+    const date = input('date');
+    // Riyadh is UTC+3 all year.
+    date.min = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+    const period = choices([['', 'اختر الفترة'], ['الصباح', 'الصباح'], ['بعد الظهر', 'بعد الظهر'], ['المساء', 'المساء']]);
+    const notes = el('textarea', 'site-booking-control');
+    notes.rows = 3;
+    notes.maxLength = 300;
+    const consent = el('label', 'site-booking-consent');
+    const checkbox = el('input');
+    checkbox.type = 'checkbox';
+    checkbox.name = 'consentAccepted';
+    checkbox.required = true;
+    consent.append(checkbox, el('span', '', 'أوافق على تواصل العيادة معي.'));
+    const status = el('p', 'site-booking-status');
+    status.setAttribute('role', 'status');
+    const submit = el('button', 'site-booking-submit', 'إرسال طلب الحجز');
+    submit.type = 'submit';
+    form.append(
+      ...(products.length ? [field('الخدمة', service, 'service')] : []),
+      field('اليوم', date, 'date'), field('الفترة', period, 'period'),
+      field('الاسم', input('text', 100), 'fullName'), field('رقم الجوال', input('tel', 24), 'phone'),
+      field('ملاحظات (اختياري)', notes, 'message', false), consent, status, submit);
+    inner.append(form);
+    block.append(inner);
+    return block;
+  }
+  // Turns a rendered site into home, services, booking and contact views with one sign-in button.
   function renderClinicPages(site, data) {
     if (!site) return;
     const slug = encodeURIComponent(data.slug);
     const link = view => `/clinic-sites/?slug=${slug}${view === 'home' ? '' : `&page=${view}`}`;
-    const view = data.view === 'services' || data.view === 'contact' ? data.view : 'home';
+    const view = ['services', 'contact', 'booking'].includes(data.view) ? data.view : 'home';
     const main = site.querySelector('.site-main');
     const header = site.querySelector('.site-top');
     const nav = header.querySelector('.site-nav');
     nav.replaceChildren();
-    [['home', 'الرئيسية'], ['services', 'خدماتنا'], ['contact', 'تواصل معنا']].forEach(([key, label]) => {
+    [['home', 'الرئيسية'], ['services', 'خدماتنا'], ['booking', 'احجز موعد'], ['contact', 'تواصل معنا']].forEach(([key, label]) => {
       const item = el('a', key === view ? 'site-nav-current' : '', label);
       item.href = link(key);
       nav.append(item);
@@ -547,12 +612,16 @@
     login.href = `/login/?clinic=${slug}`;
     header.append(login);
     const products = data.store && Array.isArray(data.products) ? data.products : [];
-    const offers = catalogue(data, view);
+    const offers = catalogue(data, view, link('booking'));
     const hero = main.querySelector('.site-hero');
     if (view !== 'home') main.replaceChildren();
     else if (hero) hero.querySelectorAll('.site-action').forEach(action => action.remove());
     if (view === 'services') {
       main.append(offers || el('section', 'site-empty-page', 'لا توجد خدمات منشورة بعد.'));
+      return;
+    }
+    if (view === 'booking') {
+      main.append(bookingPage(products, data.service));
       return;
     }
     if (view === 'contact') {
@@ -562,11 +631,13 @@
     if (hero) {
       let actions = hero.querySelector('.site-hero-actions');
       if (!actions) { actions = el('div', 'site-hero-actions'); hero.querySelector('.site-hero-copy').append(actions); }
-      const browse = el('a', 'site-action site-action-primary', 'تصفّح الخدمات والأسعار');
+      const book = el('a', 'site-action site-action-primary', 'احجز موعدك');
+      book.href = link('booking');
+      const browse = el('a', 'site-action site-action-secondary', 'تصفّح الخدمات والأسعار');
       browse.href = link('services');
       const ask = el('a', 'site-action site-action-secondary', 'تواصل معنا');
       ask.href = link('contact');
-      actions.append(browse, ask);
+      actions.append(book, browse, ask);
     }
     // The plain contact block is replaced by the enquiry form below.
     main.querySelectorAll('.site-contact').forEach(block => block.remove());

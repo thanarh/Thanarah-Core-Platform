@@ -98,7 +98,7 @@
     if(!products.length)return `<div class="st-empty"><div class="st-empty-inner"><h3>${esc(t('emptyProducts'))}</h3></div></div>`;
     return `<div class="st-products">${products.map(p=>{
       const quantity=Number(state.cart[p.id]||0), stock=Number(p.stock);
-      return `<article class="st-product"><span class="st-kind">${esc(t(p.kind))}</span><h3>${esc(p.name)}</h3>${p.description?`<p>${esc(p.description)}</p>`:''}<div class="st-product-bottom"><div><strong class="st-price">${esc(money(p.priceSar))}</strong>${p.kind==='SERVICE'?'':`<div class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</div>`}</div><button class="st-btn st-btn-primary st-btn-sm" type="button" data-add="${esc(p.id)}" ${Number.isFinite(stock)&&stock<=quantity?'disabled':''}>${esc(quantity?t('add'):`＋ ${t('add')}`)}</button></div></article>`;
+      return `<article class="st-product">${p.imageUrl?`<img src="${esc(p.imageUrl)}" alt="" loading="lazy" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px">`:''}<span class="st-kind">${esc(t(p.kind))}</span><h3>${esc(p.name)}</h3>${p.description?`<p>${esc(p.description)}</p>`:''}<div class="st-product-bottom"><div><strong class="st-price">${esc(money(p.priceSar))}</strong>${p.kind==='SERVICE'?'':`<div class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</div>`}</div><button class="st-btn st-btn-primary st-btn-sm" type="button" data-add="${esc(p.id)}" ${Number.isFinite(stock)&&stock<=quantity?'disabled':''}>${esc(quantity?t('add'):`＋ ${t('add')}`)}</button></div></article>`;
     }).join('')}</div>`;
   }
   function cartMarkup() {

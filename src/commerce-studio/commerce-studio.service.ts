@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
+import { Binary } from 'mongodb';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import { PlatformDocumentConflictError } from '../platform-mongo/platform-mongo.errors';
 import type { TrustedTenantContext } from '../tenant/tenant-context.contract';
@@ -18,8 +19,10 @@ interface Project {
 interface Product {
   _id: string; tenantId: string; projectId: string; name: string; description: string;
   priceSar: number; kind: CreateStudioProductInput['kind']; stock: number; active: boolean;
-  createdAt: Date;
+  createdAt: Date; imageId?: string;
 }
+/** One small photo per product, kept in the database because the host disk is not persistent. */
+interface ProductImage { _id: string; tenantId: string; projectId: string; productId: string; type: string; data: Binary }
 interface Order {
   _id: string; tenantId: string; projectId: string; reference: string;
   requestId: string; fingerprint: string; customerName: string; customerPhone: string;
@@ -36,7 +39,16 @@ const fingerprint = (body: unknown) => createHash('sha256').update(JSON.stringif
 const publicProduct = (p: Product) => ({
   id: p._id, name: p.name, description: p.description, priceSar: p.priceSar,
   kind: p.kind, stock: p.stock, createdAt: p.createdAt,
+  imageUrl: p.imageId ? `/api/v1/public/store/images/${p.imageId}` : null,
 });
+export const MAX_PRODUCT_IMAGE_BYTES = 500_000;
+/** The type comes from the file bytes, never from what the browser claims. */
+export function productImageType(data: Buffer): string | null {
+  if (data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  return null;
+}
 const recordView = (r: StudioRecord) => ({
   id: r._id, name: r.name, phone: r.phone, notes: r.notes, status: r.status,
   scheduledAt: r.scheduledAt, planId: r.planId, reference: r.reference, createdAt: r.createdAt,
@@ -140,6 +152,28 @@ export class CommerceStudioService {
     this.assertProductKind(p, input.kind || current.kind);
     await products.updateOne(filter, { $set: input });
     return publicProduct({ ...current, ...input });
+  }
+  async setProductImage(context: TrustedTenantContext, projectId: string, productId: string, base64: string) {
+    await this.ownedProject(context, projectId);
+    const data = Buffer.from(base64, 'base64');
+    const type = productImageType(data);
+    if (!type || data.length > MAX_PRODUCT_IMAGE_BYTES) throw new BadRequestException('اختر صورة JPG أو PNG أو WEBP بحجم صغير.');
+    const { products } = await this.collections();
+    const filter = { _id: productId, projectId, tenantId: context.tenantId, active: true };
+    const current = await products.findOne(filter);
+    if (!current) throw new NotFoundException('لم يُعثر على المنتج.');
+    const images = (await this.mongo.getDatabase()).collection<ProductImage>('tenant_commerce_product_images');
+    const imageId = randomUUID();
+    await images.insertOne({ _id: imageId, tenantId: context.tenantId, projectId, productId, type, data: new Binary(data) });
+    await products.updateOne(filter, { $set: { imageId } });
+    if (current.imageId) await images.deleteOne({ _id: current.imageId, tenantId: context.tenantId });
+    return publicProduct({ ...current, imageId });
+  }
+  async getPublicImage(imageId: string) {
+    const images = (await this.mongo.getDatabase()).collection<ProductImage>('tenant_commerce_product_images');
+    const image = await images.findOne({ _id: imageId });
+    if (!image) throw new NotFoundException('الصورة غير موجودة.');
+    return { type: image.type, data: Buffer.from(image.data.buffer) };
   }
   async deleteProduct(context: TrustedTenantContext, projectId: string, productId: string) {
     await this.ownedProject(context, projectId);

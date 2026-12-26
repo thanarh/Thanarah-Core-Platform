@@ -7,9 +7,12 @@ import {
   Param,
   Patch,
   Post,
+  Put,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { CurrentPlatformUser } from '../auth/decorators/current-platform-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
@@ -30,6 +33,7 @@ import {
   updateStudioOrderStatusSchema,
   updateStudioProjectSchema,
   updateStudioProductSchema,
+  studioProductImageSchema,
   studioRecordSchema,
   updateStudioRecordSchema,
   publicStudioRequestSchema,
@@ -139,6 +143,17 @@ export class CommerceStudioController {
     return this.studio.updateProduct(context, projectId, productId, body);
   }
 
+  @Put('projects/:projectId/products/:productId/image')
+  @RequireTenantPermissions('tenant.websites.manage')
+  setProductImage(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('projectId', new ZodValidationPipe(z.string().uuid())) projectId: string,
+    @Param('productId', new ZodValidationPipe(z.string().uuid())) productId: string,
+    @Body(new ZodValidationPipe(studioProductImageSchema)) body: { data: string },
+  ) {
+    return this.studio.setProductImage(context, projectId, productId, body.data);
+  }
+
   @Get('projects/:projectId/records')
   @RequireTenantPermissions('tenant.websites.manage')
   listRecords(
@@ -185,6 +200,21 @@ export class PublicCommerceStoreController {
   constructor(
     @Inject(CommerceStudioService) private readonly studio: CommerceStudioService,
   ) {}
+
+  @Get('images/:imageId')
+  @Public()
+  async getImage(
+    @Param('imageId', new ZodValidationPipe(z.string().uuid())) imageId: string,
+    @Res() reply: FastifyReply,
+  ) {
+    const image = await this.studio.getPublicImage(imageId);
+    // A new upload gets a new address, so the bytes behind one address never change.
+    return reply
+      .header('Content-Type', image.type)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cache-Control', 'public, max-age=31536000, immutable')
+      .send(image.data);
+  }
 
   @Get('by-clinic-site/:slug')
   @Public()

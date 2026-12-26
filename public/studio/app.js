@@ -38,6 +38,7 @@
       requestForm:'معلومات السجل', scheduledAt:'وقت مقترح (اختياري)', plan:'الباقة المطلوبة',
       required:'يرجى تعبئة الحقول المطلوبة.', deleteConfirm:'هل تريد حذف هذا السجل؟', deleteProductConfirm:'حذف هذا العنصر؟',
       bulkAdd:'إضافة عدة أصناف', bulkLines:'صنف في كل سطر: الاسم - السعر', bulkStock:'المتاح من كل صنف', bulkBad:'راجع هذه الأسطر (الاسم - السعر):', bulkResult:'أُضيف: {added}، موجود من قبل: {skipped}',
+      image:'صورة المنتج (اختياري)', badImage:'تعذّر قراءة الصورة. اختر JPG أو PNG.',
       productSaved:'تم حفظ العنصر.', productDeleted:'تم حذف العنصر.', recordSaved:'تم حفظ السجل.', recordDeleted:'تم حذف السجل.', projectSaved:'تم حفظ المشروع.', statusSaved:'تم تحديث الحالة.',
       currency:'ر.س', publicUnavailable:'هذه الصفحة غير متاحة أو لم تُنشر بعد.', publicLinkHint:'تظهر المشاريع المنشورة فقط.',
       editProject:'إعدادات المشروع', projectSlugHelp:'أحرف لاتينية وأرقام وشرطات فقط.', noPlans:'أنشئ باقة اشتراك أولًا.',
@@ -76,6 +77,7 @@
       requestForm:'Record details', scheduledAt:'Suggested time (optional)', plan:'Requested plan',
       required:'Please complete the required fields.', deleteConfirm:'Delete this record?', deleteProductConfirm:'Delete this item?',
       bulkAdd:'Add several items', bulkLines:'One item per line: name - price', bulkStock:'Available per item', bulkBad:'Check these lines (name - price):', bulkResult:'Added: {added}, already there: {skipped}',
+      image:'Product photo (optional)', badImage:'Could not read this image. Choose a JPG or PNG.',
       productSaved:'Item saved.', productDeleted:'Item deleted.', recordSaved:'Record saved.', recordDeleted:'Record deleted.', projectSaved:'Project saved.', statusSaved:'Status updated.',
       currency:'SAR', publicUnavailable:'This page is unavailable or has not been published.', publicLinkHint:'Only published projects are visible here.',
       editProject:'Project settings', projectSlugHelp:'Use lowercase letters, numbers, and hyphens.', noPlans:'Create a subscription plan first.',
@@ -165,7 +167,20 @@
     <div class="st-form-grid"><label class="st-field"><span>${esc(t('price'))}</span><input class="st-input" name="priceSar" type="number" min="0" step="0.01" value="${esc(p.priceSar ?? '')}" required></label>
     <label class="st-field"><span>${esc(t('productKind'))}</span><select class="st-select" name="kind">${['PHYSICAL','DIGITAL','SERVICE','SUBSCRIPTION_PLAN'].map(k=>`<option value="${k}" ${p.kind===k?'selected':''}>${esc(t(k))}</option>`).join('')}</select></label>
     <label class="st-field"><span>${esc(t('stock'))}</span><input class="st-input" name="stock" type="number" min="0" step="1" value="${esc(p.stock ?? 0)}"><small class="st-help">${esc(t('stockHelp'))}</small></label></div>
+    <label class="st-field"><span>${esc(t('image'))}</span><input class="st-input" name="image" type="file" accept="image/jpeg,image/png,image/webp"></label>
     <p class="st-form-error" data-form-error hidden></p><div class="st-form-actions"><button class="st-btn" type="button" data-action="close-dialog">${esc(t('close'))}</button><button class="st-btn st-btn-primary" type="submit">${esc(t('save'))}</button></div></form></div></dialog>`;
+  }
+  // Photos are shrunk in the browser so a phone picture uploads as a small JPEG.
+  async function smallImage(file) {
+    const bitmap = await createImageBitmap(file).catch(() => { throw new Error(t('badImage')); });
+    const scale = Math.min(1, 900 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#fff'; pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
   }
   function bulkForm() {
     return `<dialog class="st-dialog" id="bulk-dialog"><div class="st-dialog-inner"><div class="st-dialog-head"><div><h2>${esc(t('bulkAdd'))}</h2><p>${esc(t('priceHelp'))}</p></div><button class="st-icon-btn" type="button" data-action="close-dialog">×</button></div>
@@ -200,7 +215,7 @@
   }
   function money(value) { return `${new Intl.NumberFormat(state.locale === 'ar' ? 'ar-SA' : 'en', {maximumFractionDigits:2}).format(Number(value || 0))} ${t('currency')}`; }
   function renderProducts() {
-    const rows = state.products.map(p=>`<article class="st-row"><div class="st-row-main"><h3>${esc(p.name)} <span class="st-kind">${esc(t(p.kind))}</span></h3><p>${esc(p.description || t('nothing'))}</p></div><span class="st-price">${esc(money(p.priceSar))}</span><span class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</span><div class="st-row-actions"><button class="st-btn st-btn-sm" type="button" data-edit-product="${esc(p.id)}">${esc(t('edit'))}</button><button class="st-btn st-btn-danger st-btn-sm" type="button" data-delete-product="${esc(p.id)}">${esc(t('delete'))}</button></div></article>`).join('');
+    const rows = state.products.map(p=>`<article class="st-row">${p.imageUrl ? `<img src="${esc(p.imageUrl)}" alt="" width="64" height="64" style="object-fit:cover;border-radius:10px">` : ''}<div class="st-row-main"><h3>${esc(p.name)} <span class="st-kind">${esc(t(p.kind))}</span></h3><p>${esc(p.description || t('nothing'))}</p></div><span class="st-price">${esc(money(p.priceSar))}</span><span class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</span><div class="st-row-actions"><button class="st-btn st-btn-sm" type="button" data-edit-product="${esc(p.id)}">${esc(t('edit'))}</button><button class="st-btn st-btn-danger st-btn-sm" type="button" data-delete-product="${esc(p.id)}">${esc(t('delete'))}</button></div></article>`).join('');
     return `<div class="st-content-head"><h2>${esc(t('products'))}</h2><div class="st-row-actions"><button class="st-btn st-btn-primary st-btn-sm" type="button" data-action="add-item">＋ ${esc(t('addProduct'))}</button>${state.project.kind === 'STORE' ? `<button class="st-btn st-btn-sm" type="button" data-action="bulk-add">${esc(t('bulkAdd'))}</button>` : ''}</div></div>
       ${state.products.length ? `<div class="st-list">${rows}</div>` : `<div class="st-empty"><div class="st-empty-inner"><div class="st-empty-mark">01</div><h3>${esc(t('noProducts'))}</h3><p>${esc(t('noProductsBody'))}</p><button class="st-btn st-btn-primary" data-action="add-item" type="button">${esc(t('addProduct'))}</button></div></div>`}
       <p class="st-footnote">${esc(t('priceHelp'))}</p>`;
@@ -366,7 +381,7 @@
       if(epoch===state.epoch){state.busy=false;render();} return;
     }
     if (btn.dataset.action === 'reload') { await loadProjectData(state.epoch); return; }
-    if (btn.dataset.editProduct) { const p=state.products.find(x=>String(x.id)===btn.dataset.editProduct); render(); openDialog('item-dialog'); const f=root.querySelector('#product-form'); if(f&&p){ f.elements.name.value=p.name||'';f.elements.description.value=p.description||'';f.elements.priceSar.value=p.priceSar??'';f.elements.kind.value=p.kind;f.elements.stock.value=p.stock??0;f.dataset.id=p.id; } return; }
+    if (btn.dataset.editProduct) { const p=state.products.find(x=>String(x.id)===btn.dataset.editProduct); render(); openDialog('item-dialog'); const f=root.querySelector('#product-form'); if(f&&p){ f.closest('dialog').querySelector('h2').textContent=t('edit'); f.elements.name.value=p.name||'';f.elements.description.value=p.description||'';f.elements.priceSar.value=p.priceSar??'';f.elements.kind.value=p.kind;f.elements.stock.value=p.stock??0;f.dataset.id=p.id; } return; }
     if (btn.dataset.deleteProduct) {
       if (!window.confirm(t('deleteProductConfirm'))) return;
       const epoch=state.epoch;
@@ -402,7 +417,14 @@
       const d=new FormData(form), id=form.dataset.id;
       const payload={name:String(d.get('name')||'').trim(),description:String(d.get('description')||'').trim(),priceSar:Number(d.get('priceSar')),kind:String(d.get('kind')),stock:Number(d.get('stock')||0)};
       if(!Number.isFinite(payload.priceSar)||payload.priceSar<0||!Number.isInteger(payload.stock)||payload.stock<0){showFormError(form,t('required'));return;}
-      await mutate(form,()=>id?api.updateStudioProduct(tenantId(),projectId(),id,payload):api.createStudioProduct(tenantId(),projectId(),payload),'productSaved',()=>loadProjectData(state.epoch)); return;
+      const file=d.get('image'), tenant=tenantId(), project=projectId();
+      await mutate(form,async()=>{
+        const image=file && file.size ? await smallImage(file) : null;
+        const saved=id?await api.updateStudioProduct(tenant,project,id,payload):await api.createStudioProduct(tenant,project,payload);
+        // A retry after a failed photo upload must update this item, not create a second one.
+        form.dataset.id=saved.id;
+        if(image) await api.setStudioProductImage(tenant,project,saved.id,image);
+      },'productSaved',()=>loadProjectData(state.epoch)); return;
     }
     if(form.id==='bulk-form') {
       const d=new FormData(form), {items,bad}=parseBulkLines(d.get('lines')||''), stock=Number(d.get('stock'));

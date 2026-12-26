@@ -308,7 +308,7 @@
     const phone = draft.pages.flatMap(page => page.sections || [])
       .map(section => section.type === 'contact' && section.content && section.content.phone).find(Boolean);
     window.ThanarahClinicRenderer.renderClinicPages(site,
-      { ...catalogue, slug, view: pageSlug || 'home', category: params.get('category'), phone });
+      { ...catalogue, slug, view: pageSlug || 'home', category: params.get('category'), service: params.get('service'), phone });
   }
   host.addEventListener('submit', async event => {
     const form = event.target.closest('form[data-contact-form]');
@@ -320,13 +320,18 @@
     status.textContent = 'جارٍ الإرسال…';
     try {
       const value = name => form.elements.namedItem(name).value;
+      const booking = form.dataset.contactForm === 'booking';
+      const message = booking
+        ? ['طلب حجز موعد', form.elements.namedItem('service') && `الخدمة: ${value('service')}`,
+          `اليوم: ${value('date')}`, `الفترة: ${value('period')}`, value('message').trim()].filter(Boolean).join(' · ')
+        : value('message');
       const response = await fetch(`/api/v1/public/clinic-sites/${encodeURIComponent(slug)}/contact`, {
         method: 'POST', credentials: 'omit', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName: value('fullName'), phone: value('phone'), message: value('message'), consentAccepted: true })
+        body: JSON.stringify({ fullName: value('fullName'), phone: value('phone'), message, consentAccepted: true })
       });
       if (!response.ok) throw new Error(String(response.status));
       form.reset();
-      status.textContent = 'وصلت رسالتك. ستتواصل معك العيادة.';
+      status.textContent = booking ? 'وصل طلب الحجز. الموعد غير مؤكد حتى تتواصل معك العيادة.' : 'وصلت رسالتك. ستتواصل معك العيادة.';
     } catch (_) {
       status.textContent = 'تعذّر الإرسال. تحقق من رقم الجوال وحاول مرة أخرى.';
     } finally {

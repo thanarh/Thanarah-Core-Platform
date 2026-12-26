@@ -68,6 +68,7 @@ export const updateStudioOrderStatusSchema = z.object({
   status: z.enum(['NEW', 'CONFIRMED', 'FULFILLED', 'CANCELLED']),
 });
 
+export const studioProductImageSchema = z.object({ data: z.string().min(8).max(700_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict();
 export const updateStudioProductSchema = createStudioProductSchema.partial();
 export const studioRecordSchema = z.object({
   name: z.string().trim().min(2).max(120),

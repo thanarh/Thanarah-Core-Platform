@@ -2106,6 +2106,9 @@
       }),
     listStudioProducts: (tenantId, id) =>
       request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`)),
+    setStudioProductImage: (tenantId, projectId, productId, data) =>
+      request(`/tenants/${encodeURIComponent(tenantId)}/studio/projects/${encodeURIComponent(projectId)}/products/${encodeURIComponent(productId)}/image`,
+        { method: 'PUT', body: { data } }),
     createStudioProduct: (tenantId, id, input) =>
       request(studioPath(tenantId, `/projects/${encodeURIComponent(id)}/products`), {
         method: 'POST',
