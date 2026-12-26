@@ -475,3 +475,6 @@
 @media (max-width: 720px) {
   .rh-solution-card { padding-bottom: 36px; }
 }
+
+/* One package is on sale: one readable card, centred, at every width. */
+.rh-package-grid#home-packages { grid-template-columns: minmax(0, 360px); justify-content: center; }

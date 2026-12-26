@@ -126,6 +126,7 @@ describe('Public website route and reusable component regressions', () => {
       expect(source).toContain('property="og:title"');
       expect(source).toContain('<noscript>');
       expect(source.indexOf('/site/content.js')).toBeLessThan(source.indexOf('/site/app.js'));
+      expect(source).toContain('/assets/thanarah-currency.js');
       expect(source.indexOf('/assets/thanarah-currency.js')).toBeLessThan(
         source.indexOf('/site/app.js'),
       );

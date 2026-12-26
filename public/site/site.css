@@ -601,3 +601,6 @@ html.motion-limited .load-in, html.motion-limited .load-in > * { animation: none
   .package-grid, .package-preview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .package-card { min-width: 0; padding: 15px 8px; }
 }
+
+/* One package is on sale: one readable card, centred, at every width. */
+.packages-page .package-grid { grid-template-columns: minmax(0, 440px); justify-content: center; }

@@ -1267,6 +1267,18 @@ html:lang(ar) :where(h1, h2, h3, .section h2, .page-intro h1) {
   color: #555e52 !important;
 }
 
+/* The dark text above needs a light header behind it. */
+.page-intro {
+  background: #eef0e8;
+  border-bottom-color: #dce3dc;
+}
+
+.page-intro .eyebrow {
+  background: #ffffff;
+  border-color: #dce3dc;
+  color: #173d2c;
+}
+
 .prose-grid,
 .statement {
   grid-template-columns: minmax(0, 1fr);
