@@ -1,0 +1,10 @@
+@font-face{font-family:Tajawal;src:url(/assets/tajawal-regular.ttf);font-display:swap}
+@font-face{font-family:Tajawal;font-weight:700;src:url(/assets/tajawal-bold.ttf);font-display:swap}
+.seo-page{margin:0;background:#f5f4ef;color:#17352b;font:17px/1.9 Tajawal,Tahoma,sans-serif}
+.seo-page header,.seo-page main,.seo-page footer{max-width:780px;margin:0 auto;padding:18px 20px}
+.seo-page header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.seo-brand{display:flex;gap:10px;align-items:center;font-weight:700;font-size:22px;text-decoration:none}
+.seo-page a{color:#1f5c48}.seo-page nav{display:flex;flex-wrap:wrap;gap:14px}
+.seo-page h1{font-size:30px;line-height:1.5}.seo-page h2{font-size:21px;margin-top:30px}.seo-page h3{font-size:17px;margin-bottom:0}
+.seo-lead{font-size:19px}.seo-note{color:#5d6d65;font-size:15px}
+.seo-action{display:inline-block;background:#1f5c48;color:#fff!important;padding:10px 22px;border-radius:9px;text-decoration:none;margin-inline-end:14px}

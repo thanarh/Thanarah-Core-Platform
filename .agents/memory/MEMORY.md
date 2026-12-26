@@ -69,3 +69,4 @@
 - [Customer account OTP channel](thanarah-customer-otp-channel.md) — Customer-journey OTP uses Thanarah's central connected WhatsApp; require consent, readiness, and real code verification.
 - [Two live deployments](thanarah-two-deployments.md) — clinic domains run on Render from public GitHub main; Replit publish does not update them.
 - [Platform support tenant context](platform-support-tenant-context.md) — test clinic writes as SUPER_ADMIN too; it has no membership.
+- [Thanarah platform address](thanarah-platform-address.md) — platform admin, email and message links use sa.thanarah.com, never a clinic domain.

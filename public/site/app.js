@@ -40,7 +40,7 @@
   var servicePromoOpener = null;
   function routeTitle() {
     var names = {
-      home: locale === 'ar' ? 'بنية رقمية للرعاية الصحية' : 'Digital infrastructure for care',
+      home: locale === 'ar' ? 'نظام طبي لإدارة العيادات في السعودية' : 'Clinic management system in Saudi Arabia',
       about: t.navAbout,
       packages: t.navPackages,
       services: t.navServices,
@@ -62,7 +62,8 @@
     if (desc) desc.content = description;
     if (ogTitle) ogTitle.content = title;
     if (ogDescription) ogDescription.content = description;
-    if (canonical) canonical.href = canonicalPath;
+    // The official address, whichever of our hosts served the page.
+    if (canonical) canonical.href = 'https://thanarah-sa.com' + canonicalPath;
   }
   function captureContactDraft() {
     var form = document.getElementById('inquiry-form');
@@ -261,7 +262,11 @@
       t.navPackages +
       '</a><a href="/why-thanarah/">' +
       t.navWhy +
-      '</a></div><div class="footer-col"><h3>' +
+      '</a>' +
+      (locale === 'ar'
+        ? '<a href="/medical-system/">نظام طبي للعيادات</a><a href="/faq/">الأسئلة الشائعة</a>'
+        : '') +
+      '</div><div class="footer-col"><h3>' +
       t.footerContact +
       '</h3><a href="/contact/">' +
       t.navContact +
@@ -985,7 +990,9 @@
         : pageIntro(t.navHome, t.notFound, '') + '<main id="main"></main>');
     var description =
       route === 'home'
-        ? t.positionBody
+        ? locale === 'ar'
+          ? 'ثنارة (Thanarah) نظام طبي لإدارة العيادات: المرضى والمواعيد والزيارات السريرية وصلاحيات الفريق. الموقع الرسمي.'
+          : 'Thanarah clinic management system: patients, appointments, clinical visits and team roles. Official website.'
         : route === 'about'
           ? t.aboutIntro
           : route === 'services'

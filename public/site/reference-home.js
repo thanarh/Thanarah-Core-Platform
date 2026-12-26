@@ -72,7 +72,9 @@
         esc(t.footerSummary) + '</p></div><div class="rh-footer-col"><h2>' +
         (ar ? 'روابط سريعة' : 'Explore') + '</h2><a href="/about/">' + esc(t.navAbout) +
         '</a><a href="/services/">' + esc(t.navServices) + '</a><a href="/packages/">' +
-        esc(t.navPackages) + '</a><a href="/why-thanarah/">' + esc(t.navWhy) + '</a></div>' +
+        esc(t.navPackages) + '</a><a href="/why-thanarah/">' + esc(t.navWhy) + '</a>' +
+        (ar ? '<a href="/medical-system/">نظام طبي للعيادات</a><a href="/clinic-management-software/">برنامج إدارة العيادات</a>' +
+          '<a href="/faq/">الأسئلة الشائعة</a>' : '') + '</div>' +
         '<div class="rh-footer-col"><h2>' + (ar ? 'الخدمات' : 'Services') +
         '</h2><a href="/services/">' + esc(t.serviceSmart) + '</a><a href="/contact/?topic=website">' +
         esc(t.serviceWebsite) + '</a><a href="/contact/?topic=communications">' +

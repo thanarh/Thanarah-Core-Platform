@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /docs/
+Disallow: /login/
+Disallow: /account/
+Disallow: /platform/
+Disallow: /platform-setup/
+Disallow: /platform-user-setup/
+Disallow: /patients/
+Disallow: /appointments/
+Disallow: /encounters/
+Disallow: /clinic-system/
+Disallow: /data-pull/
+Disallow: /finance/
+Disallow: /communications/
+Disallow: /customer-admin/
+
+Sitemap: https://thanarah-sa.com/sitemap.xml
