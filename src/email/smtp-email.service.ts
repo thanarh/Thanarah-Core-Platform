@@ -8,6 +8,7 @@ import {
   THANARAH_EMAIL_HERO_CID,
   THANARAH_EMAIL_FOOTER_CID,
 } from './customer-final-terms.template';
+import { brandedMessage } from './branded-message.template';
 
 export interface CustomerFinalTermsEmail {
   to: string;
@@ -61,7 +62,7 @@ export class SmtpEmailService {
         from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
         to,
         subject: 'تأكيد بريد حساب ثنارة',
-        text: `رمز تأكيد بريد حساب ثنارة صالح لعشر دقائق. لا تشاركه مع أحد.\n${code}\nإذا لم تطلب الرمز فتجاهل الرسالة.`,
+        ...brandedMessage('تأكيد بريد حساب ثنارة', `رمز تأكيد بريد حساب ثنارة صالح لعشر دقائق. لا تشاركه مع أحد.\n${code}\nإذا لم تطلب الرمز فتجاهل الرسالة.`),
       });
     } catch {
       throw new ServiceUnavailableException({
@@ -87,7 +88,7 @@ export class SmtpEmailService {
         from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
         to,
         subject: 'ثنارة — تحقق من بريدك قبل إضافة عضوية العيادة',
-        text: `طلب مسؤول المنصة التحقق من بريدك لإضافة عضوية عيادة. استخدم الرابط خلال 30 دقيقة لتعيين كلمة مرور جديدة وإنهاء الجلسات السابقة. لا تشارك الرابط. إذا لم تتوقع هذه الدعوة فتجاهل الرسالة.\n${link.href}`,
+        ...brandedMessage('تحقق من بريدك', `طلب مسؤول المنصة التحقق من بريدك لإضافة عضوية عيادة. استخدم الرابط خلال 30 دقيقة لتعيين كلمة مرور جديدة وإنهاء الجلسات السابقة. لا تشارك الرابط. إذا لم تتوقع هذه الدعوة فتجاهل الرسالة.\n${link.href}`),
       });
       if (!info.accepted.length) throw new Error('Delivery rejected');
     } catch {
@@ -106,7 +107,7 @@ export class SmtpEmailService {
         from: { name: this.config.smtpFromName, address: this.config.smtpUsername },
         to: { address: to, name: '' },
         subject,
-        text,
+        ...brandedMessage(subject, text),
       });
       if (!result.accepted.length) throw new Error();
     } catch {
