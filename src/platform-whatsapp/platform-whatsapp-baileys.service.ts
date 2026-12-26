@@ -2,6 +2,7 @@ import { ConfigService } from '../config/config.service';
 import { SocketWorker } from '../platform-whatsapp/socket-worker';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as QRCode from 'qrcode';
+import { autoReply, type IncomingMessage } from './platform-whatsapp-replies';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import {
   clearMongoAuthState,
@@ -315,6 +316,7 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
     try {
       active.ev.removeAllListeners?.('connection.update');
       active.ev.removeAllListeners?.('creds.update');
+      active.ev.removeAllListeners?.('messages.upsert');
       active.end();
     } catch {
       // Ignore close errors.
@@ -376,6 +378,13 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
         });
       });
 
+      sock.ev.on('messages.upsert', (rawEvent: unknown) => {
+        if (!(this.worker?.active && this.socket === sock)) return;
+        void this.answer(sock, rawEvent as { type?: string; messages?: IncomingMessage[] }).catch(
+          () => this.logger.warn('WhatsApp auto reply failed'),
+        );
+      });
+
       sock.ev.on('connection.update', (rawUpdate: unknown) => {
         void this.handleConnectionUpdate(
           sock,
@@ -393,6 +402,21 @@ export class PlatformWhatsAppBaileysService implements OnModuleInit, OnModuleDes
       this.scheduleReconnect();
     } finally {
       this.connecting = false;
+    }
+  }
+
+  private async answer(
+    sock: BaileysSocket,
+    event: { type?: string; messages?: IncomingMessage[] },
+  ): Promise<void> {
+    // The phone's own messages arrive as "append"; they pause replies to that person.
+    if (!this.config || !Array.isArray(event.messages)) return;
+    const db = await this.mongo.getDatabase();
+    for (const message of event.messages) {
+      if (event.type !== 'notify' && !message.key?.fromMe) continue;
+      await autoReply(db, message, this.config.thanarahPublicAppUrl, (jid, text) =>
+        sock.sendMessage(jid, { text }),
+      );
     }
   }
 
