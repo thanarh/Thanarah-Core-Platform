@@ -80,7 +80,7 @@
       packagesEyebrow: 'نقطة البداية',
       packagesTitle: 'باقة واحدة لمنشأتك.',
       packagesBody:
-        'باقة Main بأسعار واضحة للمدد الشهرية والنصف سنوية والسنوية ومدى الحياة.',
+        'باقة Main تشمل كل مميزات ثنارة، بأسعار واضحة للمدد الأربع.',
       packagesLink: 'عرض الباقات',
       quote: 'اطلب مناقشة نطاق الباقة',
       unconfirmed: 'التفاصيل غير مؤكدة حاليًا. اسألنا عن النطاق.',
@@ -137,7 +137,7 @@
       founderImageAlt: 'فيصل العنيزي، المؤسس والرئيس التنفيذي لثنارة',
       packagesTitlePage: 'باقة واحدة، وأربع مدد.',
       packagesIntro:
-        'باقة Main تشمل نظام العيادة وموقعها وواتساب. اختر المدة التي تناسبك.',
+        'باقة Main تشمل كل مميزات ثنارة. اختر المدة التي تناسبك.',
       packageContext: 'كل منشأة لها سياقها. يمكننا مناقشة الاحتياج أولًا، ثم توضيح ما يمكن تأكيده.',
       packagePrivacy: 'يرجى عدم إرسال معلومات مرضى أو بيانات صحية حساسة.',
       servicesTitle: 'خدمات تنطلق من احتياج المنشأة.',
@@ -370,7 +370,7 @@
       packagesEyebrow: 'A place to begin',
       packagesTitle: 'One package for your practice.',
       packagesBody:
-        'The Main package, with clear monthly, six-month, yearly and lifetime prices.',
+        'The Main package includes every Thanarah feature, with clear prices for four terms.',
       packagesLink: 'View packages',
       quote: 'Discuss package scope',
       unconfirmed: 'Details are not confirmed. Ask us about scope.',
@@ -429,7 +429,7 @@
       founderImageAlt: 'Faisal alenizi, Thanarah Founder & CEO',
       packagesTitlePage: 'One package, four terms.',
       packagesIntro:
-        'The Main package includes the clinic system, website and WhatsApp. Choose the term that suits you.',
+        'The Main package includes every Thanarah feature. Choose the term that suits you.',
       packageContext:
         'Every practice has its own context. We can discuss the need first, then clarify what can be confirmed.',
       packagePrivacy: 'Please do not submit patient details or sensitive health information.',

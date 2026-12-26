@@ -477,4 +477,5 @@
 }
 
 /* One package is on sale: one readable card, centred, at every width. */
-.rh-package-grid#home-packages { grid-template-columns: minmax(0, 360px); justify-content: center; }
+.rh-package-grid#home-packages { grid-template-columns: minmax(0, 560px); justify-content: center; }
+.rh-package-grid#home-packages ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }

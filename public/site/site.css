@@ -603,4 +603,5 @@ html.motion-limited .load-in, html.motion-limited .load-in > * { animation: none
 }
 
 /* One package is on sale: one readable card, centred, at every width. */
-.packages-page .package-grid { grid-template-columns: minmax(0, 440px); justify-content: center; }
+.packages-page .package-grid { grid-template-columns: minmax(0, 640px); justify-content: center; }
+.packages-page .package-detail ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }

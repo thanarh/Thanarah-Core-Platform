@@ -213,10 +213,28 @@
       });
       var hasArabic = function (text) { return /[\u0600-\u06FF]/.test(String(text || '')); };
       var description = !item || !item.description ? t.unconfirmed : !ar && hasArabic(item.description)
-        ? 'One Thanarah package: clinic system, website and WhatsApp. Prices exclude VAT.' : item.description;
+        ? 'Every Thanarah feature in one package. Prices exclude VAT.' : item.description;
       var features = (item && item.features) || [];
-      if (!ar && features.some(hasArabic)) features = ['Patients, appointments and visits', 'Team roles and permissions',
-        'Clinic website and booking requests', 'Clinic WhatsApp'];
+      if (!ar && features.some(hasArabic)) features = [
+        'Patient records and clinical visits',
+        'Appointments, reception and waiting queue',
+        'Vitals, allergies and medication safety',
+        'Pharmacy and clinic inventory',
+        'Lab and radiology',
+        'Emergency and beds',
+        'Insurance claim recording and follow-up',
+        'Suppliers and purchase orders',
+        'Clinic invoices and expenses',
+        'Reports and FHIR export',
+        'Branches, doctors and services',
+        'Team roles and permissions',
+        'Clinic website and booking requests',
+        'Custom clinic domain',
+        'Clinic store',
+        'Clinic WhatsApp and automatic replies',
+        'Clinic AI assistant',
+        'Patient data import',
+      ];
       var open = data && data.ordersOpen === true;
       return '<article class="rh-package-card rh-package-pro"><span class="rh-package-icon">' + icon('layers') +
         '</span><h3 dir="ltr">Main</h3><p>' + esc(description) + '</p>' + (item ? mainPrices(item, data) : '') +
