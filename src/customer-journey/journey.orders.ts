@@ -29,6 +29,7 @@ import { accountSchema } from './journey.model';
 import type { AuthenticatedPlatformUser } from '../auth/auth.types';
 import { platformPlanSchema, subscriptionSchema } from '../platform-mongo/platform-mongo.models';
 import { JourneyProvisioning } from './journey.provisioning';
+import { termPriceMinor } from '../subscriptions/billing-term';
 import {
   customerDomainProjectionSchema,
   toCustomerDomainStatus,
@@ -67,6 +68,12 @@ export class JourneyOrders {
         )
           fail('CUSTOMER_ORDERS_CLOSED', 'استقبال الطلبات الجديدة مغلق حاليًا.', 403);
         if (!selected) fail('CUSTOMER_PACKAGE_UNAVAILABLE', 'الباقة غير متاحة حاليًا.');
+        const sellsTerms = Boolean(
+          selected.semiAnnualPriceMinor || selected.lifetimePriceMinor || data.term,
+        );
+        const term = sellsTerms ? (data.term ?? 'MONTHLY') : undefined;
+        if (term && !termPriceMinor(selected, term))
+          fail('CUSTOMER_TERM_UNAVAILABLE', 'مدة الاشتراك المختارة غير متاحة لهذه الباقة.');
         if (
           await collection(tx, 'customer_orders').findOne(
             { customerId: account._id, open: true },
@@ -96,6 +103,7 @@ export class JourneyOrders {
           purpose: parent ? 'RENEWAL' : 'NEW',
           packageCode: selected.code,
           packageSnapshot: selected,
+          ...(term ? { term } : {}),
           requirements: intake.documents,
           termsVersion: hasApprovedLiveCatalog
             ? catalog.liveVersion

@@ -1124,7 +1124,7 @@
     };
     const monthlyAmountContent =
       subscriptionPayable && monthlyAmountAvailable
-        ? `<div class="overview-monthly-amount"><span>المبلغ الشهري المعتمد</span><strong dir="ltr">${escapeHtml(formatMoneyMinor(monthlyAmountMinor, monthlyCurrencyCode))}</strong></div>`
+        ? `<div class="overview-monthly-amount"><span>${({ SEMI_ANNUAL: 'مبلغ الستة أشهر المعتمد', ANNUAL: 'المبلغ السنوي المعتمد', LIFETIME: 'مبلغ مدى الحياة المعتمد' })[subscription.billingTerm] || 'المبلغ الشهري المعتمد'}</span><strong dir="ltr">${escapeHtml(formatMoneyMinor(monthlyAmountMinor, monthlyCurrencyCode))}</strong></div>`
         : '';
     const blockingTransfer = transfers.find((transfer) =>
       ['PENDING_REVIEW', 'APPROVED'].includes(transfer.status),

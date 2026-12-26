@@ -318,6 +318,7 @@ export class JourneyAccounts {
           clinicName: order.profile.displayName || order.profile.legalName,
           orderStatus: order.status,
           packageName: order.packageSnapshot.nameAr || order.packageCode,
+          ...(order.term ? { term: order.term } : {}),
           subscription: {
             status: subscription.status,
             planName: rawPlan ? stored(platformPlanSchema, rawPlan).name : null,

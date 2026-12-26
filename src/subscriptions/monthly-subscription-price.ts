@@ -1,3 +1,5 @@
+import { addMonths, type BillingTerm } from './billing-term';
+
 export interface MonthlySubscriptionPriceInput {
   subscription: {
     id: string;
@@ -11,7 +13,9 @@ export interface MonthlySubscriptionPriceInput {
     subscriptionId: string | null;
     planId: string | null;
     status: string;
+    /** The price of the ordered term, or the monthly price for orders without one. */
     priceMinor: string | null;
+    term?: BillingTerm;
   };
 }
 
@@ -29,8 +33,10 @@ export function resolveMonthlySubscriptionPrice(
     order.subscriptionId !== subscription.id ||
     order.planId !== subscription.planId ||
     !['ACTIVE', 'DELIVERED'].includes(order.status) ||
-    // Open-ended subscriptions bill the ordered monthly price; a dated one must span one month.
-    (subscription.endsAt !== null &&
+    // Without a term: open-ended bills the monthly price, a dated one must span one month.
+    // A term order set its own end date at activation (renewals may span longer).
+    (!order.term &&
+      subscription.endsAt !== null &&
       !isOneCalendarMonth(subscription.startsAt, subscription.endsAt)) ||
     !order.priceMinor ||
     !/^[1-9]\d{0,11}$/u.test(order.priceMinor)
@@ -40,14 +46,5 @@ export function resolveMonthlySubscriptionPrice(
 }
 
 function isOneCalendarMonth(startsAt: Date, endsAt: Date): boolean {
-  if (endsAt <= startsAt) return false;
-  const expected = new Date(startsAt);
-  const dayOfMonth = expected.getUTCDate();
-  expected.setUTCDate(1);
-  expected.setUTCMonth(expected.getUTCMonth() + 1);
-  const lastDayOfTargetMonth = new Date(
-    Date.UTC(expected.getUTCFullYear(), expected.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  expected.setUTCDate(Math.min(dayOfMonth, lastDayOfTargetMonth));
-  return expected.getTime() === endsAt.getTime();
+  return endsAt > startsAt && addMonths(startsAt, 1).getTime() === endsAt.getTime();
 }

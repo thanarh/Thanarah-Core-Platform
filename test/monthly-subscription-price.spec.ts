@@ -56,4 +56,13 @@ describe('monthly subscription price', () => {
       }),
     ).toBeNull();
   });
+
+  it('bills the price of an ordered term over its own dates, including early renewals', () => {
+    expect(
+      resolveMonthlySubscriptionPrice({
+        subscription: { ...input.subscription, endsAt: new Date('2027-03-15T12:00:00.000Z') },
+        order: { ...input.order, priceMinor: '409900', term: 'ANNUAL' },
+      }),
+    ).toEqual({ amountMinor: '409900', currencyCode: 'SAR' });
+  });
 });

@@ -276,6 +276,34 @@ describe('Customer portal state and uncertain-operation regression', () => {
     expect(h.testOrderPanel.innerHTML).toContain('لن تصل إلى فريق المراجعة إلا بعد إرسالها');
     expect(h.testOrderPanel.innerHTML).not.toContain('priceMinor');
   });
+  it('lets the customer pick one of the four terms of the Main package', async () => {
+    const api = {
+      catalog: vi.fn(async () => ({
+        requestOnly: true,
+        ordersOpen: true,
+        termsText: 'طلب أولي للمراجعة فقط ولا ينشئ التزامًا ماليًا.',
+        packages: [
+          {
+            code: 'Main',
+            published: true,
+            description: 'باقة ثنارة',
+            features: [],
+            priceMinor: '49900',
+            semiAnnualPriceMinor: '229900',
+            annualPriceMinor: '409900',
+            lifetimePriceMinor: '10099900',
+          },
+        ],
+      })),
+    };
+    const h = ui(api);
+
+    await h.testNewOrder('Main');
+
+    for (const term of ['MONTHLY', 'SEMI_ANNUAL', 'ANNUAL', 'LIFETIME'])
+      expect(h.testOrderPanel.innerHTML).toContain(`name="term" value="${term}"`);
+    expect(h.testOrderPanel.innerHTML).toContain('value="MONTHLY" checked');
+  });
   it('routes an existing request to its details and reflects its current stage', () => {
     const profile = {
       legalName: 'Synthetic Clinic',

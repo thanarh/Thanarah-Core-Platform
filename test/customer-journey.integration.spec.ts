@@ -36,6 +36,7 @@ import { MongoFacilitySchedulingPolicyRepository } from '../src/platform-mongo/m
 import type { TenantStorageProvisioningService } from '../src/tenant/tenant-storage-provisioning.service';
 import type { SmtpEmailService } from '../src/email/smtp-email.service';
 import { defaultCatalog, type Account } from '../src/customer-journey/journey.model';
+import { addMonths } from '../src/subscriptions/billing-term';
 import type { PlatformWhatsAppBaileysService } from '../src/platform-whatsapp/platform-whatsapp-baileys.service';
 
 const expected =
@@ -187,6 +188,9 @@ async function publish() {
     description: 'Synthetic test-only package copy.',
     planId,
     priceMinor: '10005',
+    semiAnnualPriceMinor: '50005',
+    annualPriceMinor: '90005',
+    lifetimePriceMinor: '900005',
     features: ['Synthetic only'],
     published: true,
   }));
@@ -364,7 +368,7 @@ suite('Customer journey isolated business acceptance', () => {
       });
       if (userId === accountManager) managerId = employee._id;
     }
-    for (const key of ['LITE', 'PRO']) {
+    for (const key of ['MAIN', 'PRO']) {
       const plan = platformPlanSchema.parse({
         _id: randomUUID(),
         ...documentTimestamps(),
@@ -376,7 +380,7 @@ suite('Customer journey isolated business acceptance', () => {
         statusChangedAt: new Date(),
       });
       await db.collection('platform_plans').insertOne(plan as never);
-      if (key === 'LITE') planId = plan._id;
+      if (key === 'MAIN') planId = plan._id;
     }
   }, 30000);
   beforeEach(async () => {
@@ -400,6 +404,7 @@ suite('Customer journey isolated business acceptance', () => {
       'tenant_membership_roles',
       'tenant_storage_targets',
       'platform_audit_logs',
+      'communication_limits',
     ])
       await db.collection(name).deleteMany({});
   });
@@ -489,7 +494,7 @@ suite('Customer journey isolated business acceptance', () => {
     expect(c.demo).toBe(true);
     expect(c.requestOnly).toBe(true);
     expect(c.packages.map((item) => item.code)).toEqual(['Main']);
-    expect(c.packages.map((item) => item.priceMinor)).toEqual(['19900', '35900', '53850']);
+    expect(c.packages.map((item) => item.priceMinor)).toEqual(['49900']);
     expect(c.packages[0].features).not.toContain('UNPUBLISHED');
     expect(c.services).toHaveLength(0);
     expect(c.termsText).toContain('سجلات تجهيز غير مفعّلة');
@@ -971,7 +976,7 @@ suite('Customer journey isolated business acceptance', () => {
         version: o.version,
       }),
     ).rejects.toMatchObject({ code: 'CUSTOMER_UPLOAD_NOT_ALLOWED' });
-    await expect(orders.create(a.userId, { ...op(), packageCode: 'Pro' })).rejects.toMatchObject({
+    await expect(orders.create(a.userId, { ...op(), packageCode: 'Main' })).rejects.toMatchObject({
       code: 'CUSTOMER_OPEN_ORDER_EXISTS',
     });
     await expect(
@@ -1185,8 +1190,8 @@ suite('Customer journey isolated business acceptance', () => {
     expect(dashboard.clinicAccounts[0]).toMatchObject({
       clinicName: 'Synthetic Clinic Display',
       orderStatus: 'DELIVERED',
-      packageName: 'Lite',
-      subscription: { status: 'ACTIVE', planName: 'Synthetic LITE plan' },
+      packageName: 'Main',
+      subscription: { status: 'ACTIVE', planName: 'Synthetic MAIN plan' },
       domain: { hostname: 'clinic.example.test', status: 'OWNERSHIP_VERIFIED' },
       website: { status: 'PUBLISHED', publicPath: '/clinic-sites/?slug=synthetic-clinic' },
     });
@@ -1213,6 +1218,97 @@ suite('Customer journey isolated business acceptance', () => {
     expect(renewal.tenantId).toBe(o.tenantId);
     expect(renewal.subscriptionId).toBeNull();
     expect(renewal.status).toBe('DRAFT');
+  });
+  it.each([
+    ['MONTHLY', 1],
+    ['SEMI_ANNUAL', 6],
+    ['ANNUAL', 12],
+    ['LIFETIME', null],
+  ] as const)('dates a %s order from activation', async (term, months) => {
+    await publish();
+    const account = await customer();
+    let order = await orders.create(account.userId, { ...op(), packageCode: 'Main', term });
+    expect(order.term).toBe(term);
+    const doc = await documents.upload(account.userId, order._id, file, {
+      ...op(),
+      key: 'license',
+      version: order.version,
+    });
+    const assigned = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version + 1,
+      action: 'assign',
+      managerId,
+      reason: 'Synthetic assignment',
+    });
+    order = await orders.action(account.userId, order._id, {
+      ...op(),
+      version: assigned.version,
+      action: 'submit',
+      acceptedTermsVersion: order.termsVersion,
+    });
+    await documents.review(reviewer, doc._id, {
+      ...op(),
+      version: doc.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic document review',
+    });
+    order = await admin.action(reviewer, order._id, {
+      ...op(),
+      version: order.version,
+      action: 'activate',
+      reason: 'Synthetic term activation',
+    });
+    const subscription = await db
+      .collection('subscriptions')
+      .findOne({ _id: order.subscriptionId } as never);
+    expect(subscription?.status).toBe('ACTIVE');
+    expect(subscription?.endsAt ?? null).toEqual(
+      months === null ? null : addMonths(subscription!.startsAt as Date, months),
+    );
+
+    // Renewing early must add the new term after the days already paid for.
+    if (months === null) return;
+    const renewal = await orders.create(account.userId, {
+      ...op(),
+      packageCode: 'Main',
+      term: 'MONTHLY',
+      parentOrderId: order._id,
+    });
+    const licence = await documents.upload(account.userId, renewal._id, file, {
+      ...op(),
+      key: 'license',
+      version: renewal.version,
+    });
+    const renewalAssigned = await admin.action(reviewer, renewal._id, {
+      ...op(),
+      version: renewal.version + 1,
+      action: 'assign',
+      managerId,
+      reason: 'Synthetic renewal assignment',
+    });
+    const renewalSubmitted = await orders.action(account.userId, renewal._id, {
+      ...op(),
+      version: renewalAssigned.version,
+      action: 'submit',
+      acceptedTermsVersion: renewal.termsVersion,
+    });
+    await documents.review(reviewer, licence._id, {
+      ...op(),
+      version: licence.version,
+      decision: 'APPROVED',
+      reason: 'Synthetic document review',
+    });
+    const renewed = await admin.action(reviewer, renewal._id, {
+      ...op(),
+      version: renewalSubmitted.version,
+      action: 'activate',
+      reason: 'Synthetic renewal activation',
+    });
+    const next = await db
+      .collection('subscriptions')
+      .findOne({ _id: renewed.subscriptionId } as never);
+    expect(next?.endsAt).toEqual(addMonths(subscription!.endsAt as Date, 1));
   });
   it('calculates invoice totals in integers and independently issues an immutable number', async () => {
     const { order: o } = await active();

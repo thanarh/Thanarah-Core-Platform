@@ -83,6 +83,7 @@ const customerTransferSummarySchema = z.object({
   reviewReason: z.string().nullable(),
 });
 
+import { termEndsAt, termPriceMinor } from '../subscriptions/billing-term';
 @Injectable()
 export class JourneyAdmin {
   constructor(
@@ -903,6 +904,11 @@ export class JourneyAdmin {
               'CUSTOMER_PACKAGE_UNAVAILABLE',
               'الباقة المحددة غير موجودة في الكتالوج المنشور؛ راجع الطلب قبل إرسال الشروط.',
             );
+          if (order.term && !termPriceMinor(livePackage, order.term))
+            fail(
+              'CUSTOMER_TERM_UNAVAILABLE',
+              'مدة الاشتراك المطلوبة غير مسعّرة في الكتالوج المنشور.',
+            );
           if (!livePackage.planId)
             fail(
               'CUSTOMER_PACKAGE_PLAN_REQUIRED',
@@ -1003,9 +1009,26 @@ export class JourneyAdmin {
           }
           const subscriptionActivated = selectedSubscription.status === 'SUSPENDED';
           if (selectedSubscription.status === 'SUSPENDED') {
+            // The paid term starts at activation; an early renewal keeps the days left.
+            let endsAt = selectedSubscription.endsAt;
+            if (order.term) {
+              let from = now;
+              if (order.purpose === 'RENEWAL' && order.parentOrderId) {
+                const parent = await this.store.order(w, order.parentOrderId, order.customerId);
+                const previous = parent.subscriptionId
+                  ? await collection(w, 'subscriptions').findOne(
+                      { _id: parent.subscriptionId, tenantId: order.tenantId },
+                      { session: w.session },
+                    )
+                  : null;
+                const paidUntil = previous ? stored(subscriptionSchema, previous).endsAt : null;
+                if (paidUntil && paidUntil > now) from = paidUntil;
+              }
+              endsAt = termEndsAt(from, order.term);
+            }
             await collection(w, 'subscriptions').updateOne(
               { _id: selectedSubscription._id, tenantId: order.tenantId, status: 'SUSPENDED' },
-              { $set: { status: 'ACTIVE', startsAt: now, updatedAt: now } },
+              { $set: { status: 'ACTIVE', startsAt: now, endsAt, updatedAt: now } },
               { session: w.session },
             );
             const activated = await collection(w, 'subscriptions').findOne(

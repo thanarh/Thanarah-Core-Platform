@@ -6,7 +6,8 @@ describe('customer package price presentation', () => {
     const source = readFileSync('public/customer/app.js', 'utf8');
 
     expect(source).toContain('${formatPackagePricing(pkg)}');
-    expect(source).toContain('${formatPackagePricing(o.packageSnapshot)}');
+    expect(source).toContain('${orderPrice(o)}');
+    expect(source).not.toContain('esc(orderPrice(');
     expect(source).not.toContain('esc(formatPackagePricing(');
   });
 

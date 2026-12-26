@@ -103,6 +103,7 @@ type TransferSummary = z.infer<typeof transferSummarySchema>;
 export const mongoSubscriptionTransferSchema = transferSchema;
 type ReceiptRecord = Awaited<ReturnType<SubscriptionPaymentService['getTransferReceipt']>>;
 
+import { termPriceMinor, type BillingTerm } from '../subscriptions/billing-term';
 @Injectable()
 export class MongoSubscriptionPaymentService implements Pick<
   SubscriptionPaymentService,
@@ -235,6 +236,7 @@ export class MongoSubscriptionPaymentService implements Pick<
         const plan = parseMongoDocument(platformPlanSchema, plans[0]);
         const orders = Array.isArray(entry.orders) ? entry.orders : [];
         let monthlyPrice: { amountMinor: string; currencyCode: string } | null = null;
+        let billingTerm: BillingTerm | undefined;
         if (orders.length === 1) {
           const order = parseMongoDocument(orderSchema, orders[0]);
           monthlyPrice = resolveMonthlySubscriptionPrice({
@@ -250,9 +252,13 @@ export class MongoSubscriptionPaymentService implements Pick<
               subscriptionId: order.subscriptionId,
               planId: order.packageSnapshot.planId,
               status: order.status,
-              priceMinor: order.packageSnapshot.priceMinor,
+              priceMinor: order.term
+                ? termPriceMinor(order.packageSnapshot, order.term)
+                : order.packageSnapshot.priceMinor,
+              term: order.term,
             },
           });
+          billingTerm = order.term;
         }
         return {
           id: row._id,
@@ -263,6 +269,7 @@ export class MongoSubscriptionPaymentService implements Pick<
           endsAt: row.endsAt,
           cancelledAt: row.cancelledAt,
           monthlyAmountMinor: monthlyPrice?.amountMinor ?? null,
+          ...(billingTerm ? { billingTerm } : {}),
           monthlyCurrencyCode: monthlyPrice?.currencyCode ?? null,
         };
       }),
@@ -608,7 +615,10 @@ export class MongoSubscriptionPaymentService implements Pick<
         subscriptionId: order.subscriptionId,
         planId: order.packageSnapshot.planId,
         status: order.status,
-        priceMinor: order.packageSnapshot.priceMinor,
+        priceMinor: order.term
+          ? termPriceMinor(order.packageSnapshot, order.term)
+          : order.packageSnapshot.priceMinor,
+        term: order.term,
       },
     });
     return price;

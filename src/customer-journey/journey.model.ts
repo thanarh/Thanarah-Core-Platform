@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Binary } from 'mongodb';
+import { BILLING_TERMS } from '../subscriptions/billing-term';
 export const id = z.string().uuid();
 export const short = z.string().trim().min(1).max(191);
 export const reason = z.string().trim().min(3).max(500);
@@ -20,6 +21,7 @@ export const packageCode = z.enum([
   // Retained so older saved orders remain readable; new catalog UI uses Infinity.
   'Customize',
 ]);
+export const billingTerm = z.enum(BILLING_TERMS);
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/u);
 export const requirement = z.object({ key, label: short, required: z.boolean() }).strict();
 export const packageSchema = z
@@ -158,6 +160,8 @@ export const orderSchema = z
     purpose: z.enum(['NEW', 'RENEWAL']),
     packageCode,
     packageSnapshot: packageSchema,
+    // Absent on orders placed before terms existed; those stay open-ended monthly.
+    term: billingTerm.optional(),
     requirements: z.array(requirement),
     termsVersion: version.min(1),
     termsText: z.string().min(20).max(10000),
@@ -249,6 +253,7 @@ export const createOrderSchema = z
   .object({
     ...command,
     packageCode,
+    term: billingTerm.optional(),
     parentOrderId: id.optional(),
   })
   .strict();
@@ -346,7 +351,8 @@ export function defaultCatalog(): Catalog {
       packages: [
         {
           code: 'Main' as const,
-          description: 'باقة ثنارة الواحدة: نظام العيادة وموقعها وواتساب. الأسعار قبل ضريبة القيمة المضافة.',
+          description:
+            'باقة ثنارة الواحدة: نظام العيادة وموقعها وواتساب. الأسعار قبل ضريبة القيمة المضافة.',
           features: [
             'إدارة المرضى والمواعيد والزيارات',
             'أدوار الفريق وصلاحياته',
