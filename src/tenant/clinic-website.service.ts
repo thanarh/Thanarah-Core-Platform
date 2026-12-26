@@ -155,7 +155,11 @@ export class ClinicWebsiteService {
       throw new ClinicWebsiteNotPublishedError();
     }
     const site = clinicSubdomain
-      ? await this.store.findPublishedByTenantSlug(clinicSubdomain)
+      ? await this.store.findPublishedByTenantSlug(clinicSubdomain).catch((error: unknown) => {
+          // A verified custom domain may itself be a thanarah.com subdomain that is not a slug.
+          if (!(error instanceof ClinicWebsiteNotPublishedError)) throw error;
+          return this.store.findPublishedByCustomDomain(host);
+        })
       : await this.store.findPublishedByCustomDomain(host);
     return { ...(await this.toPublicSite(site)), slug: site.draft.slug };
   }

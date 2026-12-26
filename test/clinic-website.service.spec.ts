@@ -1,3 +1,4 @@
+import { ClinicWebsiteNotPublishedError } from '../src/tenant/clinic-website.errors';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DoctorPersistencePort,
@@ -163,6 +164,9 @@ describe('ClinicWebsiteService public catalog', () => {
       status: 404,
     });
     expect(store.findPublishedByCustomDomain).toHaveBeenCalledTimes(1);
+    store.findPublishedByTenantSlug.mockRejectedValueOnce(new ClinicWebsiteNotPublishedError());
+    await service.publicSiteByHost('custom-name.thanarah.com');
+    expect(store.findPublishedByCustomDomain).toHaveBeenLastCalledWith('custom-name.thanarah.com');
     expect(site.catalog.doctors).toEqual([
       {
         id: doctorId,
@@ -184,9 +188,7 @@ describe('ClinicWebsiteService public catalog', () => {
         },
       },
     ]);
-    expect(site.publishedVersion.draft.brand.logoUrl).toBe(
-      '/assets/clinic-logos/lulwa-care.png',
-    );
+    expect(site.publishedVersion.draft.brand.logoUrl).toBe('/assets/clinic-logos/lulwa-care.png');
     expect(site.publishedVersion.draft.pages).toHaveLength(1);
     expect(JSON.stringify(site)).not.toContain('محتوى خاص غير منشور');
     expect(JSON.stringify(site)).not.toContain('privatePhone');
