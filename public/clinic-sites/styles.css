@@ -62,6 +62,7 @@ body.clinic-site-public {
 }
 
 #public-site.state-screen {
+  box-sizing: border-box;
   display: grid;
   min-height: 100vh;
   place-items: center;
@@ -69,6 +70,7 @@ body.clinic-site-public {
 }
 
 #public-site .state-card {
+  box-sizing: border-box;
   width: min(100%, 440px);
   padding: 32px;
   border: 1px solid #e0e6df;
@@ -101,6 +103,12 @@ body.clinic-site-public {
   display: flex;
   justify-content: center;
   gap: 10px;
+}
+
+#public-site a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }
 
 #public-site .btn {

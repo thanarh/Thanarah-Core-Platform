@@ -194,7 +194,7 @@
       button.disabled = false;
     }
   }
-  function show(title, message, retry) {
+  function show(title, message, retry, adminLink) {
     const card = document.createElement('section');
     card.className = 'state-card';
     const mark = document.createElement('img');
@@ -218,12 +218,23 @@
       actions.append(button);
       card.append(actions);
     }
+    if (adminLink) {
+      const link = document.createElement('a');
+      link.className = 'btn btn-primary';
+      link.href = '/website-builder/';
+      link.textContent = 'مسؤول العيادة: افتح محرر الموقع';
+      const actions = document.createElement('div');
+      actions.className = 'state-actions';
+      actions.append(link);
+      card.append(actions);
+    }
     host.className = 'state-screen';
     host.replaceChildren(card);
   }
   async function load() {
     host.className = '';
     host.innerHTML = '<section class="state-card"><div class="skeleton" style="width:55%;margin:0 auto 14px"></div><div class="skeleton" style="width:80%;margin:auto"></div><p style="margin-top:18px">جارٍ تحميل موقع العيادة…</p></section>';
+    let reached = false;
     try {
       const endpoint = slug
         ? '/api/v1/public/clinic-sites/' + encodeURIComponent(slug)
@@ -231,7 +242,12 @@
       const response = await fetch(endpoint, {
         method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }
       });
+      reached = true;
       if (!response.ok) {
+        if (!slug && response.status === 404) {
+          show('الرابط لا يحدد عيادة', 'استخدم رابط العيادة الكامل الذي وصلك منها.', false, true);
+          return;
+        }
         show(response.status === 404 ? 'الموقع غير متاح' : 'تعذّر تحميل الموقع',
           response.status === 404 ? 'لم يُعثر على موقع منشور بهذا الرابط.' : 'حدث خطأ أثناء تحميل الموقع. حاول مرة أخرى.',
           response.status !== 404);
@@ -279,9 +295,17 @@
       host.className = '';
       host.replaceChildren();
       window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });
-      mountClinicAssistant(brandName, slug);
-    } catch (_) {
-      show('تعذّر الاتصال', 'تحقق من اتصالك ثم حاول تحميل الموقع مرة أخرى.', true);
+      try {
+        mountClinicAssistant(brandName, slug);
+      } catch (error) {
+        // The assistant is optional; its failure must not replace the clinic site.
+        console.error('Clinic assistant failed to load', error);
+      }
+    } catch (error) {
+      console.error('Clinic site failed to load', error);
+      // fetch() rejects with TypeError when the network is unreachable.
+      if (!reached) show('تعذّر الاتصال', 'تحقق من اتصالك ثم حاول تحميل الموقع مرة أخرى.', true);
+      else show('تعذّر عرض الموقع', 'حدث خطأ أثناء عرض الموقع. حاول مرة أخرى.', true);
     }
   }
   function mountClinicAssistant(clinicName, siteSlug) {

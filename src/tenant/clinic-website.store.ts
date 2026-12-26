@@ -28,6 +28,7 @@ export interface ClinicWebsiteState {
   currentVersion: number;
   publishedVersion: number | null;
   publishedAt: Date | null;
+  publishedSlug: string | null;
   status: 'DRAFT' | 'PUBLISHED';
   draft: ClinicWebsiteDraft;
 }
@@ -321,6 +322,7 @@ export class ClinicWebsiteStore {
       currentVersion: record.version,
       publishedVersion: record.published?.version ?? null,
       publishedAt: record.published?.publishedAt ?? null,
+      publishedSlug: record.published?.slug ?? null,
       status: record.published ? 'PUBLISHED' : 'DRAFT',
       draft: record.draft,
     };

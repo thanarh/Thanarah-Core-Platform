@@ -134,9 +134,6 @@ const root = randomUUID(),
   tech = randomUUID(),
   accountManager = randomUUID();
 let db: Db, client: MongoClient, planId: string, managerId: string;
-let db: Db, client: MongoClient, planId: string, managerId: string;
-let db: Db, client: MongoClient, planId: string, managerId: string;
-let db: Db, client: MongoClient, planId: string, managerId: string;
 const op = () => ({ operationId: randomUUID() });
 const password = 'Synthetic-Customer-Only!2026';
 const profile = {

@@ -333,12 +333,17 @@
       PUBLISHED: 'نشر'
     }[action] || 'إصدار محفوظ');
   }
+  function publishedSiteLink() {
+    const slug = state.data && state.data.publishedSlug;
+    if (!slug) return '<small>لم يُنشر الموقع بعد. انشره للحصول على رابط يمكن مشاركته.</small>';
+    const path = `/clinic-sites/?slug=${encodeURIComponent(slug)}`;
+    return `<small>الموقع المنشور: <a class="public-path" href="${esc(path)}" target="_blank" rel="noopener">${esc(location.origin + path)}</a></small>`;
+  }
   function renderPreview() {
     const page = currentPage();
-    const slug = state.draft.slug || '';
     return `<section class="panel preview-panel" ${['history', 'requests'].includes(state.activeView) ? 'hidden' : ''}>
       <div class="panel-head"><h2>معاينة خاصة للمسودة</h2><small>لا تمثل النسخة المنشورة</small></div>
-      <div class="preview-toolbar"><small>المعرّف التجريبي: <span class="public-path">/clinic-sites/?slug=${esc(encodeURIComponent(slug))}</span></small>
+      <div class="preview-toolbar">${publishedSiteLink()}
         <div class="device-switch" role="group" aria-label="حجم المعاينة">
           <button type="button" data-device="desktop" class="${state.previewDevice === 'desktop' ? 'active' : ''}" aria-pressed="${state.previewDevice === 'desktop'}">حاسوب</button>
           <button type="button" data-device="phone" class="${state.previewDevice === 'phone' ? 'active' : ''}" aria-pressed="${state.previewDevice === 'phone'}">هاتف</button>
