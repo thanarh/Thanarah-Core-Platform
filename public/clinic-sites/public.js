@@ -294,7 +294,8 @@
       }
       host.className = '';
       host.replaceChildren();
-      window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });
+      const site = window.ThanarahClinicRenderer.render(host, draft, payload.catalog || {}, { slug, pageSlug });
+      if (!pageSlug || pageSlug === 'home') void showProducts(site);
       try {
         mountClinicAssistant(brandName, slug);
       } catch (error) {
@@ -306,6 +307,16 @@
       // fetch() rejects with TypeError when the network is unreachable.
       if (!reached) show('تعذّر الاتصال', 'تحقق من اتصالك ثم حاول تحميل الموقع مرة أخرى.', true);
       else show('تعذّر عرض الموقع', 'حدث خطأ أثناء عرض الموقع. حاول مرة أخرى.', true);
+    }
+  }
+  async function showProducts(site) {
+    try {
+      const response = await fetch(`/api/v1/public/store/by-clinic-site/${encodeURIComponent(slug)}`,
+        { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } });
+      if (response.ok) window.ThanarahClinicRenderer.renderProducts(site, await response.json());
+    } catch (error) {
+      // The catalogue is optional; the rest of the site stays usable without it.
+      console.error('Clinic catalogue failed to load', error);
     }
   }
   function mountClinicAssistant(clinicName, siteSlug) {

@@ -189,6 +189,19 @@ export class CommerceStudioService {
       products: (await products.find({ tenantId: p.tenantId, projectId: p._id, active: true }).sort({ createdAt: -1 }).limit(500).toArray()).map(publicProduct),
     };
   }
+  /** The published store of the clinic whose published website has this slug. */
+  async getPublicStoreForClinicSite(siteSlug: string) {
+    const { projects } = await this.collections();
+    const db = await this.mongo.getDatabase();
+    const site = await db
+      .collection<{ tenantId: string }>('clinic_website_sites')
+      .findOne({ 'published.slug': siteSlug }, { projection: { tenantId: 1 } });
+    const project = site && (await projects.findOne(
+      { tenantId: site.tenantId, kind: 'STORE', published: true },
+      { sort: { updatedAt: -1 } },
+    ));
+    return project ? this.getPublicStore(project.slug) : { store: null, products: [] };
+  }
   private orderReceipt(o: Order) {
     return { reference: o.reference, totalSar: o.totalSar, currency: 'SAR', receivedAt: o.createdAt, paymentStatus: 'UNPAID' };
   }

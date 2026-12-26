@@ -186,6 +186,12 @@ export class PublicCommerceStoreController {
     @Inject(CommerceStudioService) private readonly studio: CommerceStudioService,
   ) {}
 
+  @Get('by-clinic-site/:slug')
+  @Public()
+  getStoreForClinicSite(@Param('slug', new ZodValidationPipe(studioSlugParamSchema)) slug: string) {
+    return this.studio.getPublicStoreForClinicSite(slug);
+  }
+
   @Get(':slug')
   @Public()
   getStore(@Param('slug', new ZodValidationPipe(studioSlugParamSchema)) slug: string) {

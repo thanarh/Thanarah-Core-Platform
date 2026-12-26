@@ -98,7 +98,7 @@
     if(!products.length)return `<div class="st-empty"><div class="st-empty-inner"><h3>${esc(t('emptyProducts'))}</h3></div></div>`;
     return `<div class="st-products">${products.map(p=>{
       const quantity=Number(state.cart[p.id]||0), stock=Number(p.stock);
-      return `<article class="st-product"><span class="st-kind">${esc(t(p.kind))}</span><h3>${esc(p.name)}</h3><p>${esc(p.description||t('nothing'))}</p><div class="st-product-bottom"><div><strong class="st-price">${esc(money(p.priceSar))}</strong><div class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</div></div><button class="st-btn st-btn-primary st-btn-sm" type="button" data-add="${esc(p.id)}" ${Number.isFinite(stock)&&stock<=quantity?'disabled':''}>${esc(quantity?t('add'):`＋ ${t('add')}`)}</button></div></article>`;
+      return `<article class="st-product"><span class="st-kind">${esc(t(p.kind))}</span><h3>${esc(p.name)}</h3>${p.description?`<p>${esc(p.description)}</p>`:''}<div class="st-product-bottom"><div><strong class="st-price">${esc(money(p.priceSar))}</strong>${p.kind==='SERVICE'?'':`<div class="st-muted">${esc(t('available'))}: ${esc(p.stock ?? '—')}</div>`}</div><button class="st-btn st-btn-primary st-btn-sm" type="button" data-add="${esc(p.id)}" ${Number.isFinite(stock)&&stock<=quantity?'disabled':''}>${esc(quantity?t('add'):`＋ ${t('add')}`)}</button></div></article>`;
     }).join('')}</div>`;
   }
   function cartMarkup() {
@@ -155,8 +155,12 @@
       state.store=data && data.store || null;state.products=data && Array.isArray(data.products)?data.products:[];
       if(!state.store) throw new Error(t('unavailableText'));
       state.loading=false;state.error='';
+      // A clinic site's "order" button arrives with the chosen item already in the request.
+      const wanted=new URLSearchParams(location.search).get('add');
+      if(wanted && state.products.some(p=>String(p.id)===wanted)) state.cart={[wanted]:1};
     } catch(error) {state.loading=false;state.error=error.message||t('unavailableText');}
     storeRender();
+    if(Object.keys(state.cart).length) document.getElementById('store-cart')?.scrollIntoView({block:'nearest'});
   }
   function createRequestId() { return window.crypto&&typeof window.crypto.randomUUID==='function'?window.crypto.randomUUID():null; }
   async function postPublic(path, body) {

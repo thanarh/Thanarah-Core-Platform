@@ -296,9 +296,14 @@
               'إرسال الطلب لا يؤكد الموعد؛ ستتواصل العيادة معك لتأكيده.'));
           }
           hero.append(copy);
-          const artwork = el('div', 'site-hero-art');
+          const artwork = el('div', brand.logoUrl ? 'site-hero-art site-hero-art--logo' : 'site-hero-art');
           artwork.setAttribute('aria-hidden', 'true');
-          artwork.append(
+          if (brand.logoUrl) {
+            const heroLogo = el('img', 'site-hero-logo');
+            heroLogo.src = brand.logoUrl;
+            heroLogo.alt = '';
+            artwork.append(heroLogo);
+          } else artwork.append(
             el('span', 'site-art-orbit site-art-orbit-one'),
             el('span', 'site-art-orbit site-art-orbit-two'),
             el('span', 'site-art-cross'),
@@ -384,5 +389,63 @@
     target.append(site);
     return site;
   }
-  root.ThanarahClinicRenderer = { render, labels };
+  const categories = [
+    ['الليزر', /ليزر/],
+    ['الأسنان', /أسنان|اسنان|تقويم|تركيب|تبييض|ابتسامة|زراعة/],
+  ];
+  const categoryOf = name => (categories.find(([, pattern]) => pattern.test(name)) || ['البشرة والحقن'])[0];
+  function productCard(product, storeSlug) {
+    const card = el('article', 'site-offer');
+    const category = categoryOf(product.name);
+    card.dataset.category = category;
+    card.append(el('span', 'site-offer-tag', category), el('h3', '', product.name));
+    if (clean(product.description)) card.append(el('p', '', product.description));
+    const bottom = el('div', 'site-offer-bottom');
+    const price = el('strong', 'site-offer-price',
+      new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(Number(product.priceSar)));
+    price.append(el('small', '', ' ر.س'));
+    const order = el('a', 'site-offer-order', 'اطلب الآن');
+    order.href = `/store/?slug=${encodeURIComponent(storeSlug)}&add=${encodeURIComponent(product.id)}`;
+    bottom.append(price, order);
+    card.append(bottom);
+    return card;
+  }
+  // Adds the clinic's published store catalogue to an already rendered site.
+  function renderProducts(site, data) {
+    const products = data && data.store && Array.isArray(data.products) ? data.products : [];
+    if (!site || !products.length) return;
+    const block = el('section', 'site-section site-offers');
+    block.id = 'clinic-offers';
+    const inner = el('div', 'site-section-inner');
+    inner.append(el('h2', 'site-section-title', 'خدماتنا وعروضنا'));
+    const grid = el('div', 'site-offer-grid');
+    products.forEach(product => grid.append(productCard(product, data.store.slug)));
+    const present = [...new Set(products.map(product => categoryOf(product.name)))];
+    if (present.length > 1) {
+      const filters = el('div', 'site-offer-filters');
+      ['الكل', ...present].forEach((label, index) => {
+        const button = el('button', index ? '' : 'is-active', label);
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          filters.querySelectorAll('button').forEach(other => other.classList.toggle('is-active', other === button));
+          [...grid.children].forEach(card => { card.hidden = !!index && card.dataset.category !== label; });
+        });
+        filters.append(button);
+      });
+      inner.append(filters);
+    }
+    inner.append(grid);
+    block.append(inner);
+    const main = site.querySelector('.site-main');
+    const hero = main.querySelector('.site-hero');
+    main.insertBefore(block, hero ? hero.nextSibling : main.firstChild);
+    const link = el('a', 'site-action site-action-primary', 'تصفّح الخدمات والأسعار');
+    link.href = '#clinic-offers';
+    const actions = hero && hero.querySelector('.site-hero-actions');
+    if (actions) {
+      actions.querySelectorAll('.site-action-primary').forEach(other => other.classList.replace('site-action-primary', 'site-action-secondary'));
+      actions.prepend(link);
+    }
+  }
+  root.ThanarahClinicRenderer = { render, renderProducts, labels };
 })(window);
