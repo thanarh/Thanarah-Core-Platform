@@ -13,8 +13,11 @@ import { RequireTenantPermissions } from '../tenant/tenant-require-permissions.d
 import { ERP_DEFINITIONS } from './clinic-erp.definitions';
 import { ClinicErpService } from './clinic-erp.service';
 
-// Consents hold patient images, so they are reachable only through the patient-permission routes.
-const financeType = z.string().refine((value) => value !== 'consent' && ERP_DEFINITIONS.some((entry) => entry.type === value));
+// Patient data is reachable only through the patient-permission reception routes.
+const receptionType = z.enum(['consent', 'visit', 'patientProfile']);
+const listFilter = z.object({ patientId: z.string().uuid().optional(), state: z.enum(['WAITING', 'DONE', 'ARCHIVED']).optional() }).strict();
+const qrQuery = z.object({ text: z.string().min(1).max(200) }).strict();
+const financeType = z.string().refine((value) => !receptionType.safeParse(value).success && ERP_DEFINITIONS.some((entry) => entry.type === value));
 const optionType = z.enum(['account', 'costCenter', 'paymentMethod', 'itemGroup', 'assetGroup', 'asset', 'supplier']);
 const id = z.string().uuid();
 const day = z.string().regex(/^(19|20)\d{2}-\d{2}-\d{2}$/u);
@@ -38,7 +41,13 @@ export class ClinicErpController {
   @Get('definitions')
   @RequireTenantPermissions('tenant.finance.read')
   definitions() {
-    return { items: ERP_DEFINITIONS.filter((entry) => entry.type !== 'consent') };
+    return { items: ERP_DEFINITIONS.filter((entry) => !receptionType.safeParse(entry.type).success) };
+  }
+
+  @Get('invoice-qr/:id')
+  @RequireTenantPermissions('tenant.finance.read')
+  invoiceQr(@CurrentTenantContext() context: TrustedTenantContext, @Param('id', new ZodValidationPipe(id)) invoiceId: string) {
+    return this.erp.invoiceQr(context.tenantId, invoiceId);
   }
 
   @Get('options/:type')
@@ -186,48 +195,88 @@ export class ClinicErpController {
 }
 
 @UseGuards(PlatformAuthGuard, TenantContextGuard, TenantAuthorizationGuard)
-@Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId/clinic-consents`)
-export class ClinicConsentController {
+@Controller(`${APP_CONSTANTS.apiVersion}/tenants/:tenantId/clinic-reception`)
+export class ClinicReceptionController {
   constructor(@Inject(ClinicErpService) private readonly erp: ClinicErpService) {}
 
-  @Get()
+  @Get('setup')
   @RequireTenantPermissions('tenant.patients.read')
-  async list(@CurrentTenantContext() context: TrustedTenantContext) {
+  async setup(@CurrentTenantContext() context: TrustedTenantContext) {
+    const [priceList, printSettings, salesReps] = await Promise.all([
+      this.erp.list(context.tenantId, 'priceItem'),
+      this.erp.list(context.tenantId, 'printSettings'),
+      this.erp.options(context.tenantId, 'salesRep'),
+    ]);
     return {
-      definition: ERP_DEFINITIONS.find((entry) => entry.type === 'consent'),
-      items: await this.erp.list(context.tenantId, 'consent'),
+      definitions: ERP_DEFINITIONS.filter((entry) => receptionType.safeParse(entry.type).success),
+      priceList, printSettings: printSettings[0] ?? null, salesReps,
     };
   }
 
-  @Get(':id')
-  @RequireTenantPermissions('tenant.patients.read')
-  get(@CurrentTenantContext() context: TrustedTenantContext, @Param('id', new ZodValidationPipe(id)) recordId: string) {
-    return this.erp.get(context.tenantId, 'consent', recordId);
+  @Post('file-numbers')
+  @RequireTenantPermissions('tenant.patients.manage')
+  fileNumber(@CurrentTenantContext() context: TrustedTenantContext) {
+    return this.erp.nextFileNumber(context.tenantId);
   }
 
-  @Post()
+  @Get('qr')
+  @RequireTenantPermissions('tenant.patients.read')
+  qr(@Query(new ZodValidationPipe(qrQuery)) query: z.infer<typeof qrQuery>) {
+    return this.erp.qr(query.text!);
+  }
+
+  @Get(':type')
+  @RequireTenantPermissions('tenant.patients.read')
+  async list(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('type', new ZodValidationPipe(receptionType)) type: string,
+    @Query(new ZodValidationPipe(listFilter)) filter: z.infer<typeof listFilter>,
+  ) {
+    return {
+      definition: ERP_DEFINITIONS.find((entry) => entry.type === type),
+      items: await this.erp.list(context.tenantId, type, filter),
+    };
+  }
+
+  @Get(':type/:id')
+  @RequireTenantPermissions('tenant.patients.read')
+  get(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('type', new ZodValidationPipe(receptionType)) type: string,
+    @Param('id', new ZodValidationPipe(id)) recordId: string,
+  ) {
+    return this.erp.get(context.tenantId, type, recordId);
+  }
+
+  @Post(':type')
   @RequireTenantPermissions('tenant.patients.manage')
   create(
     @CurrentTenantContext() context: TrustedTenantContext,
     @CurrentPlatformUser() actor: AuthenticatedPlatformUser,
+    @Param('type', new ZodValidationPipe(receptionType)) type: string,
     @Body(new ZodValidationPipe(recordBody)) body: z.infer<typeof recordBody>,
   ) {
-    return this.erp.create(context.tenantId, actor.userId, 'consent', body.data);
+    return this.erp.create(context.tenantId, actor.userId, type, body.data);
   }
 
-  @Patch(':id')
+  @Patch(':type/:id')
   @RequireTenantPermissions('tenant.patients.manage')
   update(
     @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('type', new ZodValidationPipe(receptionType)) type: string,
     @Param('id', new ZodValidationPipe(id)) recordId: string,
     @Body(new ZodValidationPipe(updateBody)) body: z.infer<typeof updateBody>,
   ) {
-    return this.erp.update(context.tenantId, 'consent', recordId, body.version, body.data);
+    return this.erp.update(context.tenantId, type, recordId, body.version, body.data);
   }
 
-  @Delete(':id')
+  @Delete(':type/:id')
   @RequireTenantPermissions('tenant.patients.manage')
-  remove(@CurrentTenantContext() context: TrustedTenantContext, @Param('id', new ZodValidationPipe(id)) recordId: string) {
-    return this.erp.remove(context.tenantId, 'consent', recordId);
+  remove(
+    @CurrentTenantContext() context: TrustedTenantContext,
+    @Param('type', new ZodValidationPipe(receptionType)) type: string,
+    @Param('id', new ZodValidationPipe(id)) recordId: string,
+  ) {
+    return this.erp.remove(context.tenantId, type, recordId);
   }
 }

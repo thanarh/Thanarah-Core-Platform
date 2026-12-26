@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { ClientSession, Db, Document } from 'mongodb';
+import { toDataURL } from 'qrcode';
 import { PlatformMongoClientManager } from '../platform-mongo/platform-mongo.client.manager';
 import {
   DEFAULT_ACCOUNTS,
@@ -99,6 +100,13 @@ export function postingLines(
   return lines;
 }
 
+export function zatcaPayload(values: string[]): string {
+  return Buffer.concat(values.map((value, index) => {
+    const bytes = Buffer.from(value, 'utf8').subarray(0, 255);
+    return Buffer.concat([Buffer.from([index + 1, bytes.length]), bytes]);
+  })).toString('base64');
+}
+
 /** Straight-line depreciation for one month, never exceeding the remaining depreciable value. */
 export function monthlyDepreciation(costMinor: number, salvageMinor: number, lifeMonths: number, accumulatedMinor: number): number {
   const depreciable = Math.max(0, costMinor - salvageMinor);
@@ -186,10 +194,13 @@ export class ClinicErpService {
     }));
   }
 
-  async list(tenantId: string, type: string) {
+  async list(tenantId: string, type: string, filter: { patientId?: string; state?: string } = {}) {
     this.definition(type);
     const { records } = await this.collections();
-    const rows = await records.find({ tenantId, type }, { projection: { 'data.image': 0 } }).sort({ createdAt: -1 }).limit(500).toArray();
+    const query: Document = { tenantId, type };
+    if (filter.patientId) query['data.patientId'] = filter.patientId;
+    if (filter.state) query['data.state'] = filter.state;
+    const rows = await records.find(query, { projection: { 'data.image': 0 } }).sort({ createdAt: -1 }).limit(500).toArray();
     return rows.map(({ _id, tenantId: _tenant, createdBy: _by, ...row }) => ({ id: _id, ...row }));
   }
 
@@ -218,8 +229,13 @@ export class ClinicErpService {
   }
 
   private async assertMasterRules(tenantId: string, type: string, data: Record<string, any>, id?: string) {
-    if (type !== 'account') return;
     const { records } = await this.collections();
+    // One print profile per clinic and one extra profile per patient.
+    if (type === 'printSettings' || type === 'patientProfile') {
+      const existing = await records.findOne({ tenantId, type, ...(type === 'patientProfile' ? { 'data.patientId': data.patientId } : {}) });
+      if (existing && existing._id !== id) throw new ConflictException('السجل موجود بالفعل. حدّث الصفحة.');
+    }
+    if (type !== 'account') return;
     const clash = await records.findOne({ tenantId, type, 'data.code': data.code });
     if (clash && clash._id !== id) throw new ConflictException('رقم الحساب مستخدم.');
     if (id && data.parent === id) throw new BadRequestException('لا يكون الحساب رئيسيًا لنفسه.');
@@ -255,6 +271,27 @@ export class ClinicErpService {
     const result = await records.deleteOne({ _id: id, tenantId, type, status: definition.kind === 'document' ? 'DRAFT' : 'ACTIVE' });
     if (!result.deletedCount) throw new ConflictException('لا يمكن حذف سجل مرحّل أو غير موجود.');
     return { id };
+  }
+
+  /** Next patient file number, unique per clinic. */
+  async nextFileNumber(tenantId: string) {
+    return { fileNumber: await this.nextNumber(tenantId, 'F') };
+  }
+
+  async qr(text: string) {
+    return { image: await toDataURL(text, { margin: 1, width: 220 }) };
+  }
+
+  /** ZATCA phase-1 QR (TLV): seller, VAT number, timestamp, total, VAT amount. */
+  async invoiceQr(tenantId: string, invoiceId: string) {
+    const { db, records } = await this.collections();
+    const settings = await records.findOne({ tenantId, type: 'printSettings' });
+    const invoice = await db.collection<Document>('clinic_invoices').findOne({ _tenantId: tenantId, _id: invoiceId as never, status: 'ISSUED' });
+    if (!invoice || !settings?.data.taxNumber) return { image: null };
+    return this.qr(zatcaPayload([
+      settings.data.name, settings.data.taxNumber, new Date(invoice.issuedAt).toISOString(),
+      (Number(invoice.totals.totalMinor) / 100).toFixed(2), (Number(invoice.totals.taxMinor) / 100).toFixed(2),
+    ]));
   }
 
   async seedAccounts(tenantId: string, actorId: string) {

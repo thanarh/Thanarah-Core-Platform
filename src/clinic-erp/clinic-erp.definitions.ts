@@ -95,6 +95,21 @@ export const ERP_DEFINITIONS: ErpDefinition[] = [
   ] },
   { type: 'serviceDiscount', title: 'خصم الخدمات (قائمة مرجعية)', kind: 'master', prefix: 'DS', fields: [name, num('percent', 'نسبة الخصم %', true), date('from', 'من', false), date('to', 'إلى', false), notes] },
   { type: 'contract', title: 'إدارة العقود', kind: 'master', prefix: 'CT', fields: [name, num('discountPercent', 'نسبة خصم العقد %'), date('startDate', 'بداية العقد'), date('endDate', 'نهاية العقد'), text('contactPhone', 'جوال المسؤول'), notes] },
+  { type: 'priceItem', title: 'قائمة الأسعار', kind: 'master', prefix: 'PL', fields: [name, money('price', 'السعر'), text('clinic', 'العيادة')] },
+  { type: 'printSettings', title: 'إعدادات طباعة الفاتورة', kind: 'master', prefix: 'PS', fields: [text('name', 'اسم المنشأة', true), text('taxNumber', 'الرقم الضريبي'), text('phone', 'الجوال'), text('logoUrl', 'مسار الشعار'), { key: 'header', label: 'عبارة أعلى الفاتورة', type: 'textarea' }, { key: 'footer', label: 'سياسة الاسترجاع', type: 'textarea' }] },
+  { type: 'patientProfile', title: 'بيانات المريض الإضافية', kind: 'master', prefix: 'PP', fields: [
+    text('patientId', 'المريض', true), text('paymentType', 'نوع التعامل'), text('docType', 'نوع الوثيقة'), text('nationality', 'الجنسية'), ref('salesRep', 'مندوب المبيعات', 'salesRep', false),
+    text('referral', 'كيف تعرف علينا'), text('maritalStatus', 'الحالة الاجتماعية'), text('profession', 'المهنة'), text('religion', 'الديانة'), text('company', 'العميل / الشركة'),
+    text('insuranceClass', 'الكلاس'), num('copayPercent', 'نسبة التحمل'), money('patientShare', 'تحمل المريض', false), money('maxCoverage', 'أقصى حد تغطية فى الزيارة', false),
+    text('insuranceCard', 'رقم بطاقة التأمين'), text('contractNumber', 'رقم العقد'), date('expiry', 'تاريخ الصلاحية', false), notes,
+  ] },
+  { type: 'visit', title: 'الزيارات', kind: 'master', prefix: 'V', fields: [
+    text('patientId', 'المريض', true), text('patientName', 'اسم المريض', true), text('fileNumber', 'رقم الملف', true), date('date', 'التاريخ'),
+    { key: 'clinic', label: 'العيادة', type: 'select', required: true, options: [['DERMA', 'عيادة الجلدية'], ['DENTAL', 'عيادة الأسنان'], ['GENERAL', 'عيادة عامة']] },
+    text('doctor', 'الطبيب', true),
+    { key: 'state', label: 'حالة الزيارة', type: 'select', required: true, options: [['WAITING', 'الانتظار'], ['DONE', 'تمت'], ['ARCHIVED', 'الأرشيف']] },
+    { ...itemLines, required: false }, text('paymentMethod', 'طريقة الدفع'), text('invoiceId', 'الفاتورة'), notes,
+  ] },
   { type: 'consent', title: 'إدارة الصور والإقرارات', kind: 'master', prefix: 'CN', fields: [
     text('patientName', 'اسم المريض', true), text('patientFile', 'رقم الملف'), text('procedure', 'الإجراء', true), date('signedDate', 'تاريخ الإقرار'),
     { key: 'image', label: 'صورة الإقرار أو الحالة', type: 'image' }, notes,

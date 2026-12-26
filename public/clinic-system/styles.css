@@ -33,3 +33,12 @@ body.cs { margin:0; min-height:100vh; background:linear-gradient(160deg,#e8f2fb,
 .cs-image { max-width:100%; border-radius:10px; margin-top:8px; }
 @media (max-width:560px) { .cs-tiles { gap:9px; } .cs-top span.cs-user { display:none; } }
 @media print { .cs-top, .cs-head button, .cs-filter { display:none; } }
+.cs-buttons { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .cs .cs-buttons > button, .cs .cs-buttons > .cs-btn { flex:1 1 140px; text-align:center; }
+.cs fieldset { border:0; padding:0; margin:0; min-width:0; } .cs input[readonly] { background:#f4f7fb; }
+.cs-center { text-align:center; }
+.cs-receipt { max-width:340px; margin:0 auto; background:#fff; padding:14px; color:#000; font-size:13px; }
+.cs-receipt h2, .cs-receipt p { margin:6px 0; } .cs-receipt h2 { text-align:center; }
+.cs-receipt img { display:block; max-width:150px; margin:0 auto; } .cs-receipt img.cs-qr { max-width:130px; }
+.cs-receipt dl { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; margin:8px 0; } .cs-receipt dt { font-weight:700; } .cs-receipt dd { margin:0; }
+.cs .cs-receipt th, .cs .cs-receipt td { border:1px solid #000; padding:4px 6px; white-space:normal; }
+@media print { body.cs { background:#fff; } .cs-drawer, .cs-shade, #cs-message { display:none; } .cs main { padding:0; } .cs-receipt { max-width:76mm; padding:0; } }

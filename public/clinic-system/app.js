@@ -14,7 +14,7 @@
     ['إدارة النقدية', [doc('سندات الصرف', 'paymentVoucher'), doc('سندات القبض', 'receiptVoucher'), doc('تحويل النقدية', 'cashTransfer'), action('سندات النقدية', 'cashDocuments')]],
     ['المشتريات', [doc('طلب شراء', 'purchaseRequest'), doc('فاتورة شراء عامة', 'purchaseInvoice'), doc('مرتجع شراء عام', 'purchaseReturn'), doc('كارت صنف عام', 'item'), doc('مجموعات الأصناف', 'itemGroup'), report('التقارير', 'purchases')]],
     ['إدارة النظام', [action('كلمة السر', 'password'), link('إدارة الأطباء', '/doctor-setup/'), link('إدارة المشغلين', '/team-setup/')]],
-    ['الجلدية والأسنان', [link('الإستقبال', '/appointments/'), doc('عروض الأسعار', 'quote'), link('عيادات الأسنان', '/encounters/'), link('عيادات الجلدية', '/encounters/'), doc('إدارة الصور والإقرارات', 'consent'), link('حجز المواعيد', '/appointments/'), link('حجز مواعيد - مرن', '/appointments/')]],
+    ['الجلدية والأسنان', [action('الإستقبال', 'reception'), doc('عروض الأسعار', 'quote'), action('عيادات الأسنان', 'dentalQueue'), action('عيادات الجلدية', 'dermaQueue'), doc('إدارة الصور والإقرارات', 'consent'), action('حجز المواعيد', 'booking'), action('حجز مواعيد - مرن', 'bookingFlex'), doc('قائمة الأسعار', 'priceItem'), doc('إعدادات طباعة الفاتورة', 'printSettings')]],
     ['حسابات الطبى', [report('التقارير', 'medical'), report('تقارير أمين الصندوق', 'cashier'), link('الخدمات', '/catalog-setup/'), link('إدارة الفواتير', '/finance/'), doc('سجل مرتجع الفواتير', 'invoiceReturn'), doc('خصم الخدمات', 'serviceDiscount'), doc('إدارة العقود', 'contract'), doc('الأرصدة الإفتتاحية', 'opening'), doc('سندات صرف', 'paymentVoucher'), doc('سندات قبض', 'receiptVoucher'), action('ترحيل الإيرادات', 'revenue')]]
   ];
   const REPORTS = { journals: 'سجل القيود', trialBalance: 'ميزان المراجعة', ledger: 'كشف حساب', operating: 'تقرير التشغيل', assets: 'تقرير الأصول', purchases: 'تقرير المشتريات', medical: 'فواتير العيادة', cashier: 'حركة أمين الصندوق' };
@@ -53,11 +53,11 @@
     return state.options[type];
   }
   async function definitionFor(type) {
-    if (type === 'consent') return (await call('/clinic-consents')).definition;
+    if (type === 'consent') return (await call('/clinic-reception/consent')).definition;
     if (!state.definitions.length) state.definitions = (await erp('/definitions')).items;
     return state.definitions.find((d) => d.type === type);
   }
-  const recordsPath = (type, id) => type === 'consent' ? '/clinic-consents' + (id ? '/' + id : '') : '/clinic-erp/records/' + type + (id ? '/' + id : '');
+  const recordsPath = (type, id) => type === 'consent' ? '/clinic-reception/consent' + (id ? '/' + id : '') : '/clinic-erp/records/' + type + (id ? '/' + id : '');
 
   function fieldHtml(field, value) {
     const req = field.required ? 'required' : '';
@@ -118,7 +118,8 @@
       return `<tr><td>${esc(r.number)}</td>${shown.map((f) => `<td>${esc(text(f, r.data[f.key]) ?? '—')}</td>`).join('')}<td>${esc(STATUS[r.status])}</td><td><div class="cs-actions">${buttons.join('')}</div></td></tr>`;
     });
     state.editing = { type, def, title, items: result.items };
-    const add = writable ? '<button class="cs-primary" data-new>+ إضافة</button>' : '';
+    const add = (writable ? '<button class="cs-primary" data-new>+ إضافة</button>' : '')
+      + (writable && type === 'priceItem' ? '<button data-bulk-prices>لصق قائمة كاملة</button>' : '');
     const seed = type === 'account' && writable ? '<button data-seed>إضافة الدليل الافتراضي</button>' : '';
     main(title, `<div id="cs-editor"></div>${table(['الرقم', ...shown.map((f) => f.label), 'الحالة', ''], rows)}`, add + seed);
   }
@@ -148,6 +149,7 @@
   async function showAction(item) {
     const reviewer = can('tenant.finance.review');
     const name = item.action;
+    if (window.ClinicReception && window.ClinicReception.pages[name]) { await window.ClinicReception.pages[name](item); return; }
     if (name === 'password') {
       main(item.label, '<form class="cs-card" data-password><div class="cs-form"><label>كلمة السر الحالية<input type="password" name="current" required autocomplete="current-password"></label><label>الجديدة (12 حرفًا على الأقل)<input type="password" name="next" minlength="12" required autocomplete="new-password"></label></div><p><button class="cs-primary">تغيير</button></p></form>');
       return;
@@ -181,6 +183,8 @@
   }
   async function render() {
     state.token += 1; state.open = false; state.editing = null; paintDrawer();
+    const invoice = location.hash.match(/^#invoice\/([0-9a-f-]+)(?:\/([0-9a-f-]+))?$/i);
+    if (invoice) return window.ClinicReception.printInvoice(invoice[1], invoice[2]).catch((error) => message(error.message, true));
     const item = current();
     if (!item) return home();
     try {
@@ -228,6 +232,7 @@
     else if (d.post && window.confirm('بعد الترحيل أو الاعتماد لا يمكن التعديل. متابعة؟')) busy(el, () => erp(`/records/${state.editing.type}/${d.post}/post`, 'POST'), reload('تم.'));
     else if (d.postOne && window.confirm('ترحيل هذا المستند؟')) busy(el, () => erp(`/records/${d.postOne}/post`, 'POST'), reload('تم الترحيل.'));
     else if (d.reverse && window.confirm('سيُسجل قيد عكسي. متابعة؟')) busy(el, () => erp(`/records/${state.editing.type}/${d.reverse}/reverse`, 'POST'), reload('تم.'));
+    else if ('bulkPrices' in d) window.ClinicReception.bulkPrices();
     else if ('seed' in d) busy(el, () => erp('/default-accounts', 'POST'), reload('أضيف الدليل الافتراضي.'));
   });
   root.addEventListener('change', (event) => {
@@ -250,6 +255,7 @@
   root.addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.target;
+    if (form.dataset.reception) return;
     const values = Object.fromEntries(new FormData(form));
     if ('login' in form.dataset) {
       api.login(values.email, values.password).then(boot).catch((error) => login(error.message || 'تعذّر تسجيل الدخول.'));
@@ -297,5 +303,7 @@
       if (state.workspaces.length === 1) enter(state.workspaces[0]); else choose();
     } catch (error) { login(error.message); }
   }
-  boot();
+  window.ClinicSystem = { root, state, $, esc, today, can, call, erp, main, table, message, busy, reload, render, definitionFor, fieldHtml, lineHtml, readFields, workspaceName, tenant, api };
+  document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === 'complete') boot();
 })();

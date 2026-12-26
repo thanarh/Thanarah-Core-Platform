@@ -47,3 +47,15 @@ describe('clinic ERP ledger rules', () => {
     for (const [, type] of script.matchAll(/doc\('[^']+', '([A-Za-z]+)'\)/gu)) expect(definitionFor(type!)).toBeDefined();
   });
 });
+
+describe('clinic reception rules', () => {
+  it('keeps patient records off the finance routes and encodes the ZATCA QR fields', async () => {
+    const source = require('node:fs').readFileSync('src/clinic-erp/clinic-erp.controller.ts', 'utf8') as string;
+    expect(source).toContain("const receptionType = z.enum(['consent', 'visit', 'patientProfile'])");
+    expect(source).toContain('!receptionType.safeParse(value).success');
+    const { zatcaPayload } = await import('../src/clinic-erp/clinic-erp.service');
+    const bytes = Buffer.from(zatcaPayload(['عيادة', '300000000000003']), 'base64');
+    expect([bytes[0], bytes[1]]).toEqual([1, Buffer.byteLength('عيادة')]);
+    expect(bytes.subarray(-15).toString()).toBe('300000000000003');
+  });
+});
