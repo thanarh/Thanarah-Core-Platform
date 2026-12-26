@@ -109,6 +109,22 @@
         new Date().getFullYear() + ' THANARAH</span><span>' + esc(t.rights) +
         '</span><span class="rh-footer-marks" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div></footer>';
     }
+    function founders() {
+      var people = ar ? [
+        ['faisal-alenizi', 'فيصل العنيزي', 'المؤسس والرئيس التنفيذي'],
+        ['youssef-darwish', 'يوسف درويش', 'الرئيس التنفيذي للتقنية']
+      ] : [
+        ['faisal-alenizi', 'Faisal Alenizi', 'Founder & CEO'],
+        ['youssef-darwish', 'Youssef Darwish', 'Chief Technology Officer']
+      ];
+      return '<section class="rh-founders" aria-labelledby="rh-founders-heading"><h2 id="rh-founders-heading">' +
+        (ar ? 'شركاء ثنارة' : 'Thanarah partners') + '</h2><div class="rh-founders-grid">' +
+        people.map(function (person) {
+          return '<figure><img src="/assets/' + person[0] + '.jpg" alt="' + esc(person[1] + (ar ? '، ' : ', ') + person[2]) +
+            '" loading="lazy" decoding="async"><figcaption><strong>' + esc(person[1]) + '</strong><span>' +
+            esc(person[2]) + '</span></figcaption></figure>';
+        }).join('') + '</div></section>';
+    }
     function home() {
       var solutions = ar ? [
         ['chip', 'المساعد الذكي', 'مساعد ذكي لدعم العيادات', 'متاح للتجربة داخل المنصة', 'ai'],
@@ -177,7 +193,7 @@
         '</h2><div class="rh-principles">' + principles.map(function (text, index) {
           var names = ['people', 'layers', 'shield', 'bolt', 'chart'];
           return '<div><span>' + icon(names[index]) + '</span><strong>' + text + '</strong></div>';
-        }).join('') + '</div></div></section><section class="rh-cta"><div class="rh-cta-copy"><span class="rh-eyebrow">' +
+        }).join('') + '</div></div></section>' + founders() + '<section class="rh-cta"><div class="rh-cta-copy"><span class="rh-eyebrow">' +
         (ar ? 'خطوتك القادمة' : 'YOUR NEXT STEP') + '</span><h2>' +
         (ar ? 'ابدأ الآن، وطوّر تجربة الرعاية في عيادتك.' : 'Start today. Build a better care experience.') +
         '</h2><p>' + (ar ? 'انضم إلى ثنارة واستفد من منظومة متكاملة تدعم نمو منشأتك.' :

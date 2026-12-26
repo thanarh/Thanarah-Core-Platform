@@ -142,6 +142,9 @@ def social(url, title, description):
             f'<meta name="twitter:title" content="{esc(title)}">', f'<meta name="twitter:description" content="{esc(description)}">',
             f'<meta name="twitter:image" content="{SHARE}">',
             '<meta name="robots" content="index,follow,max-image-preview:large">',
+            '<link rel="icon" href="/favicon.ico" sizes="48x48">',
+            '<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">',
+            '<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">',
             '<link rel="apple-touch-icon" href="/apple-touch-icon.png">']
 
 
@@ -163,7 +166,6 @@ def article(slug, title, description, heading, intro, sections, faq):
         f'<link rel="canonical" href="{url}">', '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="ثنارة">', f'<meta property="og:title" content="{esc(title)}">',
         f'<meta property="og:description" content="{esc(description)}">', *social(url, title, description),
-        '<link rel="icon" type="image/svg+xml" href="/assets/logo-mark.svg">',
         '<link rel="stylesheet" href="/assets/thanarah-seo.css">',
         '<link rel="stylesheet" href="/assets/thanarah-web-experience.css">', ld(*graph)])
     nav = ''.join(f'<a href="{href}">{label}</a>' for href, label in NAV)
@@ -204,6 +206,7 @@ def patch_static(slug):
     # Replace earlier generated blocks so the script can run again safely.
     text = re.sub(r'\n?[ \t]*<!-- seo:start -->.*?<!-- seo:end -->', '', text, flags=re.S)
     text = re.sub(r'\n[ \t]*<meta property="og:image" content="[^"]*" />', '', text)
+    text = re.sub(r'\n[ \t]*<link rel="icon" type="image/svg\+xml" href="/assets/logo-mark.svg" />', '', text)
     text = re.sub(r'<link rel="canonical" href="[^"]*" />', f'<link rel="canonical" href="{url}" />', text)
     graph = [ORGANIZATION, WEBSITE, *PEOPLE]
     if slug:
@@ -227,7 +230,7 @@ def main():
         patch_static(slug)
 
     slugs = [*STATIC, *TOPICS, 'faq']
-    images = {'': ['logo-full.png'], 'about': ['faisal-alenizi.jpg', 'youssef-darwish.jpg', 'logo-full.png']}
+    images = {'': ['logo-full.png', 'faisal-alenizi.jpg', 'youssef-darwish.jpg'], 'about': ['faisal-alenizi.jpg', 'youssef-darwish.jpg', 'logo-full.png']}
     entries = []
     for slug in slugs:
         url = f'{SITE}/{slug}/' if slug else f'{SITE}/'

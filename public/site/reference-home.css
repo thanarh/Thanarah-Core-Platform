@@ -479,3 +479,11 @@
 /* One package is on sale: one readable card, centred, at every width. */
 .rh-package-grid#home-packages { grid-template-columns: minmax(0, 560px); justify-content: center; }
 .rh-package-grid#home-packages ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+
+.rh-founders { padding: 48px 18px; text-align: center; }
+.rh-founders h2 { margin: 0 0 22px; }
+.rh-founders-grid { width: min(560px, 100%); margin: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rh-founders figure { margin: 0; background: #fff; border: 1px solid #dce3dc; border-radius: 16px; overflow: hidden; }
+.rh-founders img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: center top; }
+.rh-founders figcaption { display: grid; gap: 4px; padding: 14px 8px; }
+.rh-founders figcaption span { font-size: 13px; color: #555e52; }
