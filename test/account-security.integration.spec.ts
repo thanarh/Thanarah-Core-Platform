@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { MongoClient, type ClientSession } from 'mongodb';
-import { TOTP } from 'otpauth';
 import { it, expect, describe, beforeAll, afterAll } from 'vitest';
 import { SecondFactorService } from '../src/auth/services/second-factor.service';
 import { digest, records, reservePortalAttempt } from '../src/auth/security/credential-state';
@@ -30,11 +29,7 @@ describe.runIf(process.env.TEST_LOCAL_ACCOUNT_SECURITY === '1')(
         messages.push(text);
       },
     };
-    const factors = new SecondFactorService(
-      manager,
-      { jwtAccessSecret: 'k'.repeat(36) } as never,
-      mail as never,
-    );
+    const factors = new SecondFactorService();
     const store = new JourneyStore(manager, {} as never);
     const passwords = new PasswordHasherService();
     const accounts = new JourneyAccounts(
@@ -91,7 +86,7 @@ describe.runIf(process.env.TEST_LOCAL_ACCOUNT_SECURITY === '1')(
         accounts.completeLink({ token: messages.at(-1)!.split('#')[1], password }),
       ).rejects.toMatchObject({ code: 'CUSTOMER_LINK_INVALID' });
     });
-    it('requires TOTP after promotion, rejects replay, forces freshness and rotates via recovery', async () => {
+    it('does not enforce second factors and preserves existing enrollment records', async () => {
       const id = randomUUID(),
         email = 'staff@example.test';
       const record = {
@@ -103,60 +98,28 @@ describe.runIf(process.env.TEST_LOCAL_ACCOUNT_SECURITY === '1')(
         lockedUntil: null,
         passwordHash: 'dummy',
       };
-      await records(db, 'platform_users').insertOne({
+      const enrolled = {
         _id: id,
-        email,
-        verifiedEmail: email,
-        tokenVersion: 0,
-        status: 'ACTIVE',
+        salt: 'retained-salt',
+        recovery: ['retained-recovery-hash'],
+      };
+      await records(db, 'auth_factors').insertOne(enrolled);
+
+      const proof = await factors.login(record, {});
+      expect(proof).toEqual({ version: 0, at: null });
+      await factors.bind(id, 'mfa-disabled-session', proof, new Date(Date.now() + 600000));
+      await expect(factors.assert(id, 'mfa-disabled-session', 0, true)).resolves.toBeUndefined();
+      expect(await records(db, 'session_assurance').findOne({ _id: 'mfa-disabled-session' })).toBeNull();
+      expect(await records(db, 'auth_factors').findOne({ _id: id })).toMatchObject({
+        salt: 'retained-salt',
+        recovery: ['retained-recovery-hash'],
       });
-      await db.collection('customer_accounts').insertOne({ userId: id, email });
-      await factors.bind(
-        id,
-        'prior',
-        await factors.login(record, {}),
-        new Date(Date.now() + 600000),
-      );
-      await db.collection('tenant_memberships').insertOne({ platformUserId: id });
-      await expect(factors.assert(id, 'prior', 0, true)).rejects.toThrow();
-      await expect(factors.login(record, {})).rejects.toMatchObject({
-        response: { code: 'AUTH_MFA_SETUP' },
+      await expect(factors.prepare(record, 'grant')).rejects.toMatchObject({
+        response: { code: 'AUTH_MFA_DISABLED' },
       });
-      const grant = messages.at(-1)!.split('\n').at(-1)!;
-      const setup = await factors.prepare(record, grant);
-      await expect(factors.prepare(record, grant)).rejects.toThrow();
-      const factorCode = new TOTP({ secret: setup.secret }).generate();
-      const proof = await factors.login(record, { factorCode, setupId: setup.setupId });
-      expect(proof.version).toBe(1);
-      record.tokenVersion = 1;
-      await expect(factors.login(record, { factorCode })).rejects.toThrow();
-      await factors.bind(
-        id,
-        'session',
-        { ...proof, at: new Date(Date.now() - 901000) },
-        new Date(Date.now() + 600000),
-      );
-      await factors.assert(id, 'session', 1, false);
-      await expect(factors.assert(id, 'session', 1, true)).rejects.toMatchObject({
-        response: { code: 'AUTH_MFA_FRESH' },
+      await expect(factors.stepUp(id, 'mfa-disabled-session', 0, '123456')).rejects.toMatchObject({
+        response: { code: 'AUTH_MFA_DISABLED' },
       });
-      await factors.stepUp(
-        id,
-        'session',
-        1,
-        new TOTP({ secret: setup.secret }).generate({ timestamp: Date.now() + 30000 }),
-      );
-      await factors.assert(id, 'session', 1, true);
-      await db.collection('platform_sessions').insertOne({ userId: id, status: 'ACTIVE' });
-      const replacement = await factors.prepare(record, setup.codes[0]!);
-      await expect(factors.prepare(record, setup.codes[0]!)).rejects.toThrow();
-      await factors.login(record, {
-        setupId: replacement.setupId,
-        factorCode: new TOTP({ secret: replacement.secret }).generate(),
-      });
-      expect(
-        await db.collection('platform_sessions').countDocuments({ userId: id, status: 'ACTIVE' }),
-      ).toBe(0);
     });
     it('enforces durable rolling budgets across replacements, accounts and tenants', async () => {
       const reserve = (kind: 'verify' | 'send', a = 'a', p = 'p', op = 'op') =>

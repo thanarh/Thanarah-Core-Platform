@@ -1,4 +1,4 @@
-import { SecondFactorService, type FactorInput } from './second-factor.service';
+import { SecondFactorService } from './second-factor.service';
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '../../config/config.service';
 import { PlatformMongoClientManager } from '../../platform-mongo/platform-mongo.client.manager';
@@ -145,25 +145,10 @@ export class AuthenticationService {
     }
     return record;
   }
-  async stepUp(userId: string, sessionId: string, version: number, code: string) {
-    if (!this.factors) throw new InvalidCredentialsError();
-    return this.factors.stepUp(userId, sessionId, version, code);
-  }
-  async prepareFactor(
-    identifier: string,
-    password: string,
-    context: AuthenticationRequestContext,
-    grant: string,
-  ) {
-    const record = await this.passwordRecord(identifier, password, context);
-    if (!this.factors) throw new InvalidCredentialsError();
-    return this.factors.prepare(record, grant);
-  }
   async login(
     emailInput: string,
     password: string,
     context: AuthenticationRequestContext,
-    factor: FactorInput = {},
   ): Promise<{
     accessToken: string;
     refreshToken: string;
@@ -172,7 +157,7 @@ export class AuthenticationService {
   }> {
     const record = await this.passwordRecord(emailInput, password, context);
     if (!this.factors) throw new InvalidCredentialsError();
-    const proof = await this.factors.login(record, factor);
+    const proof = await this.factors.login(record, {});
     let mustChangePassword = record.mustChangePassword === true;
     let clinicSlug: string | null = null;
     if (this.mongo) {

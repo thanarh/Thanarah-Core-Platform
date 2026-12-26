@@ -78,7 +78,7 @@
       await api.login(identifier, secret);
     } catch (error) {
       // Not a staff account with these details: it may be one of this clinic's customers.
-      if (error.status !== 401 || /MFA|VERIFY/.test(error.code || '') || !state.slug || state.staffOnly || !identifier.includes('@')) throw error;
+      if (error.status !== 401 || /VERIFY/.test(error.code || '') || !state.slug || state.staffOnly || !identifier.includes('@')) throw error;
       await customer('login', { email: identifier, password: secret });
       return showAccount();
     }

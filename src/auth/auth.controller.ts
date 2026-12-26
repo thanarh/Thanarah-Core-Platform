@@ -1,4 +1,3 @@
-import { type FactorInput } from './services/second-factor.service';
 import {
   BadRequestException,
   Body,
@@ -52,28 +51,6 @@ export class AuthController {
     @Optional() private readonly audit?: PlatformAuditService,
   ) {}
 
-  @Public()
-  @Post('factor-setup')
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  setup(
-    @Body() body: { email: string; password: string; grant: string },
-    @Req() request: FastifyRequest,
-    @Res({ passthrough: true }) reply: FastifyReply,
-  ) {
-    reply.header('Cache-Control', 'no-store');
-    return this.authentication.prepareFactor(
-      body?.email,
-      body?.password,
-      { ipAddress: request.ip, userAgent: null },
-      body?.grant,
-    );
-  }
-  @Post('step-up')
-  @UseGuards(PlatformAuthGuard)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  stepUp(@CurrentPlatformUser() user: AuthenticatedPlatformUser, @Body() body: { code: string }) {
-    return this.authentication.stepUp(user.userId, user.sessionId, user.tokenVersion, body?.code);
-  }
   @Post('login')
   @Public()
   @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -83,7 +60,7 @@ export class AuthController {
   @ApiOkResponse({ type: AuthResponseDto })
   @ApiBadRequestResponse({ description: 'Malformed login request' })
   async login(
-    @Body() body: LoginDto & FactorInput & { identifier?: string; phone?: string },
+    @Body() body: LoginDto & { identifier?: string; phone?: string },
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<{ accessToken: string; mustChangePassword?: boolean; clinicSlug?: string | null }> {
@@ -108,9 +85,6 @@ export class AuthController {
             ? request.headers['user-agent'].slice(0, 512)
             : null,
       },
-      ...(body.factorCode || body.setupId
-        ? [{ factorCode: body.factorCode, setupId: body.setupId }]
-        : []),
     );
     this.cookies.setRefreshToken(reply, result.refreshToken);
     return {

@@ -76,7 +76,7 @@ export class PlatformAuthGuard implements CanActivate {
       session.id,
       user.tokenVersion,
       !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
-        !['/api/v1/auth/step-up', '/api/v1/auth/logout'].includes(path),
+        path !== '/api/v1/auth/logout',
     );
     let mustChangePassword = user.mustChangePassword === true;
     if (!mustChangePassword && this.mongo) {
@@ -91,7 +91,6 @@ export class PlatformAuthGuard implements CanActivate {
     if (
       mustChangePassword &&
       path !== '/api/v1/auth/change-password' &&
-      path !== '/api/v1/auth/step-up' &&
       path !== '/api/v1/auth/logout'
     ) {
       throw new AuthenticationError(
