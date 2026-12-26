@@ -756,10 +756,10 @@
       '</p></div></div><div class="service-list">' +
       [
         [t.serviceSmart, t.serviceSmartDescription, t.statusAvailable],
-        [t.serviceWebsite, t.serviceWebsiteDescription, t.statusUpcoming],
+        [t.serviceWebsite, t.serviceWebsiteDescription, t.futureWebsiteState],
         [t.serviceIntegrations, t.serviceIntegrationsDescription, t.statusAssessment],
         [t.serviceAutomation, t.serviceAutomationDescription, t.statusAssessment],
-        [t.serviceCommunications, t.serviceCommunicationsDescription, t.statusAssessment],
+        [t.serviceCommunications, t.serviceCommunicationsDescription, t.futureWebsiteState],
         [t.serviceTechnical, t.serviceTechnicalDescription, t.statusAssessment],
       ]
         .map(function (service) {

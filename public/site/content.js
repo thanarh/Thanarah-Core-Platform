@@ -95,9 +95,9 @@
       faq1: 'ما المتاح اليوم ضمن النظام؟',
       faq1Body:
         'الأساس السريري يشمل المرضى والمواعيد والزيارات والأدوار. بنية الفوترة تقنية؛ لا تتوفر المدفوعات أو المطالبات المباشرة.',
-      faq2: 'هل الموقع الإلكتروني أو التكاملات جاهزة للشراء؟',
+      faq2: 'هل موقع العيادة وواتساب متاحان؟',
       faq2Body:
-        'منشئ مواقع العيادات والتسليم الآلي عبر GitHub والتكاملات المباشرة للذكاء الاصطناعي أو واتساب أو الصوت ليست خدمات مباشرة متاحة الآن. يمكن مناقشة الاحتياج وتقييمه دون اعتباره جاهزًا أو قابلًا للشراء.',
+        'نعم، موقع العيادة وقناة واتساب متاحان حسب الباقة. التسليم الآلي عبر GitHub والصوت والتكاملات الأخرى تحتاج إلى تقييم قبل تأكيدها.',
       faq3: 'كيف يُحدد سعر الباقة؟',
       faq3Body:
         'الباقات معروضة حاليًا بطلب عرض سعر. نراجع احتياجات المنشأة أولًا، ثم نوضح نطاق العمل والتكلفة قبل أي التزام.',
@@ -170,11 +170,11 @@
       futureEyebrow: 'تتطلب تقييمًا أو إعدادًا خاصًا',
       futureIntro:
         'يمكن تقييم هذه التكاملات المتقدمة وتفعيلها حسب نطاق العيادة واعتمادها الرسمي.',
-      futureWebsite: 'بوابة المريض ومنشئ موقع العيادة',
-      futureWebsiteState: 'متاحان ضمن المنظومة (يُفعّلان حسب الباقة)',
+      futureWebsite: 'بوابة المريض وموقع العيادة وواتساب',
+      futureWebsiteState: 'متاحة حسب الباقة',
       futureDelivery: 'التسليم التقني عبر GitHub',
       futureDeliveryState: 'يُحدد نطاق التسليم وفق تفاصيل الباقة المعتمدة',
-      futureAI: 'الذكاء الاصطناعي وواتساب والصوت',
+      futureAI: 'الذكاء الاصطناعي والصوت',
       futureAIState: 'تتطلب تقييمًا وإعدادًا واعتمادًا مستقلًا',
       serviceSmart: 'العيادة الذكية',
       serviceSmartDescription:
@@ -190,7 +190,7 @@
         'لا توجد أتمتة أو قدرات ذكاء اصطناعي مباشرة جاهزة للشراء حاليًا.',
       serviceCommunications: 'قنوات التواصل',
       serviceCommunicationsDescription:
-        'تكاملات واتساب والصوت المباشرة غير متاحة حاليًا؛ يلزم تقييم الاحتياج والإعداد.',
+        'قناة واتساب للعيادة متاحة حسب الباقة؛ الصوت يتطلب تقييمًا وإعدادًا.',
       serviceTechnical: 'التسليم التقني',
       serviceTechnicalDescription:
         'التسليم الآلي عبر GitHub ليس مسارًا متاحًا حاليًا؛ يمكن تقييم متطلبات التسليم التقني.',
@@ -212,9 +212,9 @@
       whyReality: 'ما نقدمه اليوم',
       whyRealityBody:
         'قدرات سريرية أساسية للمرضى والمواعيد والزيارات والأدوار، وبنية تقنية للفوترة. لا تشمل المدفوعات أو المطالبات المباشرة.',
-      whyFuture: 'ما لا نقدمه كخدمة جاهزة',
+      whyFuture: 'ما يعتمد على الباقة أو التقييم',
       whyFutureBody:
-        'مواقع العيادات والتسليم الآلي عبر GitHub والذكاء الاصطناعي المباشر وواتساب والصوت ليست خدمات مباشرة متاحة الآن. يمكن تقييم الاحتياج دون وعد بالتوفر.',
+        'موقع العيادة وواتساب متاحان حسب الباقة. التسليم الآلي عبر GitHub والذكاء الاصطناعي المباشر والصوت تحتاج إلى تقييم دون وعد بالتوفر.',
       whyUnified: 'عمليات مترابطة',
       whyUnifiedBody:
         'تجتمع إدارة المرضى والمواعيد والزيارات السريرية ضمن أساس تشغيلي واحد، مع الأدوار الموجودة في المنصة.',
@@ -385,9 +385,9 @@
       faq1: 'What is available in the system today?',
       faq1Body:
         'The clinical foundation includes patients, appointments, encounters and roles. Invoicing has a technical foundation; live payments and claims are not available.',
-      faq2: 'Are clinic websites or integrations ready to buy?',
+      faq2: 'Are the clinic website and WhatsApp available?',
       faq2Body:
-        'The clinic website builder, automated GitHub delivery, and live AI, WhatsApp or voice integrations are not currently available as direct services. We can discuss and assess a need without presenting it as ready or purchasable.',
+        'Yes, the clinic website and WhatsApp are available depending on the package. Automated GitHub delivery, voice and other integrations need assessment first.',
       faq3: 'How is a package priced?',
       faq3Body:
         'Packages are currently quote-based. We review your practice’s needs first, then clarify the scope and cost before any commitment.',
@@ -465,11 +465,11 @@
       futureEyebrow: 'Requires assessment or dedicated setup',
       futureIntro:
         'These advanced integrations can be scoped and activated based on your clinic requirements and approval.',
-      futureWebsite: 'Patient portal & clinic website builder',
-      futureWebsiteState: 'Available in the platform (activated by plan)',
+      futureWebsite: 'Patient portal, clinic website & WhatsApp',
+      futureWebsiteState: 'Available depending on the package',
       futureDelivery: 'Technical delivery via GitHub',
       futureDeliveryState: 'Delivery scope follows the approved package details',
-      futureAI: 'AI, WhatsApp & voice',
+      futureAI: 'AI & voice',
       futureAIState: 'Requires separate assessment, configuration and approval',
       serviceSmart: 'Smart Clinic',
       serviceSmartDescription:
@@ -485,7 +485,7 @@
         'Live AI capabilities and ready-to-buy automation are not currently available.',
       serviceCommunications: 'Communications',
       serviceCommunicationsDescription:
-        'Direct WhatsApp and voice integrations are not currently available; assessment and setup are required.',
+        'Clinic WhatsApp is available depending on the package; voice requires assessment and setup.',
       serviceTechnical: 'Technical delivery',
       serviceTechnicalDescription:
         'Automated GitHub delivery is not currently available; technical delivery requirements can be assessed.',
@@ -510,9 +510,9 @@
       whyReality: 'What we provide today',
       whyRealityBody:
         'Core clinical capabilities for patients, appointments, encounters and roles, plus a technical invoicing foundation. No live payments or claims.',
-      whyFuture: 'What is not a ready-made service',
+      whyFuture: 'What depends on the package or assessment',
       whyFutureBody:
-        'Clinic websites, automated GitHub delivery, live AI, WhatsApp and voice are not currently available as direct services. Needs can be assessed without a promise of availability.',
+        'The clinic website and WhatsApp are available depending on the package. Automated GitHub delivery, live AI and voice need assessment, without a promise of availability.',
       whyUnified: 'Unified operations',
       whyUnifiedBody:
         'Patient, appointment and clinical encounter workflows sit within one operational foundation, alongside the platform’s existing roles.',

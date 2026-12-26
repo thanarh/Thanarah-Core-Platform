@@ -112,13 +112,13 @@
     function home() {
       var solutions = ar ? [
         ['chip', 'المساعد الذكي', 'مساعد ذكي لدعم العيادات', 'متاح للتجربة داخل المنصة', 'ai'],
-        ['globe', 'الموقع الإلكتروني', 'حضور رقمي احترافي للعيادة', 'متاح ضمن باقة Pro', 'website'],
-        ['message', 'التواصل الذكي', 'قنوات التواصل والواتساب', 'قيد التطوير', 'communications'],
+        ['globe', 'الموقع الإلكتروني', 'حضور رقمي احترافي للعيادة', 'متاح حسب الباقة', 'website'],
+        ['message', 'التواصل الذكي', 'قنوات التواصل والواتساب', 'متاح حسب الباقة', 'communications'],
         ['megaphone', 'التسويق والحملات', 'تواصل أوضح مع جمهورك', 'غير متاح حاليًا', 'general']
       ] : [
         ['chip', 'AI assistant', 'A smarter assistant for clinics', 'Available for in-app trial', 'ai'],
-        ['globe', 'Clinic website', 'A considered digital presence', 'Included in Pro workspace', 'website'],
-        ['message', 'Smart communication', 'Communication and WhatsApp channels', 'In development', 'communications'],
+        ['globe', 'Clinic website', 'A considered digital presence', 'Available by package', 'website'],
+        ['message', 'Smart communication', 'Communication and WhatsApp channels', 'Available by package', 'communications'],
         ['megaphone', 'Marketing & campaigns', 'Clearer outreach to your audience', 'Not available yet', 'general']
       ];
       var principles = ar ? ['سهل في التشغيل والتنفيذ', 'أمان وخصوصية', 'منظومة موحدة', 'دعم مستمر', 'قابلية التوسع'] :
@@ -163,8 +163,8 @@
             solution[1] + '</span><span class="rh-solution-description">' + solution[2] +
             '</span><span class="rh-status">' + solution[3] + '</span><span class="rh-card-arrow" aria-hidden="true">←</span></a>';
         }).join('') + '</div><p class="rh-status-note">' +
-        (ar ? 'هذه المجالات قيد التطوير أو التقييم، وليست خدمات متاحة حاليًا. تواصل معنا لمناقشة الاحتياج.' :
-          'These areas are in development or assessment, not currently available services. Contact us to discuss a need.') +
+        (ar ? 'موقع العيادة وواتساب متاحان حسب الباقة. تواصل معنا لمناقشة بقية الاحتياجات.' :
+          'The clinic website and WhatsApp are available depending on the package. Contact us about other needs.') +
         '</p></section><section class="rh-packages" id="plans"><div class="rh-package-curve"></div><div class="rh-packages-inner">' +
         '<span class="rh-eyebrow">' + (ar ? 'الباقات' : 'PACKAGES') + '</span><h2>' +
         (ar ? 'اختر الباقة المناسبة لعملك' : 'Choose a package for your practice') + '</h2><p>' +

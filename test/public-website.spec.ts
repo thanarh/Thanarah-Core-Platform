@@ -302,7 +302,7 @@ describe('Public website route and reusable component regressions', () => {
         expect(html).toContain(language === 'ar' ? 'مفاهيمي' : 'Conceptual');
       }
       expect(site.home()).toContain(language === 'ar' ? 'ثنارة كلينك' : 'Thanarah Clinic');
-      expect(site.home()).toContain(language === 'ar' ? 'قيد التطوير' : 'In development');
+      expect(site.home()).toContain(language === 'ar' ? 'متاح حسب الباقة' : 'Available by package');
       expect(site.home()).toContain(language === 'ar' ? 'غير متاح حاليًا' : 'Not available yet');
       expect(site.home()).not.toContain('aria-live="assertive"');
     },
