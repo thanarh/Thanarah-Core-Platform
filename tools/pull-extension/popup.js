@@ -50,4 +50,28 @@ document.getElementById('save').onclick = async () => {
   }
 };
 
+document.getElementById('structure').onclick = async () => {
+  try {
+    const lists = await inPage({
+      func: () => {
+        const data = window.__thanarahPull?.structure();
+        if (!data?.datasets.length) return 0;
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(
+          new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+        );
+        link.download = 'thanarah-structure.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+        return data.datasets.length;
+      },
+    });
+    status.textContent = lists
+      ? `نزل وصف النظام (${lists} قوائم): أسماء الحقول فقط. افتحه وتأكد ثم أرسله لفريق ثنارة.`
+      : 'لم تُقرأ قوائم بعد. اضغط «ابدأ» ثم افتح الشاشات. إن بقي العدد صفرًا فأبلغنا.';
+  } catch {
+    fail();
+  }
+};
+
 summary().then((s) => (status.textContent = describe(s)), () => {});

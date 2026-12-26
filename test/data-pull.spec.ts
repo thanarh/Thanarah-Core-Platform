@@ -28,7 +28,7 @@ describe('old system data pull', () => {
     expect(map.csv([{ a: '=1+1' }])).toContain(`"'=1+1"`);
   });
 
-  it('reads only GET lists, drops secrets and ships the same files in the download', () => {
+  it('reads replies only, keeps nested details, drops secrets and ships the same files in the download', () => {
     class Xhr {
       status = 200;
       responseType = '';
@@ -50,15 +50,33 @@ describe('old system data pull', () => {
       document: { body: null, createElement: () => ({ style: {} }) },
     });
     runInContext(readFileSync('tools/pull-extension/hook.js', 'utf8'), context);
-    for (const method of ['GET', 'POST']) {
+    for (const method of ['GET', 'POST', 'DELETE']) {
       const request = new Xhr() as any;
       request.open(method, `/api/${method}-patients/3`);
-      request.responseText = JSON.stringify([{ NAME: 'a', PASSWORD: 'p', USER_PWD: 'p', nested: {} }]);
+      request.responseText = JSON.stringify({
+        data: [
+          {
+            NAME: 'a',
+            PASSWORD: 'p',
+            nested: {},
+            patient: { id: 7, token: 't' },
+            visits: [{ day: 'x', USER_PWD: 'p' }],
+          },
+        ],
+        doctors: [{ NAME: 'b' }],
+      });
       request.send();
     }
+    const rows = [{ NAME: 'a', 'patient.id': 7, visits: '[{"day":"x"}]' }];
     expect(JSON.parse(JSON.stringify(window.__thanarahPull.file().datasets))).toEqual([
-      { name: 'GET-patients', rows: [{ NAME: 'a' }] },
+      { name: 'GET-patients', rows },
+      { name: 'GET-patients:doctors', rows: [{ NAME: 'b' }] },
+      { name: 'POST-patients', rows },
+      { name: 'POST-patients:doctors', rows: [{ NAME: 'b' }] },
     ]);
+    const structure = JSON.stringify(window.__thanarahPull.structure());
+    expect(structure).toContain('patient.id');
+    for (const value of ['"a"', '"b"', '"x"', 'day']) expect(structure).not.toContain(value);
     for (const file of ['manifest.json', 'hook.js', 'popup.html', 'popup.js']) {
       expect(
         execFileSync('unzip', ['-p', 'public/data-pull/thanarah-pull-extension.zip', file]).toString(),
